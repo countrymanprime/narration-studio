@@ -6,6 +6,7 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
+import { commandKey } from '../../../input/commandKey';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
@@ -76,7 +77,6 @@ import type { PlaylistSegment } from '../../proof/playlist';
 import { docTimeOf, doubledCut, doubledStart, stretchOrigin, wordAt, type ChapterRead } from './chapterSource';
 import { EditingOutput } from '../output/EditingOutput';
 import { EditingHeader } from './EditingHeader';
-import { EditOffNotice } from './EditOffNotice';
 import { installBackupSteps, tokensIn } from '../backups/backupBefore';
 import { FxMarkersContext } from '../range/fx/fxMarkers';
 import { registerSelectionAction } from '../bar/selectionActions';
@@ -87,7 +87,7 @@ import { useDrawerKeyboard } from '../../primitives/useDrawerKeyboard';
 import { IconButton } from '../../primitives/IconButton';
 import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
-import { NoAudioBanner } from './NoAudioBanner';
+import { NoAudioMark } from './NoAudioMark';
 import { useRereadFeedback } from './useRereadFeedback';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
@@ -373,8 +373,8 @@ export function EditingBody(props: EditingBodyProps) {
   // The word menu: play and copy, marks, takes.
   useEditingWordMenu(playback.playFrom);
   useMarkMenuSections(chapterId);
-  const latest = useRef({ lines, gate, keep, setLineOpen });
-  latest.current = { lines, gate, keep, setLineOpen };
+  const latest = useRef({ lines, gate, keep, setLineOpen, keymap });
+  latest.current = { lines, gate, keep, setLineOpen, keymap };
   useEffect(
     () =>
       registerTakesMenuSection({
@@ -382,6 +382,7 @@ export function EditingBody(props: EditingBodyProps) {
         show: (line) => latest.current.setLineOpen(line.id, true),
         keep: (line, take) => void latest.current.keep.keep(line, take),
         gate: () => latest.current.gate,
+        keymap: () => latest.current.keymap,
       }),
     [],
   );
@@ -413,7 +414,7 @@ export function EditingBody(props: EditingBodyProps) {
             <SelectionActionButton
               icon="showTakes"
               label="Takes of this line"
-              hint="Takes of this line (T)"
+              command="editing.takes.next"
               onClick={() => latest.current.setLineOpen(line.id, true)}
             />
           );
@@ -544,11 +545,13 @@ export function EditingBody(props: EditingBodyProps) {
   };
   const cursorItem = state.cursor ? doc.items[doc.index.get(state.cursor) ?? -1] : undefined;
   const cursorOnFlag = cursorItem !== undefined && flagged(doc).some((x) => x.key === cursorItem.key);
+  // The takes key the Enter hint names: the next take's, or the previous take's while that is all there is.
+  const takesKey = commandKey(keymap, 'editing.takes.next').label || commandKey(keymap, 'editing.takes.prev').label;
   const hints = editingKeyHints(
     keymap,
     editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused' ? cut.plan.reason : null).map((h) => {
       if (h.id === 'editing.strip' && !stripFits) return { ...h, label: 'Timeline drawer' };
-      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag }) };
+      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag, takesKey }) };
       return h;
     }),
   );
@@ -635,6 +638,14 @@ export function EditingBody(props: EditingBodyProps) {
                 <>
                   <SavedProjectChip />
                   {chapterLink.indicator}
+                  <NoAudioMark
+                    audio={read.audio}
+                    chapterName={chapterName}
+                    daw={dawName}
+                    onReread={reread}
+                    rereading={rereading}
+                    save={canSaveFromApp(caps) ? save : undefined}
+                  />
                 </>
               }
               strip={panels.strip}
@@ -645,15 +656,6 @@ export function EditingBody(props: EditingBodyProps) {
               dawTools
               checkRecording={checkRecording}
               checkReason={checkRecordingsReason(read.audio)}
-            />
-            {/* Under the header, so the title stays where it is on every state (XED-7). */}
-            <NoAudioBanner
-              audio={read.audio}
-              chapterName={chapterName}
-              daw={dawName}
-              onReread={reread}
-              rereading={rereading}
-              save={canSaveFromApp(caps) ? save : undefined}
             />
             <ScriptHost box={scriptBox} root={root}>
               {doc.paras.length ? (
@@ -676,7 +678,6 @@ export function EditingBody(props: EditingBodyProps) {
               )}
             </ScriptHost>
             {panels.strip.open && stripFits ? <TimelineStrip {...stripProps} /> : null}
-            {cut.plan?.kind === 'refused' ? <EditOffNotice reason={cut.plan.reason} /> : null}
             {doc.paras.length ? (
               <WaveDock
                 chapterId={chapterId}

@@ -21,10 +21,11 @@ import type { ChapterLinks } from './useChapterLinks';
 import type { ManuscriptChapter, TrackHead, TrackMapping } from '../../types';
 import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { addressPath } from '../../navigation/address';
-import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
-import { childNames, destinationFor, tracksNotReadWhy } from './destination';
+import { createdSentence, destinationFor, tracksNotReadWhy } from './destination';
+import { useDawCapabilities } from '../../hooks/useDawCapabilities';
+import { dawNameOf } from './ShowInDaw';
 import { linkStateLabel, NOT_SAVED_YET, uncheckedList, uncheckedPhrase, type Unchecked } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
@@ -84,6 +85,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();
   const folders = useVoiceLayout() === 'folders';
   const { setup } = useVoiceSetup();
+  // The DAW the created toast names, by the sentence the Booth says it in (#4115).
+  const dawName = dawNameOf(useDawCapabilities().caps);
   // Checked again whenever a link changes: a chapter linked to a track inside another chapter's folder is the case it reports (#2838).
   const nesting = useChapterFolders({ revision: linksKey(mappings), notify });
   // Nothing to link before a manuscript is imported: the mapping is scoped to a document.
@@ -100,7 +103,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
           return;
         }
         live?.refresh();
-        notify(createdSentence(result, chapterName(chapter, 'short')), 'info');
+        notify(createdSentence(result, dawName), 'info');
       },
       (reason: unknown) => notify(linkFailureSentence('create', reason), 'error'),
     );
@@ -230,17 +233,6 @@ export function recheckSentence(
   const linked = `${who} is linked to ${quoted(found.name, place)} (${what})`;
   if (how === 'live') return `${linked}. Nothing changed.`;
   return how === 'saved' ? `${linked}, as the saved project has it.` : `${linked}.`;
-}
-
-/** The done toast: what the DAW made, named as it was given (a folder with the Narrator, and the voices and Extras it was made with), that it is not saved yet, and what is left when the create was partly done. */
-export function createdSentence(result: Extract<ChapterTrackCreateResult, { outcome: 'created' }>, short: string): string {
-  const named = childNames(result);
-  const rest = result.message ? ` ${result.message}` : '';
-  const who = isolatedIfRtl(short);
-  const made = isolatedIfRtl(trackName(result.track.name, result.track.index));
-  return result.voice
-    ? `Created the folder “${made}” with ${named ? `${named} tracks` : `a ${isolatedIfRtl(result.voice.name)} track`} and linked ${who} to it. Save the project to keep it.${rest}`
-    : `Created the track “${made}” and linked ${who} to it. Save the project to keep it.${rest}`;
 }
 
 /** How long a Cancel or Clear keeps its note of where focus goes: a Clear waits for the host to answer, and a slow answer is no reason to leave focus on the page. */

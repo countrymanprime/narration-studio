@@ -91,6 +91,19 @@ for (const size of [
       await expect.poll(() => inSight(page)).toBe(true);
     });
 
+    // The wheel stops the script following the voice; a key in the same breath, before the page has drawn that, must still bring the cursor back.
+    test('Editing brings the cursor back at a key pressed in the same moment as the wheel that left it', async ({ page }) => {
+      await open(page, 0.05);
+      await page.keyboard.press('Space');
+      await expect(page.getByRole('button', { name: /^Pause/ }).first()).toBeVisible();
+      await script(page).evaluate((box) => {
+        box.scrollTop += 1500;
+        box.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1500 }));
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+      });
+      await expect.poll(() => inSight(page)).toBe(true);
+    });
+
     test('Editing keeps up with a held arrow and a selection with Shift', async ({ page }) => {
       await open(page, 0.4);
       for (let press = 0; press < 150; press += 1) await page.keyboard.down('ArrowRight');

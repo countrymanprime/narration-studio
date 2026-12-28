@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { USER_DICTIONARY_SOURCE, type PronunciationCandidateRow, type PronunciationCandidates as Answer } from '../../../api/contracts/pronunciationSources';
 import { hearNameAction } from '../../../icons.catalog';
@@ -16,7 +16,7 @@ import { useRowRemoval } from '../../../hooks/useRowRemoval';
 const NEEDS_VOICE = 'The preview voice is not installed yet. Open a name in the Story Bible and press play to install it.';
 
 /** The read's state and answer; `retry` asks every source again (the Check again of a failed read). */
-export type CandidatesView = { status: 'idle' | 'loading' | 'ready' | 'error'; answer: Answer; retry: () => void };
+export type CandidatesView = { status: 'idle' | 'loading' | 'ready' | 'error'; answer: Answer; retry: () => Promise<void> };
 
 const NONE: Answer = { candidates: [], misses: [] };
 
@@ -30,37 +30,57 @@ export function usePronunciationCandidates(word: string, enabled = true): Candid
   const [view, setView] = useState<Omit<CandidatesView, 'retry'>>({ status: 'idle', answer: NONE });
   const [failure, setFailure] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  // A Check again of a failed read: the view stays failed until it answers, so what was pressed stays on the page with the keyboard.
+  const waiting = useRef<() => void>(undefined);
   useEffect(() => subscribeUserDictionaryChanged(() => setNonce((n) => n + 1)), []);
   useEffect(() => {
     if (!enabled || !word.trim()) return;
     let live = true;
-    setView((prior) => ({ status: 'loading', answer: prior.answer }));
+    setView((prior) => ({ status: waiting.current ? prior.status : 'loading', answer: prior.answer }));
+    const answered = (failed: boolean) => {
+      const done = waiting.current;
+      waiting.current = undefined;
+      if (!done) return;
+      // A Retry that fails in the same words changes nothing, so it is said again.
+      if (failed) sayAgain.current?.();
+      done();
+    };
     port.pronunciationCandidates(word).then(
       (answer) => {
         if (!live) return;
         setFailure(null);
         setView({ status: 'ready', answer });
+        answered(false);
       },
       (error: unknown) => {
         if (!live) return;
         setFailure(apiErrorMessage(error));
         setView({ status: 'error', answer: NONE });
+        answered(true);
       },
     );
     return () => {
       live = false;
     };
   }, [port, word, enabled, nonce]);
-  const retry = useCallback(() => setNonce((n) => n + 1), []);
+  const retry = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiting.current = resolve;
+        setNonce((n) => n + 1);
+      }),
+    [],
+  );
   // Reading changes nothing, so the failure's toast offers Retry (#2919); it goes once a read answers.
-  useErrorToast(failure, retry);
+  const sayAgain = useRef<() => void>(undefined);
+  sayAgain.current = useErrorToast(failure && `The dictionaries could not be read: ${failure}`, () => void retry());
   return { ...view, retry };
 }
 
 /** Said in place of the list when the read failed (the toast said why): Check again reads every source again. */
 export function CandidatesCheckAgain({ view }: { view: CandidatesView }) {
   return (
-    <Button variant="secondary" size="sm" onClick={view.retry}>
+    <Button variant="secondary" size="sm" onClick={() => void view.retry()}>
       Check again
     </Button>
   );

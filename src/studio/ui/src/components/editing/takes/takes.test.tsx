@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { defaultKeymap } from '../../../input/keymap';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { useRef, useState } from 'react';
@@ -427,7 +428,7 @@ describe('menu-section-offers-the-takes', () => {
     const passage = measuredPassage();
     const keep = vi.fn();
     const show = vi.fn();
-    const remove = registerTakesMenuSection({ passageOf: () => passage, show, keep, gate: () => ({ ok: true }) });
+    const remove = registerTakesMenuSection({ keymap: () => defaultKeymap(), passageOf: () => passage, show, keep, gate: () => ({ ok: true }) });
     const items = buildWordMenu(selection()).groups.flat();
     remove();
     expect(items.map((i) => i.label)).toEqual(['Show takes of this line', 'Keep T-7 (active)', 'Keep T-8', 'Keep T-9']);
@@ -440,6 +441,7 @@ describe('menu-section-offers-the-takes', () => {
   });
   it('is off with the DAW’s reason when it cannot, and offers no Keep on a line with one take', () => {
     const remove = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
       passageOf: () => measuredPassage(),
       show: () => {},
       keep: () => {},
@@ -448,7 +450,13 @@ describe('menu-section-offers-the-takes', () => {
     const items = buildWordMenu(selection()).groups.flat();
     remove();
     expect(items.filter((i) => i.key.startsWith('keep-take')).every((i) => i.unavailable === 'REAPER is not running.')).toBe(true);
-    const removeOne = registerTakesMenuSection({ passageOf: () => singleTakePassage(), show: () => {}, keep: () => {}, gate: () => ({ ok: true }) });
+    const removeOne = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
+      passageOf: () => singleTakePassage(),
+      show: () => {},
+      keep: () => {},
+      gate: () => ({ ok: true }),
+    });
     const one = buildWordMenu(selection()).groups.flat();
     expect(one.some((i) => i.key.startsWith('keep-take'))).toBe(false);
     expect(one.some((i) => i.key === 'show-takes')).toBe(true);
@@ -554,12 +562,12 @@ describe('compare-the-takes-of-a-line', () => {
     expect(a.value).toBe('t-9');
     fireEvent.change(screen.getByRole('combobox', { name: 'Second take to compare' }), { target: { value: 't-9' } });
     expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-disabled')).toBe('true');
-    expect(document.querySelector('[data-compare-note]')!.textContent).toContain('Pick two different takes');
+    expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-description')).toBe('Pick two different takes.');
   });
 
   it('shows the level note when the two takes were recorded at different levels', () => {
     openTakes(unevenPassage());
-    expect(document.querySelector('[data-compare-level]')!.textContent).toMatch(/3\.0 dB apart/);
+    expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-description')).toMatch(/3\.0 dB apart/);
   });
 
   it('Stop and Escape stop the comparison, and a DAW that cannot play a take says why', async () => {
@@ -604,16 +612,18 @@ describe('compare-the-takes-of-a-line', () => {
   });
 
   it('a take that cannot be heard is skipped by Play every take and refuses A then B with its reason', () => {
+    const toast = vi.spyOn(overlay, 'toast');
     openTakes(partlyMeasuredPassage());
     fireEvent.click(screen.getByRole('button', { name: 'Play every take' }));
     endPlay();
     expect(played).toEqual(['t-7.wav:12+8', 't-8.wav:12+8']);
     endPlay();
     expect(played).toHaveLength(2);
-    expect(document.querySelector('[data-compare-note]')!.textContent).toContain('T-9: This take cannot be heard.');
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('T-9: This take cannot be heard.'), expect.anything());
     fireEvent.change(screen.getByRole('combobox', { name: 'Second take to compare' }), { target: { value: 't-9' } });
     expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-disabled')).toBe('true');
-    expect(document.querySelector('[data-compare-note]')!.textContent).toContain('This take cannot be heard.');
+    expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-description')).toContain('This take cannot be heard.');
+    toast.mockRestore();
   });
 });
 

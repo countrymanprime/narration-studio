@@ -115,7 +115,7 @@ export const FooterFiguresStale: Story = {
   beforeEach: footer({ id: 'prep-status', node: <PrepStatus state="stale" /> }),
   render: () => <Frame passage={measuredPassage()} narrow />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('status').textContent).toMatch(/could not be measured again/);
+    await expect(canvasElement.querySelector('[data-prep-status="stale"]')?.textContent).toBe('Figures not measured');
   },
 };
 

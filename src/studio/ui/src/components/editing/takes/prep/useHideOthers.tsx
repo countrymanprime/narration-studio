@@ -1,3 +1,4 @@
+import { menuKey, useKeymapInView } from '../../../../input/commandKey';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawResult } from '../../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../../api/errorMessage';
@@ -153,8 +154,9 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
     [kept, hidden, hideOthers],
   );
 
-  const latest = useRef({ toggle, hideOthers, current, passageOf, othersOf, gate, kept, hidden, revealed });
-  latest.current = { toggle, hideOthers, current, passageOf, othersOf, gate, kept, hidden, revealed };
+  const keymap = useKeymapInView();
+  const latest = useRef({ toggle, hideOthers, current, passageOf, othersOf, gate, kept, hidden, revealed, keymap });
+  latest.current = { toggle, hideOthers, current, passageOf, othersOf, gate, kept, hidden, revealed, keymap };
 
   useEffect(() => {
     const offHide = registerTakeControl({
@@ -190,7 +192,15 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
         if (!hiding && hiddenCount === 0) return [];
         const label = hiding ? 'Hide the other takes' : `${l.revealed[passage.id] ? 'Put away' : 'Look at'} the hidden takes`;
         const off = hiding ? reasonToHold(l.gate, l.kept[passage.id]) : undefined;
-        return [{ key: 'hide-others', label, shortcut: ['H'], ...(off !== undefined ? { unavailable: off } : {}), onSelect: () => void l.toggle(passage) }];
+        return [
+          {
+            key: 'hide-others',
+            label,
+            ...menuKey(l.keymap, 'editing.hide-others'),
+            ...(off !== undefined ? { unavailable: off } : {}),
+            onSelect: () => void l.toggle(passage),
+          },
+        ];
       },
     });
     return () => {

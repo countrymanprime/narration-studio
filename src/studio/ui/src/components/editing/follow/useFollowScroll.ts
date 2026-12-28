@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type { ScriptPlayback } from '../bar/useScriptPlayback';
 import { useEditingPage } from '../script/EditingPageState';
 import { FOLLOWING_ATTRIBUTE } from '../script/useOpenAtWord';
@@ -45,7 +46,9 @@ export function useFollowScroll(root: RefObject<HTMLElement | null>, playback: P
     const byHand = (e: Event): void => {
       if (!inScript(e) || !live.current.playing) return;
       if (e instanceof KeyboardEvent && e.key !== 'PageUp' && e.key !== 'PageDown') return;
-      live.current.setFollow(false);
+      // Drawn now, not in React's own time: a move by key pressed right behind the wheel would still find the script following, and leave its word
+      // out of sight (`useWordInSight`).
+      flushSync(() => live.current.setFollow(false));
     };
     const kinds = ['wheel', 'touchmove', 'keydown'] as const;
     for (const k of kinds) node.addEventListener(k, byHand, { passive: true });

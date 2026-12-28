@@ -22,7 +22,15 @@ export function BackupsTab({ chapterId, chapterName, total, journal }: BackupsTa
   const restore = (id: string) => void backups.restore(id);
   return (
     <div className="flex flex-col gap-4">
-      <BackupsList list={backups.list} gate={backups.gate} missing={backups.missing} selectedId={current?.id ?? null} onSelect={setPick} onRestore={restore} />
+      <BackupsList
+        list={backups.list}
+        gate={backups.gate}
+        missing={backups.missing}
+        selectedId={current?.id ?? null}
+        onSelect={setPick}
+        onRestore={restore}
+        reread={backups.reread}
+      />
       <BackupsInspector settings={settings} gate={backups.gate} backup={current} chapterName={chapterName} total={total} onRestore={restore} />
     </div>
   );

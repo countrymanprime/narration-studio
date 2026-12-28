@@ -63,7 +63,7 @@ const OR_AND = [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken
  * return (they decide inside themselves, or their words alone say it). An exported component every returned element of which carries an
  * error mark is found by `knownComponents` without a list.
  */
-const NOTICE_COMPONENTS = ['ReadNotice', 'EditOffNotice', 'ChapterLinkNotice', 'NoAudioBanner', 'LinkProblem', 'PrepStatus'];
+const NOTICE_COMPONENTS = ['ReadNotice', 'ChapterLinkNotice', 'LinkProblem'];
 /** Badges are a fixed cue in a row or a header, not a line of text (frontend-primitives rule 7, "a badge with a tooltip"). */
 const BADGES = new Set(['StatusBadge', 'HeaderChip', 'KindChip', 'Pill']);
 /** Screens that replace a whole page or route on a failed read, by design (design-system.md#errors). */
@@ -78,6 +78,8 @@ export interface KnownComponents {
   notices: ReadonlySet<string>;
   /** Exported components every use of which is drawn in an overlay. */
   drawnInOverlay: ReadonlySet<string>;
+  /** Exported components that draw their `{children}` only inside a popover (`OutputControls`). */
+  childrenInPopover?: ReadonlySet<string>;
 }
 /** The names the guard knows without reading other files. */
 const BUILT_IN: KnownComponents = { overlays: OVERLAY_TAGS, notices: new Set(NOTICE_COMPONENTS), drawnInOverlay: new Set() };
@@ -649,10 +651,25 @@ function inOverlayElement(node: ts.Node, known: KnownComponents): boolean {
     else if (isJsx(up)) {
       const tag = tagName(up);
       if (isOverlay(up, known) && (CHILDREN_IN_PAGE.has(tag) ? viaAttribute : !(viaAttribute && NOT_MODAL.has(tag)))) return true;
+      if (!viaAttribute && known.childrenInPopover?.has(tag)) return true;
       viaAttribute = false;
     } else if (isOverlayOpen(up)) return true;
   }
   return false;
+}
+
+/**
+ * The component draws `{children}`, and only inside a `<Popover>`: what a caller puts between its tags is drawn there. Only a popover, since
+ * a slide-over's body is in scope and it too is built from overlay parts.
+ */
+function childrenOnlyInPopover(body: ts.Node): boolean {
+  const drawn: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxExpression(node) && node.expression && lastName(node.expression) === 'children' && !ts.isJsxAttribute(node.parent)) drawn.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return drawn.length > 0 && drawn.every((node) => under(node, (el) => tagName(el) === 'Popover'));
 }
 
 /**
@@ -665,7 +682,12 @@ function inOverlayElement(node: ts.Node, known: KnownComponents): boolean {
  * nothing new is learnt. A name two files declare is not learnt.
  */
 export function knownComponents(files: { file: string; text: string }[]): KnownComponents {
-  const known = { overlays: new Set(OVERLAY_TAGS), notices: new Set(NOTICE_COMPONENTS), drawnInOverlay: new Set<string>() };
+  const known = {
+    overlays: new Set(OVERLAY_TAGS),
+    notices: new Set(NOTICE_COMPONENTS),
+    drawnInOverlay: new Set<string>(),
+    childrenInPopover: new Set<string>(),
+  };
   const parsed = files.map(({ file, text }) => {
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     return { sf, comps: components(sf) };
@@ -691,6 +713,9 @@ export function knownComponents(files: { file: string; text: string }[]): KnownC
   learn(modals, (roots) => roots.every((r) => modals.has(tagName(r))));
   for (const name of modals) known.overlays.add(name);
   learn(known.notices, (roots) => roots.every((r) => errorMark(r, false, true) !== undefined || known.notices.has(tagName(r))));
+
+  for (const { comps } of parsed)
+    for (const [name, c] of comps) if (c.exported && declared.get(name) === 1 && childrenOnlyInPopover(c.body)) known.childrenInPopover.add(name);
 
   const names = new Set(exported.map(({ name }) => name));
   const uses = new Map<string, { node: Jsx; at: (typeof parsed)[number] }[]>();

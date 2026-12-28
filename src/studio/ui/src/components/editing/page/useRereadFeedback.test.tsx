@@ -7,8 +7,8 @@ import { REREAD_GIVES_UP_MS, useRereadFeedback } from './useRereadFeedback';
 
 // Owner rule: a button never does nothing or looks like it does nothing. Read again is pending until the read comes back, and says so when it found nothing.
 
-const read = (kind: 'ready' | 'empty' | 'unreadable' | 'reading'): ChapterRead =>
-  ({ audio: kind === 'unreadable' ? { kind, reason: 'The tracks could not be read: REAPER did not answer.' } : { kind } }) as ChapterRead;
+const read = (kind: 'ready' | 'empty' | 'unreadable' | 'reading', told = true): ChapterRead =>
+  ({ audio: kind === 'unreadable' ? { kind, reason: 'The tracks could not be read: REAPER did not answer.', told } : { kind } }) as ChapterRead;
 
 describe('useRereadFeedback', () => {
   it('is pending from the press until the page reads again, then says there is still no audio', () => {
@@ -34,6 +34,16 @@ describe('useRereadFeedback', () => {
     expect(result.current.rereading).toBe(false);
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith('The tracks could not be read: REAPER did not answer.');
+    toast.mockRestore();
+  });
+
+  it('leaves a reason no toast had said to the header’s mark, so one failure is one message', () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
+    const { result, rerender } = renderHook(({ r }) => useRereadFeedback(r, 'Chapter One', vi.fn()), { initialProps: { r: read('unreadable', false) } });
+    act(() => result.current.reread());
+    rerender({ r: read('unreadable', false) });
+    expect(result.current.rereading).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
     toast.mockRestore();
   });
 

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { KeymapContext } from '../../input/commandKey';
+import { defaultKeymap, keymapFromBindings } from '../../input/keymap';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,11 +23,13 @@ afterEach(cleanup);
 const add = (label: string, daw = false, touches = [label]) =>
   journal.act({ label, touches, daw, run: async () => ({ ok: true, value: 1 }), undo: async () => ({ ok: true, value: 1 }) });
 
-const mount = async () => {
+const mount = async (keymap = defaultKeymap()) => {
   render(
-    <OverlayProvider service={service}>
-      <button>Opener</button>
-    </OverlayProvider>,
+    <KeymapContext.Provider value={keymap}>
+      <OverlayProvider service={service}>
+        <button>Opener</button>
+      </OverlayProvider>
+    </KeymapContext.Provider>,
   );
   const opener = screen.getByRole('button', { name: 'Opener' });
   opener.focus();
@@ -89,6 +93,16 @@ describe('HistoryPanel', () => {
   });
 
   // Alignment audit R4SM-19, XSL-13: the empty sentence comes first, the key hint after it, in key caps.
+  it.each([
+    ['another key', ['Alt+KeyU'], ['Alt', 'U']],
+    ['no key', [], []],
+  ])('draws the key Undo has now, with %s', async (_case, keys, caps) => {
+    const { dialog } = await mount(keymapFromBindings({ 'undo.last': keys }));
+    await within(dialog).findByText('Nothing to undo yet.');
+    const hint = within(dialog).queryByText('undoes the newest change');
+    expect([...(hint?.querySelectorAll('kbd') ?? [])].map((cap) => cap.textContent)).toEqual(caps);
+  });
+
   it('says it is empty before the key hint, which draws Ctrl Z as key caps', async () => {
     const { dialog } = await mount();
     const empty = await within(dialog).findByText('Nothing to undo yet.');

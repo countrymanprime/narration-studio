@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Ticking entries in the Story Bible's list and deleting them together (#3662): what the bar and the question say, what is asked of the host, and what is said after.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -13,9 +13,8 @@ import { Guide } from './Guide';
 
 afterEach(cleanup);
 
-async function mount() {
+async function mount(api = createMockApi()) {
   window.localStorage.clear();
-  const api = createMockApi();
   const notify = vi.fn();
   render(
     <MemoryRouter initialEntries={['/story-bible']}>
@@ -177,5 +176,25 @@ describe('ticking entries to delete them together', () => {
         .find((r) => rowName(r) === 'Hatter')!
         .getAttribute('aria-current'),
     ).not.toBe('true');
+  });
+
+  // #4972: a delete of other entries holds the question; when it ends, the question stays, since what it asks has not been done.
+  it('keeps the question of another entry when an earlier delete ends', async () => {
+    const { api } = await mount();
+    let answer: () => void = () => {};
+    const del = vi.spyOn(api, 'guideDelete').mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(undefined as never))));
+    tick('Alice');
+    fireEvent.click(deleteButton());
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete 1 entry' }));
+    cleanup();
+    await mount(api);
+    tick('Hatter');
+    fireEvent.click(deleteButton());
+    const question = await screen.findByRole('alertdialog');
+    expect(question.textContent).toContain('Another deletion is still running.');
+    await act(async () => answer());
+    expect(screen.queryByRole('alertdialog')).not.toBeNull();
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete 1 entry' }));
+    await waitFor(() => expect(del).toHaveBeenCalledTimes(2));
   });
 });

@@ -251,7 +251,8 @@ function Recorder({
     <div
       ref={box}
       tabIndex={-1}
-      className="rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+      // A pixel of scroll margin: the scroll that brings the box in lands on a whole pixel, which can leave a fraction of it outside.
+      className="scroll-my-px rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
       {...{ [GESTURE_RECORDER_ATTRIBUTE]: '' }}
     >
       <InsetCard role="group" aria-label={`Change "${command.label}"`} tone="accent" fill className="mt-3">

@@ -132,7 +132,7 @@ describe('Choose in the DAW', () => {
     };
     mount({ chooseFxForRange: async (r) => (chose.push(r), no) });
     await start();
-    expect(toast).toHaveBeenCalledWith('REAPER is recording. Stop recording first.', { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith('The DAW’s FX window was not opened: REAPER is recording. Stop recording first.', { tone: 'error' });
     expect(fx.chooser.state.phase).toBe('idle');
     cleanup();
     chose = [];
@@ -152,13 +152,30 @@ describe('Choose in the DAW', () => {
       },
     });
     await start();
-    await waitFor(() => expect(fx.chooser.state).toMatchObject({ phase: 'choosing', problem: 'no answer' }));
+    await waitFor(() => expect(fx.chooser.state).toMatchObject({ phase: 'choosing', problem: 'What is chosen in the DAW could not be read: no answer' }));
     fail = false;
     const before = reads;
     await act(async () => fx.chooser.check());
     await flush();
     expect(reads).toBeGreaterThan(before);
     expect(fx.chooser.state).toMatchObject({ phase: 'choosing', problem: '' });
+  });
+
+  it('a Keep it that failed stays said while the DAW is read, and is not tried again by itself', async () => {
+    let tries = 0;
+    log.editingWordFxRecord = async () => {
+      tries++;
+      throw new Error('The record could not be written.');
+    };
+    mount({ chosenFxForRange: async () => (reads++, { ...FX_CHOSEN, chainOpen: false }) });
+    await start();
+    await waitFor(() => expect(fx.chooser.state).toMatchObject({ phase: 'choosing', stepFailed: true }));
+    const before = reads;
+    await act(async () => fx.chooser.check());
+    await flush();
+    expect(reads).toBeGreaterThan(before);
+    expect(fx.chooser.state.phase === 'choosing' && fx.chooser.state.problem).toBeTruthy();
+    expect(tries).toBe(1);
   });
 
   it('words across two paragraphs are refused before the DAW is asked', async () => {

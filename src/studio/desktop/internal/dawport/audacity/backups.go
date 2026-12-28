@@ -63,9 +63,9 @@ const (
 	messageBackupNoAudio    = "There is no audio there to back up in Audacity."
 	messageBackupTableFull  = "The Audacity backups table is full. Remove old backups, then try again."
 	messageNoBackup         = "Audacity has no backup with that id."
-	messageBackupTrackGone  = "The backup's track is no longer in the Audacity project, so nothing was restored."
-	messageBackupSourceGone = "The track this backup came from is no longer in the Audacity project, so nothing was restored."
-	messageBackupTwoBackups = "More than one Audacity track has the backup's name, so nothing was restored."
+	messageBackupTrackGone  = "The backup's track is no longer in the Audacity project."
+	messageBackupSourceGone = "The track this backup came from is no longer in the Audacity project."
+	messageBackupTwoBackups = "More than one Audacity track has the backup's name."
 	// messageRestoreNotRecorded follows a restore whose audio went back but whose row could not be stamped.
 	messageRestoreNotRecorded = "The backups list could not record when it was put back."
 )
