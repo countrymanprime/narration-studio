@@ -139,3 +139,27 @@ test('Undo of a speaker change shows the line as it looked at first', async ({ p
   await page.keyboard.press('Control+z');
   await expect.poll(seen).toEqual(first);
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [360, 500],
+] as const) {
+  test(`focus goes back to the speaker chip after the phrase menu opened the picker at ${width}x${height}`, async ({ page }) => {
+    await openScript(page, width, height);
+    const fromMenu = async () => {
+      await page.locator('[data-ph]').first().click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /^Speaker:/ }).click();
+      await expect(search(page)).toBeFocused();
+    };
+    await fromMenu();
+    await page.keyboard.press('Escape');
+    await expect(speakerPicker(page)).toBeHidden();
+    await expect(speakerChip(page)).toBeFocused();
+
+    await fromMenu();
+    await page.keyboard.press('Enter');
+    await expect(speakerPicker(page)).toBeHidden();
+    await expect(speakerChip(page)).toHaveAttribute('data-state', 'confirmed');
+    await expect(speakerChip(page)).toBeFocused();
+  });
+}

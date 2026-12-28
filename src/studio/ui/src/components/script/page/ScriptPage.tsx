@@ -273,7 +273,7 @@ function ScriptWorkspace({
   const hints = useMemo(() => scriptKeyHints(keymap, words), [keymap, words]);
   const [composing, setComposing] = useState<{ type: string; selection: ReaderSelection } | null>(null);
   const [definingMarks, setDefiningMarks] = useState(false);
-  const [picking, setPicking] = useState<{ cueId: string; anchor: DOMRect } | null>(null);
+  const [picking, setPicking] = useState<{ cueId: string; anchor: DOMRect; returnTo?: Element | null } | null>(null);
   const [fillingIn, setFillingIn] = useState(false);
   const [place, setPlace] = useState<BookmarkPlace>(NO_PLACE);
   const [editAfterAdd, setEditAfterAdd] = useState<string | null>(null);
@@ -619,7 +619,7 @@ function ScriptWorkspace({
     goToChapter,
     composeMark: (type, picked) => setComposing({ type, selection: picked }),
     recordFromHere,
-    pickSpeaker: (cueId, anchor) => setPicking({ cueId, anchor }),
+    pickSpeaker: (cueId, anchor, returnTo) => setPicking({ cueId, anchor, returnTo }),
     bookmarkHere: (picked) => void bookmarkAt({ chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start }),
     recordChapter:
       goToBooth &&
@@ -938,7 +938,7 @@ function ScriptWorkspace({
       )}
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}
       {picking && picker && (
-        <SpeakerLayer anchor={picking.anchor} onClose={() => setPicking(null)}>
+        <SpeakerLayer anchor={picking.anchor} returnTo={picking.returnTo} onClose={() => setPicking(null)}>
           <SpeakerPickList
             id="script-speakers"
             speakers={picker.names}

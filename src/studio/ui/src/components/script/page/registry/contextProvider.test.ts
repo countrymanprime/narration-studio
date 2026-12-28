@@ -153,7 +153,7 @@ describe('context-provider-matches-the-targets', () => {
     const items = provider.items(dom(html('', 'unknown')));
     expect(items[0]!.label).toBe('Speaker: not set…');
     items[0]!.onSelect();
-    expect(pickSpeaker).toHaveBeenCalledWith('q1', expect.anything());
+    expect(pickSpeaker).toHaveBeenCalledWith('q1', expect.anything(), null);
     expect(
       build()
         .provider.items(dom(html('', 'unknown')))

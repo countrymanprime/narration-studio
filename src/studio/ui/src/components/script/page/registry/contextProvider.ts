@@ -54,7 +54,7 @@ export type MenuHandlers = {
   recordFromHere?: (selection: ReaderSelection) => void;
   recordChapter?: (chapterId: string) => void;
   /** Opens the speaker picker for a quoted phrase's cue, at the phrase. */
-  pickSpeaker?: (cueId: string, anchor: DOMRect) => void;
+  pickSpeaker?: (cueId: string, anchor: DOMRect, chip?: Element | null) => void;
 };
 
 type MenuLists = {
@@ -149,7 +149,16 @@ function lineItems(target: Element, deps: ScriptMenuDeps): ContextMenuItem[] {
   if (phrase && pickSpeaker) {
     const speaker = lists.entries.find((row) => row.id === phrase.dataset.spk);
     const name = speaker ? `${speaker.canonical_name}${phrase.dataset.state === 'suggested' ? ' (suggested)' : ''}` : 'not set';
-    out.push(item('speaker', `Speaker: ${name}…`, () => pickSpeaker(phrase.dataset.ph as string, phrase.getBoundingClientRect())));
+    out.push(
+      item('speaker', `Speaker: ${name}…`, () =>
+        // The phrase's chip gets the keyboard back when the picker closes (#3952).
+        pickSpeaker(
+          phrase.dataset.ph as string,
+          phrase.getBoundingClientRect(),
+          phrase.ownerDocument.querySelector(`[data-chip="${CSS.escape(phrase.dataset.ph as string)}"]`),
+        ),
+      ),
+    );
   }
   const mark = lists.marks.find((row) => row.id === attr(target, TARGETS.mark, 'data-a'));
   const entry = lists.entries.find((row) => row.id === attr(target, TARGETS.name, 'data-ent'));

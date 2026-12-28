@@ -61,6 +61,7 @@ function keepTab(event: KeyboardEvent<HTMLElement>): void {
 export function Popover({
   trigger,
   anchor,
+  returnTo,
   label,
   describedBy,
   side = 'bottom',
@@ -117,6 +118,7 @@ export function Popover({
       // The trigger's own element (a `Button`, an `IconButton`), the same `render` pattern as `Menu` and `TooltipTarget`.
       trigger: ReactElement;
       anchor?: undefined;
+      returnTo?: undefined;
     }
   | {
       trigger?: undefined;
@@ -125,6 +127,8 @@ export function Popover({
       // keeps the side and place it opened at while its content changes size (a list that shrinks as the narrator types), and gives focus back to
       // what had it when the popup opened (the control pressed).
       anchor: DOMRect;
+      /** What gets the focus back instead, for an opener that had not the control focused: a right-click menu's item (#3952). */
+      returnTo?: Element | null;
     }
 )) {
   const popup = useRef<HTMLDivElement>(null);
@@ -173,7 +177,7 @@ export function Popover({
   // control that has focus as this one opens is read here, while rendering, before the content can take focus, and named as the place to return to.
   const isOpen = Boolean(anchor && open);
   const [opened, setOpened] = useState<{ open: boolean; by: Element | null }>({ open: false, by: null });
-  if (opened.open !== isOpen) setOpened({ open: isOpen, by: isOpen ? document.activeElement : opened.by });
+  if (opened.open !== isOpen) setOpened({ open: isOpen, by: isOpen ? (returnTo ?? document.activeElement) : opened.by });
   const backToOpener = () => (opened.by instanceof HTMLElement && opened.by.isConnected ? opened.by : true);
   // The bars fixed along the bottom of the page (the Booth's footer and its setup notice) count as the window's edge: a popup opened above them
   // stops short of them and scrolls inside itself rather than covering Record and the timer (alignment audit XBO-8). Their height is

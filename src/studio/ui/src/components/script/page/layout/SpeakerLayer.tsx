@@ -7,9 +7,30 @@ import { Popover } from '../../../primitives/Popover';
 
 const GAP = 6;
 
-export function SpeakerLayer({ anchor, onClose, children }: { anchor: DOMRect; onClose: () => void; children: ReactNode }) {
+export function SpeakerLayer({
+  anchor,
+  returnTo,
+  onClose,
+  children,
+}: {
+  anchor: DOMRect;
+  /** The chip, when something else opened the picker (the phrase's right-click menu). */
+  returnTo?: Element | null;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
-    <Popover anchor={anchor} label="Who says this" align="start" sideOffset={GAP} compact fitToWindow open onOpenChange={(open) => !open && onClose()}>
+    <Popover
+      anchor={anchor}
+      returnTo={returnTo}
+      label="Who says this"
+      align="start"
+      sideOffset={GAP}
+      compact
+      fitToWindow
+      open
+      onOpenChange={(open) => !open && onClose()}
+    >
       {children}
     </Popover>
   );
