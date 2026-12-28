@@ -87,21 +87,15 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
     { button: 'plain', name: `the recorder answers again after a take it started (${daw})`, text: backInDaw(daw, true) },
     { button: 'plain', name: `the recorder answers again after a take this window ended (${daw})`, text: backInDaw(daw, false) },
   ]),
-  // A track the narrator named after a chapter: held to the budget up to 26 characters; a longer name scrolls, which is the narrator's own text (`createdSentence`).
+  // What the DAW made and linked (`createdSentence`), which names no track or chapter.
   ...(['REAPER', 'Audacity'] as const).flatMap((daw): BoothToastSentence[] => [
-    { button: 'plain', name: `a track was made and linked (${daw}, a 26-character name)`, text: createdSentence({ track: { name: 'x'.repeat(26) } }, daw) },
+    { button: 'plain', name: `a track was made and linked (${daw})`, text: createdSentence({ track: { name: 'Opening' } }, daw) },
     {
       button: 'plain',
-      name: `a folder was made and linked (${daw}, a 26-character name)`,
-      text: createdSentence({ track: { name: 'x'.repeat(26) }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, daw),
+      name: `a folder was made and linked (${daw})`,
+      text: createdSentence({ track: { name: 'Opening' }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, daw),
     },
   ]),
-  // The same with a right-to-left name: the two isolate controls round it draw nothing and are not counted (#4113).
-  {
-    button: 'plain',
-    name: 'a track was made and linked (a right-to-left 26-character name)',
-    text: createdSentence({ track: { name: '\u0627'.repeat(26) } }, 'REAPER'),
-  },
   { button: 'plain', name: 'a press inside the start guard is ignored', text: START_GUARD_SENTENCE },
   { button: 'plain', name: 'a take key right after Keep recording is ignored', text: KEEP_HOLD_SENTENCE },
   { button: 'plain', name: 'an Enter right after a choice is ignored during a take', text: PICK_HOLD_SENTENCE },
