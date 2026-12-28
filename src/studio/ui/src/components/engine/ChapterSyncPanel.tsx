@@ -1,6 +1,5 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
-import { useOwnToasts } from '../../hooks/useErrorToast';
 import { useApi } from '../../api/ApiContext';
 import { describeApiError } from '../../api/errorMessage';
 import { useChapterSync } from '../../hooks/useChapterSync';
@@ -8,7 +7,8 @@ import type { ChapterSyncPreview } from '../../api/contracts/chapterSync';
 import type { TrackMapping } from '../../api/contracts/chapterTrackMap';
 import type { TrackHead } from '../../types';
 import type { Notify } from '../primitives/Toast';
-import { retryAction } from '../primitives/Toast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
@@ -29,6 +29,9 @@ import {
   chapterSyncSummaryFacts,
   type ChapterSyncDaw,
 } from './chapterSyncText';
+
+/** After a Retry that worked the keyboard is on the first control of the card's own part, or on its on/off button when that has none. */
+const focusSync = focusWhatCameIn({ within: '[data-after-retry]' });
 
 /**
  * Chapter sync's own section of the engine panel the on/off state and last-sync summary, the Needs you list with an inline Link
@@ -65,28 +68,15 @@ export function ChapterSyncPanel({
   const [toggling, setToggling] = useState(false);
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [linkingChapterId, setLinkingChapterId] = useState('');
-  const ownToasts = useOwnToasts();
 
-  // Reading the preview changes nothing, so a failed read is an error toast with Retry (issue #2919).
-  const loadPreview = useCallback(async (): Promise<void> => {
-    try {
-      setPreview(await api.chapterSyncPreview());
-    } catch (error) {
-      if (ownToasts.alive.current)
-        notify(
-          describeApiError(error),
-          'error',
-          retryAction(() => void loadPreview()),
-          undefined,
-          undefined,
-          ownToasts.topic,
-        );
-    }
-  }, [api, notify, ownToasts]);
+  const { read: loadPreview, again: previewAgain } = useToldRead({ what: 'What chapter sync found', ask: () => api.chapterSyncPreview(), show: setPreview });
+  const on = state?.consent === 'on' && state.project === 'ready';
+  // Off, the card lists nothing, so it misses nothing.
+  const readAgain = useReadsMessage(on ? [previewAgain] : [], 'chapter sync');
 
   useEffect(() => {
-    if (state?.consent === 'on' && state.project === 'ready') void loadPreview();
-  }, [state?.consent, state?.project, state?.lastSync, loadPreview]);
+    if (on) void loadPreview();
+  }, [on, state?.lastSync, loadPreview]);
 
   const drawn = Boolean(state && state.project === 'ready' && state.consent !== 'undecided');
   const hasLayout = Boolean(layout);
@@ -161,19 +151,41 @@ export function ChapterSyncPanel({
     linked: state.counts.linked,
     daw,
   });
+  const bodyHasControl = Boolean(layout) || (preview?.needsYou.length ?? 0) > 0;
   const background = chapterSyncBackgroundWaitText(state.background, daw.daw);
 
   // One fact per row, label beside value (R3EN2-3): the status, when and from what it last synced, the links, background checks while they
   // wait, and the tracks it found that are not chapters, which used to be a second column under a rule.
   return (
-    <Panel title="Chapter sync" actions={toggleButton(false)}>
+    <Panel
+      title="Chapter sync"
+      actions={
+        <>
+          {/* Before the on/off button, which stays where it is. */}
+          {previewAgain.unread && (
+            <IconButton
+              ref={focusSync}
+              action="retry"
+              label="Read what chapter sync found again"
+              pending={previewAgain.busy}
+              onClick={() => void readAgain()}
+            />
+          )}
+          <span className="inline-flex" data-after-retry={bodyHasControl ? undefined : ''}>
+            {toggleButton(false)}
+          </span>
+        </>
+      }
+    >
       <SyncFacts
         rows={[
           { label: 'Status', value: <StatusBadge tone="success" label="On" /> },
-          ...(layout ? [{ label: 'Layout', value: layout }] : []),
+          ...(layout ? [{ label: 'Layout', value: <div data-after-retry="">{layout}</div> }] : []),
           { label: 'Last synced', value: facts.synced },
           { label: 'Links', value: facts.links },
           ...(background ? [{ label: 'Background checks', value: background }] : []),
+          // Never "none": the lists below were not read.
+          ...(!preview && previewAgain.unread ? [{ label: 'Needs you', value: 'Could not be read' }] : []),
           ...(notChapters ? [{ label: `Not chapters (${notChaptersCount})`, value: <span className="[overflow-wrap:anywhere]">{notChapters}</span> }] : []),
         ]}
       />
@@ -184,7 +196,7 @@ export function ChapterSyncPanel({
         </p>
       )}
       {preview && preview.needsYou.length > 0 && (
-        <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3">
+        <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3" data-after-retry="">
           <SectionLabel as="h3">Needs you ({preview.needsYou.length})</SectionLabel>
           {preview.needsYou.map((item) => {
             const fallback = item.best?.trackGuid ?? item.candidates[0]?.trackGuid ?? '';

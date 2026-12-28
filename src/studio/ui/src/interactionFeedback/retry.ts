@@ -298,13 +298,11 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/takes/split/useSplitDuplicate.tsx#2': no(RF),
   'src/components/editing/takes/split/useSplitDuplicate.tsx#3': no(RF),
   'src/components/editing/takes/split/useSplitDuplicate.tsx#4': no(RF),
-  'src/components/engine/ChapterSyncPanel.tsx#1': yes('The chapter sync preview read changes nothing; Retry reads it again.'),
+  'src/components/engine/ChapterSyncPanel.tsx#1': no(ED),
   'src/components/engine/ChapterSyncPanel.tsx#2': no(ED),
-  'src/components/engine/ChapterSyncPanel.tsx#3': no(ED),
   'src/components/engine/AddMarkers.tsx#1': no(BT),
   'src/components/proof/useNoteContextMenu.ts#1': no(BT),
   'src/components/engine/ShowInDaw.tsx#1': no(BT),
-  'src/components/engine/useMissingSpeakers.ts#1': yes('Reading the chapter text and the Story Bible changes nothing; Retry reads them again.'),
   'src/components/engine/NoTrackRow.tsx#1': no(ED),
   'src/components/engine/NoTrackRow.tsx#2': no(ED),
   'src/components/engine/NoTrackRow.tsx#3': no(ED),
@@ -323,9 +321,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'Moves tracks out of folders in REAPER (a DAW edit): a blind repeat could apply a move that half-happened again, and the folders are checked again after the failure, so Move them out is offered afresh from what REAPER holds now.',
   ),
   'src/components/engine/useVoiceTracks.ts#1': yes("The project's voice setup read changes nothing; Retry reads it again."),
-  'src/components/engine/useVoiceTracks.ts#2': yes('The Story Bible characters read for the voice setup changes nothing; Retry reads it again.'),
-  'src/components/engine/useVoiceTracks.ts#3': no(AU),
-  'src/components/engine/useVoiceTracks.ts#4': no(
+  'src/components/engine/useVoiceTracks.ts#2': no(AU),
+  'src/components/engine/useVoiceTracks.ts#3': no(
     'The re-read after a refused save failed, and the setup was put back to what it was before the save: the screen already shows the last saved value, so a repeat has nothing to restore.',
   ),
   'src/components/layout/LoadError.tsx#1': na(NA),
@@ -525,7 +522,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/stages/useStageRecommendations.ts#1': no(RF),
   'src/components/stages/useStageRecommendations.ts#2': no(ED),
   'src/components/storybible/useToldRead.ts#1': yes(
-    'A read of the entries, the suggestions, their sources, the scan state or the import prompts changes nothing; Retry reads it again.',
+    'A read of the entries, the suggestions, their sources, the scan state, the import prompts, or what the audio engine panel lists changes nothing; Retry reads it again.',
   ),
   'src/components/storybible/useBulkDelete.tsx#1': no(
     'The toast names how many went and why the first refusal; the ticks are cleared and the list re-read, so pressing Delete on what is left is the retry.',

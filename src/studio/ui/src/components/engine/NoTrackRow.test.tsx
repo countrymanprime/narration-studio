@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS } from '../../api/mockFixtures';
@@ -25,20 +26,25 @@ function show(props: Partial<Parameters<typeof NoTrackRow>[0]> = {}, arrange: (a
     <ApiProvider api={api}>
       <VoiceSetupProvider projectFolder="C:/Projects/Alice">
         <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={given.notify}>
-          <Table label="Voices">
-            <TableBody>
-              <NoTrackRow
-                chapterId={chapterId}
-                voices={VOICES}
-                choices={[VOICES[1]]}
-                characters={[{}]}
-                narrow={false}
-                recording={false}
-                {...given}
-                {...props}
-              />
-            </TableBody>
-          </Table>
+          <section>
+            <div data-after-retry="">
+              <button type="button">Chapter 1</button>
+            </div>
+            <Table label="Voices">
+              <TableBody>
+                <NoTrackRow
+                  chapterId={chapterId}
+                  voices={VOICES}
+                  choices={[VOICES[1]]}
+                  characters={[{}]}
+                  narrow={false}
+                  recording={false}
+                  {...given}
+                  {...props}
+                />
+              </TableBody>
+            </Table>
+          </section>
         </ChapterTrackStateProvider>
       </VoiceSetupProvider>
     </ApiProvider>,
@@ -192,5 +198,42 @@ describe('the Voices card\'s "No track" row', () => {
     await press(/^Add .*track/);
     expect(add).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /^Add .*track/ }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  // Issue #3850: a speaker who may have no track is never left unsaid.
+  it('says when it could not tell, with one Retry that reads all that failed and stays until it works', async () => {
+    let api!: ReturnType<typeof createMockApi>;
+    const run = vi.fn(() => Promise.resolve());
+    const charactersAgain = { what: 'The characters', unread: true, failure: { why: 'The Story Bible is busy.', at: 0 }, busy: false, run };
+    show({ charactersAgain }, (mock) => {
+      api = mock;
+      api.guideDialogueCues = vi.fn(async () => Promise.reject(new Error('The Story Bible is busy.')));
+    });
+    const retry = await screen.findByRole('button', { name: 'Read again what could not be read' });
+    expect(screen.getByRole('row', { name: /No track/ }).textContent).toContain('Could not be read');
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['Parts of the Voices card could not be read: The Story Bible is busy.']),
+    );
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(run).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    expect(document.activeElement).toBe(retry);
+  });
+
+  it('draws the row again once the read works, and hands the keyboard to the chapter picker', async () => {
+    let fail = true;
+    show({}, (api) => {
+      const read = api.guideDialogueCues.bind(api);
+      api.guideDialogueCues = async () => (fail ? Promise.reject(new Error('busy')) : read());
+    });
+    const retry = await screen.findByRole('button', { name: 'Read again what could not be read' });
+    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([expect.stringMatching(/^Who speaks in the chapter could not be read: busy/)]);
+    fail = false;
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('button', { name: /^Add .*track/ });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chapter 1' })));
+    expect(overlay.getSnapshot().toasts).toEqual([]);
   });
 });

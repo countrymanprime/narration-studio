@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { VoiceTracksState } from '../../api/contracts/voiceTracks';
@@ -274,8 +275,8 @@ describe('saving the voice setup', () => {
     expect(entities).not.toHaveBeenCalled();
   });
 
-  // Issue #2919: the character list is a read the panel needs, so a failed read is an error toast with Retry, which reads it again.
-  it('a failed read of the characters offers Retry, which reads them again', async () => {
+  // Issue #3850: which card says it is the caller's; the hook says the characters are unread until a read works.
+  it('the characters stay unread from a failed read until one works', async () => {
     const api = createMockApi();
     let reads = 0;
     api.guideEntities = async () => {
@@ -284,18 +285,15 @@ describe('saving the voice setup', () => {
       return [];
     };
     api.voiceTracksGet = async () => state({});
-    const notify = vi.fn();
-    const stable = (message: string, tone?: string, action?: { onAction: () => void }) => notify(message, tone, action);
-    mount(api, stable as never);
+    const hook = mount(api);
     await act(async () => {});
-    const failed = notify.mock.calls.find(([, tone]) => tone === 'error');
-    expect(failed?.[0]).toContain('busy');
-    expect(failed?.[2]).toMatchObject({ label: 'Retry' });
-    await act(async () => failed![2].onAction());
+    expect(hook.current.charactersAgain.failure?.why).toContain('busy');
+    await act(async () => hook.current.charactersAgain.run());
     expect(reads).toBe(2);
+    expect(hook.current.charactersAgain.unread).toBe(false);
   });
 
-  it('a failed read of the project voice setup offers Retry, which reads it again', async () => {
+  it('a failed read of the project voice setup is said once by its name, and its Retry reads it again and takes it away', async () => {
     const api = createMockApi();
     api.guideEntities = async () => [];
     let reads = 0;
@@ -304,13 +302,12 @@ describe('saving the voice setup', () => {
       if (reads === 1) throw new Error('the voice tracks file is unreadable');
       return state({});
     };
-    const notify = vi.fn();
-    const stable = (message: string, tone?: string, action?: { onAction: () => void }) => notify(message, tone, action);
-    mount(api, stable as never);
+    mountTwo(api);
     await act(async () => {});
-    const failed = notify.mock.calls.find(([message]) => String(message).includes('unreadable'));
-    expect(failed?.[2]).toMatchObject({ label: 'Retry' });
-    await act(async () => failed![2].onAction());
+    const { toasts } = overlay.getSnapshot();
+    expect(toasts.map((toast) => toast.text)).toEqual([expect.stringMatching(/^The voice setup could not be read: the voice tracks file is unreadable/)]);
+    await act(async () => toasts[0].action!.onAction());
     expect(reads).toBe(2);
+    expect(overlay.getSnapshot().toasts).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { BoothVoiceTrack } from '../../api/contracts/voiceTracks';
 import { withAddedVoices } from '../booth/voices/whoIsIn';
 import type { Notify } from '../primitives/Toast';
+import type { ReadAgain } from '../storybible/useToldRead';
 import { NoTrackRow } from './NoTrackRow';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import type { TrackHead } from '../../api/contracts/tracks';
@@ -88,6 +89,7 @@ export function VoicesCard({
   mappings,
   setup,
   characters,
+  charactersAgain,
   onLayout,
   onTrackCharacters,
   onNarratorCharacter,
@@ -101,6 +103,8 @@ export function VoicesCard({
   mappings: readonly TrackMapping[];
   setup: VoiceTracksState;
   characters: readonly GuideEntity[];
+  /** The read of `characters`: unread, no row says who its track records. */
+  charactersAgain?: ReadAgain;
   onLayout: (layout: VoiceTracksLayout) => void;
   onTrackCharacters: (track: string, ids: string[]) => void;
   onNarratorCharacter: (id: string) => void;
@@ -133,6 +137,7 @@ export function VoicesCard({
   );
   const [picked, setPicked] = useState('');
   const current = links.find((link) => link.chapter.id === picked) ?? links[0];
+  const charactersUnread = charactersAgain?.unread ?? false;
   // A blank-named track is named by its place in the project, as Chapter links names it, not by its place in the folder.
   const narrow = useSyncExternalStore(subscribeNarrow, narrowNow, () => false);
   const projectPlace = (guid: string) => tracks.findIndex((track) => track.guid === guid);
@@ -180,7 +185,7 @@ export function VoicesCard({
 
   // In the header the picker shrinks beside the layout switch; bare, it sits above the table, where a flex basis would be a height.
   const chapterPicker = links.length > 0 && (
-    <div className={bare ? 'w-full max-w-[18.75rem] min-w-0' : 'max-w-[18.75rem] min-w-0 flex-[0_1_18.75rem]'}>
+    <div data-after-retry="" className={bare ? 'w-full max-w-[18.75rem] min-w-0' : 'max-w-[18.75rem] min-w-0 flex-[0_1_18.75rem]'}>
       <Select
         label="Chapter"
         value={current?.chapter.id ?? ''}
@@ -225,13 +230,13 @@ export function VoicesCard({
                         <bdi>{trackName(voice.name, projectPlace(voice.guid))}</bdi>
                         {narrow && (
                           <div className="mt-1 font-normal text-[var(--text)]">
-                            <VoiceCharacters voice={voice} />
+                            <VoiceCharacters voice={voice} unread={charactersUnread} />
                           </div>
                         )}
                       </TableCell>
                       {!narrow && (
                         <TableCell>
-                          <VoiceCharacters voice={voice} />
+                          <VoiceCharacters voice={voice} unread={charactersUnread} />
                         </TableCell>
                       )}
                       {!narrow && <TableCell align="center">{voiceSwitch(voice)}</TableCell>}
@@ -242,6 +247,7 @@ export function VoicesCard({
                           placeName={trackName(voice.name, projectPlace(voice.guid))}
                           voices={voices}
                           characters={characters}
+                          unread={charactersUnread}
                           setup={setup}
                           onTrackCharacters={onTrackCharacters}
                           onNarratorCharacter={onNarratorCharacter}
@@ -256,6 +262,7 @@ export function VoicesCard({
                       voices={ownVoices}
                       choices={ownVoices.filter((voice) => !voice.narrator && !voice.notVoice && savable(voice.name))}
                       characters={characters}
+                      charactersAgain={charactersAgain}
                       narrow={narrow}
                       recording={recording}
                       notify={notify}
@@ -298,13 +305,15 @@ export function VoicesCard({
   );
 }
 
-function VoiceCharacters({ voice }: { voice: Voice }) {
+function VoiceCharacters({ voice, unread }: { voice: Voice; unread: boolean }) {
   if (voice.notVoice)
     return (
       <TooltipTarget text={NOT_A_VOICE_HINT}>
         <StatusBadge tone="neutral" label="Not a voice" />
       </TooltipTarget>
     );
+  // Neither "No character" nor a saved id in place of a name: who it records takes the characters.
+  if (unread && !(voice.narrator && voice.characters.length === 0)) return <span style={{ color: 'var(--text-muted)' }}>Not read</span>;
   if (voice.characters.length === 0) return <span style={{ color: 'var(--text-muted)' }}>{voice.narrator ? 'Narration' : 'No character'}</span>;
   return (
     <span className="flex flex-wrap items-center gap-1">
@@ -357,6 +366,7 @@ function CharacterPicker({
   placeName,
   voices,
   characters,
+  unread,
   setup,
   onTrackCharacters,
   onNarratorCharacter,
@@ -367,6 +377,8 @@ function CharacterPicker({
   /** Every voice of the folder, to say which other track already records a character. */
   voices: readonly Voice[];
   characters: readonly GuideEntity[];
+  /** The characters could not be read, so there is nothing to choose from. */
+  unread: boolean;
   setup: VoiceTracksState;
   onTrackCharacters: (track: string, ids: string[]) => void;
   onNarratorCharacter: (id: string) => void;
@@ -393,6 +405,8 @@ function CharacterPicker({
       </TooltipTarget>
     );
   }
+  if (unread)
+    return <IconButton label={label} action="edit" size="sm" data-voice-edit={voice.guid} disabledReason="The Story Bible’s characters could not be read." />;
   // What the track records now: its assignment, or else its name or alias match, so ticking another character adds to it.
   const assignment = assignmentOf(setup, { guid: voice.guid, name: voice.name });
   const current = new Set(

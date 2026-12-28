@@ -3,6 +3,7 @@ import { describeApiError } from '../../api/errorMessage';
 import type { BoothVoiceTrack } from '../../api/contracts/voiceTracks';
 import { usePort } from '../../ports/usePort';
 import { nameList, plural } from '../../plural';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { shortName } from '../../studio/drafts/draftSentence';
 import { isolatedIfRtl } from '../../visibleText';
 import { addMissingTracks } from '../booth/voices/addMissingTracks';
@@ -13,6 +14,7 @@ import { Menu } from '../primitives/Menu';
 import { SpeakerTag } from '../primitives/SpeakerTag';
 import { TableCell, TableRow } from '../primitives/Table';
 import type { Notify } from '../primitives/Toast';
+import { useReadsMessage, type ReadAgain } from '../storybible/useToldRead';
 import { trackName } from '../tracks/trackName';
 import { useMissingSpeakers } from './useMissingSpeakers';
 import { useVoiceSetup } from './voiceLayout';
@@ -20,10 +22,13 @@ import { assignmentOf, type Voice } from './voices';
 
 const RECORDING = 'A take is recording. Stop it before you add or change tracks.';
 const NO_DAW = 'REAPER is not answering, so the tracks cannot be changed.';
+const READ_AGAIN = 'Read again what could not be read';
 const NO_CHOICE = 'This chapter has no other track yet.';
 // One press at a time: the other button says what it waits for.
 const ADDING = 'Adding the tracks…';
 const SAVING = 'Saving the track’s characters…';
+/** After a Retry that worked the keyboard is on the card's chapter picker, its first control: the first of the rows is a switch a second Enter would turn. */
+const focusVoices = focusWhatCameIn({ within: '[data-after-retry]' });
 /** `nameList` turns more names than this into a count, which the toast already says. */
 const NAMED = 5;
 
@@ -32,13 +37,15 @@ const titleNames = (names: readonly string[]) => (names.length > 2 ? `these ${pl
 
 /**
  * The Voices card's "No track" row (docs/research/mockups/booth-voices/, #engine): the chapter's speakers no voice records, with a press that
- * makes a track for each and one that puts them all on a track the folder has. Nothing is drawn when nobody is missing.
+ * makes a track for each and one that puts them all on a track the folder has. Nothing is drawn when nobody is missing; when that could not be told,
+ * the row says so and holds the card's one Retry, until it can (#3850).
  */
 export function NoTrackRow({
   chapterId,
   voices,
   choices,
   characters,
+  charactersAgain,
   narrow,
   recording,
   notify,
@@ -52,6 +59,8 @@ export function NoTrackRow({
   choices: readonly Voice[];
   /** The characters the card matched its tracks against; none read, and no speaker can be told to have no track. */
   characters: readonly unknown[];
+  /** The read of those characters, which the card's own rows miss too. */
+  charactersAgain?: ReadAgain;
   narrow: boolean;
   recording: boolean;
   notify: Notify;
@@ -62,7 +71,9 @@ export function NoTrackRow({
   const voiceTracks = usePort('voiceTracks');
   const { setup, loaded, replace } = useVoiceSetup();
   const trackState = useChapterTrackState({ items: false });
-  const missing = useMissingSpeakers(chapterId, voices, notify);
+  const { missing, again } = useMissingSpeakers(chapterId, voices);
+  const reads = charactersAgain ? [charactersAgain, again] : [again];
+  const readAgain = useReadsMessage(reads, 'the Voices card');
   // Set by a choice in the track menu: its button goes with the row, so the menu must not hand focus on as it closes (#4503).
   const chose = useRef(false);
   const [busy, setBusy] = useState<'adding' | 'assigning'>();
@@ -75,6 +86,32 @@ export function NoTrackRow({
     actions.current?.querySelectorAll('button')[1]?.focus();
     setBack(false);
   }, [back, busy]);
+  const unread = reads.filter((read) => read.unread);
+  if (unread.length > 0) {
+    const reason = <span className="font-normal text-[var(--text-muted)]">Could not be read</span>;
+    return (
+      <TableRow>
+        {!narrow && <TableCell>{null}</TableCell>}
+        <TableCell className="font-medium">
+          No track
+          {narrow && <div className="mt-1">{reason}</div>}
+        </TableCell>
+        {!narrow && <TableCell>{reason}</TableCell>}
+        {!narrow && <TableCell>{null}</TableCell>}
+        <TableCell align="right">
+          <IconButton
+            ref={focusVoices}
+            action="retry"
+            size="sm"
+            label={READ_AGAIN}
+            // Not while one of several is out: a press still reads the others.
+            pending={unread.every((read) => read.busy)}
+            onClick={() => void readAgain()}
+          />
+        </TableCell>
+      </TableRow>
+    );
+  }
   // Without the saved setup and the characters, speakers who have a track look missing, and an assignment would replace what was saved.
   if (!loaded || characters.length === 0 || (missing.length === 0 && !busy)) return null;
 

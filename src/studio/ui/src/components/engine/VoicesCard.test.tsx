@@ -63,6 +63,40 @@ describe('the Voices card', () => {
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('Narrator'), expect.stringContaining('Queen of Heartsby alias')]);
   });
 
+  // Issue #3850: characters that could not be read are not "No character", nor a saved id in place of a name.
+  it('says who a track records was not read, and offers no choice, while the characters are unread', () => {
+    const charactersAgain = { what: 'The characters', unread: true, failure: { why: 'no', at: 1 }, busy: false, run: () => undefined };
+    render(
+      <VoicesCard
+        tracks={[...tracks.slice(0, 3), track('king', 'King', 1)]}
+        chapters={chapters}
+        mappings={mappings}
+        setup={{
+          layout: 'folders',
+          narratorCharacter: '',
+          narratorGuids: [],
+          notVoiceGuids: [],
+          tracks: [{ track: 'Queen', characters: ['e-queen'], guids: [] }],
+        }}
+        characters={[]}
+        charactersAgain={charactersAgain}
+        layoutInCard
+        onLayout={vi.fn()}
+        onTrackCharacters={vi.fn()}
+        onNarratorCharacter={vi.fn()}
+        onNotAVoice={vi.fn()}
+      />,
+    );
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Narration'),
+      expect.stringContaining('Not read'),
+      expect.stringContaining('Not read'),
+    ]);
+    expect(screen.queryByText(/No character|e-queen/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose who the Queen track records' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
   it("a track's characters are changed from its popover, the Narrator's character from its own", async () => {
     const handlers = draw({ layout: 'folders', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Choose who the Queen track records' }));

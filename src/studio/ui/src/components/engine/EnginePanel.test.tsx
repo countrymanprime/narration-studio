@@ -240,10 +240,27 @@ describe('EnginePanel', () => {
     expect(await screen.findByText('This REAPER project has no tracks yet.')).toBeTruthy();
   });
 
-  it('shows a readable error when discovery fails', async () => {
-    renderPanel({ tracksDiscover: async () => Promise.reject(new Error('open a project before viewing tracks')) });
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('open a project before viewing tracks');
+  it('says the project file could not be read, not that it is still looking, and keeps a Retry until it is (#3850)', async () => {
+    let fail = true;
+    const base = createMockApi();
+    const tracksDiscover = vi.fn(async () => (fail ? Promise.reject(new Error('open a project before viewing tracks')) : base.tracksDiscover()));
+    renderPanel({ tracksDiscover });
+    const card = await screen.findByRole('region', { name: 'REAPER project' });
+    const retry = await within(card).findByRole('button', { name: 'Read the project again' });
+    expect(within(card).getByText('The project file was not read.')).toBeTruthy();
+    expect(within(card).queryByText('Looking for the REAPER project file…')).toBeNull();
+    const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    expect(said()).toEqual([expect.stringMatching(/^The REAPER project file could not be read: open a project before viewing tracks/)]);
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(tracksDiscover).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).not.toBe('true'));
+    expect(document.activeElement).toBe(retry);
+    fail = false;
+    await userEvent.keyboard('{Enter}');
+    expect(await within(card).findByText('Alice.rpp')).toBeTruthy();
+    expect(said()).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(within(card).getByRole('button', { name: 'Change the linked file' })));
   });
 
   it('offers the shared DAW-link binding, worded for whether a file is already linked', async () => {
@@ -345,6 +362,21 @@ describe('EnginePanel on a relaunch whose tracks read has not answered', () => {
 });
 
 describe('EnginePanel for an Audacity project', () => {
+  it('tracks that could not be read are said and keep a Retry in the project card (#3850)', async () => {
+    let fail = true;
+    const base = createMockApi();
+    renderPanel(
+      { tracksList: async () => (fail ? Promise.reject(new Error('the snapshot is locked')) : base.tracksList()) },
+      { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', running: true, pipe: 'answering', openProject: 'linked', linkedFile: 'Book One.aup3' } },
+    );
+    const retry = await screen.findByRole('button', { name: 'Read the project again' });
+    expect(screen.getByText('Tracks not read')).toBeTruthy();
+    fail = false;
+    await userEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText('Tracks not read')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Read the project again' })).toBeNull();
+  });
+
   it('shows the Audacity card in place of the REAPER project and tools, and keeps the tracks and chapter links', async () => {
     renderPanel(
       {},
