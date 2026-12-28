@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"strings"
 
@@ -21,20 +20,15 @@ import (
 // Preview reads the DAW's item volumes and changes nothing; Apply recomputes the same candidates rather than trusting whatever a caller last saw
 // (chapterregions.go's own rule), so a stale UI can never apply a gain change the current project no longer supports.
 
-var errNoGainCandidates = errors.New("no item on this chapter's linked track needs a gain change")
+// errGainItemsGone is for a track none of whose saved items the DAW still has as they were. The page puts "The levels could not be read: " before
+// it.
+var errGainItemsGone = errors.New("save the project in REAPER first")
 
-// errGainItemsGone is for items the saved project holds that the DAW no longer has: saying "none needs a change" would be a claim about items
-// nothing was read of.
-var errGainItemsGone = errors.New("the linked track's items have changed in REAPER since the project was saved: save the project and try again")
-
-// gainItemsUnchecked is for a track whose readable items are all on target while others could not be checked: "every item is level" would be
-// false.
-func gainItemsUnchecked(count int) error {
-	noun := "items on this chapter's linked track"
-	if count == 1 {
-		noun = "item on this chapter's linked track"
-	}
-	return fmt.Errorf("%d %s could not be checked (changed in REAPER since the project was saved, or turned all the way down); the others are already within the level", count, noun)
+// levelMatchUnchecked is what a match could not judge: items gone from the DAW or on another take since the project was saved, and items turned
+// all the way down, which are left as they are. Neither is an error, and neither may be read as "already level".
+type levelMatchUnchecked struct {
+	Unchecked int `json:"unchecked,omitempty"`
+	Silent    int `json:"silent,omitempty"`
 }
 
 func gainAdjusterFrom(svc hostServices) dawport.GainAdjuster {
@@ -138,14 +132,14 @@ type levelMatchCandidate struct {
 // levelMatchCandidatesIn measures the chapter's items, reads their volumes from the DAW (the saved project lags until it is saved) and
 // returns the ones off target by more than the tolerance (levelnormalize.GainDeltaDB), so an item already matched is not one. An item whose
 // volumes come to silence is left alone, as a deliberate mute. Each candidate's GainDB is the volume to set, not a change to add (#4988).
-func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID string, target levelnormalize.Target) (candidates []levelMatchCandidate, skipped []bridge.StaleGainCandidate, state linksProjectState, refusal string, err error) {
+func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID string, target levelnormalize.Target) (candidates []levelMatchCandidate, skipped []bridge.StaleGainCandidate, silent int, state linksProjectState, refusal string, err error) {
 	measured, state, refusal, err := levelMatchMeasuredIn(svc, chapterID, target.Metric)
 	if err != nil || state != linksProjectReady || refusal != "" || len(measured) == 0 {
-		return nil, nil, state, refusal, err
+		return nil, nil, 0, state, refusal, err
 	}
 	role := gainAdjusterFrom(svc)
 	if role == nil {
-		return nil, nil, state, "", bridge.ErrUnavailable
+		return nil, nil, 0, state, "", bridge.ErrUnavailable
 	}
 	asked := make([]bridge.GainCandidate, len(measured))
 	for i, m := range measured {
@@ -153,21 +147,23 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 	}
 	read, err := role.Read(ctx, asked)
 	if err != nil {
-		return nil, nil, state, "", lateAnswerError(readAloudAdapterName(svc), err)
+		return nil, nil, 0, state, "", lateAnswerError(readAloudAdapterName(svc), err)
 	}
 	if len(read.Items) == 0 {
-		return nil, nil, state, "", errGainItemsGone
+		return nil, nil, 0, state, "", errGainItemsGone
 	}
 	volumes := make(map[string]float64, len(read.Items))
 	for _, item := range read.Items {
 		volumes[strings.ToUpper(item.ItemGUID)] = item.ItemVolume * item.TakeVolume
 	}
-	unchecked := 0
 	for i, m := range measured {
 		volume, found := volumes[strings.ToUpper(m.itemGUID)]
-		if !found || volume <= 0 {
-			// Gone, another take, or turned all the way down: nothing can be said of its level.
-			unchecked++
+		if !found {
+			// Gone or on another take: the read reported it.
+			continue
+		}
+		if volume <= 0 {
+			silent++
 			continue
 		}
 		heard := m.level + 20*math.Log10(volume)
@@ -179,10 +175,7 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 		candidate.GainDB = target.ValueDB - m.level
 		candidates = append(candidates, levelMatchCandidate{GainCandidate: candidate, deltaDB: deltaDB})
 	}
-	if len(candidates) == 0 && unchecked > 0 {
-		return nil, nil, state, "", gainItemsUnchecked(unchecked)
-	}
-	return candidates, read.Stale, state, "", nil
+	return candidates, read.Stale, silent, state, "", nil
 }
 
 type gainCandidateWire struct {
@@ -195,25 +188,23 @@ type gainCandidateWire struct {
 // in REAPER changes: the host computes it from its own measurement and the volumes read_item_gain answers.
 type levelMatchPreviewAnswer struct {
 	Candidates []gainCandidateWire `json:"candidates"`
+	levelMatchUnchecked
 }
 
 func levelMatchPreviewIn(ctx context.Context, svc hostServices, chapterID, metric string, targetValueDB, toleranceDB float64) (levelMatchPreviewAnswer, error) {
 	target := levelnormalize.Target{Metric: levelnormalize.Metric(metric), ValueDB: targetValueDB, ToleranceDB: toleranceDB}
-	candidates, _, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
+	candidates, skipped, silent, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
 	if err != nil {
 		return levelMatchPreviewAnswer{}, err
 	}
 	if state != linksProjectReady || refusal != "" {
 		return levelMatchPreviewAnswer{}, errors.New(refusal)
 	}
-	if len(candidates) == 0 {
-		return levelMatchPreviewAnswer{}, errNoGainCandidates
-	}
 	wire := make([]gainCandidateWire, len(candidates))
 	for i, c := range candidates {
 		wire[i] = gainCandidateWire{ItemGUID: c.ItemGUID, DeltaDB: c.deltaDB}
 	}
-	return levelMatchPreviewAnswer{Candidates: wire}, nil
+	return levelMatchPreviewAnswer{Candidates: wire, levelMatchUnchecked: levelMatchUnchecked{Unchecked: len(skipped), Silent: silent}}, nil
 }
 
 type gainChangeWire struct {
@@ -233,31 +224,31 @@ type staleGainWire struct {
 type levelMatchApplyAnswer struct {
 	Changed []gainChangeWire `json:"changed"`
 	Stale   []staleGainWire  `json:"stale"`
+	levelMatchUnchecked
 }
 
 func levelMatchApplyIn(ctx context.Context, svc hostServices, chapterID, metric string, targetValueDB, toleranceDB float64) (levelMatchApplyAnswer, error) {
 	target := levelnormalize.Target{Metric: levelnormalize.Metric(metric), ValueDB: targetValueDB, ToleranceDB: toleranceDB}
-	candidates, skipped, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
+	candidates, skipped, silent, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
 	if err != nil {
 		return levelMatchApplyAnswer{}, err
 	}
 	if state != linksProjectReady || refusal != "" {
 		return levelMatchApplyAnswer{}, errors.New(refusal)
 	}
-	if len(candidates) == 0 {
-		return levelMatchApplyAnswer{}, errNoGainCandidates
-	}
-	role := gainAdjusterFrom(svc)
-	if role == nil {
-		return levelMatchApplyAnswer{}, bridge.ErrUnavailable
-	}
-	sent := make([]bridge.GainCandidate, len(candidates))
-	for i, c := range candidates {
-		sent[i] = c.GainCandidate
-	}
-	result, err := role.Apply(ctx, sent)
-	if err != nil {
-		return levelMatchApplyAnswer{}, lateAnswerError(readAloudAdapterName(svc), err)
+	var result bridge.ApplyGainResult
+	if len(candidates) > 0 {
+		role := gainAdjusterFrom(svc)
+		if role == nil {
+			return levelMatchApplyAnswer{}, bridge.ErrUnavailable
+		}
+		sent := make([]bridge.GainCandidate, len(candidates))
+		for i, c := range candidates {
+			sent[i] = c.GainCandidate
+		}
+		if result, err = role.Apply(ctx, sent); err != nil {
+			return levelMatchApplyAnswer{}, lateAnswerError(readAloudAdapterName(svc), err)
+		}
 	}
 	changed := make([]gainChangeWire, len(result.Changed))
 	for i, c := range result.Changed {
@@ -269,7 +260,7 @@ func levelMatchApplyIn(ctx context.Context, svc hostServices, chapterID, metric 
 	for i, s := range left {
 		stale[i] = staleGainWire{FindingID: s.FindingID, ItemGUID: s.GUID, Reason: s.Reason}
 	}
-	return levelMatchApplyAnswer{Changed: changed, Stale: stale}, nil
+	return levelMatchApplyAnswer{Changed: changed, Stale: stale, levelMatchUnchecked: levelMatchUnchecked{Silent: silent}}, nil
 }
 
 // LevelMatchPreview measures every analyzable item on chapterID's linked track and proposes the gain change that

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -88,7 +90,7 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 	// its RMS sits well below -6 dBFS, so a target of -6 dBFS proposes a real gain change.
 	target := levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -6, ToleranceDB: 1}
 	svc, _ := gainServices(host)
-	candidates, _, state, refusal, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", target)
+	candidates, _, _, state, refusal, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +111,7 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 func TestLevelMatchCandidatesInNoChangeWithinTolerance(t *testing.T) {
 	host := editingHost(t, false)
 	svc, _ := gainServices(host)
-	candidates, _, _, _, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -200, ToleranceDB: 1000})
+	candidates, _, _, _, _, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -200, ToleranceDB: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,6 +207,15 @@ func (r *reaperItems) Apply(_ context.Context, candidates []bridge.GainCandidate
 func TestLevelMatchTwiceChangesNothingTheSecondTime(t *testing.T) {
 	for _, start := range []reaperItems{{item: 1, take: 1}, {item: 3, take: 1}, {item: 1, take: 2}} {
 		host := editingHost(t, false)
+		// The saved take has a GUID, as REAPER writes one.
+		rpp := filepath.Join(host.config.projectFolder, "book.rpp")
+		saved, err := os.ReadFile(rpp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(rpp, []byte(strings.Replace(string(saved), "IGUID {ITEM-1}", "IGUID {ITEM-1}\n      GUID {TAKE-1}", 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		items := start
 		svc := gainServicesWith(host, &items)
 		apply := func() error {
@@ -215,11 +226,15 @@ func TestLevelMatchTwiceChangesNothingTheSecondTime(t *testing.T) {
 			t.Fatalf("%+v: first apply: %v", start, err)
 		}
 		volume := items.item
-		if err := apply(); !errors.Is(err, errNoGainCandidates) {
-			t.Fatalf("%+v: second apply = %v, want nothing left to change", start, err)
+		if err := apply(); err != nil {
+			t.Fatalf("%+v: second apply: %v", start, err)
 		}
-		if _, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1); !errors.Is(err, errNoGainCandidates) {
-			t.Fatalf("%+v: preview after the match = %v, want an already matched item to read as no change", start, err)
+		if preview, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1); err != nil || len(preview.Candidates) != 0 {
+			t.Fatalf("%+v: preview after the match = %+v, %v, want an already matched item to read as no change", start, preview, err)
+		}
+		// The take measured is named, so REAPER can refuse the item when another is active.
+		if items.sent[0].TakeGUID != "{TAKE-1}" {
+			t.Fatalf("%+v: sent %+v without the measured take", start, items.sent[0])
 		}
 		if items.item != volume || len(items.sent) != 1 {
 			t.Fatalf("%+v: volume %v then %v, sent %d times", start, volume, items.item, len(items.sent))
@@ -235,14 +250,14 @@ func TestLevelMatchSaysSoWhenTheItemsAreGone(t *testing.T) {
 	}
 }
 
-// #4988: with the readable items on target and others not checkable, the answer does not claim that every item is level.
-func TestLevelMatchDoesNotCallTheTrackLevelWhenAnItemWasNotChecked(t *testing.T) {
+// #4988: an item turned all the way down is left as it is and said, not read as level and not an error.
+func TestLevelMatchCountsAnItemTurnedAllTheWayDown(t *testing.T) {
 	host := editingHost(t, false)
 	silent := reaperItems{item: 0, take: 1}
 	svc := gainServicesWith(host, &silent)
-	_, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1)
-	if err == nil || errors.Is(err, errNoGainCandidates) || !strings.Contains(err.Error(), "could not be checked") {
-		t.Fatalf("error = %v, want the unchecked item said", err)
+	preview, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1)
+	if err != nil || len(preview.Candidates) != 0 || preview.Silent != 1 || preview.Unchecked != 0 {
+		t.Fatalf("preview = %+v, %v, want one silent item and nothing to change", preview, err)
 	}
 }
 
@@ -261,13 +276,15 @@ func (*goneItems) Read(_ context.Context, candidates []bridge.GainCandidate) (br
 
 func TestLevelMatchPreviewContract(t *testing.T) {
 	contractfile.Check(t, "level-match-preview", levelMatchPreviewAnswer{
-		Candidates: []gainCandidateWire{{ItemGUID: "{ITEM-1}", DeltaDB: 3.5}},
+		Candidates:          []gainCandidateWire{{ItemGUID: "{ITEM-1}", DeltaDB: 3.5}},
+		levelMatchUnchecked: levelMatchUnchecked{Unchecked: 1, Silent: 1},
 	})
 }
 
 func TestLevelMatchApplyContract(t *testing.T) {
 	contractfile.Check(t, "level-match-apply", levelMatchApplyAnswer{
-		Changed: []gainChangeWire{{ItemGUID: "{ITEM-1}", BeforeVolume: 1, AfterVolume: 1.5}},
-		Stale:   []staleGainWire{{FindingID: "gain:{ITEM-2}", ItemGUID: "{ITEM-2}", Reason: "item"}},
+		Changed:             []gainChangeWire{{ItemGUID: "{ITEM-1}", BeforeVolume: 1, AfterVolume: 1.5}},
+		Stale:               []staleGainWire{{FindingID: "gain:{ITEM-2}", ItemGUID: "{ITEM-2}", Reason: "item"}},
+		levelMatchUnchecked: levelMatchUnchecked{Silent: 1},
 	})
 }

@@ -62,6 +62,32 @@ describe('CleanupAction', () => {
     expect(preview).toHaveBeenCalledTimes(2);
   });
 
+  // #4988: what could not be judged is said as information, never as an error and never as "already level".
+  it.each([
+    [{ unchecked: 2 }, 'No level was changed: 2 items could not be checked. Save the project in REAPER and try again.'],
+    [{ unchecked: 1, silent: 1 }, 'No level was changed: 2 items could not be checked. Save the project in REAPER and try again.'],
+    [{ silent: 1 }, 'No level was changed. 1 item is turned all the way down and was left as it is.'],
+    [{ silent: 2 }, 'No level was changed. 2 items are turned all the way down and were left as they are.'],
+  ])('with nothing to change and %o not judged, says so', async (counts, sentence) => {
+    const user = userEvent.setup();
+    const { api, notify } = renderAction({ daw: {} });
+    vi.spyOn(api, 'levelMatchPreview').mockResolvedValue({ candidates: [], ...counts });
+    const match = await screen.findByRole('button', { name: 'Match levels…' });
+    await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
+    await user.click(match);
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(sentence, 'info'));
+  });
+
+  it('says in the question how many more items are left as they are', async () => {
+    const user = userEvent.setup();
+    const { api } = renderAction({ daw: {} });
+    vi.spyOn(api, 'levelMatchPreview').mockResolvedValue({ candidates: [{ itemGuid: 'a', deltaDb: 1 }], unchecked: 1, silent: 1 });
+    const match = await screen.findByRole('button', { name: 'Match levels…' });
+    await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
+    await user.click(match);
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('2 more items could not be checked and are left as they are.');
+  });
+
   it('previews then matches the linked track’s item levels', async () => {
     const user = userEvent.setup();
     const { notify } = renderAction({ daw: {} });

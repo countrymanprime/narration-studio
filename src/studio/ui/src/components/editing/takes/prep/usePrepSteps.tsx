@@ -1,3 +1,5 @@
+import { leftOutSentence, nothingChangedSentence } from '../../levelMatchWords';
+import type { LevelMatchPreviewResult } from '../../../../api/contracts/cleanup';
 import { retryAction } from '../../../primitives/Toast';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawCapabilities } from '../../../../api/contracts/daw';
@@ -136,9 +138,9 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       });
       return yes ? { command: trimCommand(daw, passage, step, ranges, dawName), undoHint: `Undo it in ${dawName}.` } : null;
     }
-    let items: number;
+    let found: LevelMatchPreviewResult;
     try {
-      items = (await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE)).candidates.length;
+      found = await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE);
     } catch (error) {
       overlay.toast(`The levels could not be read: ${apiErrorMessage(error)}`, {
         tone: 'error',
@@ -146,7 +148,16 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       });
       return null;
     }
-    const yes = await overlay.confirm({ title: `${label}?`, body: <PrepConfirmBody step={step} dawName={dawName} items={items} />, confirmLabel: label });
+    const items = found.candidates.length;
+    if (items === 0) {
+      overlay.toast(nothingChangedSentence(found) ?? 'Nothing to change: every take is already within the level.');
+      return null;
+    }
+    const yes = await overlay.confirm({
+      title: `${label}?`,
+      body: <PrepConfirmBody step={step} dawName={dawName} items={items} leftOut={leftOutSentence(found)} />,
+      confirmLabel: label,
+    });
     return yes ? { command: normaliseCommand(matcher, passage, dawName), undoHint: `Undo it in ${dawName}.` } : null;
   }
 
