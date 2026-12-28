@@ -18,6 +18,7 @@ export type EditLogHostApi = Pick<
   | 'editingAccept'
   | 'editingUnaccept'
   | 'editingCutsList'
+  | 'editingCutCheck'
   | 'editingCutRecord'
   | 'editingCutRemove'
   | 'editingWordFxList'
@@ -38,6 +39,7 @@ export function createHostEditLog(api: EditLogHostApi): EditLogPort {
     editingAccept: (chapterId, keys) => api.editingAccept(chapterId, keys),
     editingUnaccept: (chapterId, keys) => api.editingUnaccept(chapterId, keys),
     editingCutsList: (chapterId) => api.editingCutsList(chapterId),
+    editingCutCheck: (chapterId, cut) => api.editingCutCheck(chapterId, cut),
     editingCutRecord: (chapterId, cut) => api.editingCutRecord(chapterId, cut),
     editingCutRemove: (chapterId, id) => api.editingCutRemove(chapterId, id),
     editingWordFxList: (chapterId) => api.editingWordFxList(chapterId),

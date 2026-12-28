@@ -201,7 +201,7 @@ func TestCutOverlapIsRefused(t *testing.T) {
 	}
 	overlap := queenCut()
 	overlap.A, overlap.B = 13, 14
-	if _, err := service.CutRecord("c-0001", overlap); err == nil || !strings.Contains(err.Error(), "cut1") {
+	if _, err := service.CutRecord("c-0001", overlap); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
 		t.Fatalf("an overlapping cut = %v", err)
 	}
 	// Touching at an edge is not an overlap, and another take is other audio.
@@ -375,12 +375,12 @@ func TestAWordlessCutIsRecordedAsARange(t *testing.T) {
 	}
 	overlapping := gapTrim()
 	overlapping.A, overlapping.B, overlapping.TakeID = 13, 14, "t-9"
-	if _, err := service.CutRecord("c-0001", overlapping); err == nil || !strings.Contains(err.Error(), "overlaps cut cut1") {
+	if _, err := service.CutRecord("c-0001", overlapping); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
 		t.Fatalf("a wordless cut over a word cut = %v", err)
 	}
 	word := queenCut()
 	word.TakeID, word.A, word.B = "t-9", 30.5, 31
-	if _, err := service.CutRecord("c-0001", word); err == nil || !strings.Contains(err.Error(), "overlaps cut cut2") {
+	if _, err := service.CutRecord("c-0001", word); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
 		t.Fatalf("a word cut over a wordless cut = %v", err)
 	}
 	for name, mutate := range map[string]func(*CutRequest){
@@ -456,5 +456,64 @@ func TestACutOfSaidWordsIsRecordedWithTheirKeys(t *testing.T) {
 		if _, err := service.CutRecord("c-0001", request); err == nil {
 			t.Errorf("%s was recorded", name)
 		}
+	}
+}
+
+// Cuts beside each other overlap by the few milliseconds their ends were snapped; CutCheck refuses what CutRecord would, before
+// the DAW is asked, and saves nothing (#4564).
+func TestCutCheckAnswersWhatCutRecordWould(t *testing.T) {
+	project := t.TempDir()
+	book := aliceBook()
+	service := newService(t, project, &book)
+	if _, err := service.CutRecord("c-0001", queenCut()); err != nil {
+		t.Fatal(err)
+	}
+	beside := silentCut()
+	beside.A, beside.B = queenCut().B-0.004, queenCut().B+1
+	if _, err := service.CutCheck("c-0001", beside); err != nil {
+		t.Fatalf("a range touching a cut = %v", err)
+	}
+	over := silentCut()
+	over.A, over.B = queenCut().B-0.1, queenCut().B+1
+	over.GUID, over.UndoSteps = "", nil
+	if _, err := service.CutCheck("c-0001", over); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
+		t.Fatalf("a range over a cut = %v", err)
+	}
+	short := silentCut()
+	short.A, short.B = 100, 100.004
+	if _, err := service.CutRecord("c-0001", short); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CutCheck("c-0001", short); err == nil {
+		t.Fatal("a cut shorter than the touch was accepted over itself")
+	}
+	list, err := service.CutsList("c-0001")
+	if err != nil || len(list.Cuts) != 2 {
+		t.Fatalf("a check saved something: %+v, %v", list, err)
+	}
+}
+
+// The check holds added words to the record's rules, against a cut of added words alone too.
+func TestCutCheckHoldsSaidWordsToTheRecordsRules(t *testing.T) {
+	book := aliceBook()
+	service := newService(t, t.TempDir(), &book)
+	if _, err := service.CutCheck("c-0001", saidCut()); err != nil {
+		t.Fatalf("a said cut = %v", err)
+	}
+	bad := saidCut()
+	bad.Said = []SaidWord{{Key: "p-000001:x00", Text: "the"}}
+	if _, err := service.CutCheck("c-0001", bad); err == nil || !strings.Contains(err.Error(), "not a word said") {
+		t.Fatalf("a bad key = %v", err)
+	}
+	if _, err := service.CutRecord("c-0001", saidCut()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CutCheck("c-0001", saidCut()); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
+		t.Fatalf("over a said cut = %v", err)
+	}
+	over := silentCut()
+	over.A, over.B = saidCut().A, saidCut().B
+	if _, err := service.CutCheck("c-0001", over); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
+		t.Fatalf("a wordless range over a said cut = %v", err)
 	}
 }
