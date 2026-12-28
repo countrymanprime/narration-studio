@@ -231,7 +231,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/delivery/page/Preflight.tsx#1': no(MX),
   'src/components/delivery/page/Preflight.tsx#2': no(JM),
   'src/components/delivery/page/Preflight.tsx#3': yes('The preflight read: Check again reads the chapters again, which changes nothing.'),
-  'src/components/editing/CleanupAction.tsx#1': no(BT),
+  'src/components/editing/CleanupAction.tsx#1': yes('Listing the changes only reads; the toast carries a Retry that reads again.'),
   'src/components/editing/CleanupAction.tsx#2': no(BT),
   'src/components/editing/CleanupAction.tsx#3': no(ED),
   'src/components/editing/EditingCheckPanel.tsx#1': yes(
@@ -293,7 +293,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/takes/prep/usePrepSteps.tsx#2': no(RF),
   'src/components/editing/takes/prep/usePrepSteps.tsx#3': no(RC),
   'src/components/editing/takes/prep/usePrepSteps.tsx#4': no(ED),
-  'src/components/editing/takes/prep/usePrepSteps.tsx#5': no(ED),
+  'src/components/editing/takes/prep/usePrepSteps.tsx#5': yes('Listing the changes only reads; the toast carries a Retry that asks the step again.'),
   'src/components/editing/takes/split/useSplitDuplicate.tsx#1': no(RF),
   'src/components/editing/takes/split/useSplitDuplicate.tsx#2': no(RF),
   'src/components/editing/takes/split/useSplitDuplicate.tsx#3': no(RF),

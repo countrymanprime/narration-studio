@@ -170,14 +170,18 @@ def fx_chains_refusals(env: Env) -> str:
 # -- item gain ---------------------------------------------------------------------------------------------------------------
 
 
-@scenario("item_gain", "apply_item_gain", "item gain: -6 dB then +6 dB on D_VOL, one undo step, stale item reported, level proven in a render")
+@scenario(
+    "item_gain",
+    "read_item_gain, set_item_gain",
+    "item gain: set D_VOL, the same again changes nothing, one undo step, take volume counted, level proven in a render",
+)
 def item_gain(env: Env) -> str:
     fx = two_chapters(env)
     base = env.render_mix("gain_before", 0.0, 3.0).tone(0.2, 2.8, 440.0)  # tone_a's pitch: Chapter 2 plays tone_b over it
-    payload = env.payload("gain.txt", [f"{fx['first']}|-6|f1"])
+    payload = env.payload("gain.txt", [f"{fx['first']}||-6|f1"])
     others = env.witness("Chapter 1")
-    events = env.send("apply_item_gain", payload, until="GAIN_APPLIED")
-    assert env.witness("Chapter 1") == others, "apply_item_gain changed another track, the master or a marker (row A10)"
+    events = env.send("set_item_gain", payload, until="GAIN_APPLIED")
+    assert env.witness("Chapter 1") == others, "set_item_gain changed another track, the master or a marker (row A10)"
     item = next(e for e in events if e[0] == "GAIN_ITEM")
     near(float(item[3]), 1.0, 1e-6, "volume before")
     near(float(item[4]), 0.501187, 1e-5, "volume after")
@@ -187,11 +191,15 @@ def item_gain(env: Env) -> str:
     assert state["undo"] == undo_label("apply level-match gain"), state["undo"]
     quieter = env.render_mix("gain_after", 0.0, 3.0).tone(0.2, 2.8, 440.0)
     near(db(quieter / base), -6.0, 0.15, "rendered level change (dB)")
-    env.ok("apply_item_gain", env.payload("up.txt", [f"{fx['first']}|6|f2"]), until="GAIN_APPLIED")
-    near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 1.0, 1e-4, "D_VOL after +6 dB")
+    env.ok("set_item_gain", env.payload("again.txt", [f"{fx['first']}||-6|f2"]), until="GAIN_APPLIED")
+    near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 0.501187, 1e-5, "D_VOL after the same gain again")
+    read = env.send("read_item_gain", env.payload("read.txt", [f"{fx['first']}||r1"]), until="ITEM_GAIN_READ")
+    volumes = next(e for e in read if e[0] == "ITEM_GAIN")
+    near(float(volumes[3]), 0.501187, 1e-5, "read item volume")
+    near(float(volumes[4]), 1.0, 1e-6, "read take volume")
     undo_once(env)
-    near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 0.501187, 1e-5, "D_VOL after one Undo")
-    stale = env.send("apply_item_gain", env.payload("stale.txt", ["{00000000-0000-4000-8000-000000000001}|-3|f3"]), until="GAIN_APPLIED")
+    near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 1.0, 1e-5, "D_VOL after one Undo")  # the repeat made no undo point
+    stale = env.send("set_item_gain", env.payload("stale.txt", ["{00000000-0000-4000-8000-000000000001}||-3|f3"]), until="GAIN_APPLIED")
     assert any(e[0] == "GAIN_STALE" for e in stale) and stale[-1][2] == "0", f"stale item answered {stale}"
     return f"D_VOL 1.0 -> 0.501187; render {db(quieter / base):+.2f} dB; undo restores"
 

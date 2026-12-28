@@ -4653,7 +4653,8 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expectMatches(levelMatchApplyResultSchema, levelApplied, 'mock level match apply');
     expect(levelApplied.changed.length).toBe(levelPreview.candidates.length);
 
-    await expect(api.levelMatchPreview(chapterId, 'rms_dbfs', -6, 1)).rejects.toThrow();
+    // Matched: nothing left to change.
+    await expect(api.levelMatchPreview(chapterId, 'rms_dbfs', -6, 1)).resolves.toEqual({ candidates: [] });
   });
 
   it('the editing source choice defaults to items and round-trips through Set', async () => {
