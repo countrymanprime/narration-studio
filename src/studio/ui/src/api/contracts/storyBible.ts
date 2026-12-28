@@ -80,7 +80,10 @@ export type GuideDeleted = { entries: number; suggestions: number };
  * its resolved (or unknown) speaker. A document-level list, a sibling of the entity list, not per-entity data. */
 /** `reason` is the sentence a local model gave for the speaker it suggested (`speaker_source` `local-model`); no other cue has one. */
 export type GuideDialogueCueEvidence = { chapterId: string; paragraphId: string; excerpt: string; tag: string; reason?: string };
-export type GuideDialogueCueSpeakerSource = 'tag' | 'continuation' | 'proximity' | 'unknown' | 'correction' | 'local-model';
+export type GuideDialogueCueSpeakerSource = 'tag' | 'continuation' | 'proximity' | 'unknown' | 'correction' | 'local-model' | 'narration';
+
+/** What `guideCorrectCue` takes for a quoted line that is not speech (`guide.NarrationSpeaker`). No entry's id has a "#". */
+export const NARRATION_PICK = '#narration';
 export type GuideDialogueCue = {
   id: string;
   chapterId: string;

@@ -154,7 +154,7 @@ const guideDialogueCueEvidenceSchema = z.object({
   reason: z.string().optional(),
 }) satisfies z.ZodType<GuideDialogueCueEvidence>;
 
-const speakerSourceSchema = z.enum(['tag', 'continuation', 'proximity', 'unknown', 'correction', 'local-model']);
+const speakerSourceSchema = z.enum(['tag', 'continuation', 'proximity', 'unknown', 'correction', 'local-model', 'narration']);
 
 const guideDialogueCueSchema = z.object({
   id: z.string(),
