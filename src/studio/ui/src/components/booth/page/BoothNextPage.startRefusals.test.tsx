@@ -11,7 +11,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { START_GUARD_MS } from '../record/pressLimits';
-import { CHAPTER_OPENING_SENTENCE, WAITING_FOR_MICROPHONE } from '../toastSentences';
+import { CHAPTER_OPENING_SENTENCE, DROPPED_BY_CHAPTER, WAITING_FOR_MICROPHONE } from '../toastSentences';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -197,5 +197,20 @@ describe('a press made while the microphone is still being read is kept (#5019)'
     await new Promise((done) => setTimeout(done, 2500));
     expect(page.recordStart).not.toHaveBeenCalled();
     expect(page.said(WAITING_FOR_MICROPHONE)).toBe(false);
+  }, 15_000);
+});
+
+// #5027: a chapter change or leaving in the first moments after Record dropped the press with no message.
+describe('a press the narrator moves away from before the take starts is answered (#5027)', () => {
+  const silent = { api: { teleprompterDevices: () => never() } as unknown as Partial<NarrationApi> };
+
+  it('a chapter change: says no take started, and none starts in either chapter', async () => {
+    const page = renderPage(silent);
+    await ready();
+    await takeKey();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Next chapter' })));
+    await waitFor(() => expect(page.said(DROPPED_BY_CHAPTER)).toBe(true));
+    await new Promise((done) => setTimeout(done, 3500));
+    expect(page.recordStart).not.toHaveBeenCalled();
   }, 15_000);
 });

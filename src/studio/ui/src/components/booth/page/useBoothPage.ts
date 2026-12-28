@@ -93,6 +93,8 @@ import {
   rollLandedSentence,
   rollTimeoutSentence,
   TAKE_UNFOLLOWED,
+  DROPPED_BY_CHAPTER,
+  DROPPED_BY_LEAVING,
 } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
@@ -122,6 +124,9 @@ const MENU_GRACE_MS = 1000;
 
 /** A punch in the take: the paragraph rolled from and the seconds into the take. */
 type Punch = { paragraph: number; seconds: number };
+
+/** A press the narrator moved away from before the DAW had it: it outlives the page that took it. */
+const DROPPED_PRESS_TOPIC = 'booth-press-dropped';
 
 export type BoothPageOptions = {
   /** The address asks for a chapter other than the one this session draws: a take key is refused (the chapter is opening) and starts nothing, in the chapter being left or the one arriving. */
@@ -1276,14 +1281,18 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [moveBlocked, moveTo, setMovedTo, rememberStart],
   );
-  // A start still waiting for the host or a check must not begin a take once the chapter has changed or the Booth is left.
+  // A start still waiting for the host or a check must not begin a take once the chapter has changed or the Booth is left. It does not go
+  // silently either: the press is answered where the narrator is now (#5027). Filled below, where what is under way is known.
+  const droppedPress = useRef<() => string | null>(() => null);
   const { cancelStart } = roll;
   useEffect(
     () => () => {
+      const dropped = droppedPress.current();
+      if (dropped) overlay.toast(dropped, { tone: 'error', topic: DROPPED_PRESS_TOPIC });
       cancelStart();
       pressToken.current += 1;
     },
-    [recordId, cancelStart],
+    [recordId, cancelStart, overlay],
   );
   // The newest press this page began, and the report of a press left behind by a chapter change whose listening ended without following its take.
   const newestPress = useRef(0);
@@ -2007,6 +2016,12 @@ export function useBoothPage(options: BoothPageOptions) {
   lookingUp.current = roll.lookingUp;
   /** Whether a take is being started and has not been answered: a voice key then changes nothing. */
   const takeStarting = useCallback(() => !latest.current.recording && (starting.current !== null || lookingUp.current || calledOffOut()), []);
+  // Only a press the DAW has not got: one it has is called off or asked about by the leave guard, and answers for itself.
+  droppedPress.current = () => {
+    const under = starting.current !== null || lookingUp.current;
+    if (!under || latest.current.recording || calledOff.current || startSent()) return null;
+    return leavingBooth?.() ? DROPPED_BY_LEAVING : DROPPED_BY_CHAPTER;
+  };
   // When a press was last left unanswered because a called-off take was being stopped.
   const ignoredWhileStopping = useRef(0);
   // Pressed twice to make REC go away: the second press can land after the stop, and must not start a new take.
@@ -2038,6 +2053,7 @@ export function useBoothPage(options: BoothPageOptions) {
       else {
         // A press that only joins the start already out (a double tap) leaves that start's time alone.
         if (!starting.current && !roll.lookingUp) {
+          overlay.dismissTopic(DROPPED_PRESS_TOPIC);
           startPressedAt.current = Date.now();
           overlay.dismissTopic(PRESS_NOTE_TOPIC);
         }

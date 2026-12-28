@@ -285,7 +285,6 @@ describe('a lost transport event does not leave the REC pill wrong', () => {
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 2 + 50));
     await waitFor(() => expect(daw.result.current.recording).toBe(false));
     expect(daw.result.current.echoesStop()).toBe(false);
-    expect(daw.result.current.resting).toBe(false);
   });
 
   it('one false stopped read between recording reads keeps the take, and the next press stops it instead of starting another (#4266)', async () => {
@@ -367,7 +366,6 @@ describe('a DAW that went quiet is not said to have ended the take', () => {
     transport({ playing: false, recording: false });
     await waitFor(() => expect(daw.result.current.recording).toBe(false));
     expect(daw.result.current.echoesStop()).toBe(true);
-    expect(daw.result.current.resting).toBe(true);
   });
 
   it('the DAW stops answering and its play state reads stopped: the Booth says it cannot tell, and what to do', async () => {

@@ -3,7 +3,8 @@ import { useRef, type MouseEvent } from 'react';
 /** The OS double-click interval: a second press this soon after a click on something else is the echo of that click. */
 export const ECHO_WINDOW_MS = 500;
 
-type Click = { at: number; target: EventTarget | null; path: EventTarget[] };
+/** `began`: when the first click of the sequence this one belongs to was made. */
+type Click = { at: number; began: number; target: EventTarget | null; path: EventTarget[] };
 /** Whether a click was on a control that has since left the page (the old button of a button that takes its place; the control that opened the Booth). */
 const wentAway = (click: Click | undefined): click is Click => !!click && click.target instanceof Node && !click.target.isConnected;
 let current: Click | undefined;
@@ -13,7 +14,9 @@ let previous: Click | undefined;
 // - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
-let handling: { tab: boolean; shift: boolean; stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+let handling: { tab: boolean; shift: boolean; stamp: number; seen: number; type: string; detail: number; held: boolean; sequence?: Click } | undefined;
+// Whether the last key down was a held key repeating: a button turns each repeat into a click of its own, which does not say so itself.
+let keyRepeating = false;
 // The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
 let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
 // A Tab whose own move of focus may still come. The browser makes it in the same task as the keydown, however long a busy page takes to get there, and a
@@ -25,6 +28,8 @@ let sequence: Click | undefined;
 if (typeof window !== 'undefined') {
   const note = (event: Event) => {
     const detail = event instanceof MouseEvent ? event.detail : 0;
+    if (event instanceof KeyboardEvent) keyRepeating = event.repeat;
+    else if (detail >= 1) keyRepeating = false;
     handling = {
       tab: event instanceof KeyboardEvent && event.key === 'Tab',
       shift: event instanceof KeyboardEvent && event.shiftKey,
@@ -32,6 +37,7 @@ if (typeof window !== 'undefined') {
       seen: performance.now(),
       type: event.type,
       detail,
+      held: keyRepeating,
       ...(sequence ? { sequence } : {}),
     };
     if (handling.tab) {
@@ -45,8 +51,9 @@ if (typeof window !== 'undefined') {
     previous = current;
     // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
     // The path is kept from the click itself: what was pressed may have left the page by the next one, and could no longer say where it was.
-    current = { at: Date.now() - pressAgeMs(), target: event.target, path: event.composedPath() };
-    sequence = detail >= 2 && sequence ? { ...sequence, at: current.at } : current;
+    const at = Date.now() - pressAgeMs();
+    current = { at, began: at, target: event.target, path: event.composedPath() };
+    sequence = detail >= 2 && sequence ? { ...sequence, at } : current;
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
@@ -67,6 +74,19 @@ export function pressAgeMs(): number {
   const queued = handling.seen - handling.stamp;
   if (since > 50 || queued < 0 || queued > LONGEST_WAIT_MS) return 0;
   return queued + since;
+}
+
+/**
+ * How the press now being handled was made, for a control that must tell the second half of a double press from a new one. `click`: a pointer's click.
+ * `held`: a held key repeating. `sinceSequenceBegan`: for the second or a later click of a double click, how long ago its first click was made; else null.
+ * Null when no press is being handled (a pedal, a timer, a call after an await).
+ */
+export function handledPress(): { click: boolean; held: boolean; sinceSequenceBegan: number | null } | null {
+  if (!handling || performance.now() - handling.seen > 50) return null;
+  const click = handling.type === 'click' && handling.detail >= 1;
+  // `note` takes the sequence before this click's own is made, so for a second click it is the one the first click began.
+  const began = click && handling.detail >= 2 ? handling.sequence?.began : undefined;
+  return { click, held: !click && handling.held, sinceSequenceBegan: began === undefined ? null : Date.now() - began };
 }
 
 /** Enter or Space when `control` was just pressed with it, else undefined. */
@@ -183,4 +203,6 @@ export function forgetEchoClicks() {
   previous = undefined;
   sequence = undefined;
   lastKey = undefined;
+  handling = undefined;
+  keyRepeating = false;
 }

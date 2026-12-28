@@ -147,8 +147,6 @@ describe('Record with the built-in recorder', () => {
     expect(recordStart).toHaveBeenCalledTimes(1);
     expect(result.current.recording).toBe(false);
     expect(notify).not.toHaveBeenCalled();
-    // The ignored press is not silent: the button looks resting for the window.
-    expect(result.current.resting).toBe(true);
   });
 
   it('Record works again once the stop guard has passed', async () => {
@@ -165,7 +163,6 @@ describe('Record with the built-in recorder', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
     });
-    expect(result.current.resting).toBe(false);
     await act(() => result.current.toggle());
     expect(recordStart).toHaveBeenCalledTimes(2);
     expect(result.current.recording).toBe(true);
@@ -342,7 +339,7 @@ describe('Record with the built-in recorder', () => {
 });
 
 describe('the window after a stop outlives the page that opened it (#3633)', () => {
-  it('a Booth remounted inside the window (a chapter change, leaving and coming back) still looks resting and still ignores the press', async () => {
+  it('a Booth remounted inside the window (a chapter change, leaving and coming back) still ignores a double press of that Stop', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const first = hook(BUILTIN, createMockApi());
     await waitFor(() => expect(first.result.current.disabled).toBe(false));
@@ -351,16 +348,13 @@ describe('the window after a stop outlives the page that opened it (#3633)', () 
       await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
     });
     await act(() => first.result.current.toggle());
-    expect(first.result.current.resting).toBe(true);
     first.unmount();
     const second = hook(BUILTIN, createMockApi());
     await waitFor(() => expect(second.result.current.disabled).toBe(false));
-    expect(second.result.current.resting).toBe(true);
     expect(second.result.current.echoesStop()).toBe(true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
     });
-    expect(second.result.current.resting).toBe(false);
     expect(second.result.current.echoesStop()).toBe(false);
   });
 });

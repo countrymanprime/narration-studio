@@ -36,6 +36,7 @@ import type { GuideDialogueCue } from '../../../api/contracts/storyBible';
 import type { TeleprompterEvent } from '../../../api/contracts/teleprompter';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { TEXT_PREFS_STORAGE_KEY } from '../../script/page/tools/text/readerText';
+import { DROPPED_BY_LEAVING } from '../toastSentences';
 import { BoothNextPage } from './BoothNextPage';
 import { EnginePanelProvider } from '../../engine/EnginePanelContext';
 import { BOOTH_SIZE_STORAGE_KEY } from './boothSize';
@@ -3318,11 +3319,13 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
         await ready();
         await space();
         await waitFor(() => expect(host.teleprompterStart).toHaveBeenCalledTimes(1));
+        window.history.replaceState(null, '', '/production');
         page.view.unmount();
         release();
         await act(async () => host.fail(new Error('The microphone is in use by another application.')));
         await settle();
-        expect(errors(page)).toHaveLength(0);
+        // Only that the press started no take is said (#5027); the listening's failure is not.
+        expect(errors(page).map((t) => t.text)).toEqual([DROPPED_BY_LEAVING]);
         expect(page.daw.recordStart).not.toHaveBeenCalled();
       } finally {
         tone.gate = null;
@@ -3435,15 +3438,19 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
       await gate;
       return { outcome: 'refused', reason: 'stale', message: 'That voice is not on this chapter any more.' };
     });
+    // An earlier test may have left the address elsewhere: the Booth remembers the path it was drawn at.
+    window.history.replaceState(null, '', '/booth');
     const page = renderPage({ search: START, api: { boothPunchTarget, boothVoiceSet } as never });
     await ready();
     await space();
     await waitFor(() => expect(boothVoiceSet).toHaveBeenCalledTimes(1));
+    window.history.replaceState(null, '', '/production');
     page.view.unmount();
     release();
     await settle();
     await settle();
-    expect(page.overlay.getSnapshot().toasts).toHaveLength(0);
+    // Only that the press started no take is said (#5027); the voice's refusal is not.
+    expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual([DROPPED_BY_LEAVING]);
   });
 
   it('a take the DAW refuses spends nothing: the next Record uses the start again (as before)', async () => {

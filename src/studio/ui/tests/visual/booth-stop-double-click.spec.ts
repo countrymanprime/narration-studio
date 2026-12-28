@@ -94,10 +94,11 @@ test("Space twice with focus on Take saved's Undo stops the take once and undoes
 // #4265: the release of a Space held through the stop window must not press the focused Record button.
 test('a Space held through the stop window on a focused Record starts no take when released', async ({ page }) => {
   await takeRunning(page);
-  await stop(page).click();
+  // Stopped with the key: a Space after a mouse stop is a new press, and starts a take (#5027).
+  await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible();
   await record(page).focus();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(100);
   for (let i = 0; i < 3; i += 1) {
     await page.keyboard.down('Space');
     await page.waitForTimeout(500);
@@ -226,3 +227,90 @@ test('a chapter arrow is reached straight after choosing its page in the side na
     await expect(picker).not.toHaveAttribute('aria-label', before!);
   }
 });
+
+// #5027: only the second half of a double press is ignored, told by the input itself; a press the narrator means starts a take, however soon after a Stop.
+for (const engine of ['REAPER', 'the built-in recorder'] as const) {
+  test.describe(`right after a Stop, with ${engine}`, () => {
+    const url = engine === 'REAPER' ? '/?mockCallLog=1' : '/?mockCallLog=1&mockEngine=builtin';
+    const running = async (page: Page) => {
+      await page.goto(url);
+      await settlePage(page);
+      await goToPage(page, 'Booth');
+      await expect(record(page)).toBeEnabled();
+      await record(page).click();
+      await expect(stop(page)).toBeVisible();
+      await pastStartGuard(page);
+    };
+    const starts = async (page: Page) => (await takeCalls(page)).filter((name) => name === 'readAloudRecordStart').length;
+
+    test('a new click starts a take', async ({ page }) => {
+      await running(page);
+      await stop(page).click();
+      await expect(record(page)).toBeVisible();
+      // Clicked at once: a locator click would wait for a button that only looks off, and hide that the press is ignored.
+      await record(page).click({ force: true });
+      await expect(stop(page)).toBeVisible();
+      expect(await starts(page)).toBe(2);
+    });
+
+    test('a take key pressed again after the double-press interval starts a take', async ({ page }) => {
+      await running(page);
+      await page.keyboard.press('Space');
+      await expect(record(page)).toBeVisible();
+      await page.waitForTimeout(650);
+      await page.keyboard.press('Space');
+      await expect(stop(page)).toBeVisible();
+      expect(await starts(page)).toBe(2);
+    });
+
+    for (const [name, restop] of [
+      ['a double click', async (page: Page) => stop(page).dblclick()],
+      ['a triple click', async (page: Page) => stop(page).click({ clickCount: 3 })],
+      [
+        'two fast take keys',
+        async (page: Page) => {
+          await page.keyboard.press('Space');
+          await page.waitForTimeout(150);
+          await page.keyboard.press('Space');
+        },
+      ],
+      [
+        'a held take key',
+        async (page: Page) => {
+          for (let i = 0; i < 5; i += 1) {
+            await page.keyboard.down('Space');
+            await page.waitForTimeout(400);
+          }
+          await page.keyboard.up('Space');
+        },
+      ],
+    ] as const) {
+      test(`${name} on Stop stops once and starts nothing`, async ({ page }) => {
+        await running(page);
+        await restop(page);
+        await page.waitForTimeout(1500);
+        expect(await starts(page)).toBe(1);
+        await expect(record(page)).toBeVisible();
+      });
+    }
+  });
+}
+
+// #5027: a chapter change or Esc in the first moments after Record dropped the press with no message.
+for (const [name, away, said] of [
+  ['Next chapter', (page: Page) => page.getByRole('button', { name: 'Next chapter' }).click(), 'the chapter changed first'],
+  ['Esc', (page: Page) => page.keyboard.press('Escape'), 'you left the Booth first'],
+] as const) {
+  test(`${name} just after Record says that no take started, and none starts`, async ({ page }) => {
+    await page.goto('/?mockCallLog=1&mockDawLatency=delay=4s');
+    await settlePage(page);
+    await goToPage(page, 'Booth');
+    await expect(record(page)).toBeEnabled({ timeout: 30_000 });
+    await record(page).click();
+    await page.waitForTimeout(500);
+    await away(page);
+    await expect(page.locator('[data-toast-text]', { hasText: said })).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(12_000);
+    expect(await takeCalls(page)).toEqual([]);
+  });
+}
