@@ -8,6 +8,8 @@ While the entries are being read, the table and the detail pane show grey blocks
 
 `Ctrl+F` opens the jump menu searching this page: it lists the entries under **Entries**, each with its kind, found by its name or any of its other names. Choose one to open it; a search or filter that hides its row is cleared, so the table shows it.
 
+Leave the page and come back with **Back** (or **Forward**) and it is as you left it: the search and filter, the entry that was open, and the list and the entry scrolled where they were. If that entry has been deleted since, the first one opens, at the top. Choosing **Story Bible** from the menu starts afresh.
+
 ![Story Bible - Ctrl+F then "mad": the Hatter under Entries, found by its other name](../../images/ui/storybible-jump-entries.webp)
 
 ![Story Bible - a search for "mad hat": the Hatter, found by its other name, with the matched letters marked](../../images/ui/storybible-search.webp)
