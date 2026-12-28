@@ -1,13 +1,11 @@
-import type { useOwnToasts } from '../../../hooks/useErrorToast';
 import { useCallback, useSyncExternalStore } from 'react';
 import { equivalencePair } from '../../../api/equivalenceWords';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import type { Finding, NarrationApi } from '../../../types';
 
-/** What "Treat these two words as the same" asks of the host: the add, and the note read again after a refusal. */
-export type EquivalenceApi = Pick<NarrationApi, 'transcriptAddEquivalence' | 'findingsGet'>;
+/** What "Treat these two words as the same" asks of the host. */
+export type EquivalenceApi = Pick<NarrationApi, 'transcriptAddEquivalence'>;
 
 /** How long a press waits for the host before the button is free again. The host writes one short line, so this is a host that hung. */
 export const EQUIVALENCE_WAIT_MS = 15_000;
@@ -81,16 +79,10 @@ export function resetEquivalenceRequests(): void {
  * Asks the host to treat the note's two words as the same in later checks. A press while the note's request runs is ignored. The host's
  * answer, with what comes next, is an information toast (the words it names say which note it was), the button is then off with
  * `ALREADY_TREATED` as its reason, and the note's decision is left as it was. A refusal or a failure is the host's sentence in an error
- * toast, and the note is read again and handed to `onNoteRead`, since the refusal usually means a re-check changed it; the re-read is of
- * the note pressed, whichever note is shown by then. With no answer in `EQUIVALENCE_WAIT_MS` the button is free again and a late answer is
+ * toast, and `onReadAgain` has the page read its notes again, since the refusal usually means a re-check changed this one. With no answer in `EQUIVALENCE_WAIT_MS` the button is free again and a late answer is
  * dropped.
  */
-export async function addEquivalence(
-  api: EquivalenceApi,
-  finding: Finding,
-  onNoteRead: (finding: Finding) => void,
-  ownToasts: ReturnType<typeof useOwnToasts>,
-): Promise<void> {
+export async function addEquivalence(api: EquivalenceApi, finding: Finding, onReadAgain: () => void): Promise<void> {
   const findingId = finding.id;
   if (inFlight.has(findingId)) return;
   const token = ++lastToken;
@@ -109,16 +101,7 @@ export async function addEquivalence(
     }
   } catch (error) {
     overlay.toast(apiErrorMessage(error), { tone: 'error' });
-    // Reading the note again changes nothing, so the failed re-read's toast offers Retry (issue #2919).
-    const reread = async (): Promise<void> => {
-      try {
-        onNoteRead(await api.findingsGet(findingId));
-      } catch (again) {
-        // The note stays as shown; the failed re-read is said too, so a stale button is not trusted silently.
-        if (ownToasts.alive.current) overlay.toast(apiErrorMessage(again), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void reread()) });
-      }
-    };
-    await reread();
+    onReadAgain();
   } finally {
     clearTimeout(timer);
     if (inFlight.get(findingId) === token) inFlight.delete(findingId);

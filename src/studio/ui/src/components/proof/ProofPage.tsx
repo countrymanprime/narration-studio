@@ -1,13 +1,14 @@
 import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
 import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
-import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
 import { LAST_NOTE_SENTENCE, movedToSentence, NO_NOTES_SENTENCE } from './notes/noteSaid';
 import { useSayOnKeyUp } from './notes/useSayOnKeyUp';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import type { InspectorMove } from './inspector/Inspector';
-import { retryAction } from '../primitives/Toast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { IconButton } from '../primitives/IconButton';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
@@ -80,6 +81,9 @@ import { useOnChapterListChange } from '../../studio/useChapters';
 import { unchanged } from '../../studio/unchanged';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
+
+/** After a Retry that worked the keyboard is on the title row's tools as a group, where a second Enter presses nothing. */
+const focusHead = focusWhatCameIn({ within: '[data-after-retry]' });
 
 /** A pin's ink is its note type's kind colour (kinds/kindMap.ts); a take comparison has no hue, so it is muted. */
 const pinColour = (type: FindingNoteType): string => {
@@ -164,28 +168,15 @@ export function ProofPage({
   const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   // The notes in hand, with the chapter (or All chapters) they were read for: another chapter's are never listed, selected or decided (#4821, #4822).
   const [inHand, setInHand] = useState<{ scope: string; findings: Finding[] }>({ scope: '', findings: [] });
-  const [failedScope, setFailedScope] = useState<string>();
-  // The chapters' and the notes' failed reads share one: its Retry reads both.
-  const ownToasts = useOwnToasts();
-  const linkedToasts = useOwnToasts();
-  const noteToasts = useOwnToasts();
-  const [failure, setFailure] = useState<string>();
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');
   const [reload, setReload] = useState(0);
   // The chapter whose Compare panel is open under the check card: another chapter opens with it closed.
   const [compareFor, setCompareFor] = useState<string | null>(null);
-  // The page's data could not be read on opening: the host's sentence for the first failure of the chapters or the notes, and which have
-  // been read once (a later failure is a toast, the page stays). Retry bumps `attempt`, which both reads depend on.
-  const [chaptersProblem, setChaptersProblem] = useState<string>();
-  const [notesProblem, setNotesProblem] = useState<string>();
-  const loadProblem = chaptersProblem ?? notesProblem;
-  const [attempt, setAttempt] = useState(0);
-  const read = useRef({ chapters: false, notes: false });
-  // The same two reads as state, so the page can show its skeleton until both have ended once.
+  // Which of the page's two reads have answered once: until both have, the page shows its skeleton, or their failure in its place.
   const [firstRead, setFirstRead] = useState({ chapters: false, notes: false });
   // The pickups list, for the open pickups no note stands for: while one is open the head never reads 100.
-  const [pickups, setPickups] = useState<readonly PickupItem[]>([]);
+  const [pickups, setPickups] = useState<readonly PickupItem[]>();
   const [selectedId, setSelectedId] = useState<string | null>(params.get('finding') ?? recallSelection(projectFolder, params.get('chapter') ?? ALL_CHAPTERS));
   // The page opened on a note it remembered: its row is brought into view once, if the page does not already show it (#4909).
   const cameBack = useRef(!params.has('finding') && selectedId !== null);
@@ -318,92 +309,82 @@ export function ProofPage({
   const readingRef = useRef(reading);
   readingRef.current = reading;
   const chapter = all ? undefined : chapters.find((c) => c.id === scope);
-  // A link made from the check card changes what a chapter has recorded: the list this page read once is read again (#2828).
-  const readAfterLink = useCallback(() => {
-    const again = () => {
-      readChapters('afterWrite')
-        .then((list) => setChapters(list.filter(isNarration)))
-        .catch(
-          (error: unknown) =>
-            linkedToasts.alive.current && overlay.toast(describeApiError(error), { tone: 'error', topic: linkedToasts.topic, action: retryAction(again) }),
-        );
-    };
-    again();
-  }, [readChapters, overlay, linkedToasts]);
   const fallback = lastReadOrFirstTextChapter(chapters, current);
 
+  // Every read of the page keeps a Retry from a failure until it works (#3850). What was read or failed for another project is dropped.
+  const book = `${hasManuscript}:${projectFolder}`;
+  // Only the first read takes the list the store holds: a Retry, or a read after a link, never joins one that began before it.
+  const chaptersHeld = useRef(true);
+  const chaptersRead = useToldRead({
+    what: 'The chapters',
+    of: book,
+    ask: () => {
+      const held = chaptersHeld.current;
+      chaptersHeld.current = false;
+      return readChapters(held ? false : 'afterWrite');
+    },
+    show: (list) => {
+      setFirstRead((now) => (now.chapters ? now : { ...now, chapters: true }));
+      setChapters((held) => unchanged(held, list.filter(isNarration)));
+    },
+  });
+  const { read: readTheChapters } = chaptersRead;
+  const readHeldChapters = useCallback(() => {
+    chaptersHeld.current = true;
+    void readTheChapters();
+  }, [readTheChapters]);
   useEffect(() => {
-    if (!hasManuscript) return;
-    let live = true;
-    readChapters(attempt > 0)
-      .then((list) => {
-        if (!live) return;
-        read.current.chapters = true;
-        setFirstRead((now) => (now.chapters ? now : { ...now, chapters: true }));
-        setChaptersProblem(undefined);
-        setChapters(list.filter(isNarration));
-      })
-      .catch((error: unknown) => {
-        if (!live) return;
-        if (read.current.chapters)
-          overlay.toast(describeApiError(error), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) });
-        else setChaptersProblem(describeApiError(error));
-      });
-    return () => {
-      live = false;
-    };
-  }, [readChapters, hasManuscript, overlay, attempt, ownToasts]);
-
+    if (hasManuscript) readHeldChapters();
+  }, [readChapters, hasManuscript, readHeldChapters]);
   // The list this page read follows the shared one from then on (#4720): a save in the DAW, a link made elsewhere or a finished take changes what a
   // chapter has recorded. Only the list: the chapter shown, the note, the filter and the typed text stay.
   useOnChapterListChange(() => {
-    if (!read.current.chapters) return;
-    // Served from the store, with each chapter's lines; a failure leaves the list on screen, and the store's own readers say it.
-    void readChapters().then(
-      (list) => setChapters((held) => unchanged(held, list.filter(isNarration))),
-      () => undefined,
-    );
+    if (firstRead.chapters || chaptersRead.again.unread) readHeldChapters();
   });
 
+  const pickupsRead = useToldRead({ what: 'The pickups', of: book, ask: () => pickupsApi.pickupsList(), show: (list) => setPickups(list.pickups) });
+  const { read: readPickups } = pickupsRead;
   useEffect(() => {
-    if (!hasManuscript) return;
-    let live = true;
-    pickupsApi.pickupsList().then(
-      (list) => live && setPickups(list.pickups),
-      () => live && setPickups([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [pickupsApi, hasManuscript, reload]);
+    if (hasManuscript) void readPickups();
+  }, [pickupsApi, hasManuscript, reload, readPickups]);
 
-  // The notes in scope, in the order the sort asked for, and the book's counts for the head; an answer to an older request is dropped.
+  // The notes in scope, in the order the sort asked for, and the book's counts for the head.
+  const notesAsked = useRef(0);
+  const notesRead = useToldRead({
+    what: 'The notes',
+    of: `${book}:${scope}`,
+    ask: async () => {
+      const mine = ++notesAsked.current;
+      try {
+        return await Promise.all([findingsApi.findingsList(queryFor(sort, all ? undefined : scope)), findingsApi.findingsSummary()]);
+      } finally {
+        // Asked before a decision, a change of type or another sort: the read asked for after it answers, and this one never does.
+        if (mine !== notesAsked.current) await new Promise<never>(() => {});
+      }
+    },
+    show: ([page, counts]) => {
+      setFirstRead((now) => (now.notes ? now : { ...now, notes: true }));
+      setInHand({ scope, findings: page.findings.map(held) });
+      setSummary(counts);
+    },
+  });
+  const { read: readNotes } = notesRead;
   useEffect(() => {
-    if (!hasManuscript) return;
-    let live = true;
-    setFailedScope(undefined);
-    Promise.all([findingsApi.findingsList(queryFor(sort, all ? undefined : scope)), findingsApi.findingsSummary()])
-      .then(([page, counts]) => {
-        if (!live) return;
-        read.current.notes = true;
-        setFirstRead((now) => (now.notes ? now : { ...now, notes: true }));
-        setNotesProblem(undefined);
-        setFailedScope(undefined);
-        setInHand({ scope: all ? ALL_CHAPTERS : scope, findings: page.findings.map(held) });
-        setSummary(counts);
-      })
-      .catch((error: unknown) => {
-        if (!live) return;
-        setFailedScope(all ? ALL_CHAPTERS : scope);
-        setFailure(describeApiError(error));
-        if (read.current.notes)
-          overlay.toast(describeApiError(error), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) });
-        else setNotesProblem(describeApiError(error));
-      });
-    return () => {
-      live = false;
-    };
-  }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt, ownToasts]);
+    if (hasManuscript) void readNotes();
+  }, [findingsApi, hasManuscript, sort, scope, reload, readNotes]);
+  const readNotesAgain = useCallback(() => setReload((n) => n + 1), []);
+
+  // Opening, the page says the failure in its place; so does the notes list while it has none to show. Everything else is said in one message.
+  const opened = firstRead.chapters && firstRead.notes;
+  const openingFailure = (!firstRead.chapters && chaptersRead.again.failure) || (!firstRead.notes && notesRead.again.failure) || undefined;
+  const reads = hasManuscript ? [chaptersRead.again, notesRead.again, pickupsRead.again] : [];
+  const saidInPlace = (one: (typeof reads)[number]) => !opened || (one === notesRead.again && reading);
+  const readAgain = useReadsMessage(
+    reads.filter((one) => !saidInPlace(one)),
+    'Proof',
+    reads.filter(saidInPlace),
+  );
+  const headUnread = [chaptersRead.again, pickupsRead.again].filter((one) => one.unread);
 
   const chosenScope = useRef(scope);
   chosenScope.current = scope;
@@ -799,14 +780,14 @@ export function ProofPage({
       return { id: c.id, name: headingName(c), number: isCreditsChapter(c) ? null : ++number, total: rows.length, open: rows.filter((r) => r.open).length };
     });
   }, [chapters, findings]);
+  const pickupsUnread = pickups === undefined || pickupsRead.again.unread;
   const progress = useMemo(() => {
-    if (all) return proofProgress(summary ?? { total: 0, decided: 0, cleared: 0 }, openPickupsBeyondNotes(pickups));
+    // Not read yet, or not read again, a pickup may be open: the head does not read 100 then either.
+    const openPickups = Math.max(openPickupsBeyondNotes(pickups ?? [], all ? undefined : scope), pickupsUnread ? 1 : 0);
+    if (all) return proofProgress(summary ?? { total: 0, decided: 0, cleared: 0 }, openPickups);
     const rows = findings.map(noteRow);
-    return proofProgress(
-      { total: rows.length, decided: rows.filter((r) => r.decided).length, cleared: rows.filter((r) => !r.open).length },
-      openPickupsBeyondNotes(pickups, scope),
-    );
-  }, [all, summary, findings, pickups, scope]);
+    return proofProgress({ total: rows.length, decided: rows.filter((r) => r.decided).length, cleared: rows.filter((r) => !r.open).length }, openPickups);
+  }, [all, summary, findings, pickups, scope, pickupsUnread]);
 
   useEffect(() => {
     if (!revealInspector.current) return;
@@ -1001,7 +982,10 @@ export function ProofPage({
   });
 
   if (!hasManuscript) return <NeedManuscript title="Proof" onImport={() => goTo('/')} />;
-  if (loadProblem !== undefined) return <LoadError title="Proof" message={loadProblem} retry={() => setAttempt((n) => n + 1)} />;
+  if (openingFailure)
+    return (
+      <LoadError title="Proof" message={openingFailure.why} retry={() => void readAgain()} busy={reads.filter((one) => one.unread).every((one) => one.busy)} />
+    );
   if (!firstRead.chapters || !firstRead.notes || !restored || (landing !== null && scope !== landing)) return <ProofSkeleton />;
 
   const stepper = (
@@ -1045,9 +1029,20 @@ export function ProofPage({
           >
             <ProofHeader
               progress={progress}
-              chapterBar={stepper}
+              // The Retry takes its width from the picker, so a failed read adds no line to the row.
+              chapterBar={<div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[23.5rem]' : 'contents'}>{stepper}</div>}
               tools={
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2" data-after-retry="" tabIndex={-1} role="group" aria-label="Proof tools">
+                  {headUnread.length > 0 && (
+                    <IconButton
+                      ref={focusHead}
+                      action="retry"
+                      label="Read again what could not be read"
+                      // Not while one of several is out: a press still reads the others.
+                      pending={headUnread.every((one) => one.busy)}
+                      onClick={() => void readAgain()}
+                    />
+                  )}
                   <DawConnectionChip stillWorks={(name) => `You can read notes and play recordings. Checks that use ${name} wait until it is running.`} />
                   <DawToolsButton groups={['structure']} />
                 </div>
@@ -1064,7 +1059,7 @@ export function ProofPage({
                 <h2 className="sr-only">{`Recording of ${headingName(chapter)}`}</h2>
                 <CheckCard
                   chapter={chapter}
-                  onLinkChanged={readAfterLink}
+                  onLinkChanged={() => void readTheChapters()}
                   compare={{ onOpen: () => setCompareFor((open) => (open === chapter.id ? null : chapter.id)), open: compareFor === chapter.id }}
                 />
                 {compareFor === chapter.id && (
@@ -1114,9 +1109,9 @@ export function ProofPage({
               pinned={pinned}
               keyMoved={keyMoved}
               findings={findings}
-              reading={reading ? (failedScope === scope ? 'failed' : 'reading') : undefined}
-              onRetry={() => setAttempt((n) => n + 1)}
-              failure={failure}
+              reading={reading ? (notesRead.again.unread ? 'failed' : 'reading') : undefined}
+              again={notesRead.again}
+              onRetry={() => void readAgain()}
               allChapters={all}
               sort={sort}
               onSortChange={setSort}
@@ -1169,7 +1164,7 @@ export function ProofPage({
                 order={order}
                 onSelect={pickNote}
                 onChanged={changed}
-                pageToasts={noteToasts}
+                onReadAgain={readNotesAgain}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={moving}
                 onRefused={() => {
@@ -1185,7 +1180,10 @@ export function ProofPage({
                     onChange={(type) =>
                       void findingsApi
                         .findingsSetType(selected.id, selected.evidence_version ?? '', type)
-                        .then(replace)
+                        .then((next) => {
+                          replace(next);
+                          readNotesAgain();
+                        })
                         .catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error' }))
                     }
                   />
@@ -1197,7 +1195,7 @@ export function ProofPage({
               />
             ) : reading ? (
               // The decisions stand where a note's would, off with the reason (#4822).
-              <DecisionButtons status="unreviewed" fix="pickup" offReason={failedScope === scope ? NOTES_UNREAD : READING_NOTES} onDecide={() => undefined} />
+              <DecisionButtons status="unreviewed" fix="pickup" offReason={notesRead.again.unread ? NOTES_UNREAD : READING_NOTES} onDecide={() => undefined} />
             ) : (
               <p className="text-sm text-[var(--text-muted)]">
                 {findings.length ? 'Choose a note to see what was heard.' : 'A note shows here once a check finds one.'}

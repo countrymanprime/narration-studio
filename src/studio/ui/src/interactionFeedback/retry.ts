@@ -414,7 +414,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/useChapterTools.tsx#6': no(DS),
   'src/components/production/useChapterTools.tsx#7': no(ED),
   'src/components/proof/CompareRun.tsx#1': no(DS),
-  'src/components/proof/CompareRun.tsx#2': yes('The saved vocabulary hints read changes nothing; Retry reads them again.'),
+  'src/components/proof/CompareRun.tsx#2': no(
+    'A new hints list that was not saved: nothing changed, and Start a new hints list stays beside Retry and asks again.',
+  ),
   'src/components/proof/CompareRun.tsx#3': no(AU),
   'src/components/proof/CompareRun.tsx#4': no(RC),
   'src/components/proof/proofOptions/ProofOptions.tsx#1': no(
@@ -426,16 +428,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/proof/CompareRun.tsx#8': no(ED),
   'src/components/proof/PreviewPanel.tsx#1': no(ED),
   'src/components/proof/PreviewPanel.tsx#2': no(ED),
-  'src/components/proof/ProofPage.tsx#1': yes('The chapters read after a link changes nothing; Retry reads them again.'),
-  'src/components/proof/ProofPage.tsx#2': yes('The chapters list read changes nothing; Retry reads it again.'),
-  'src/components/proof/ProofPage.tsx#3': yes('The notes and counts read changes nothing; Retry reads them again.'),
-  'src/components/proof/ProofPage.tsx#4': no(ED),
+  'src/components/proof/ProofPage.tsx#1': no(ED),
   'src/components/proof/ProoferSheet.tsx#1': no(JM),
   'src/components/proof/ProoferSheet.tsx#2': no(DS),
   'src/components/proof/ProoferSheet.tsx#3': no(BT),
   'src/components/proof/inspector/equivalence.ts#1': no(RF),
   'src/components/proof/inspector/equivalence.ts#2': no(ED),
-  'src/components/proof/inspector/equivalence.ts#3': yes('Reading the note again after a refused add changes nothing; Retry reads it again.'),
   'src/components/proof/useProofingRender.ts#1': no(RC),
   'src/components/proof/useProofingRender.ts#2': no(RC),
   'src/components/proof/useProofingRender.ts#3': no(DS),
@@ -541,7 +539,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/stages/useStageRecommendations.ts#1': no(RF),
   'src/components/stages/useStageRecommendations.ts#2': no(ED),
   'src/components/storybible/useToldRead.ts#1': yes(
-    'A read of the entries, the suggestions, their sources, the scan state, the import prompts, or what the audio engine panel lists changes nothing; Retry reads it again.',
+    'A read of the entries, the suggestions, their sources, the scan state, the import prompts, what the audio engine panel lists, the chapters, notes and pickups of Proof, or the saved vocabulary hints changes nothing; Retry reads it again.',
   ),
   'src/components/storybible/useBulkDelete.tsx#1': no(
     'The toast names how many went and why the first refusal; the ticks are cleared and the list re-read, so pressing Delete on what is left is the retry.',
