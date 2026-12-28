@@ -126,7 +126,7 @@ export function DialogueCueAttribution({
               <p className="text-sm">“{cue.quote_text}”</p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {cue.corrected ? 'Corrected' : cue.speaker_source === 'unknown' ? 'Unattributed' : 'Attributed'}
+                  {!readOnly && held ? 'Not saved yet' : cue.corrected ? 'Corrected' : cue.speaker_source === 'unknown' ? 'Unattributed' : 'Attributed'}
                 </span>
                 {readOnly ? (
                   cue.speaker_entity_id && (
@@ -148,11 +148,6 @@ export function DialogueCueAttribution({
                     busy={busy}
                     onPick={(value) => onPick?.(cue, value)}
                   />
-                )}
-                {!readOnly && held && (
-                  <span role="status" className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    Not saved yet
-                  </span>
                 )}
               </div>
               {reason && (
