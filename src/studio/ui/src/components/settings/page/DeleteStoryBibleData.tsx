@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import type { Notify } from '../../primitives/Toast';
 import { pluralWord } from '../../../plural';
 import { useSameQuestion } from '../../../hooks/useSameQuestion';
-import { useRequestOut } from '../../../hooks/useRequestOut';
+import { useCloseWhenEnded, useRequestOut } from '../../../hooks/useRequestOut';
 
 const counted = (n: number, one: string, many: string) => `${n === 1 ? 'one' : n.toLocaleString('en-US')} ${pluralWord(n, one, many)}`;
 
@@ -60,6 +60,8 @@ function DeleteStoryBibleDataDialog({
         notify(`The Story Bible data was not deleted: ${apiErrorMessage(error)}`, 'error');
       }
     });
+  const held = !deleting.isPending('delete') && requests.isOut('story-bible-delete') ? ['story-bible-delete'] : [];
+  useCloseWhenEnded(requests, held, onClose);
   return (
     <ConfirmDialog
       title="Delete Story Bible data"
@@ -79,7 +81,7 @@ function DeleteStoryBibleDataDialog({
       confirmVariant="danger"
       focusCancel
       pending={deleting.isPending('delete')}
-      blocked={!deleting.isPending('delete') && requests.isOut('story-bible-delete') ? 'The Story Bible is still being deleted.' : ''}
+      blocked={held.length > 0 ? 'The Story Bible is still being deleted.' : ''}
       confirm={() => void remove()}
       cancel={onClose}
     />

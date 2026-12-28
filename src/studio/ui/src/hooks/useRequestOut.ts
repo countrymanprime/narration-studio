@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
 /**
  * Which requests to the host have not answered yet, whichever component sent them. A component is drawn anew when its page or panel is opened again,
@@ -8,6 +8,8 @@ import { useCallback, useSyncExternalStore } from 'react';
  */
 const out = new WeakMap<object, Set<string>>();
 const listeners = new Set<() => void>();
+/** The keys whose last request ended well; a key asked again is not one until it ends. */
+const good = new WeakMap<object, Set<string>>();
 let version = 0;
 
 const changed = () => {
@@ -26,9 +28,14 @@ export function useRequestOut(host: object) {
     async <T>(key: string, call: () => Promise<T>): Promise<T> => {
       const keys = out.get(host) ?? new Set<string>();
       out.set(host, keys.add(key));
+      const well = good.get(host) ?? new Set<string>();
+      good.set(host, well);
+      well.delete(key);
       changed();
       try {
-        return await call();
+        const answer = await call();
+        well.add(key);
+        return answer;
       } finally {
         keys.delete(key);
         changed();
@@ -38,5 +45,27 @@ export function useRequestOut(host: object) {
   );
   /** Read as it is now, so a press is judged by what is out when it happens. */
   const isOut = useCallback((key: string) => out.get(host)?.has(key) ?? false, [host]);
-  return { isOut, during };
+  const endedWell = useCallback((key: string) => good.get(host)?.has(key) ?? false, [host]);
+  /** How many requests whose key starts with `prefix` are out, for a page that reads again when one ends. */
+  const countOut = useCallback((prefix: string) => [...(out.get(host) ?? [])].filter((key) => key.startsWith(prefix)).length, [host]);
+  return { isOut, endedWell, countOut, during };
+}
+
+/**
+ * For a question held by requests sent before it was drawn (`held`, the keys out that hold it now; empty otherwise): closes it when they have
+ * all ended well, since what it asks has been done. After a refusal it stays, to be tried again, unless `always`: a question whose figures were
+ * read before the first run has to be asked afresh however that ended.
+ */
+export function useCloseWhenEnded(requests: ReturnType<typeof useRequestOut>, held: readonly string[], close: () => void, always = false) {
+  const waited = useRef<readonly string[]>([]);
+  useEffect(() => {
+    if (held.length > 0) {
+      waited.current = held;
+      return;
+    }
+    const was = waited.current;
+    waited.current = [];
+    // Still out means the narrator closed the question, not that the request ended.
+    if (was.length > 0 && !was.some(requests.isOut) && (always || was.every(requests.endedWell))) close();
+  });
 }

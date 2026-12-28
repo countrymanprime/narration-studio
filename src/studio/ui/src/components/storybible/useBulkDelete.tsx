@@ -10,7 +10,7 @@ import type { Notify } from '../primitives/Toast';
 import { entryRowElement } from './entryRowElement';
 import type { EntrySelection } from './useEntrySelection';
 import { useSameQuestion } from '../../hooks/useSameQuestion';
-import { useRequestOut } from '../../hooks/useRequestOut';
+import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
 
 /**
  * Deleting the ticked entries of the Story Bible's list in one step (#3662), for when an import pulls in junk. Returns the bar that takes the table's header row while any entry is
@@ -95,6 +95,10 @@ export function useBulkDelete({
     else notify(`Deleted ${formatCount(done)} of ${plural(targets.length, 'entry', 'entries')}; ${formatCount(failed)} could not be deleted: ${why}`, 'error');
   };
 
+  // A delete sent before this question was asked, by an entry's own button or an earlier bulk delete, holds it.
+  const held = asking && sentBy !== question ? [BULK, ...targets.map((entry) => `entry-delete:${entry.id}`)].filter(requests.isOut) : [];
+  useCloseWhenEnded(requests, held, () => setAsking(false));
+
   if (ticked.length === 0) return { bar: null, dialog: null };
   const bar = (
     <div className="flex min-w-0 items-center justify-center gap-1 normal-case">
@@ -123,11 +127,7 @@ export function useBulkDelete({
       confirmLabel={`Delete ${plural(targets.length, 'entry', 'entries')}`}
       confirmVariant="danger"
       pending={sentBy === question}
-      blocked={
-        sentBy !== question && (requests.isOut(BULK) || targets.some((entry) => requests.isOut(`entry-delete:${entry.id}`)))
-          ? 'Another deletion is still running.'
-          : ''
-      }
+      blocked={held.length > 0 ? 'Another deletion is still running.' : ''}
       confirm={confirm}
       cancel={() => setAsking(false)}
       returnFocus={() => (openId ? entryRowElement(openId) : null)}

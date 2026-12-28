@@ -18,7 +18,7 @@ import { handFocusAfterPress, isSecondClick } from '../primitives/echoGuard';
 import { UnreadLine } from '../layout/UnreadLine';
 import { plural } from '../../plural';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
-import { useRequestOut } from '../../hooks/useRequestOut';
+import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
 
 /** A select option's value: a built-in at its version, a custom profile by its id alone (it always judges with its latest revision). */
 export const optionValue = (ref: DeliveryProfileRef | DeliveryProfile) =>
@@ -261,7 +261,7 @@ export function useDeliveryProfiles(notify: Notify) {
     busy,
     running,
     /** Whether a delete of this profile is still out, sent by this panel or one drawn before it (#4972). */
-    isDeleting: (id: string) => requests.isOut(`profile-delete:${id}`),
+    requests,
     editing,
     setEditing,
     editError,
@@ -289,6 +289,8 @@ export function ProfilesGate({ ctl }: { ctl: DeliveryProfilesController }) {
 /** The profile editor and the delete question, when one is open. */
 function ProfileDialogs({ ctl, afterDelete }: { ctl: DeliveryProfilesController; afterDelete: () => HTMLElement | null }) {
   const { editing, deleting } = ctl;
+  const held = deleting && !ctl.busy ? [`profile-delete:${deleting.id}`].filter(ctl.requests.isOut) : [];
+  useCloseWhenEnded(ctl.requests, held, () => ctl.setDeleting(undefined));
   return (
     <>
       {editing && (
@@ -308,7 +310,7 @@ function ProfileDialogs({ ctl, afterDelete }: { ctl: DeliveryProfilesController;
           confirmLabel="Delete profile"
           confirmVariant="danger"
           pending={ctl.busy}
-          blocked={!ctl.busy && ctl.isDeleting(deleting.id) ? 'This profile is still being deleted.' : ''}
+          blocked={held.length > 0 ? 'This profile is still being deleted.' : ''}
           returnFocus={afterDelete}
           confirm={() => void ctl.remove(deleting)}
           cancel={() => ctl.setDeleting(undefined)}

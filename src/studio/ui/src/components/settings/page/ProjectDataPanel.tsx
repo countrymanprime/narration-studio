@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import type { Notify } from '../../primitives/Toast';
 import { useSameQuestion } from '../../../hooks/useSameQuestion';
 import { CLEAR_DATA_SAYS } from '../../production/replaceClears';
-import { useRequestOut } from '../../../hooks/useRequestOut';
+import { useCloseWhenEnded, useRequestOut } from '../../../hooks/useRequestOut';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 
 /** The Clear button and its confirm, without a panel: the Settings page's Clear derived data row draws this. */
@@ -27,6 +27,8 @@ export function ClearProjectData({
   const requests = useRequestOut(manuscript);
   // By project: another project's clear is not this one's.
   const clearKey = `project-data-clear:${useChapterTrackProject() ?? ''}`;
+  const held = confirming && !clearing.isPending('clear') && requests.isOut(clearKey) ? [clearKey] : [];
+  useCloseWhenEnded(requests, held, () => setConfirming(false));
   return (
     <>
       <Button variant="danger" onClick={() => setConfirming(true)}>
@@ -40,7 +42,7 @@ export function ClearProjectData({
           confirmVariant="danger"
           focusCancel
           pending={clearing.isPending('clear')}
-          blocked={!clearing.isPending('clear') && requests.isOut(clearKey) ? 'This project’s data is still being cleared.' : ''}
+          blocked={held.length > 0 ? 'This project’s data is still being cleared.' : ''}
           confirm={() =>
             void clearing.run('clear', async () => {
               const stillAsked = sameQuestion();

@@ -10,6 +10,7 @@ import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
 import { usePageCommands } from '../../input/pageCommands';
 import { useApi } from '../../api/ApiContext';
+import { useRequestOut } from '../../hooks/useRequestOut';
 import { holdFocusOnSecondButtonClick, pressIsClickThrough } from '../primitives/echoGuard';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
@@ -275,6 +276,16 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const looseChosen = loose.find((suggestion) => suggestion.id === looseId);
   const orderedIds = useMemo(() => sorted.map((row) => row.id), [sorted]);
   const ticks = useEntrySelection(orderedIds);
+  // A delete sent by an earlier visit ends with nobody to read the entries again, so the page does (#4972).
+  const requests = useRequestOut(api);
+  const [earlier] = useState(() => requests.countOut('entry-delete') > 0);
+  const deletesOut = requests.countOut('entry-delete');
+  const readAfterEarlier = useRef(false);
+  useEffect(() => {
+    if (!earlier || readAfterEarlier.current || deletesOut > 0) return;
+    readAfterEarlier.current = true;
+    void load();
+  }, [earlier, deletesOut, load]);
   const bulk = useBulkDelete({ entries: sorted, selection: ticks, openId: selected?.id, reload: () => load(), notify, guarded });
   const openHidden = selected !== undefined && !pendingNewEntity && !looseChosen && !sorted.some((row) => row.id === selected.id);
   const filtering = query.trim() !== '' || filterCount(filters) > 0;

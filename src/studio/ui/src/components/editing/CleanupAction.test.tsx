@@ -67,8 +67,10 @@ describe('CleanupAction', () => {
     expect(again.getAttribute('aria-disabled')).toBe('true');
     await user.click(again);
     expect(apply).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status').textContent).toBe('This chapter’s levels are still being matched.');
     answer();
-    await waitFor(() => expect(again.getAttribute('aria-disabled')).toBeNull());
+    // Its figures were read before that run, so it is asked afresh.
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
   it('previews then matches the linked track’s item levels', async () => {

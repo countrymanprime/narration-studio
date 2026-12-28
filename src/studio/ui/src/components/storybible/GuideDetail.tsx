@@ -76,7 +76,7 @@ import type { Notify } from '../primitives/Toast';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { hasVisibleText, isolatedIfRtl, visibleKey } from '../../visibleText';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
-import { useRequestOut } from '../../hooks/useRequestOut';
+import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
 
 // What the form holds while an entry is being edited: the entry's own values, until the narrator changes them.
 // The says, does and knows properties of an entry whose type can speak are fields of their own (`talk`), so `properties` holds the rest.
@@ -381,7 +381,11 @@ export function GuideDetail({
   const mutation = usePendingAction();
   // A lock sent from an earlier panel of this entry holds its Lock and Edit too (#4522).
   const requests = useRequestOut(api);
+  // A delete sent before this question was asked holds it: its own entry's, or a bulk delete's.
+  const deleteKeys = entity ? [`entry-delete:${entity.id}`, 'entry-delete-bulk'] : [];
   const lockPending = entity !== undefined && entity !== null && requests.isOut(`entry-lock:${entity.id}`);
+  const heldDelete = confirmation === 'delete' && !mutation.isPending('delete') ? deleteKeys.filter(requests.isOut) : [];
+  useCloseWhenEnded(requests, heldDelete, () => setConfirmation(undefined));
   const pronunciationSources = usePronunciationSources();
   // This panel is one entry's (keyed by it): a late answer finds it gone when the narrator has opened another. A reload after an action never
   // names an entry, so the answer refreshes the list and leaves open what is open (#4522); what is said then names the entry it was for.
@@ -1086,7 +1090,7 @@ export function GuideDetail({
         notify(`Deleted “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
       } catch (error) {
-        sayFailed(`${called} was not deleted`, error);
+        sayFailed(`${called} was not deleted`, error, { reason: apiErrorMessage(error) });
       } finally {
         setConfirmation(undefined);
       }
@@ -1679,9 +1683,7 @@ export function GuideDetail({
             confirmVariant="danger"
             pending={mutation.isPending('delete')}
             blocked={
-              !mutation.isPending('delete') && (requests.isOut(`entry-delete:${entity.id}`) || requests.isOut('entry-delete-bulk'))
-                ? 'This entry is still being deleted.'
-                : ''
+              heldDelete.length === 0 ? '' : requests.isOut(deleteKeys[0]!) ? 'This entry is still being deleted.' : 'Another deletion is still running.'
             }
             confirm={() => void deleteEntry()}
             cancel={() => setConfirmation(undefined)}

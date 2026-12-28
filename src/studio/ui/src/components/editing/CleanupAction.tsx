@@ -10,7 +10,7 @@ import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import type { Notify } from '../primitives/Toast';
 import { keepUnits } from './editingCheckText';
 import { plural } from '../../plural';
-import { useRequestOut } from '../../hooks/useRequestOut';
+import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
 import { LEVELS_STILL_OUT, levelMatchKey } from './levelMatchKey';
 import { useChapterTrackProject } from '../chapterTracks/ChapterTrackState';
 
@@ -40,6 +40,10 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const requests = useRequestOut(api);
   const applyKey = levelMatchKey(useChapterTrackProject(), chapterId);
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
+
+  const held = preview && !action.isPending('gain-apply') && requests.isOut(applyKey) ? [applyKey] : [];
+  // However the first run ended, this preview was read before it: asked afresh.
+  useCloseWhenEnded(requests, held, () => setPreview(undefined), true);
 
   const openPreview = () =>
     action.run('gain-preview', async () => {
@@ -101,7 +105,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
           confirm={() => void apply()}
           cancel={() => setPreview(undefined)}
           pending={action.isPending('gain-apply')}
-          blocked={!action.isPending('gain-apply') && requests.isOut(applyKey) ? LEVELS_STILL_OUT : ''}
+          blocked={held.length > 0 ? LEVELS_STILL_OUT : ''}
           body={
             <div className="space-y-2">
               <p>
