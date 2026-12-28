@@ -138,7 +138,8 @@ describe('the Clean up tab, after a Retry that works', () => {
       </ApiProvider>,
     );
     const retry = await screen.findByRole('button', { name: 'Retry' });
-    expect(said('The findings could not be read: the file is locked')).toHaveLength(1);
+    // The toast is raised by an effect after the line is drawn.
+    await waitFor(() => expect(said('The findings could not be read: the file is locked')).toHaveLength(1));
     retry.focus();
     fail = false;
     fireEvent.click(retry);
@@ -180,7 +181,7 @@ describe('the backups table that could not be read', () => {
     );
     expect(await screen.findByText('The backups could not be read.')).toBeTruthy();
     expect(screen.queryByText('No backups yet.')).toBeNull();
-    expect(said('The backups could not be read: the DAW did not answer')).toHaveLength(1);
+    await waitFor(() => expect(said('The backups could not be read: the DAW did not answer')).toHaveLength(1));
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByText('The backups could not be read.')).toBeNull());
