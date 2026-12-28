@@ -549,6 +549,29 @@ describe('proof-route-draws-the-mock-page', () => {
     expect((screen.getByRole('textbox', { name: 'Note with the decision (optional)' }) as HTMLTextAreaElement).value).toBe('Say it slower');
   });
 
+  // The address changes before the view draws, so a key in between moves the note in the view being left: what the chapter then shows is kept for it (#4909).
+  it('keeps for a chapter the note its view shows, one chosen before that view drew included', async () => {
+    const rows = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
+    const chosen = () => rows().find((row) => row.getAttribute('aria-current') === 'true')?.textContent;
+    renderPage({ at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await waitFor(() => expect(rows()[0].getAttribute('aria-current')).toBe('true'));
+    press('j', 'KeyJ');
+    await waitFor(() => expect(rows()[1].getAttribute('aria-current')).toBe('true'));
+    cleanup();
+    renderPage();
+    await noteRows();
+    await waitFor(() => expect(rows()[0].getAttribute('aria-current')).toBe('true'));
+    const inAll = chosen();
+    act(() => navigateTo('/proof?chapter=chapter-1'));
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    await waitFor(() => expect(chosen()).toBe(inAll));
+    cleanup();
+    renderPage({ at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await waitFor(() => expect(chosen()).toBe(inAll));
+  });
+
   it('opens on the first note, moves through the notes with J and K and with Down and Up, and Space is Hear it', async () => {
     renderPage();
     await noteRows();

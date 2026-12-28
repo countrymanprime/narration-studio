@@ -459,9 +459,15 @@ export function ProofPage({
   useEffect(() => {
     if (leaving.current === scope) return;
     leaving.current = null;
-    if (findings.length === 0 || findings.some((f) => f.id === selectedId)) return;
-    if (!(hidesAll && selectedId === null)) select(findings[0].id);
-  }, [findings, selectedId, select, hidesAll, scope]);
+    if (findings.length === 0) return;
+    const shown = findings.find((f) => f.id === selectedId);
+    if (!shown) {
+      if (!(hidesAll && selectedId === null)) select(findings[0].id);
+    } else if (shows && (all || chapterOf(shown) === scope)) {
+      // The view draws after its address changes, so a key in between is kept under the view being left: the note this view shows is its own.
+      rememberSelection(projectFolder, scope, shown.id);
+    }
+  }, [findings, selectedId, select, hidesAll, scope, shows, all, projectFolder]);
   useEffect(() => {
     moved.current = null;
     setFiltered(null);

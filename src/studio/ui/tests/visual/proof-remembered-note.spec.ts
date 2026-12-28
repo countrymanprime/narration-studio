@@ -17,6 +17,14 @@ async function allChapters(page: Page, size: { width: number; height: number }):
   await page.locator('main').focus();
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/chapter=/);
+  // The address changes before the view draws: a row clicked until then is the chapter view's.
+  await expect(page.getByRole('button', { name: /^Chapter: All chapters/ })).toBeVisible();
+}
+
+/** The row clicked opened its chapter: the address changes before the view draws, so both are waited for. */
+async function chapterOneDrawn(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/chapter=chapter-1/);
+  await expect(page.getByRole('button', { name: /^Chapter: Chapter 1:/ })).toBeVisible();
 }
 
 /** To Pickups and back by the rail, then the note there now: still the one chosen, with the keyboard on the page, and W decides it. */
@@ -42,14 +50,14 @@ for (const size of [
   test(`a note clicked in All chapters is still selected on coming back (${at})`, async ({ page }) => {
     await allChapters(page, size);
     await rows(page).filter({ hasText: '00:00:12.400' }).click();
-    await expect(page).toHaveURL(/chapter=chapter-1/);
+    await chapterOneDrawn(page);
     await awayAndBack(page, '00:00:12.400');
   });
 
   test(`Back returns the page exactly as it was left, the note out of view too (${at})`, async ({ page }) => {
     await allChapters(page, size);
     await rows(page).filter({ hasText: '00:00:12.400' }).click();
-    await expect(page).toHaveURL(/chapter=chapter-1/);
+    await chapterOneDrawn(page);
     await scroller(page).evaluate((element) => (element.scrollTop = 0));
     await goToPage(page, 'Pickups');
     await page.goBack();
@@ -84,7 +92,7 @@ for (const size of [
   test(`Back, to a kept place that shows the note, moves nothing (${at})`, async ({ page }) => {
     await allChapters(page, size);
     await rows(page).filter({ hasText: '00:00:12.400' }).click();
-    await expect(page).toHaveURL(/chapter=chapter-1/);
+    await chapterOneDrawn(page);
     const chosen = rows(page).filter({ hasText: '00:00:12.400' });
     await chosen.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     const at = await scroller(page).evaluate((element) => element.scrollTop);
@@ -98,7 +106,7 @@ for (const size of [
   test(`a note stepped to is still selected on coming back (${at})`, async ({ page }) => {
     await allChapters(page, size);
     await rows(page).filter({ hasText: '00:00:00.000' }).first().click();
-    await expect(page).toHaveURL(/chapter=chapter-1/);
+    await chapterOneDrawn(page);
     await page.locator('main').focus();
     await page.keyboard.press('j');
     await page.keyboard.press('j');
