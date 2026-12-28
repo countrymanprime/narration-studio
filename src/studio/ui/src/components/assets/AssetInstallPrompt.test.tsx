@@ -17,7 +17,7 @@ const job = (patch: Partial<AssetInstallJob> = {}): AssetInstallJob => ({
   kind: 'tts',
   assetId: 'v',
   phase: 'downloading',
-  message: 'Downloading and verifying the approved voice…',
+  message: 'Downloading and checking the approved file…',
   percent: 0,
   bytesDone: 0,
   bytesTotal: 100 * 1024 * 1024,

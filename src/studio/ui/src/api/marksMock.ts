@@ -183,6 +183,20 @@ export function createMarksMock(ready: Promise<unknown>, chapters: () => Manuscr
       if (!removed) throw new Error('that message is no longer there');
       return wireClone({ mark, message: removed });
     },
+    // Like the host (`marks.Service.RestoreType`): all or nothing.
+    marksRestoreType: async (type, index, removed) => {
+      await ready;
+      if (types.some((other) => other.key === type.key)) throw new Error('it is already in the list');
+      const back = removed.map(({ paragraph: _line, stale, staleReason: _reason, quote, ...mark }) => {
+        if (stored.some((other) => other.id === mark.id)) throw new Error('one of its marks is already in the script');
+        const row: Stored = { ...mark, quote, thread: [...mark.thread] };
+        if (!stale && resolve(row).stale) throw new Error('the text under one of its marks has changed');
+        return row;
+      });
+      types = [...types.slice(0, index), { ...type }, ...types.slice(index)];
+      stored = [...stored, ...back];
+      return list();
+    },
     marksRestoreMessage: async (id, index, message) => {
       await ready;
       checkMessage(message);

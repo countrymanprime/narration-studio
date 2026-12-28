@@ -128,7 +128,7 @@ export function createHostAlignment(api: AlignmentHostApi): AlignmentPort {
   };
 }
 
-const MOCK_ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const MOCK_ENGINE = { id: 'whisper:small', name: 'small' };
 const NO_SCORE = { conf: null, confReason: 'no_word_scores' } as const;
 
 /** The mock's sample chapter: words read, a misread ("begging"), a word not read (absent: "very") and an added "um". */

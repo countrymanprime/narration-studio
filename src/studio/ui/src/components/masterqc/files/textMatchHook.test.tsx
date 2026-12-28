@@ -31,7 +31,7 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
     const read = vi.fn(async (id: string) => current(id));
     const files = [passing('Chapter 0007.wav')];
     const { result } = renderHook(() => useTextMatches(chapters, files), { wrapper: reads(read) });
-    await waitFor(() => expect(Object.keys(result.current)).toEqual([files[0]!.path]));
+    await waitFor(() => expect(Object.keys(result.current.texts)).toEqual([files[0]!.path]));
     expect(read).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledWith(chapters[6]!.id);
   });
@@ -41,11 +41,11 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
     const read = vi.fn(async (id: string) => current(id));
     const { result } = renderHook(() => useTextMatches(chapters, []), { wrapper: reads(read) });
     await Promise.resolve();
-    expect(result.current).toEqual({});
+    expect(result.current.texts).toEqual({});
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('leaves a file whose chapter’s check cannot be read without a figure, and keeps the others', async () => {
+  it('says which file’s check could not be read and why, keeps the others, and reads again on readAgain (#3850)', async () => {
     const chapters = makeChapters({ shape: 'titleAndSubtitle', count: 4 });
     const read = vi.fn(async (id: string) => {
       if (id === chapters[1]!.id) throw new Error('the ledger is unreadable');
@@ -53,7 +53,25 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
     });
     const files = [passing('Chapter 01.wav'), passing('Chapter 02.wav')];
     const { result } = renderHook(() => useTextMatches(chapters, files), { wrapper: reads(read) });
-    await waitFor(() => expect(Object.keys(result.current)).toEqual([files[0]!.path]));
+    const bad = files[1]!.path;
+    await waitFor(() => expect(result.current.texts[bad]).toBe('unread'));
+    expect(result.current.texts[files[0]!.path]).toMatchObject({ percent: 90 });
+    expect(result.current.failure).toBe('the ledger is unreadable');
+    // While it is read again the file stays unread, not "Not checked", and the other keeps its figure.
+    let answer: () => void = () => undefined;
+    read.mockImplementation((id) => new Promise((resolve) => (answer = () => resolve(current(id, 70)))));
+    let settled = false;
+    act(() => void result.current.readAgain().then(() => (settled = true)));
+    expect(result.current.texts[bad]).toBe('unread');
+    expect(result.current.texts[files[0]!.path]).toMatchObject({ percent: 90 });
+    expect(settled).toBe(false);
+    read.mockImplementation(async (id) => current(id, 70));
+    // A focus while the Retry is out reads anew: the Retry ends with that newer read.
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(settled).toBe(true));
+    expect(result.current.texts[bad]).toMatchObject({ percent: 70 });
+    expect(result.current.failure).toBeUndefined();
+    act(() => answer());
   });
 
   // Q1: "chapter 1" is inside "chapter 10"; the whole-word title decides, so Chapter 10.wav is Chapter 10's, never Chapter 1's.
@@ -62,7 +80,7 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
     const read = vi.fn(async (id: string) => current(id, id === 'chapter-1' ? 100 : 40));
     const files = [passing('Chapter 10.wav')];
     const { result } = renderHook(() => useTextMatches(chapters, files), { wrapper: reads(read) });
-    await waitFor(() => expect(result.current[files[0]!.path]).toEqual({ percent: 40, met: true, chapterId: 'chapter-10' }));
+    await waitFor(() => expect(result.current.texts[files[0]!.path]).toEqual({ percent: 40, met: true, chapterId: 'chapter-10' }));
     expect(read).not.toHaveBeenCalledWith('chapter-1');
   });
 
@@ -70,9 +88,9 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
     const chapters = makeChapters({ shape: 'titleAndSubtitle', count: 11 });
     const files = [passing('Chapter 1 — Down the Rabbit-Hole.wav'), passing('Chapter 05.wav')];
     const { result } = renderHook(() => useTextMatches(chapters, files), { wrapper: reads(async (id) => current(id, id === 'chapter-5' ? 80 : 95)) });
-    await waitFor(() => expect(Object.keys(result.current)).toHaveLength(2));
-    expect(result.current[files[0]!.path]!.percent).toBe(95);
-    expect(result.current[files[1]!.path]!.percent).toBe(80);
+    await waitFor(() => expect(Object.keys(result.current.texts)).toHaveLength(2));
+    expect(result.current.texts[files[0]!.path]).toMatchObject({ percent: 95 });
+    expect(result.current.texts[files[1]!.path]).toMatchObject({ percent: 80 });
   });
 
   // Q2: measuring the same files again (a new size, a new hash) reads the checks again.
@@ -85,11 +103,11 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
       wrapper: reads(read),
       initialProps: { files: [first] },
     });
-    await waitFor(() => expect(result.current[first.path]?.percent).toBe(90));
+    await waitFor(() => expect(result.current.texts[first.path]).toMatchObject({ percent: 90 }));
     present = 60;
     const again = { ...first, fingerprint: { ...first.fingerprint!, sha256: 'f'.repeat(64), size_bytes: first.fingerprint!.size_bytes + 1 } };
     rerender({ files: [again] });
-    await waitFor(() => expect(result.current[first.path]?.percent).toBe(60));
+    await waitFor(() => expect(result.current.texts[first.path]).toMatchObject({ percent: 60 }));
   });
 
   // Q3: the figures appear as each batch is read, not all at the end.
@@ -107,10 +125,10 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
       return current(id);
     });
     const { result } = renderHook(() => useTextMatches(chapters, files), { wrapper: reads(read) });
-    await waitFor(() => expect(Object.keys(result.current).length).toBeGreaterThan(0));
-    expect(Object.keys(result.current).length).toBeLessThan(20);
+    await waitFor(() => expect(Object.keys(result.current.texts).length).toBeGreaterThan(0));
+    expect(Object.keys(result.current.texts).length).toBeLessThan(20);
     gate.release();
-    await waitFor(() => expect(Object.keys(result.current)).toHaveLength(20));
+    await waitFor(() => expect(Object.keys(result.current.texts)).toHaveLength(20));
   });
 
   it('follows the check while Master stays open: a re-run updates the figure, a stale check drops it to no figure', async () => {
@@ -128,19 +146,19 @@ describe('useTextMatches, keyed by the measured file (#2105)', () => {
     const files = [passing('Chapter 01.wav')];
     const path = files[0]!.path;
     const { result } = renderHook(() => useTextMatches(chapters, files), { wrapper });
-    await waitFor(() => expect(result.current[path]).toMatchObject({ percent: 90, met: true }));
+    await waitFor(() => expect(result.current.texts[path]).toMatchObject({ percent: 90, met: true }));
 
     // The check runs again and finds less: a running state changes nothing, the ended one is read.
     stored = { ...current(id), result: { bodyTokens: 100, presentTokens: 70 } as never, judgement: { ...current(id).judgement!, state: 'not_met' } };
     act(() => notify({ phase: 'running', percent: 10, message: '' }));
     act(() => notify({ phase: 'complete', percent: 100, message: '' }));
-    await waitFor(() => expect(result.current[path]).toMatchObject({ percent: 70, met: false }));
+    await waitFor(() => expect(result.current.texts[path]).toMatchObject({ percent: 70, met: false }));
 
     // The recording changes after that: the stored check is stale, so the figure goes ("Not checked") when the window comes back.
     stored = { chapterId: id, state: 'stale', reasons: ['item_trimmed'], result: stored.result, judgement: stored.judgement };
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
-    await waitFor(() => expect(result.current[path]).toBeUndefined());
+    await waitFor(() => expect(result.current.texts[path]).toBeUndefined());
   });
 });

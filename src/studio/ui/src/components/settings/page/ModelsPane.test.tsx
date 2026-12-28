@@ -78,7 +78,7 @@ function withWhisperChoices(): { overrides: Partial<NarrationApi>; removed: stri
   const removed: string[] = [];
   const extra = (id: string, displayName: string, size: number): AssetItem => ({
     kind: 'whisper',
-    kindLabel: 'Whisper model',
+    kindLabel: 'Transcription model',
     id,
     displayName,
     version: '1',
@@ -120,7 +120,7 @@ describe('Settings: Models & downloads', () => {
     // The four approved voices, the Whisper model, the language model and the dictionary.
     expect(document.querySelectorAll('[data-asset]').length).toBe(7);
     expect(within(small).getByText('Installed · checked')).toBeTruthy();
-    expect(small.textContent).toContain('Whisper model');
+    expect(small.textContent).toContain('Transcription model');
     expect(small.textContent).toMatch(/\d+ MB/);
     expect(small.textContent).toContain('In use: Transcription model');
     fireEvent.click(within(small).getByRole('button', { name: 'Used by Proof. Go to Proof' }));

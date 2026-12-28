@@ -1851,6 +1851,31 @@ describe('the reference in the side panel', () => {
     expect(current()).toBe('2');
   });
 
+  it('a word with several marks lists every one, and a note under the paragraph still shows its own (#4907)', async () => {
+    const several: Marks = {
+      types: [
+        ...MARKS.types,
+        { key: 'breath', name: 'Breath', colour: 'info', style: 'dotted', asks: false },
+        { key: 'pace', name: 'Pace', colour: 'warn', style: 'underline', asks: false },
+        { key: 'tone', name: 'Tone', colour: 'copper', style: 'double', asks: false },
+      ],
+      marks: [
+        mark({}),
+        mark({ id: 'm2', type: 'breath', text: 'Before it.', thread: [] }),
+        mark({ id: 'm3', type: 'pace', text: '', thread: [] }),
+        mark({ id: 'm4', type: 'tone', text: 'Low.', thread: [] }),
+      ],
+    };
+    renderPage({ api: { marksList: async () => several } });
+    await ready();
+    await waitFor(() => expect(word(1, 3).title).not.toBe(''));
+    await userEvent.click(word(1, 3));
+    const listed = () => [...reference()!.querySelectorAll('[data-ref="note"] b')].map((name) => name.textContent);
+    expect(listed()).toEqual(['Word stress', 'Breath', 'Pace', 'Tone']);
+    await userEvent.click(screen.getByRole('button', { name: 'Breath: Before it.' }));
+    expect(listed()).toEqual(['Breath']);
+  });
+
   it('above 1280 clicking the text does not close the inline panel', async () => {
     renderPage();
     await ready();
@@ -2023,7 +2048,7 @@ describe('the text follows the voice: the listening microphone and the model', (
     page.daw.recordStop.mockImplementation(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     await ready();
     await space();
-    expect(await screen.findByRole('alertdialog', { name: 'Download local Whisper model?' })).toBeTruthy();
+    expect(await screen.findByRole('alertdialog', { name: 'Download the live model?' })).toBeTruthy();
     // Changed 2026-11-01 (#2251): the DAW starts alongside listening, so a model the asset list did not report missing is found once it has;
     // the recording is stopped at once and nothing of it is kept, so no take runs behind the question.
     await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
@@ -2032,6 +2057,43 @@ describe('the text follows the voice: the listening microphone and the model', (
     await waitFor(() => expect(screen.queryByText('REC')).toBeNull());
     expect(assetsInstall).not.toHaveBeenCalled();
   });
+
+  it.each(['whisper', 'moonshine'] as const)(
+    'a missing %s model is asked for as the live model when the take starts, with no take behind the question',
+    async (engine) => {
+      const assetsInstall = vi.fn();
+      const teleprompterStart = vi.fn(async () => ({
+        status: 'asset_required' as const,
+        engine,
+        model: {
+          id: 'tiny',
+          displayName: 'Whisper tiny',
+          version: '1',
+          publisher: 'OpenAI',
+          license: 'MIT',
+          licenseUrl: '',
+          modelCardUrl: '',
+          provenanceUrl: '',
+        },
+        installState: 'not_installed' as const,
+        downloadSize: 1,
+        diskSize: 1,
+        installPath: 'C:/assets/whisper',
+      }));
+      const page = renderPage({ api: { settingsForScope: savedDevice('USB Mic'), teleprompterStart, assetsInstall } as never });
+      page.daw.recordStop.mockImplementation(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+      await ready();
+      await space();
+      expect(await screen.findByRole('alertdialog', { name: 'Download the live model?' })).toBeTruthy();
+      // Changed 2026-11-01 (#2251): the DAW starts alongside listening, so a model the asset list did not report missing is found once it has;
+      // the recording is stopped at once and nothing of it is kept, so no take runs behind the question.
+      await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+      expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
+      expect(page.passageMapRecordRun).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByText('REC')).toBeNull());
+      expect(assetsInstall).not.toHaveBeenCalled();
+    },
+  );
 
   // Changed 2026-11-01 (#2251): the DAW is asked to record alongside listening, not after it, so its pre-roll covers the model load; a take whose
   // text cannot follow is still never kept: the recording is stopped and anything it recorded is taken back.

@@ -12,6 +12,8 @@ import { ConsentDialog } from './ConsentDialog';
 import { ToolRow } from './ToolRow';
 import { useAnalysisPrompt } from './useAnalysisPrompt';
 import { useAnalysisTools, useComponentsPort } from './useAnalysisTools';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
+import { useOverlay } from '../../../overlay/OverlayProvider';
 
 /**
  * Settings > Story Bible analysis, the mock's panel of that name after Story Bible types: the optional tools that make the Story Bible scan better, from the asset registry. Nothing downloads until the
@@ -26,25 +28,32 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
   const sayNotListed = useErrorToast(listFailed ? `The analysis tools could not be listed: ${tools.loadError}` : '', () => void tools.reload());
   const [consent, setConsent] = useState<AssetItem[]>();
   const [removing, setRemoving] = useState<AssetItem>();
-  const [removePending, setRemovePending] = useState(false);
+  // The tool whose removal is out, which outlives its question once that is closed (#4913).
+  const [removingId, setRemovingId] = useState<string>();
   const [removeFailures, setRemoveFailures] = useState<Record<string, string>>({});
+  const sameQuestion = useSameQuestion(removing);
+  const overlay = useOverlay();
 
   const openConsent = (ids: string[]) => {
     const offered = offerable(tools.tools ?? [], ids);
     if (offered.length > 0) setConsent(offered);
   };
   const confirmRemove = async () => {
-    if (!removing || removePending) return;
+    if (!removing || removingId !== undefined) return;
     const { id, displayName } = removing;
-    setRemovePending(true);
+    const stillAsked = sameQuestion();
+    setRemovingId(id);
     try {
       await tools.remove(id);
       setRemoveFailures(({ [id]: _gone, ...rest }) => rest);
     } catch (error) {
-      setRemoveFailures((current) => ({ ...current, [id]: `Could not remove ${displayName}: ${apiErrorMessage(error)}` }));
+      const failure = `Could not remove ${displayName}: ${apiErrorMessage(error)}`;
+      setRemoveFailures((current) => ({ ...current, [id]: failure }));
+      // The question was left, and maybe the page: the row alone would not be seen.
+      if (!stillAsked()) overlay.toast(failure, { tone: 'error' });
     } finally {
-      setRemovePending(false);
-      setRemoving(undefined);
+      setRemovingId(undefined);
+      if (stillAsked()) setRemoving(undefined);
     }
   };
 
@@ -105,7 +114,8 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
               body="It is deleted from this computer. You can download it again."
               confirmLabel="Remove"
               confirmVariant="danger"
-              pending={removePending}
+              pending={removingId === removing.id}
+              blocked={removingId !== undefined && removingId !== removing.id ? 'Another removal is still running.' : ''}
               confirm={() => void confirmRemove()}
               cancel={() => setRemoving(undefined)}
             />

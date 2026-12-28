@@ -30,11 +30,13 @@ export function Legend({ doc, noAudio = false, reading = false }: LegendProps) {
       </div>
     );
   }
+  // From the model's id, so a report stored under an older engine name reads the same as a new one.
+  const flaggedBy = `Flagged by the ${doc.engine.id.slice(doc.engine.id.indexOf(':') + 1)} model`;
   return (
     <div
       id="legend"
       role="group"
-      aria-label={`What is marked. Flagged by ${doc.engine.name}`}
+      aria-label={`What is marked. ${flaggedBy}`}
       className="flex h-[1.25rem] flex-wrap items-center justify-end gap-x-3.5 gap-y-6 overflow-hidden text-[12.5px] leading-[1.25rem] whitespace-nowrap text-[var(--text-muted)]"
     >
       {[...FLAG_KINDS.filter((k) => doc.counts[k] > 0), ...FLAG_KINDS.filter((k) => doc.counts[k] === 0)].map((k) => (
@@ -45,8 +47,8 @@ export function Legend({ doc, noAudio = false, reading = false }: LegendProps) {
           <span data-legend-label>{`${FLAG_LABEL[k][0]} · ${doc.counts[k]}`}</span>
         </span>
       ))}
-      <span title={`Flagged by ${doc.engine.name}`} className={`${WHEN_WIDE} min-w-0 truncate text-[var(--text-muted)]`}>
-        Flagged by {doc.engine.name.split(' ')[0]}
+      <span title={flaggedBy} className={`${WHEN_WIDE} min-w-0 truncate text-[var(--text-muted)]`}>
+        {flaggedBy}
       </span>
     </div>
   );

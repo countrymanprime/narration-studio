@@ -1117,3 +1117,30 @@ describe('CompareRun focus when the phase changes (#4513)', () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+// The log at Normal keeps the lines that name the model, by its new words and by the old ones an earlier log holds (#4923).
+describe('CompareRun live activity at Normal', () => {
+  it('shows the model loading line, new or old, and not an unrelated one', () => {
+    render(
+      <ApiProvider api={createMockApi()}>
+        <CompareRun
+          chapterTitle="Chapter 1"
+          state={{
+            ...WIRE_TRANSCRIPT,
+            phase: 'running',
+            logs: ["Loading the transcription model 'small'...", "Loading Whisper model 'tiny'...", 'An unrelated detail'],
+          }}
+          notify={vi.fn()}
+          dawFileLinked
+          reviewingLast={false}
+          onReviewLast={vi.fn()}
+          onCloseLast={vi.fn()}
+          foundHere={0}
+        />
+      </ApiProvider>,
+    );
+    expect(screen.getByText("Loading the transcription model 'small'...")).toBeTruthy();
+    expect(screen.getByText("Loading Whisper model 'tiny'...")).toBeTruthy();
+    expect(screen.queryByText('An unrelated detail')).toBeNull();
+  });
+});

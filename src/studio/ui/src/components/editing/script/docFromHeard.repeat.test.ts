@@ -10,7 +10,7 @@ const PARAS: TextParagraph[] = [
   { id: 'p-1', text: 'Alice was beginning to get very tired.' },
   { id: 'p-2', text: 'So she was considering in her own mind.' },
 ];
-const ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const ENGINE = { id: 'whisper:small', name: 'small' };
 let clock = 0;
 const said = (pid: string, text: string, from = 0): HeardWord[] =>
   text.split(' ').map((t, i) => ({

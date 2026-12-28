@@ -67,7 +67,7 @@ The six figures are one card; each opens the page it counts. Every amount of tim
   them once a pickup session has been timed (the count stands alone until then). Each chapter's **Pickups** cell in the pipeline counts
   the same lines, so the cells add up to the tile.
 - **Delivery check**: chapters that pass, fail or are not checked yet. It reads "Not measured
-  yet" until the host reports a check per chapter.
+  yet" until the host reports a check per chapter, and **Not read** if the check could not be read.
 - **Due**: the due date and what the pace says about it, or **Not set** ("Set it on the Schedule") before one is set. It opens [Schedule](schedule.md).
 
 Under the figures, **Where the book stands** splits the book's finished hours by stage, estimated
@@ -99,7 +99,7 @@ chapter being recorded (with **Open Booth** and **Start timer**), a pickup sessi
 Pickups list has open lines, and the first chapter whose
 measured file fails the delivery check, with each failed check, its value and its limit
 ("noise floor −57.8 dBFS (limit ≤ −60 dBFS)") and **Inspect failed check**, which opens
-[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list, or "The pickups could not be read." when that list is unread. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list over the page, which scrolls when long; Escape closes it. A single chapter whose name does not fit the line is shown cut to two lines, with the whole name behind **Full name**. A chapter with a blank heading is listed as "Untitled chapter (3 of 14)", its place in the book, and one the book does not hold as "Unknown chapter". A heading of any length is cut to three lines on an item; the pipeline names the chapter in full. If the pickup list cannot be read, the **Open pickups** figure shows — with **Not read** under it, the pickup session is left out and a message says why, with **Retry**. The message leaves after about 20 seconds; **Read the pickups again** stays in the title row of **Next up** until the list is read, and the keyboard then goes to the first item. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
+[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. With nothing to list and the pickup list or the delivery check unread, it says that instead ("The pickups could not be read.", "The delivery check could not be read."); beside other items it says nothing of them. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list over the page, which scrolls when long; Escape closes it. A single chapter whose name does not fit the line is shown cut to two lines, with the whole name behind **Full name**. A chapter with a blank heading is listed as "Untitled chapter (3 of 14)", its place in the book, and one the book does not hold as "Unknown chapter". A heading of any length is cut to three lines on an item; the pipeline names the chapter in full. If the pickup list cannot be read, the **Open pickups** figure shows — with **Not read** under it, the pickup session is left out and a message says why, with **Retry**. The message leaves after about 20 seconds; **Read the pickups again** stays in the title row of **Next up** until the list is read, and the keyboard then goes to the first item. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
 same figure as the chapter's **Record** cell, its tip, the **Rec.** figure's name and the Booth's "Recorded through" note and chapter menus (one number on every page: a chapter with a recorded second on its track is never shown at 0% (audio under one second counts as none: the **Rec.** figure says **None yet**, the cell 0%), and never at 100% until it is recorded to the end). Every total on this page counts the
 narration chapters only: a chapter removed from recording, and reference material, are left out here and in [Schedule](schedule.md).
 
@@ -114,7 +114,7 @@ read**. The Rec. cell's tip and its name for a screen reader also say how far th
 chapter is recorded, the place the [Booth](booth.md#where-you-stopped) reopens it at: _Recorded through ¶ 12 (38%)_, or _Recorded to
 the end_, with _about_ when the figure comes only from the track's length.
 
-The Record cell's tip names the chapter's recording check (_Recording check: …_). Until the track links are known, it says **Reading tracks…**, not that no track is linked. After the app is reopened they are known at once from the tracks last read (the header's **Last read … · refreshing**), so it says that only when the last read has nothing for this project. If the track links cannot be read, a message says why, with **Retry**, the tip says _Recording check: Not read_, and **Show in REAPER** and **Chapter track…** in the row's menu say so too. The message leaves after about 20 seconds; **Read again what could not be read** stays in the title row of **Chapter pipeline** until they are read. It is one button for the track links and the [credits](#the-credits).
+The Record cell's tip names the chapter's recording check (_Recording check: …_). Until the track links are known, it says **Reading tracks…**, not that no track is linked. After the app is reopened they are known at once from the tracks last read (the header's **Last read … · refreshing**), so it says that only when the last read has nothing for this project. If the track links cannot be read, a message says why, with **Retry**, the tip says _Recording check: Not read_, and **Show in REAPER** and **Chapter track…** in the row's menu say so too. The message leaves after about 20 seconds; **Read again what could not be read** stays in the title row of **Chapter pipeline** until they are read. It is one button for the track links, the [credits](#the-credits), and what the Prep, Proof, Pickups, Master and QC cells read. The Rec. and Est. columns come with the page, not from this button.
 
 A ✓ in **Record** beside **Not linked** is not a contradiction: the tick is the chapter's stage, and you can set a stage by hand
 on a chapter that has no track, or keep it after unlinking the track. Nothing measures that chapter's audio until you link a track
@@ -133,7 +133,7 @@ recorded, the same figure as the Booth's, when the app knows it; otherwise it is
 circle while in progress and a dash when not started. **Pickups** counts the chapter's
 open lines once it is recorded to the end (0 when none are open). **Master** and **QC** come from
 the files measured on [Master & QC](master-and-qc.md): mastered, and PASS or FAIL. A cell with nothing to
-read says "Not measured yet". A cell's colour is the colour of its status everywhere in the app: green for done or passing, blue for under way,
+read says "Not measured yet". If the prep, the proof notes, the pickup list or the delivery check cannot be read, their cells say **Not read** instead (a Proof check mark stays, with _Notes: Not read_ in its tip), a message says why, with **Retry**, and **Read again what could not be read** stays in the title row of **Chapter pipeline** until they are read. It reads only what failed. A **Pickups** cell says so only for a chapter recorded to the end, and the pickups are also read again from **Next up**: a press on either button reads them for both. A cell's colour is the colour of its status everywhere in the app: green for done or passing, blue for under way,
 amber for open pickups, red for a failed check, grey for not started. A cell opens its stage for the chapter: Script, the Booth, the editing
 check, Proof, Pickups or Master & QC. The board grows with the chapter list, and the table scrolls sideways in a narrow window.
 
@@ -373,6 +373,12 @@ button and Escape are off until the app answers. If it has not answered after 10
 is taking longer than it should, and you can close the review with the Close button or Escape; the import
 may still finish. A message then says how it ended, and pressing **Import manuscript** while it still runs
 shows its progress; **Continue in background** or Escape closes that again.
+
+If the import fails, the window says what became of the project and why: **The manuscript was not imported** for a first import, **The manuscript was not
+replaced, and nothing was changed** when a replacement failed before anything was cleared, and **The import stopped part way** when something had been
+cleared or written by then.
+
+![A replacement that failed: the window says the manuscript was not replaced and nothing was changed, then why](../../images/ui/production-import-failed.webp)
 
 ![The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off](../../images/ui/production-import-overdue.webp)
 

@@ -83,7 +83,7 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/proof/inspector/HearIt.tsx#1': 'A play that did not start, not a read.',
   'src/components/script/scriptPageHost.ts#1': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#3': A_WRITE,
-  'src/components/storybible/GuideDetail.tsx#5': A_WRITE,
+  'src/components/storybible/GuideDetail.tsx#6': A_WRITE,
   'src/main.tsx#1': "The mock build's test hook.",
   'src/main.tsx#3': "The mock build's test hook.",
 };

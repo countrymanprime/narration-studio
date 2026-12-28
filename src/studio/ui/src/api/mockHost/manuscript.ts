@@ -180,6 +180,13 @@ export function createManuscriptMock(
         };
         return wireClone(importJob);
       }
+      if (initial.importFails) {
+        // Like the host (`manuscript.FailedSentence`): what became of the project, then why.
+        const reason = 'the file is not there any more. It may have been moved, renamed or deleted.';
+        const sentence = `${confirmedReset ? 'The manuscript was not replaced, and nothing was changed' : 'The manuscript was not imported'}: ${reason}`;
+        importJob = { ...importJob, phase: 'error', percent: 15, message: sentence, error: sentence, logs: [...importJob.logs, `Failed: ${reason}`] };
+        return wireClone(importJob);
+      }
       // A replace is a new document: a new id, and the links of the old one belong to it no more (the host's newID(), and the reset of what the old text derived).
       if (confirmedReset) {
         s.documentId = `mock-document-${Number(s.documentId.replace(/\D+/g, '')) + 1}`;
