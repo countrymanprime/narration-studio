@@ -202,6 +202,7 @@ function NotWritten({ labels }: { labels: string[] }) {
 }
 
 function EntryFrame({
+  place,
   title,
   nameInput,
   leading,
@@ -211,6 +212,8 @@ function EntryFrame({
   busy = false,
   children,
 }: {
+  /** The body's own scroll place, kept for Back (`PageScroll`). */
+  place: string;
   title: string;
   nameInput?: ReactNode;
   leading: ReactNode;
@@ -241,7 +244,14 @@ function EntryFrame({
           {actions}
         </div>
       </div>
-      <div className={`${PANEL_BODY_CLASS} ${PANEL_SCROLL_BODY_CLASS}`} tabIndex={0} role="group" aria-labelledby={titleId} aria-busy={busy || undefined}>
+      <div
+        className={`${PANEL_BODY_CLASS} ${PANEL_SCROLL_BODY_CLASS}`}
+        tabIndex={0}
+        role="group"
+        aria-labelledby={titleId}
+        aria-busy={busy || undefined}
+        data-keep-scroll={place}
+      >
         {children}
       </div>
     </section>
@@ -1145,6 +1155,7 @@ export function GuideDetail({
 
   return (
     <EntryFrame
+      place={`entry:${entity.id}`}
       title={entity.canonical_name || 'New entity'}
       nameInput={
         (canEdit && editing) || isNewDraft ? (

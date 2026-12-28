@@ -126,4 +126,26 @@ describe('PageScroll', () => {
       delete (HTMLDivElement.prototype as { scrollTop?: number }).scrollTop;
     }
   });
+
+  it('puts a marked box inside the page back on Back, and only the box it was (#4980)', () => {
+    const places = new Map<string, number>();
+    const at = (page: string, entry: HistoryEntry, name: string) => (
+      <div data-testid="scroller">
+        <PageScroll page={page} entry={entry} places={places} />
+        {page === 'story-bible' ? <div data-testid="box" data-keep-scroll={name} /> : null}
+      </div>
+    );
+    const view = render(at('story-bible', { key: 'a', popped: false }, 'entry:1'));
+    act(() => {
+      view.getByTestId('box').scrollTop = 350;
+      view.getByTestId('box').dispatchEvent(new Event('scroll'));
+    });
+    view.rerender(at('schedule', { key: 'b', popped: false }, ''));
+    view.rerender(at('story-bible', { key: 'a', popped: true }, 'entry:1'));
+    expect(view.getByTestId('box').scrollTop).toBe(350);
+    // Another entry's box (the one asked for was deleted) starts at its top.
+    view.rerender(at('schedule', { key: 'b', popped: true }, ''));
+    view.rerender(at('story-bible', { key: 'a', popped: true }, 'entry:2'));
+    expect(view.getByTestId('box').scrollTop).toBe(0);
+  });
 });

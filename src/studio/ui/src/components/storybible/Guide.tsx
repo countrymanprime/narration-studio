@@ -3,7 +3,8 @@ import { subscribePronunciationChanged } from '../../studio/commands/pronounce';
 import { LoadError } from '../layout/LoadError';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
+import { chosenEntry, historyEntryKey, recordChosenEntry } from './chosenEntry';
 import { useGuardedAction, useGuardedNavigate, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import type { GuideEntity, GuideType } from '../../types';
@@ -124,7 +125,12 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const [rows, setRows] = useState<GuideEntity[]>([]);
   // False until the entries have been read once, so "No entries match" is told apart from "still reading".
   const [entriesRead, setEntriesRead] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  // Back and Forward open the entry that was open there; a link or the menu starts as ever.
+  const navigationType = useNavigationType();
+  const [selectedId, setSelectedId] = useState<string | undefined>(() => (navigationType === 'POP' ? chosenEntry(historyEntryKey(location.key)) : undefined));
+  useEffect(() => {
+    if (selectedId !== undefined) recordChosenEntry(historyEntryKey(location.key), selectedId);
+  }, [selectedId, location.key]);
   const [query, setQuery] = useState('');
   // What the Filter menu keeps (SNB-D3): kinds (several at once), Pronunciation and Show. The search text is `query`.
   const [filter, setFilter] = useState<FilterChoice>(NO_FILTER);
