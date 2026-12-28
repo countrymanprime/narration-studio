@@ -154,6 +154,9 @@ export function TagInput({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
             onBlur={submit}
+            // The keyboard's place in the box after a Retry in `actions` has worked (`focusWhatCameIn`).
+            data-after-retry=""
+            tabIndex={0}
             className="min-w-[8rem] flex-1 border-0 bg-transparent p-0 text-[0.88rem] leading-[1.35] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
         </div>

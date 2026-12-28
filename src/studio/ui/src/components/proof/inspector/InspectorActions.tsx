@@ -1,4 +1,3 @@
-import type { useOwnToasts } from '../../../hooks/useErrorToast';
 import { useRef } from 'react';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { overlay } from '../../../overlay/overlayService';
@@ -44,8 +43,7 @@ export function InspectorActions({
   onOpenScript,
   onOpenBooth,
   onReopen,
-  onNoteRead,
-  pageToasts,
+  onReadAgain,
 }: {
   finding: Finding;
   api: InspectorActionsApi;
@@ -55,9 +53,8 @@ export function InspectorActions({
   onOpenBooth: (chapterId: string) => void;
   /** Puts a decided note back to `unreviewed` through the page's decision handler. */
   onReopen: () => void;
-  /** The note as the host now holds it, read again after a refused Treat as the same. */
-  onNoteRead: (finding: Finding) => void;
-  pageToasts?: ReturnType<typeof useOwnToasts>;
+  /** Reads the page's notes again after a refused Treat as the same. */
+  onReadAgain: () => void;
 }) {
   // What the DAW can do, read once and again when its report changes; a press never waits for it, and after a failed read it asks again (`retry`).
   const { caps, failed: capsFailed, retry: readCapabilitiesAgain } = useDawCapabilities();
@@ -110,7 +107,7 @@ export function InspectorActions({
       />
       {/* #2821: the repair launchers act on the item Show in the DAW has just selected. */}
       {REPAIRABLE_TYPES.has(shownFindingNoteType(finding)) && <RepairInReaperButton />}
-      <TreatAsSame finding={finding} api={api} inert={inert} onNoteRead={onNoteRead} pageToasts={pageToasts} />
+      <TreatAsSame finding={finding} api={api} inert={inert} onReadAgain={onReadAgain} />
       <IconButton
         action="openInScript"
         label="Open this chapter in Script"

@@ -1,4 +1,5 @@
-import { useOwnToasts } from '../../hooks/useErrorToast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -27,11 +28,13 @@ import { choiceLabel } from '../settings/data/values';
 import { rowOf } from '../settings/registry/rows';
 import { ProofOptions } from './proofOptions/ProofOptions';
 import type { Notify } from '../primitives/Toast';
-import { retryAction } from '../primitives/Toast';
 import { ARRIVE_CLASSES } from '../primitives/changeHighlight';
 import { clock } from '../../clock';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { focusIsLost } from '../../hooks/focusIsLost';
+
+/** After a Retry that worked the keyboard is in the box a term is typed in, where Enter with nothing typed does nothing. */
+const focusTerm = focusWhatCameIn({ within: '[data-after-retry]' });
 
 /** The host rejects with its error text as a plain string; an Error carries it in `message`. */
 const errorText = apiErrorMessage;
@@ -170,33 +173,53 @@ export function CompareRun({
       }
     });
 
-  // Reading the saved hints changes nothing, so a failed read is an error toast with Retry (issue #2919).
-  const [hintsAttempt, setHintsAttempt] = useState(0);
-  const ownToasts = useOwnToasts();
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const saved = await api.transcriptHints();
-        if (active) setAcceptedHints(saved);
-      } catch (error) {
-        // Non-blocking: the page stays usable. Adding a hint saves a fresh list over the unreadable file
-        // (the host keeps the old one as vocab_hints.json.corrupt).
-        if (active)
-          notify(
-            `The saved vocabulary hints could not be loaded: ${errorText(error)}. Hints you add now will replace them.`,
-            'error',
-            retryAction(() => setHintsAttempt((n) => n + 1)),
-            undefined,
-            undefined,
-            ownToasts.topic,
-          );
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [api, notify, hintsAttempt, ownToasts]);
+  // The saved hints, read once and by Retry. A hint added before they are in waits for them, so it is never saved over a list that could be read;
+  // when they cannot be read, the hints on the page replace them (the host keeps the old file as vocab_hints.json.corrupt).
+  const [hintsRead, setHintsRead] = useState(false);
+  const hintsKnown = useRef(false);
+  const unsavedEdits = useRef<((hints: string[]) => string[])[]>([]);
+  const hintsOut = useRef<Promise<string[]>>(undefined);
+  const showHints = (next: string[]) => {
+    hintsRef.current = { ...hintsRef.current, accepted: next };
+    setAcceptedHints(next);
+  };
+  const saveHints = async () => {
+    const sent = unsavedEdits.current;
+    try {
+      await api.transcriptSaveHints(hintsRef.current.accepted);
+      unsavedEdits.current = unsavedEdits.current.filter((edit) => !sent.includes(edit));
+      if (hintsKnown.current) return;
+      // They replaced what could not be read, so nothing is missing: read back, which ends the Retry.
+      hintsKnown.current = true;
+      void savedHints.read();
+    } catch (error) {
+      notify(describeApiError(error), 'error');
+    }
+  };
+  const savedHints = useToldRead({
+    what: 'The saved vocabulary hints',
+    ask: () =>
+      (hintsOut.current ??= (async () => {
+        try {
+          const saved = await api.transcriptHints();
+          if (!hintsKnown.current) {
+            hintsKnown.current = true;
+            showHints(unsavedEdits.current.reduce((hints, edit) => edit(hints), saved));
+            if (unsavedEdits.current.length > 0) void saveHints();
+          }
+          return hintsRef.current.accepted;
+        } catch (error) {
+          if (!hintsKnown.current && unsavedEdits.current.length > 0) void saveHints();
+          throw error;
+        } finally {
+          hintsOut.current = undefined;
+        }
+      })()),
+    show: () => setHintsRead(true),
+  });
+  const readHintsAgain = useReadsMessage([savedHints.again], 'the comparison');
+  const { read: readSavedHints } = savedHints;
+  useEffect(() => void readSavedHints(), [api, readSavedHints]);
   useEffect(() => {
     (async () => {
       try {
@@ -235,24 +258,22 @@ export function CompareRun({
     }
   };
 
-  const saveHints = async (next: string[]) => {
-    setAcceptedHints(next);
-    try {
-      await api.transcriptSaveHints(next);
-    } catch (error) {
-      notify(describeApiError(error), 'error');
-    }
+  const editHints = (edit: (hints: string[]) => string[]) => {
+    const now = hintsRef.current.accepted;
+    const next = edit(now);
+    if (next.length === now.length) return;
+    unsavedEdits.current = [...unsavedEdits.current, edit];
+    showHints(next);
+    if (hintsKnown.current) void saveHints();
+    else if (!hintsOut.current) void readSavedHints();
   };
+  const withTerm = (hints: string[], term: string) => (hasHint(hints, term) ? hints : [...hints, term]);
   const acceptHint = (term: string) => {
     setPendingHints((current) => current.filter((item) => item.toLowerCase() !== term.toLowerCase()));
-    if (!hasHint(acceptedHints, term)) void saveHints([...acceptedHints, term]);
+    editHints((hints) => withTerm(hints, term));
   };
-  const removeHint = (term: string) => void saveHints(acceptedHints.filter((item) => item !== term));
-  const addManualHint = (text: string) => {
-    const terms = splitHintTerms(text);
-    const next = terms.reduce((hints, term) => (hasHint(hints, term) ? hints : [...hints, term]), acceptedHints);
-    if (next.length > acceptedHints.length) void saveHints(next);
-  };
+  const removeHint = (term: string) => editHints((hints) => hints.filter((item) => item !== term));
+  const addManualHint = (text: string) => editHints((hints) => splitHintTerms(text).reduce(withTerm, hints));
   const suggestHints = async () => {
     try {
       const { terms, found } = await api.transcriptSuggestHints();
@@ -532,16 +553,33 @@ export function CompareRun({
               placeholder="Add a term…"
               tags={acceptedHints}
               suggestions={pendingHints}
-              emptyText="No hints yet — add one, or suggest from the manuscript."
+              emptyText={
+                savedHints.again.unread
+                  ? 'The saved hints could not be read. Adding one replaces them if they still cannot be.'
+                  : hintsRead
+                    ? 'No hints yet — add one, or suggest from the manuscript.'
+                    : 'Reading the saved hints…'
+              }
               onAdd={addManualHint}
               onRemove={removeHint}
               onAcceptSuggestion={acceptHint}
               actions={
-                <TooltipTarget text="Suggest from manuscript">
-                  <IconButton label="Suggest from manuscript" onClick={() => void suggestHints()}>
-                    <FontAwesomeIcon icon={faWandMagicSparkles} />
-                  </IconButton>
-                </TooltipTarget>
+                <>
+                  {savedHints.again.unread && (
+                    <IconButton
+                      ref={focusTerm}
+                      action="retry"
+                      label="Read the saved hints again"
+                      pending={savedHints.again.busy}
+                      onClick={() => void readHintsAgain()}
+                    />
+                  )}
+                  <TooltipTarget text="Suggest from manuscript">
+                    <IconButton label="Suggest from manuscript" onClick={() => void suggestHints()}>
+                      <FontAwesomeIcon icon={faWandMagicSparkles} />
+                    </IconButton>
+                  </TooltipTarget>
+                </>
               }
             />
           </div>

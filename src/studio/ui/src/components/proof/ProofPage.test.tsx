@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { DAW_SETUPS } from '../../fixtures/daw';
 import { createMockApi } from '../../api/mockApi';
@@ -18,7 +18,7 @@ import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { createJournal } from '../../studio/journal/createJournal';
 import { StudioProvider } from '../../studio/StudioProvider';
 import { OverlayHost } from '../../overlay/OverlayHost';
-import { findToast, pressToastAction } from '../../fixtures/toasts';
+import { findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
 import { overlay } from '../../overlay/overlayService';
 import { providedCommands } from '../../input/commandProviders';
 import { contextItemsFor } from '../../registries/context';
@@ -28,6 +28,8 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { proofProgress } from './proof.selectors';
 import { noteAppMoved } from '../../hooks/useAppHistory';
+import * as CheckCardModule from './checkcard/CheckCard';
+import { resetEquivalenceRequests } from './inspector/equivalence';
 import { ProofPage } from './ProofPage';
 import { inspectorFinding } from './inspector/testFinding';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
@@ -1160,25 +1162,250 @@ describe('the jump menu on Proof', () => {
 
 // The loading state (definition-of-done.md state matrix): the title and one busy region while the chapters and the notes are first read, then the
 // page, or the error with Retry; a later re-read does not bring the blocks back. Never an endless skeleton.
-// Issue #2919: a read that fails after the page has loaded is an error toast with Retry, which reads the chapters and the notes again.
+// #2919, #3850: a read that fails after the page has loaded is said, and a Retry stays where what it read would be until it works.
 describe('ProofPage later read failures', () => {
-  it('a failed notes read offers Retry, and a failed chapters read after it offers Retry too', async () => {
+  const HEAD = 'Read again what could not be read';
+  const LIST = 'Read the notes again';
+  const button = (name: string) => screen.queryByRole('button', { name });
+  const said = () => toastTexts().filter((text) => text.includes('could not be read'));
+  const busy = (name: string) => button(name)!.getAttribute('aria-busy') === 'true';
+  /** The mock's own answer until `mode` says otherwise: a failure, or an answer held until `release`. */
+  const controlled = <K extends 'findingsList' | 'manuscriptChapters' | 'pickupsList'>(api: NarrationApi, name: K) => {
+    const real = (api[name] as (...args: unknown[]) => Promise<unknown>).bind(api);
+    const control = { mode: 'ok' as 'ok' | 'fail' | 'hold', held: [] as { resolve: () => void; reject: () => void }[], calls: 0 };
+    vi.spyOn(api, name).mockImplementation((async (...args: unknown[]) => {
+      control.calls += 1;
+      if (control.mode === 'fail') throw new Error(`${name} is locked`);
+      // The answer is what the host had when it was asked.
+      const answer = structuredClone(await real(...args));
+      if (control.mode === 'hold')
+        await new Promise<void>((resolve, reject) => control.held.push({ resolve, reject: () => reject(new Error(`${name} is locked`)) }));
+      return answer;
+    }) as never);
+    return control;
+  };
+  const sortBy = (sort: string) => userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort notes' }), sort);
+  // The app's page around the test's, which takes the keyboard of a control that goes.
+  let page: HTMLElement | undefined;
+  afterEach(() => {
+    page?.replaceWith(...page.childNodes);
+    page = undefined;
+  });
+  const main = () => {
+    page = document.body.appendChild(Object.assign(document.createElement('main'), { tabIndex: -1 }));
+    page.append(...[...document.body.children].filter((child) => child !== page));
+  };
+
+  it('the notes: the list stays, its card keeps a Retry with the keyboard until the read works, and the message goes with it', async () => {
     const api = createMockApi();
-    const findingsList = vi.spyOn(api, 'findingsList');
-    const manuscriptChapters = vi.spyOn(api, 'manuscriptChapters');
+    const notes = controlled(api, 'findingsList');
+    renderPage({ api });
+    const count = (await noteRows()).length;
+    notes.mode = 'fail';
+    await sortBy('confidence');
+    const message = await findToast('The notes could not be read: findingsList is locked');
+    expect(message.action?.label).toBe('Retry');
+    expect(await noteRows()).toHaveLength(count);
+    expect(within(screen.getByRole('region', { name: 'Notes' })).getByRole('button', { name: LIST })).toBeTruthy();
+    expect(button(HEAD)).toBeNull();
+    act(() => overlay.dismissToast(message.id));
+    // It fails again: said again, and the keyboard is still on it.
+    act(() => button(LIST)!.focus());
+    notes.mode = 'hold';
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(notes.held).toHaveLength(1));
+    expect(busy(LIST)).toBe(true);
+    const calls = notes.calls;
+    await userEvent.keyboard('{Enter}');
+    expect(notes.calls).toBe(calls);
+    await act(async () => notes.held[0]!.reject());
+    await waitFor(() => expect(busy(LIST)).toBe(false));
+    expect(document.activeElement).toBe(button(LIST));
+    await findToast('The notes could not be read');
+    // It works: both go, and the keyboard is on the list's frame, where Enter opens nothing.
+    notes.mode = 'ok';
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(button(LIST)).toBeNull());
+    expect(said()).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Notes scroll area' }));
+    await userEvent.keyboard('{Enter}');
+    expect(where()).toBe('/proof');
+  });
+
+  it("the notes and the chapters are said in one message, whose Retry and the page's share one run", async () => {
+    const api = createMockApi();
+    const notes = controlled(api, 'findingsList');
+    const chapters = controlled(api, 'manuscriptChapters');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    notes.mode = chapters.mode = 'fail';
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await sortBy('confidence');
+    await findToast('The notes could not be read');
+    await linkAgain();
+    const message = await findToast('Parts of Proof could not be read');
+    expect(said()).toHaveLength(1);
+    notes.mode = chapters.mode = 'hold';
+    await userEvent.click(button(HEAD)!);
+    await waitFor(() => expect(notes.held.length + chapters.held.length).toBe(2));
+    expect([busy(HEAD), busy(LIST)]).toEqual([true, true]);
+    const calls = [notes.calls, chapters.calls];
+    act(() => pressToastAction(message));
+    expect([notes.calls, chapters.calls]).toEqual(calls);
+    // The notes answer first: only the chapters are missing, and the message says that.
+    await act(async () => notes.held[0]!.resolve());
+    await findToast('The chapters could not be read');
+    expect(button(LIST)).toBeNull();
+    expect(button(HEAD)).toBeTruthy();
+    await act(async () => chapters.held[0]!.resolve());
+    await waitFor(() => expect(button(HEAD)).toBeNull());
+    expect(said()).toEqual([]);
+  });
+
+  /** A link made from the check card, as the card reports it. */
+  let linkAgain = async () => {};
+  beforeEach(() => {
+    const real = CheckCardModule.CheckCard;
+    vi.spyOn(CheckCardModule, 'CheckCard').mockImplementation((props) => {
+      linkAgain = async () => act(async () => props.onLinkChanged?.());
+      return real(props);
+    });
+  });
+
+  it('the chapters after a link: a Retry stays in the title row until they are read, then the keyboard is on that row, not on a button', async () => {
+    const api = createMockApi();
+    const chapters = controlled(api, 'manuscriptChapters');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    main();
+    chapters.mode = 'fail';
+    await linkAgain();
+    const message = await findToast('The chapters could not be read: manuscriptChapters is locked');
+    act(() => overlay.dismissToast(message.id));
+    act(() => button(HEAD)!.focus());
+    await userEvent.keyboard('{Enter}');
+    await findToast('The chapters could not be read');
+    expect(document.activeElement).toBe(button(HEAD));
+    chapters.mode = 'ok';
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(button(HEAD)).toBeNull());
+    expect(said()).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Proof tools' })));
+  });
+
+  it('chapters read elsewhere since the failure end it, and a read out from before the failure does not', async () => {
+    const api = createMockApi();
+    const chapters = controlled(api, 'manuscriptChapters');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    chapters.mode = 'hold';
+    await linkAgain();
+    await waitFor(() => expect(chapters.held).toHaveLength(1));
+    chapters.mode = 'fail';
+    await linkAgain();
+    await findToast('The chapters could not be read');
+    await act(async () => chapters.held[0]!.resolve());
+    expect(button(HEAD)).toBeTruthy();
+    chapters.mode = 'ok';
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(button(HEAD)).toBeNull(), { timeout: 5000 });
+    expect(said()).toEqual([]);
+  });
+
+  it('the pickups: the head never reads 100 while they are unread, and keeps a Retry', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsSummary').mockResolvedValue({ ...(await api.findingsSummary()), total: 3, decided: 3, cleared: 3 });
+    const pickups = controlled(api, 'pickupsList');
+    pickups.mode = 'fail';
     renderPage({ api });
     await noteRows();
-    findingsList.mockRejectedValueOnce(new Error('the notes are locked'));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort notes' }), 'confidence');
-    const notes = await findToast('the notes are locked');
-    expect(notes.action?.label).toBe('Retry');
-    manuscriptChapters.mockRejectedValueOnce(new Error('the chapters are locked'));
-    pressToastAction(notes);
-    const chapters = await findToast('the chapters are locked');
-    expect(chapters.action?.label).toBe('Retry');
-    const reads = manuscriptChapters.mock.calls.length;
-    pressToastAction(chapters);
-    await waitFor(() => expect(manuscriptChapters.mock.calls.length).toBe(reads + 1));
+    await findToast('The pickups could not be read: pickupsList is locked');
+    expect(document.querySelector('[data-ring]')!.getAttribute('data-ring')).toBe('99');
+    pickups.mode = 'ok';
+    await userEvent.click(button(HEAD)!);
+    await waitFor(() => expect(button(HEAD)).toBeNull());
+  });
+
+  it('a read of the chapter just left says nothing, and its Retry does not come along', async () => {
+    const api = createMockApi();
+    const notes = controlled(api, 'findingsList');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    notes.mode = 'fail';
+    await sortBy('confidence');
+    await waitFor(() => expect(button(LIST)).toBeTruthy());
+    notes.mode = 'hold';
+    await userEvent.click(button(LIST)!);
+    await waitFor(() => expect(notes.held).toHaveLength(1));
+    notes.mode = 'ok';
+    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    await noteRows();
+    await act(async () => notes.held[0]!.reject());
+    expect(button(LIST)).toBeNull();
+    expect(said()).toEqual([]);
+  });
+
+  it('a list that is not in keeps the same Retry, busy while it reads, and says it in its place only', async () => {
+    const api = createMockApi();
+    const notes = controlled(api, 'findingsList');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    main();
+    notes.mode = 'fail';
+    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    const list = screen.getByRole('region', { name: 'Notes' });
+    await within(list).findByText('findingsList is locked');
+    expect(said()).toEqual([]);
+    const retry = within(list).getByRole('button', { name: 'Retry' });
+    act(() => retry.focus());
+    notes.mode = 'hold';
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(notes.held).toHaveLength(1));
+    expect(within(list).getByRole('button', { name: 'Retry' })).toBe(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    await act(async () => notes.held[0]!.reject());
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).not.toBe('true'));
+    expect(document.activeElement).toBe(retry);
+    notes.mode = 'ok';
+    await userEvent.keyboard('{Enter}');
+    const rows = await noteRows();
+    await waitFor(() => expect(document.activeElement).toBe(rows[0]));
+  });
+
+  it('a type chosen while the notes are read is not put back by that read', async () => {
+    const api = createMockApi();
+    const notes = controlled(api, 'findingsList');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    notes.mode = 'hold';
+    await sortBy('confidence');
+    await waitFor(() => expect(notes.held).toHaveLength(1));
+    const type = () => within(screen.getByRole('complementary', { name: 'Note' })).getByRole<HTMLSelectElement>('combobox');
+    const other = [...type().options].map((option) => option.value).find((value) => value !== type().value)!;
+    await userEvent.selectOptions(type(), other);
+    await waitFor(() => expect(notes.held).toHaveLength(2));
+    await act(async () => notes.held[0]!.resolve());
+    expect(type().value).toBe(other);
+    await act(async () => notes.held[1]!.resolve());
+    expect(type().value).toBe(other);
+  });
+
+  it('a refused "Treat as the same" reads the notes again, and a failure of that keeps the Retry of the notes', async () => {
+    resetEquivalenceRequests();
+    const note = inspectorFinding({ id: 'f1', manuscript: { expected: 'Dinah', recorded: 'Dina', chapter_id: 'chapter-1' }, evidence: { kind: 'MISREAD' } });
+    const api = createMockApi({ transcriptAddEquivalence: () => Promise.reject(new Error('This note changed.')) }, { findings: [note] });
+    const notes = controlled(api, 'findingsList');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    notes.mode = 'fail';
+    await userEvent.click(screen.getByRole('button', { name: 'Treat these two words as the same in later checks' }));
+    await findToast('This note changed.');
+    await findToast('The notes could not be read');
+    notes.mode = 'ok';
+    await userEvent.click(button(LIST)!);
+    await waitFor(() => expect(button(LIST)).toBeNull());
+    expect(await noteRows()).toHaveLength(1);
   });
 });
 

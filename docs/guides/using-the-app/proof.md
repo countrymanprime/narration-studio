@@ -25,6 +25,11 @@ Inspector will be, and says **Reading the chapters and notes…**. A link to a c
 If the page's chapters or notes cannot be read when it opens, Proof keeps its title and says "This page could not be
 loaded" with the reason and a **Retry** button, which reads them again. The rest of the app keeps working.
 
+If the chapters, the notes or the open pickups cannot be read again later (after a decision, another sort or a new track
+link), the page keeps what it shows and a message says which and why, with **Retry**. After the message has gone a Retry
+stays until the read works: **Read the notes again** in the notes list's own bar, and **Read again what could not be
+read** beside the title for the chapters and the pickups. While the pickups are not read, the ring stays below 100%.
+
 ## Work through a note
 
 This page is a reference to everything Proof shows. Here is one note from finding to decision, as an example; the
@@ -406,8 +411,10 @@ suggested-but-not-yet-accepted candidates as dashed outlines you click to accept
 added by hand are always offered; names the build was unsure about (Needs Review) are not, so review or
 lock one to make it suggestible. The message after each click says what happened: no names found (build
 the Story Bible or add entries), everything found is already accepted, the suggestions are already shown,
-or how many new ones were found. If the saved hints cannot be loaded, a message says so and the page
-stays usable.
+or how many new ones were found. If the saved hints cannot be read, the box and a
+message say so, and **Read the saved hints again** stays in the box until they are. A hint you add first tries to read
+them once more and joins them; if they still cannot be read, it replaces them, and the app keeps the old file beside the
+new one.
 
 ![Proof chapter view - vocabulary hint chips: an accepted term alongside suggested (pending) candidates](../../images/ui/proof-chapter-hint-chips.webp)
 

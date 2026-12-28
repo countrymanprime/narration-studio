@@ -1,5 +1,7 @@
 import { READING_NOTES } from './readingWords';
 import { LoadErrorPanel } from '../../layout/LoadError';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
+import type { ReadAgain } from '../../storybible/useToldRead';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useLayoutEffect } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
@@ -36,6 +38,9 @@ function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
   return <p className="px-4 py-1.5 text-xs text-[var(--text-muted)]">Sources: {sourcesText(rows)}</p>;
 }
 
+/** After a Retry that worked the keyboard is on the list's frame, where a second Enter opens nothing. */
+const focusList = focusWhatCameIn({ within: '[data-after-retry]' });
+
 /** How long typing in Find in notes must pause before the selection follows the list. */
 const FIND_PAUSE_MS = 300;
 
@@ -64,7 +69,7 @@ export function NotesPanel({
   keyMoved,
   reading,
   onRetry,
-  failure,
+  again,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -93,10 +98,10 @@ export function NotesPanel({
   keyMoved?: RefObject<boolean>;
   /** The notes of what is on screen are not in: being read, or the read failed. The list keeps its frame and names no note. */
   reading?: 'reading' | 'failed';
-  /** Reads the notes again after a failed read. */
+  /** Reads again what could not be read. */
   onRetry?: () => void;
-  /** Why the read failed, in the host's words. */
-  failure?: string;
+  /** The read of the notes: while it has failed a Retry stands here, in the list's place when it has none to show, else beside its controls. */
+  again?: ReadAgain;
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -121,17 +126,30 @@ export function NotesPanel({
     const at = typeof document === 'undefined' ? null : document.activeElement;
     held.current = !!at && at !== frame.current && !!frame.current?.contains(at);
   }
+  // Retry worked: it is about to go with the keyboard on it, which stays with the notes.
+  const retried = useRef(false);
+  if (!reading && wasReading.current === 'failed') retried.current = held.current = !!frame.current?.contains(document.activeElement);
   wasReading.current = reading;
   useLayoutEffect(() => {
     if (!held.current) return;
     const at = document.activeElement;
-    if (!focusIsLost() && at !== frame.current && !frame.current?.contains(at)) {
+    const fromRetry = retried.current;
+    retried.current = false;
+    if (!fromRetry && !focusIsLost() && at !== frame.current && !frame.current?.contains(at)) {
       held.current = false;
       return;
     }
     if (reading) {
       if (!frame.current?.contains(at)) frame.current?.focus({ preventScroll: true });
       return;
+    }
+    // After Retry the list itself takes it, on its way to the selected row, and keeps it over All chapters, where Enter on a row opens its chapter.
+    if (fromRetry) {
+      frame.current?.focus({ preventScroll: true });
+      if (allChapters) {
+        held.current = false;
+        return;
+      }
     }
     const row = frame.current?.querySelector<HTMLElement>('tr[aria-current="true"]');
     if (!row) return;
@@ -272,6 +290,9 @@ export function NotesPanel({
         {/* One place at every width: the right end of the chips row, or the right of its own row once it no longer fits there
             (alignment audit XPF-13). It wraps inside itself before it would run out of the card (XPF-1). */}
         <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5">
+          {again?.unread && !reading && (
+            <IconButton ref={focusList} action="retry" label="Read the notes again" pending={again.busy} onClick={() => onRetry?.()} />
+          )}
           {(base.length > 0 || reading) && (
             <Select label="Sort notes" value={sort} onChange={(value) => onSortChange(value as NoteSort)} options={NOTE_SORTS} />
           )}
@@ -309,18 +330,15 @@ export function NotesPanel({
         role="group"
         aria-label="Notes scroll area"
         data-notes-scroll=""
+        data-after-retry=""
       >
         {reading === 'failed' ? (
           <LoadErrorPanel
             title="The notes could not be read"
             framed={false}
-            message={failure ?? ''}
-            retry={() => {
-              // The panel hands the keyboard to the page as it goes; here it stays with the notes, and ends on the selected row.
-              held.current = true;
-              frame.current?.focus({ preventScroll: true });
-              onRetry?.();
-            }}
+            message={again?.failure?.why ?? ''}
+            busy={again?.busy ?? false}
+            retry={() => onRetry?.()}
           />
         ) : reading ? (
           late ? (
