@@ -286,6 +286,31 @@ describe('what other files tell the guard', () => {
   });
 });
 
+describe('a component that draws its children in a popover', () => {
+  const output = {
+    file: 'Controls.tsx',
+    text: 'export function Controls({ children }) { return <div><Popover trigger={<b />}>{children}</Popover></div>; }',
+  };
+  const row = { file: 'Row.tsx', text: 'export function Row({ note }) { return <div>{note && <p role="alert">{note}</p>}</div>; }' };
+  const use = {
+    file: 'Use.tsx',
+    text: 'function Daw() { return <Row />; }\nexport function Use({ daw }) { return <Controls>{daw ? <Daw /> : null}</Controls>; }',
+  };
+
+  it('has what its callers put between its tags read as drawn there', () => {
+    const known = knownComponents([output, row, use]);
+    expect(known.drawnInOverlay.has('Row')).toBe(true);
+    expect(scanSource('Row.tsx', row.text, known)).toEqual([]);
+  });
+
+  it('not when it draws them in the page too', () => {
+    const both = { file: 'Controls.tsx', text: 'export function Controls({ children }) { return <div><Popover>{children}</Popover>{children}</div>; }' };
+    const known = knownComponents([both, row, use]);
+    expect(known.drawnInOverlay.has('Row')).toBe(false);
+    expect(scanSource('Row.tsx', row.text, known)).toHaveLength(1);
+  });
+});
+
 describe('what the guard leaves alone', () => {
   it('an error inside an overlay element of the same file', () => {
     expect(scan(`export const A = ({ e }) => (\n  <Dialog title="T">\n    {e && <p role="alert">{e}</p>}\n  </Dialog>\n);`)).toEqual([]);

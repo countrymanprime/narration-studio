@@ -38,11 +38,11 @@ export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
   { id: 'editing.escape', label: 'Clear' },
 ];
 
-/** The commands the edit-off notice says are off (Delete, Mute and Add FX); Mute has no hint. */
+/** The commands a refused edit turns off (Delete, Mute and Add FX); Mute has no hint. */
 const EDIT_OFF: ReadonlySet<CommandId> = new Set<CommandId>(['editing.delete', 'editing.fx']);
 
 /**
- * The footer with the hints of commands that are off drawn off (struck through, the reason after them), so the hints never offer what the notice above them says is off (R4TA-8).
+ * The footer with the hints of commands that are off drawn off (struck through, the reason after them), so the hints never offer what cannot be done (R4TA-8).
  * They stay listed: dropping them shortened a wrapped footer by a line and moved the page when the DAW went away (#4060).
  */
 export function editOffHints(spec: readonly HintSpec[], reason: string | null): HintSpec[] {

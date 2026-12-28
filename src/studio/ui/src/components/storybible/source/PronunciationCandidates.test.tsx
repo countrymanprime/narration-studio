@@ -109,8 +109,10 @@ describe("a name's dictionary candidates", () => {
     const toast = vi.spyOn(overlay, 'toast');
     render(<Row api={api} />);
     await userEvent.click(screen.getByRole('button', { name: 'From the dictionaries' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('The dictionaries did not answer.', expect.objectContaining({ tone: 'error' })));
-    const [, options] = toast.mock.calls.find(([text]) => text === 'The dictionaries did not answer.')!;
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('The dictionaries could not be read: The dictionaries did not answer.', expect.objectContaining({ tone: 'error' })),
+    );
+    const [, options] = toast.mock.calls.find(([text]) => text === 'The dictionaries could not be read: The dictionaries did not answer.')!;
     expect(options).toMatchObject({ action: { label: 'Retry' } });
     act(() => options!.action!.onAction());
     expect(await screen.findByRole('list', { name: 'Dictionary candidates for Alice' })).toBeTruthy();

@@ -19,6 +19,8 @@ export interface BackupSettingsState {
   settings: BackupSettings | null;
   /** Why they could not be read or saved, or ''. */
   error: string;
+  /** Reads them again, while they have not been read. */
+  retry?: () => void;
   setWindow: (seconds: number) => void;
   setRetention: (days: number) => void;
 }
@@ -51,6 +53,7 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
   const [settings, setSettings] = useState<BackupSettings | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
+  const retry = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     let live = true;
@@ -61,7 +64,7 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
         setSettings(read);
         setError(read ? '' : NO_SETTINGS);
       },
-      (e) => live && setError(why(e)),
+      (e) => live && setError(`The backup settings could not be read: ${why(e)}`),
     );
     return () => {
       live = false;
@@ -70,12 +73,14 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
 
   const save = useCallback(
     (key: string, value: string) => {
+      // So a second refusal in the same words is said again.
+      setError('');
       system.saveSettings(TOOL, 'project', { [key]: value }).then(
         () => {
           setVersion((v) => v + 1);
           if (key === RETENTION_KEY) onRetentionSaved?.();
         },
-        (e) => setError(why(e)),
+        (e) => setError(`The backup settings were not saved: ${why(e)}`),
       );
     },
     [system, onRetentionSaved],
@@ -84,6 +89,7 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
   return {
     settings,
     error,
+    retry: settings === null && error !== '' ? retry : undefined,
     setWindow: (seconds) => save(WINDOW_KEY, String(seconds)),
     setRetention: (days) => save(RETENTION_KEY, String(Math.round(days))),
   };

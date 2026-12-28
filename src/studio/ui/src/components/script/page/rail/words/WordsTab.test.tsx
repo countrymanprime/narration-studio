@@ -222,6 +222,31 @@ describe('definitions-follow-the-source-preference', () => {
     expect(screen.getByRole('button', { name: 'Forvo' })).toBeTruthy();
   });
 
+  it('a failed look-up is one line with Retry and a toast; Retry asks again, stays where the keyboard is, and answers', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    let fail = true;
+    let release: () => void = () => {};
+    const onlineDefinition = vi.fn(async () => {
+      if (fail) throw new Error('you are offline');
+      await new Promise<void>((resolve) => (release = resolve));
+      return ONLINE;
+    });
+    await openCard(fakeHost({ definitionSource: 'api', onlineDefinition }));
+    expect(await screen.findByText(`${DEFINITION_SOURCES.api} cannot be reached.`)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('you are offline'), expect.objectContaining({ tone: 'error' }));
+    fail = false;
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    expect(onlineDefinition).toHaveBeenCalledTimes(2);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(retry);
+    release();
+    expect(await screen.findByText(/ˈa-ləs/)).toBeTruthy();
+    toast.mockRestore();
+  });
+
   it('the definition-source menu lists the three sources and reports the pick', async () => {
     const host = fakeHost();
     mount(host);

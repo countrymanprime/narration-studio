@@ -94,7 +94,7 @@ A real Audacity 3.7.7 on Linux ran the first, second and fourth checks below and
 | `Paste` into the new empty track with the cursor at the window's start | The pasted audio starts at that time, not at 0 |
 | The undo history after a backup and after a restore | Recorded as found; the role reports `undoSteps` 0 and 1 |
 | A stereo track | The backup track is stereo and the restore matches |
-| Delete the backup track, then restore | Refused: "The backup's track is no longer in the Audacity project, so nothing was restored." Nothing changes |
+| Delete the backup track, then restore | Refused: "The backup's track is no longer in the Audacity project." Nothing changes |
 
 ## A3-T31: the owner's pass on Windows (with a real microphone)
 

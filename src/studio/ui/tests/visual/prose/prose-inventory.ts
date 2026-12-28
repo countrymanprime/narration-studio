@@ -123,11 +123,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Hide … (…) of this passage. They are muted and put out of the way, never deleted, and Undo brings them back.',
     class: 'overlay',
   },
-  {
-    file: 'components/editing/takes/TakeCompare.tsx',
-    text: 'These two were recorded … dB apart, so they are not comparable by loudness or noise.',
-    class: 'state',
-  },
   { file: 'components/editing/takes/TakeLines.tsx', text: 'This take reads the line twice. The second read starts at ….', class: 'state' },
   {
     file: 'components/editing/takes/prep/HideOthersConfirm.tsx',
@@ -398,7 +393,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'overlay',
   },
   { file: 'components/script/page/rail/threads/ThreadsPanel.tsx', text: 'No notes in this chapter yet. Select text and choose Mark.', class: 'empty' },
-  { file: 'components/script/page/rail/words/DefinitionBlock.tsx', text: 'cannot be reached. The web links below still work.', class: 'error' },
   {
     file: 'components/settings/AboutPanel.tsx',
     text: 'This is a development build, not a release, so it has no version to compare with a newer one.',

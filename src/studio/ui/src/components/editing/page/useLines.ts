@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PassageMark } from '../../../api/contracts/passageMap';
 import type { PassageTake, WorkspaceAlignmentResult } from '../../../api/contracts/workspace';
 import { mapPassages } from '../../../api/passageMapSpans';
+import { apiErrorMessage } from '../../../api/errorMessage';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
 import type { LinePassage, LineTake } from '../takes/types';
 
@@ -84,6 +86,10 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     [read, chapterId],
   );
   const [evidence, setEvidence] = useState<Record<string, Record<string, LineTake['evidence']>>>({});
+  // Why the takes, or their measurements, were not read: neither is the same as there being none.
+  const [takesError, setTakesError] = useState('');
+  const [measureError, setMeasureError] = useState<{ id: string; why: string } | null>(null);
+  const [version, setVersion] = useState(0);
   const ranges = useMemo(() => (ws ? paragraphTokens(ws) : []), [ws]);
 
   useEffect(() => {
@@ -99,7 +105,7 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
           linesToAsk(ranges, marks).map((r) =>
             workspace.workspaceTakes(chapterId, r.firstToken, r.lastToken).then(
               (answer) => ({ r, answer }),
-              () => null,
+              (e: unknown) => ({ failed: apiErrorMessage(e) }),
             ),
           ),
         ),
@@ -109,7 +115,7 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
         const byId = new Map<string, LinePassage>();
         const passageIds = new Map<string, string>();
         for (const one of all) {
-          if (!one || one.answer.candidates.length === 0) continue;
+          if ('failed' in one || one.answer.candidates.length === 0) continue;
           const { r, answer } = one;
           byId.set(r.id, {
             id: r.id,
@@ -123,23 +129,28 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
         }
         setLines({ chapterId, byId, passageIds });
         setEvidence({});
+        setTakesError(all.map((one) => ('failed' in one ? one.failed : '')).find(Boolean) ?? '');
       });
     return () => {
       live = false;
     };
-  }, [workspace, passageMap, chapterId, ranges, ws]);
+  }, [workspace, passageMap, chapterId, ranges, ws, version]);
+  useErrorToast(takesError && `The takes could not be read: ${takesError}`, () => setVersion((v) => v + 1));
 
   const measure = useCallback(
     (id: string) => {
       const line = lines.byId.get(id);
       if (!line || evidence[id]) return;
+      setMeasureError(null);
       void takesPort.evidence(chapterId, line.firstToken, line.lastToken).then(
         (answer) => setEvidence((e) => ({ ...e, [id]: Object.fromEntries(answer.takes.map((t) => [t.id, t])) })),
-        () => undefined,
+        (e: unknown) => setMeasureError({ id, why: apiErrorMessage(e) }),
       );
     },
     [lines, evidence, takesPort, chapterId],
   );
+
+  useErrorToast(measureError && `The takes could not be measured: ${measureError.why}`, () => measureError && measure(measureError.id));
 
   const byId = useMemo(() => {
     const out = new Map<string, LinePassage>();
