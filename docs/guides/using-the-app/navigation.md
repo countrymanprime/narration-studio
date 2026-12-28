@@ -92,7 +92,7 @@ else the chapter you last had open in the Script, else the first chapter with te
 opens on All chapters when that was your last choice there); Master & QC to its first failing file, else its first file (with nothing measured nothing is selected and no chapter bar shows). Pickups opens on All chapters, or on the chapter you left it on when you come Back to it from the Booth; a chapter chosen on Pickups is saved for the other pages, but Pickups itself reopens on All chapters.
 A chapter named only by a typed or pasted address, or reached with Back or Forward, is shown but not remembered.
 
-A page you open from the navigation, the jump menu or a link starts at its top. Back and Forward return to the place you were on it.
+A page you open from the navigation, the jump menu or a link starts at its top. Back and Forward return to the place you were on it; on the Story Bible that is the entry you had open, with the list and the entry scrolled as you left them.
 
 In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, a [credit template](settings.md#credits) edited and not yet saved, and credit project values still waiting to be saved (a slow or failed save), are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before you continue?"), and **Keep editing** keeps the text, with the Search box showing what the results are for.
 

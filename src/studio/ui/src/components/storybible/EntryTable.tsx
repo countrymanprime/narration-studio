@@ -232,6 +232,7 @@ export function EntryTable({
     <div
       ref={scroller}
       data-entry-scroll=""
+      data-keep-scroll="entries"
       onScroll={windowed ? measure : undefined}
       onKeyDownCapture={onKeyDownCapture}
       className="@container min-h-0 flex-1 overflow-auto"
