@@ -1,10 +1,10 @@
 // The chapter track button's state: one of seven states from a ChapterTrackLink, each with a distinct look and an accessible name that says
 // the state out loud, since colour is never the only signal (WCAG 1.4.1).
+import type { ShownLayout } from '../engine/voiceLayout';
 import type { ChapterTrackLink } from '../../types';
 import { plural } from '../../plural';
 import { destinationFor } from '../engine/destination';
 import { uncheckedSentence, uncheckedSpoken, type Unchecked } from '../chapterTracks/chapterLink';
-import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
 export type ChapterTrackButtonState =
   | { kind: 'linked'; trackName: string; trackGuid: string; notSaved?: boolean }
@@ -101,7 +101,7 @@ export const hasSeveralLinks = (link: ChapterTrackLink): boolean => link.links.l
  * only suggested, or nothing. One sentence for the row menu and the chapter track panel, each of which has a Show in REAPER that is off (#3363).
  * It names what a chapter links to by the project's layout: a track, or a folder in a Voice folders project (#3271).
  */
-export function noShowableTrackReason(link: ChapterTrackLink | undefined, layout: VoiceTracksLayout): string {
+export function noShowableTrackReason(link: ChapterTrackLink | undefined, layout: ShownLayout): string {
   const { noun } = destinationFor(layout);
   const state = link && chapterTrackButtonState(link);
   switch (state?.kind) {
@@ -121,7 +121,7 @@ export function noShowableTrackReason(link: ChapterTrackLink | undefined, layout
 }
 
 /** The button's accessible name (Solution Detail's examples: "Track for Chapter 6: CHAPTER SIX, linked"; a folder in a Voice folders project). */
-export function chapterTrackButtonLabel(chapterTitle: string, state: ChapterTrackButtonState, layout: VoiceTracksLayout): string {
+export function chapterTrackButtonLabel(chapterTitle: string, state: ChapterTrackButtonState, layout: ShownLayout): string {
   const { noun, pickerLabel } = destinationFor(layout);
   const head = pickerLabel(chapterTitle);
   switch (state.kind) {

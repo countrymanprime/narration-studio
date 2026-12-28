@@ -3,7 +3,7 @@ import { describeApiError } from '../../api/errorMessage';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
 import type { Notify } from '../primitives/Toast';
-import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
+import { useToldRead } from '../storybible/useToldRead';
 import { usePort } from '../../ports/usePort';
 import { isCharacter } from '../../storyBibleTypes.selectors';
 import { useVoiceSetup } from './voiceLayout';
@@ -17,12 +17,11 @@ const VOICE_SWITCH_TOPIC = 'voice-switch';
 export function useVoiceTracks(notify: Notify, { characters: wantCharacters = true }: { characters?: boolean } = {}) {
   const voiceTracks = usePort('voiceTracks');
   const storyBible = usePort('storyBible');
-  const { setup, loaded, again, replace, show, restore, beginSave } = useVoiceSetup();
+  const { setup, loaded, again, retryRead, replace, show, restore, beginSave } = useVoiceSetup();
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
 
-  // Said here, since every row that shows the setup misses it. A card that has no saved setup to show holds a Retry too, which runs this message's (#3850).
-  const readSetupAgain = useReadsMessage([again], 'the voice setup');
-  const setupAgain = { ...again, unread: again.unread && !loaded, run: readSetupAgain };
+  // The provider says a failed read, once. A card that has no saved setup to show holds a Retry too, which runs that message's (#3850).
+  const setupAgain = { ...again, unread: again.unread && !loaded, run: retryRead };
 
   const { read: readCharacters, again: charactersAgain } = useToldRead({
     what: 'The characters',

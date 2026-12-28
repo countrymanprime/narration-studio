@@ -684,7 +684,7 @@ export function ChapterTrackStateProvider({
 
   // The host learns which tracks carry which voice assignment from each read of the tracks (so a renamed track keeps its characters): the
   // voice setup the pickers and the Booth show is read again after each, so they never differ from what the host decides.
-  const { refresh: refreshVoiceSetup } = useVoiceSetup();
+  const { refresh: refreshVoiceSetup, held: layoutHeld } = useVoiceSetup();
   useEffect(() => {
     if (live.readAt !== null) refreshVoiceSetup();
   }, [live.readAt, refreshVoiceSetup]);
@@ -811,7 +811,27 @@ export function ChapterTrackStateProvider({
       readDocumentId,
     ],
   );
-  const value = useMemo(() => ({ state, watch, defaultWants: enabled, projectFolder }), [state, watch, enabled, projectFolder]);
+  // Until the voice setup is read, a chapter's link is not known to be a track's or a folder's: every screen stays in the state it has while the
+  // tracks are read, so no sentence says one noun and then the other (#3295).
+  const shownState = useMemo<ChapterTrackState>(
+    () =>
+      layoutHeld && state !== EMPTY
+        ? {
+            ...state,
+            project: undefined,
+            outline: undefined,
+            savedOutline: undefined,
+            mappings: EMPTY.mappings,
+            details: EMPTY.details,
+            linksReadAt: null,
+            readAt: null,
+            fromCopy: false,
+            linksPending: readingLinks,
+          }
+        : state,
+    [layoutHeld, state, readingLinks],
+  );
+  const value = useMemo(() => ({ state: shownState, watch, defaultWants: enabled, projectFolder }), [shownState, watch, enabled, projectFolder]);
   useEffect(() => {
     setMounted(value);
     return () => {

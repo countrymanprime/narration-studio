@@ -92,7 +92,7 @@ describe('the one sentence for a first tracks read that failed', () => {
     });
     const source = result.current.source;
     if (source.status !== 'ready' || source.read.audio.kind === 'ready') throw new Error('expected a read with no audio');
-    expect(noAudioText(source.read.audio, 'One', 'REAPER').headline).toBe(SENTENCE);
+    expect(noAudioText(source.read.audio, 'One', 'REAPER', 'flat').headline).toBe(SENTENCE);
   });
 
   it('Pickups: Hear the original says it when pressed', async () => {

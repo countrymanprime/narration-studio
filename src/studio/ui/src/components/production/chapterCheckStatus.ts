@@ -3,12 +3,12 @@
 // chapter with no confident, confirmed track has nothing for a check's freshness to mean yet), and only once the
 // chapter is linked does it show the check's own freshness (current / stale, with why / never), from
 // `ChapterSyncState.chapters[]` (already computed on the host, docs/guides/using-the-app/navigation.md#chapter-sync-0211; reading it never starts a check).
+import type { ShownLayout } from '../engine/voiceLayout';
 import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
 import { chapterTrackButtonState } from './chapterTrackButtonState';
 import { plural } from '../../plural';
 import { linkStateLabel, uncheckedSpoken, type Unchecked } from '../chapterTracks/chapterLink';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
-import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
 export type ChapterCheckStatus =
   | { kind: 'checking'; percent?: number; background?: boolean }
@@ -102,7 +102,7 @@ export function chapterCheckStatusText(
   chapterTitle: string,
   status: ChapterCheckStatus,
   now?: number,
-  layout: VoiceTracksLayout = 'flat',
+  layout: ShownLayout = 'flat',
 ): { label: string; detail?: string; name: string } {
   const { noun, folders } = destinationFor(layout);
   switch (status.kind) {

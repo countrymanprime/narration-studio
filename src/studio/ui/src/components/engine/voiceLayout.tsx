@@ -1,9 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
 import { usePort } from '../../ports/usePort';
-import { useToldRead, type ReadAgain } from '../storybible/useToldRead';
+import { useReadsMessage, useToldRead, type ReadAgain } from '../storybible/useToldRead';
+import { readProjectStorage, writeProjectStorage } from '../../projectFolder';
 
 const FLAT: VoiceTracksState = { layout: 'flat', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] };
+
+/** The storage name of the layout each project last answered with, so a relaunch names its links before the host answers (#3295). */
+export const VOICE_LAYOUT_KEY = 'voiceLayout';
+
+function rememberedLayout(projectFolder: string): VoiceTracksLayout | null {
+  const kept = readProjectStorage(VOICE_LAYOUT_KEY, projectFolder);
+  return kept === 'flat' || kept === 'folders' ? kept : null;
+}
+
+/**
+ * The layout a sentence follows: the project's, or `unknown` while its voice setup is not read (#3295). While the read is out the shared chapter
+ * state says nothing about links at all (`held`), so `unknown` words are seen only once the read has failed; they name neither a track nor a folder.
+ */
+export type ShownLayout = VoiceTracksLayout | 'unknown';
 
 type VoiceSetup = {
   setup: VoiceTracksState;
@@ -11,6 +26,17 @@ type VoiceSetup = {
   loaded: boolean;
   /** The read of the setup and its Retry, which reads it without resetting it. */
   again: ReadAgain;
+  /** The Retry of the one message a failed read says, which reads the setup again; every Retry for it runs this. */
+  retryRead: () => Promise<void> | undefined;
+  /** A project's setup is being read and this viewer has never seen its layout: nothing that names a chapter's link is known yet. */
+  held: boolean;
+  /** A project's setup could not be read: the layout is not known. */
+  unknown: boolean;
+  /** A project's setup is being read and has not answered yet. A remembered layout words the sentences meanwhile, but nothing is made or
+   * switched on its strength: it can be stale. */
+  reading: boolean;
+  /** The layout this project last answered with, while it is being read; null once it is read or has failed, or if it never answered. */
+  remembered: VoiceTracksLayout | null;
   /** Takes a state the host answered with, so every picker sees the new layout at once. */
   replace: (next: VoiceTracksState) => void;
   /** Shows a change before the host has answered it. */
@@ -34,6 +60,11 @@ const VoiceSetupContext = createContext<VoiceSetup>({
   setup: FLAT,
   loaded: false,
   again: NOT_READ,
+  retryRead: () => undefined,
+  held: false,
+  unknown: false,
+  reading: false,
+  remembered: null,
   replace: () => {},
   show: () => {},
   restore: () => {},
@@ -47,7 +78,8 @@ export const VoiceLayoutContext = createContext<VoiceTracksLayout | null>(null);
 /**
  * The project's voice setup (docs/prds/booth-voice-tracks.prd.md), read once per open project for the whole app: every track picker,
  * on the Engine panel or in a link dialog on Production, Editing or the Booth, offers a folder with no audio of its own as a chapter's
- * target when the layout is Voice folders. Until the read answers, or when it fails, the project is flat.
+ * target when the layout is Voice folders. Until the read answers, the layout is the one this project last answered with,
+ * or not known (`held`) when it never has; a failed read leaves it `unknown`, with one message for the whole app.
  */
 export function VoiceSetupProvider({ projectFolder, children }: { projectFolder: string; children: ReactNode }) {
   const port = usePort('voiceTracks');
@@ -60,12 +92,20 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
   const project = useRef(0);
   // True while the screen shows what `restore` put back, so an older save's late answer is drawn too.
   const restored = useRef(false);
-  const replace = useCallback((next: VoiceTracksState) => {
-    restored.current = false;
-    known.current = { state: next, at: saves.current };
-    setLoaded(true);
-    setSetup(next);
+  const folder = useRef(projectFolder);
+  const keep = useCallback((next: VoiceTracksState) => {
+    if (next !== FLAT) writeProjectStorage(VOICE_LAYOUT_KEY, folder.current, next.layout);
   }, []);
+  const replace = useCallback(
+    (next: VoiceTracksState) => {
+      restored.current = false;
+      known.current = { state: next, at: saves.current };
+      keep(next);
+      setLoaded(true);
+      setSetup(next);
+    },
+    [keep],
+  );
   const {
     read,
     again: { what, unread, failure, busy, run },
@@ -83,11 +123,13 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
       // A save, or a switch of project, that began since this read started has the newer answer; an unchanged answer keeps the object, so nothing redraws.
       if (mine !== saves.current) return;
       known.current = { state: next, at: mine };
+      keep(next);
       setLoaded(true);
       setSetup((last) => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
     },
   });
   useEffect(() => {
+    folder.current = projectFolder;
     project.current += 1;
     saves.current += 1;
     replace(FLAT);
@@ -111,15 +153,22 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
       confirm: (answer: VoiceTracksState) => {
         if (switched !== project.current || mine < known.current.at) return;
         known.current = { state: answer, at: mine };
+        keep(answer);
         if (restored.current) setSetup(answer);
       },
     };
-  }, []);
+  }, [keep]);
   const again = useMemo(() => ({ what, unread, failure, busy, run }), [what, unread, failure, busy, run]);
-  const value = useMemo(
-    () => ({ setup, loaded, again, replace, show, restore, refresh, beginSave }),
-    [setup, loaded, again, replace, show, restore, refresh, beginSave],
-  );
+  // Said here, once, since every screen that names a chapter's link misses it, not only the cards that show the setup (#3295, #3850).
+  const retryRead = useReadsMessage([again], 'the voice setup');
+  const value = useMemo(() => {
+    const open = Boolean(projectFolder) && !loaded;
+    const reading = open && !again.unread;
+    const remembered = reading ? rememberedLayout(projectFolder) : null;
+    const held = reading && !remembered;
+    const unknown = open && again.unread;
+    return { setup, loaded, again, retryRead, held, unknown, reading, remembered, replace, show, restore, refresh, beginSave };
+  }, [projectFolder, setup, loaded, again, retryRead, replace, show, restore, refresh, beginSave]);
   return <VoiceSetupContext.Provider value={value}>{children}</VoiceSetupContext.Provider>;
 }
 
@@ -128,8 +177,8 @@ export function useVoiceSetup(): VoiceSetup {
 }
 
 /** The layout the track pickers here follow: an override from the Engine panel, else the project's. */
-export function useVoiceLayout(): VoiceTracksLayout {
+export function useVoiceLayout(): ShownLayout {
   const override = useContext(VoiceLayoutContext);
-  const { setup } = useContext(VoiceSetupContext);
-  return override ?? setup.layout;
+  const { setup, held, unknown, remembered } = useContext(VoiceSetupContext);
+  return override ?? (held || unknown ? 'unknown' : (remembered ?? setup.layout));
 }

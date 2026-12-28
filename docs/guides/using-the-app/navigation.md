@@ -439,6 +439,8 @@ that character speaks. Switching changes no track in REAPER.
 
 A chapter linked to a track REAPER no longer has gets one message in either layout (the track is not in the project; link the chapter again in the panel). The layout is one setting for the whole project, so every message that names where a chapter records follows it: with Voice folders the link dialogs, chips and notices in the Booth and Editing say folder (**Not linked to a folder**, **Link folder**, **Create a new folder**), and with Flat they say track. An engine with no folder tracks, such as Audacity, is always flat.
 
+The app reads this setting when a project opens, and remembers the answer for the next launch. If it cannot be read, a message says **The voice setup could not be read** with the reason and **Retry**. Until a read works, the Chapter links rows and the link dialog say **track or folder**, **Create** and the **Flat** / **Voice folders** switch are off (the app cannot tell a track from a folder). You can still link a chapter to a track or folder yourself.
+
 ![Chapter sync's Layout row on Voice folders, above Chapter links](../../images/ui/engine-panel-voices-layout.webp)
 
 With Voice folders, Chapter links' last column is **Folder**: a chapter links to its folder, named with how many voices it holds

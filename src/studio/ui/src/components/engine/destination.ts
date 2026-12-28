@@ -1,7 +1,7 @@
-import { linkStateLabel, tracksUnreadable, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
+import { linkStateLabel, tracksUnreadable, UNREAD_LINK_LABEL, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../visibleText';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
-import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
+import type { ShownLayout } from './voiceLayout';
 
 /** What the DAW made for a chapter, as `ChapterTrackCreate` answers: `voice` is the Narrator inside a new chapter folder, absent for a plain track. */
 export type CreatedDestination = Pick<Extract<ChapterTrackCreateResult, { outcome: 'created' }>, 'voice' | 'message'> & {
@@ -35,8 +35,17 @@ export type ChapterLinkKind = 'none' | 'track' | 'empty' | 'marked' | 'unknown' 
  * noun here, so a flat sentence cannot show on a folders project or the other way round (#3271). What the DAW made is named from its answer
  * (`created`), not from the layout, because an engine with no folder tracks adds a plain track in a folders project.
  */
-export function destinationFor(layout: VoiceTracksLayout) {
-  const folders = layout === 'folders';
+export function destinationFor(layout: ShownLayout) {
+  const known = knownDestination(layout === 'folders');
+  return layout === 'unknown' ? { ...known, ...UNKNOWN_DESTINATION } : known;
+}
+
+/** The first sentence of every message about a voice setup that could not be read (#3295). */
+export const LAYOUT_UNREAD = 'The voice setup could not be read';
+/** Why Create is off then: it could make the wrong kind. */
+export const CREATE_OFF_UNREAD = 'The voice setup could not be read, so the app cannot tell a track from a folder.';
+
+function knownDestination(folders: boolean) {
   const noun = folders ? 'folder' : 'track';
   const Noun = folders ? 'Folder' : 'Track';
   const a = folders ? 'a folder of voice tracks' : 'a track';
@@ -111,6 +120,46 @@ export function destinationFor(layout: VoiceTracksLayout) {
     editingUnlinked: (chapter: string, daw: string) => `${chapter} is not linked to a ${noun} in ${daw}, so there is no audio to edit.`,
   };
 }
+
+/**
+ * The words while the voice setup could not be read (the designer's ruling on #3295): they name neither a track nor a folder, so nothing
+ * guesses flat. While the read is still out, no sentence about a link is drawn at all (`ChapterTrackState` stays in its reading state).
+ */
+const UNKNOWN_DESTINATION: Partial<ReturnType<typeof knownDestination>> = {
+  noun: 'track or folder',
+  Noun: 'Track or folder',
+  a: 'a track or folder',
+  notLinkedTitle: (chapter) => `${chapter} is not linked yet`,
+  severalTitle: (chapter) => `${chapter} is linked more than once`,
+  missingTitle: (chapter) => `${chapter}’s link is not in the project`,
+  notLinkedChip: UNREAD_LINK_LABEL.unlinked,
+  severalChip: UNREAD_LINK_LABEL.several,
+  missingChip: UNREAD_LINK_LABEL.missing,
+  linkButton: 'Link',
+  pickerLabel: (chapter) => `Track or folder for ${chapter}`,
+  chooseFirst: 'Choose a track or folder first',
+  noOriginal: {
+    unlinked: 'This chapter is not linked yet, so the original cannot be played.',
+    missing: 'This chapter’s link is not in the project, so the original cannot be played.',
+  },
+  linkedMissing: 'The link is not in this project',
+  noRecordingWhy: {
+    unlinked: 'It is not linked yet.',
+    multiple_tracks: 'It is linked more than once.',
+    track_missing: 'Its link is not in the saved project.',
+  },
+  recordWaits: (chapter) => `Record can't start until ${chapter} is linked.`,
+  recordWaitsMissing: (chapter) => `Record can't start until ${chapter} is linked to something that is in the project.`,
+  recordWaitsSeveral: (chapter) => `Record can't start: a take needs exactly one link for ${chapter}. Linking one replaces the others.`,
+  footerMissing: (chapter) => `${chapter}’s link is not in the project. Press Record to link one.`,
+  footerNoLink: (chapter) => `${chapter} is not linked yet. Press Record to link it.`,
+  linkedToast: (chapter) => `${isolatedIfRtl(chapter)} is linked. Press Record when you are ready.`,
+  chipNoTrack: { words: 'not linked', sentence: 'this chapter is not linked yet' },
+  chipMissing: { words: 'link missing', sentence: 'this chapter’s link is not in the project' },
+  chipSeveral: { words: 'linked twice', sentence: 'this chapter is linked more than once' },
+  noVoiceKeys: (link) => (link === 'unread' ? TRACKS_UNREAD : `${LAYOUT_UNREAD}.`),
+  editingUnlinked: (chapter, daw) => `${chapter} is not linked yet in ${daw}, so there is no audio to edit.`,
+};
 
 /**
  * What the DAW made (a folder or a track) and that it is linked, then what is left to do: save the project, or, when the create was partly done, the

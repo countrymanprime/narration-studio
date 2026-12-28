@@ -28,6 +28,9 @@ import { trackName } from '../tracks/trackName';
 import { chapterLink } from '../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../visibleText';
 
+import { useVoiceSetup } from './voiceLayout';
+import { LAYOUT_UNREAD, READING_TRACKS } from './destination';
+
 const LAYOUTS = [
   { value: 'flat', label: 'Flat' },
   { value: 'folders', label: 'Voice folders' },
@@ -349,9 +352,18 @@ export function LayoutToggle({
   /** False where the row carries its own ? popover (the Settings row). */
   help?: boolean;
 }) {
+  // Until this session has read the setup, neither layout is shown as chosen and neither can be picked (#3295).
+  const { reading, unknown } = useVoiceSetup();
+  const off = unknown ? `${LAYOUT_UNREAD}.` : reading ? READING_TRACKS : '';
   return (
     <div className="flex items-center gap-2">
-      <ToggleGroup label="Chapter layout" look="segmented" value={layout} onChange={(value) => onLayout(value as VoiceTracksLayout)} options={LAYOUTS} />
+      <ToggleGroup
+        label="Chapter layout"
+        look="segmented"
+        value={off ? '' : layout}
+        onChange={(value) => onLayout(value as VoiceTracksLayout)}
+        options={off ? LAYOUTS.map((option) => ({ ...option, disabled: true, disabledReason: off })) : LAYOUTS}
+      />
       {help && (
         <HelpButton label="What the layouts mean">
           Flat: a chapter is one track (a chapter linked to a folder that holds only tracks of its own, none another chapter is linked to, still records on one

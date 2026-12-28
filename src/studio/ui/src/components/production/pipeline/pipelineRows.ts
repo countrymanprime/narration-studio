@@ -1,4 +1,5 @@
 import { aboutHours } from '../productionFormat';
+import type { ShownLayout } from '../../engine/voiceLayout';
 import { SPLIT_ADVICE, minutesOverLimit, overLimitHeadline, type FileLengthLimit } from '../../master/fileLength';
 import { audibleSeconds, hasAudio, recordedAtOf, recordedPercent, throughPercent } from '../../../recordedThrough';
 import type { ChapterStatus, RecordedThrough, RecordedUnavailable } from '../../../api/contracts/manuscript';
@@ -13,7 +14,6 @@ import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheck
 import { plural } from '../../../plural';
 import { linkStateLabel, NOT_SAVED_YET, uncheckedSentence, uncheckedSpoken, type Unchecked } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
 /** The page a cell goes to (the mock's `cellAct`): Prep goes to the Script, Record to the Booth, Edit to Editing, Master and QC to Master. */
 export type GoTarget = 'script' | 'booth' | 'editing' | 'proof' | 'pickups' | 'master';
@@ -93,7 +93,7 @@ export type PipelineSources = {
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
   wph?: number;
   /** The project's Voice folders layout, for the words that name what a chapter links to (a track, or a folder); flat when absent. */
-  layout?: VoiceTracksLayout;
+  layout?: ShownLayout;
   /** The longest file the delivery profile takes; absent while unread or when it sets none. */
   lengthLimit?: FileLengthLimit;
 };
@@ -123,7 +123,7 @@ const notRead = (column: PipelineColumn, target: GoTarget): PipelineCell => cell
 const clockOf = (seconds: number): string => hm(seconds / 3600);
 
 /** Why a chapter has no recorded length, as the Rec. column's word and its tip (`recordedlengths.go`'s reasons), in the project's layout words. */
-const unavailable = (layout: VoiceTracksLayout): Record<RecordedUnavailable, { text: string; tip: string }> => {
+const unavailable = (layout: ShownLayout): Record<RecordedUnavailable, { text: string; tip: string }> => {
   const folders = layout === 'folders';
   const { noun } = destinationFor(layout);
   return {
@@ -168,7 +168,7 @@ function recordedFigure(
   name: string,
   chapter: ProductionChapter,
   estimate: string,
-  layout: VoiceTracksLayout,
+  layout: ShownLayout,
   notSaved: boolean,
   unchecked: Unchecked | undefined,
 ): RecordedFigure {
@@ -181,7 +181,7 @@ function measuredFigure(
   name: string,
   chapter: ProductionChapter,
   estimate: string,
-  layout: VoiceTracksLayout,
+  layout: ShownLayout,
   notSaved: boolean,
   unchecked: Unchecked | undefined,
 ): RecordedFigure {
@@ -216,7 +216,7 @@ function measuredFigure(
   return { kind: 'none', text: state.text, label, tip: state.tip };
 }
 
-function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: VoiceTracksLayout): PipelineCell {
+function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: ShownLayout): PipelineCell {
   const status = check ? chapterCheckStatusText(headingName(chapter), check, undefined, layout) : undefined;
   const checkLine = status ? `Recording check: ${status.label}${status.detail ? ` · ${status.detail}` : ''}` : '';
   const withCheck = (tip: string): string => (checkLine ? `${tip} · ${checkLine}` : tip);
