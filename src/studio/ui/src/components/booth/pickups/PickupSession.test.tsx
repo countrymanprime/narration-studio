@@ -14,6 +14,7 @@ import { boothUnits } from '../reading/boothUnits';
 import { createJournal } from '../../../studio/journal/createJournal';
 import { PickupSession, PickupSessionProvider, registerPickupSession } from './PickupSession';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
+import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
 import { usePickupSession, type PickupSessionModel, type StoppedTake } from './usePickupSession';
 
 afterEach(cleanup);
@@ -460,12 +461,54 @@ describe('a pickup session in the Booth', () => {
     expect(await screen.findByText('The pickups could not be read.')).toBeTruthy();
     expect(screen.queryByText('Nothing left in this session.')).toBeNull();
     const said = () => appOverlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read: '));
-    expect(said()).toMatchObject([{ text: expect.stringContaining('locked'), tone: 'error', action: { label: 'Retry' } }]);
+    await waitFor(() => expect(said()).toMatchObject([{ text: expect.stringContaining('locked'), tone: 'error', action: { label: 'Retry' } }]));
     act(() => said()[0].action!.onAction());
     expect(await screen.findByText('Pickups · 2 of 2 left')).toBeTruthy();
     expect(h.api.pickupsList).toHaveBeenCalledTimes(2);
-    expect(said()).toHaveLength(0);
+    await waitFor(() => expect(said()).toHaveLength(0));
     expect(model.again.shown).toBe(false);
+  });
+
+  it('a Retry of a host that never answers ends', async () => {
+    const h = host(LIST());
+    h.api.pickupsList.mockRejectedValueOnce(new Error('locked'));
+    mount(h, { ids: ['a'] });
+    await screen.findByText('The pickups could not be read.');
+    h.api.pickupsList.mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => model.again.run());
+      expect(model.again.busy).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 500));
+      expect(model.again).toMatchObject({ busy: false, shown: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a dismissal, whose answer is the whole list, settles a list that was not read again', async () => {
+    const h = host([line('s', 'c3', 'p3', { source: 'speech', script: 'down the hole' }), ...LIST()]);
+    mount(h, { ids: ['s', 'a'] });
+    await screen.findByText('Automatic');
+    h.api.pickupsList.mockRejectedValueOnce(new Error('locked'));
+    act(() => announcePickupListChanged());
+    await waitFor(() => expect(model.again.shown).toBe(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss: down the hole' }));
+    await waitFor(() => expect(model.again.shown).toBe(false));
+  });
+
+  it('a take marks the lines it ran over though their list was read while it ran', async () => {
+    const h = host(LIST());
+    let answer = () => {};
+    h.api.pickupsList.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ pickups: h.items(), leftOut: [] }))));
+    mount(h, { ids: ['a', 'b'], recording: true });
+    await act(async () => answer());
+    expect(document.querySelectorAll('[data-pj]')).toHaveLength(0);
+    await act(async () => void (await stop({ began: 0, stopped: 2 })));
+    expect(h.api.pickupsSetDone.mock.calls).toEqual([
+      ['a', true],
+      ['b', true],
+    ]);
   });
 
   it('a list that began to be read before a line was dismissed does not bring the line back', async () => {

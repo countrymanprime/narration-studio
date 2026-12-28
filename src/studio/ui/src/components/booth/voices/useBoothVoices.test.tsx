@@ -236,7 +236,9 @@ describe("the Booth's voices", () => {
     const { notify, hook } = await mount({}, false, api);
     expect(hook.current.voices.map((voice) => voice.name)).toEqual(['Narrator', 'White Rabbit', 'Extras']);
     expect(notify).not.toHaveBeenCalled();
-    expect(voiceUnread()).toMatchObject([{ text: expect.stringContaining('The host did not answer.'), tone: 'error', action: { label: 'Retry' } }]);
+    await waitFor(() =>
+      expect(voiceUnread()).toMatchObject([{ text: expect.stringContaining('The host did not answer.'), tone: 'error', action: { label: 'Retry' } }]),
+    );
     // The Narrator is only what stands in for it: the control names no voice.
     expect(hook.current.unread).toBe(true);
   });
@@ -1934,36 +1936,33 @@ describe('a voice key during a take the DAW started (#3666)', () => {
 // #3645: a read of the host that began before a lane was chosen or added answers for the voice as it was. Landing late, it must neither
 // put lane 1 back over the lane the narrator just chose nor drop the lane that was just added.
 describe('a late read of the host after a change made here (#3645)', () => {
-  function holdNextVoiceRead(api: ReturnType<typeof createMockApi>) {
+  /** Holds every read of the voice from `hold` until `release`: each answers with what the host had when it was asked. */
+  function holdVoiceReads(api: ReturnType<typeof createMockApi>) {
     const real = api.boothVoiceGet.bind(api);
-    let release: () => void = () => {};
-    let heldAnswer: Awaited<ReturnType<typeof real>> | undefined;
+    const waiting: (() => void)[] = [];
     let holding = false;
     api.boothVoiceGet = async (id: string) => {
-      if (!holding) return real(id);
-      holding = false;
-      heldAnswer = await real(id);
-      await new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      return heldAnswer;
+      const answer = await real(id);
+      if (holding) await new Promise<void>((resolve) => waiting.push(resolve));
+      return answer;
     };
     return {
-      hold: () => {
-        holding = true;
+      hold: () => (holding = true),
+      release: () => {
+        holding = false;
+        waiting.forEach((done) => done());
       },
-      release: () => release(),
+      isOut: () => waiting.length > 0,
     };
   }
 
   it('does not move the selection back to the old voice when a choice was made while the read was out', async () => {
     const api = createMockApi({}, { voiceFolders: true });
-    const held = holdNextVoiceRead(api);
+    const held = holdVoiceReads(api);
     const { hook } = await mount({ voiceFolders: true }, false, api);
     held.hold();
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
+    act(() => hook.current.reload());
+    await waitFor(() => expect(held.isOut()).toBe(true));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     await act(async () => hook.current.byKey(2));
     await waitFor(() => expect(hook.current.current?.name).toBe('Extras'));
@@ -1974,7 +1973,7 @@ describe('a late read of the host after a change made here (#3645)', () => {
 
   it('keeps a lane that was just added when a read that began before the add lands after it', async () => {
     const api = createMockApi({}, { voiceFolders: true });
-    const held = holdNextVoiceRead(api);
+    const held = holdVoiceReads(api);
     const readBack = api.voiceTracksGet.bind(api);
     let releaseReadBack: () => void = () => {};
     api.voiceTracksGet = async () => {
@@ -1985,9 +1984,8 @@ describe('a late read of the host after a change made here (#3645)', () => {
     };
     const { hook } = await mount({ voiceFolders: true }, false, api);
     held.hold();
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
+    act(() => hook.current.reload());
+    await waitFor(() => expect(held.isOut()).toBe(true));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     let added: Promise<boolean> = Promise.resolve(false);
     await act(async () => {
@@ -2212,7 +2210,7 @@ describe('the voice the host records on was not read', () => {
     expect(hook.current.current?.name).toBe('White Rabbit');
     expect(hook.current.unread).toBe(false);
     expect(hook.current.again.some((read) => read.shown)).toBe(false);
-    expect(voiceUnread()).toHaveLength(0);
+    await waitFor(() => expect(voiceUnread()).toHaveLength(0));
   });
 
   it('a read that fails after a choice made meanwhile was answered is no news', async () => {
@@ -2228,6 +2226,7 @@ describe('the voice the host records on was not read', () => {
     await act(async () => refuse());
     expect(hook.current.unread).toBe(false);
     expect(hook.current.current?.name).toBe('White Rabbit');
+    await wait();
     expect(voiceUnread()).toHaveLength(0);
   });
 
@@ -2247,6 +2246,120 @@ describe('the voice the host records on was not read', () => {
     await rerender({ hush: false });
     // Behind "Take saved": not an error, which would take its place.
     expect(voiceUnread().map((toast) => toast.tone)).toEqual(['info']);
+  });
+
+  /** Holds the next read of the voice; the test answers or refuses it. */
+  const holdRead = (api: ReturnType<typeof createMockApi>) => {
+    const real = api.boothVoiceGet.bind(api);
+    const out = { answer: async () => {}, refuse: () => {} };
+    api.boothVoiceGet = (id: string) => {
+      api.boothVoiceGet = real;
+      return new Promise((resolve, reject) => {
+        out.answer = async () => resolve(await real(id));
+        out.refuse = () => reject(new Error('The host did not answer.'));
+      });
+    };
+    return out;
+  };
+
+  it('a choice the host refuses does not cost the answer of a read that was out: the host’s voice is named, not the Narrator', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await api.boothVoiceSet(chapterId, '{V01CE-EXTRAS}');
+    const out = holdRead(api);
+    const { hook } = await mount({}, false, api);
+    let refuse = () => {};
+    api.boothVoiceSet = () => new Promise((resolve) => (refuse = () => resolve({ outcome: 'refused', reason: 'busy', message: 'REAPER is busy.' } as never)));
+    act(() => hook.current.choose(hook.current.voices[1]));
+    await act(async () => out.answer());
+    await act(async () => refuse());
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    expect(hook.current.current?.name).toBe('Extras');
+    expect(hook.current.unread).toBe(false);
+  });
+
+  it('a choice that was never answered has the voice read again, and is unread when that fails', async () => {
+    const { api, state } = down();
+    state.now = false;
+    const { hook } = await mount({}, false, api);
+    const set = api.boothVoiceSet.bind(api);
+    // The host took it, and its answer was lost.
+    api.boothVoiceSet = async (...args) => {
+      await set(...args);
+      throw new Error('The answer was lost.');
+    };
+    await act(async () => hook.current.choose(hook.current.voices[2]));
+    await waitFor(() => expect(hook.current.current?.name).toBe('Extras'));
+    state.now = true;
+    await act(async () => hook.current.choose(hook.current.voices[1]));
+    await waitFor(() => expect(hook.current.unread).toBe(true));
+  });
+
+  it('an answer that comes after the limit still names the voice', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await api.boothVoiceSet(chapterId, '{V01CE-EXTRAS}');
+    const out = holdRead(api);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { hook } = await mount({}, false, api);
+      expect(hook.current.current?.name).toBe('Narrator');
+      await act(() => vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 500));
+      await act(async () => out.answer());
+      await waitFor(() => expect(hook.current.current?.name).toBe('Extras'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a read that fails after a choice settled an earlier failure is said again', async () => {
+    const { api } = down();
+    const { hook } = await mount({}, false, api);
+    await act(async () => hook.current.choose(hook.current.voices[1]));
+    await waitFor(() => expect(hook.current.unread).toBe(false));
+    act(() => hook.current.reload());
+    await waitFor(() => expect(hook.current.unread).toBe(true));
+    await waitFor(() => expect(voiceUnread()).toHaveLength(1));
+  });
+
+  it('an added track with a choice refused meanwhile leaves the voice not read', async () => {
+    const { api } = down();
+    const { hook } = await mount({}, false, api);
+    const add = api.boothVoiceAdd.bind(api);
+    let land = () => {};
+    api.boothVoiceAdd = async (...args) => {
+      await new Promise<void>((resolve) => (land = resolve));
+      return add(...args);
+    };
+    api.boothVoiceSet = async () => ({ outcome: 'refused', reason: 'busy', message: 'REAPER is busy.' }) as never;
+    // The reads after an add wait for this one.
+    const setup = api.voiceTracksGet.bind(api);
+    let readBack = () => {};
+    let added: Promise<boolean> | undefined;
+    act(() => void (added = hook.current.add('Dormouse', [])));
+    await act(async () => hook.current.choose(hook.current.voices[1]));
+    api.voiceTracksGet = async () => {
+      await new Promise<void>((resolve) => (readBack = resolve));
+      return setup();
+    };
+    await act(async () => land());
+    await waitFor(() => expect(hook.current.voices.map((voice) => voice.name)).toContain('Dormouse'));
+    await wait();
+    expect(hook.current.unread).toBe(true);
+    await act(async () => {
+      readBack();
+      await added;
+    });
+    await wait();
+    expect(hook.current.unread).toBe(true);
+  });
+
+  it('making the missing tracks does not put back a Narrator that only stands in for a voice not read', async () => {
+    const { api } = down();
+    const { hook } = await mount({}, false, api);
+    const set = vi.spyOn(api, 'boothVoiceSet');
+    await act(async () => void (await hook.current.createMissing([{ id: 'dormouse', name: 'Dormouse' }])));
+    await wait();
+    expect(set).not.toHaveBeenCalled();
+    expect(hook.current.current?.name).toBe('Dormouse');
   });
 
   it('a Retry of a host that never answers ends, and still says the voice is not read', async () => {

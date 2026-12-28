@@ -95,19 +95,16 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const key = ids.join('\n');
   const [list, setList] = useState<readonly PickupItem[]>();
   const [picked, setPicked] = useState<string | null>(initialAt);
-  // Counts the changes made here: a read that began before one answers for the list as it was, and its answer is dropped.
-  const changes = useRef(0);
 
-  const { read, again: listRead } = useToldRead({
+  const {
+    read,
+    changed,
+    again: listRead,
+  } = useToldRead({
     what: 'The pickups',
     of: key,
-    ask: async () => {
-      const before = changes.current;
-      return { before, answer: await pickups.pickupsList() };
-    },
-    show: ({ before, answer }) => {
-      if (before === changes.current) setList(answer.pickups);
-    },
+    ask: () => pickups.pickupsList(),
+    show: (answer) => setList(answer.pickups),
   });
   const again = useBoothReadAgain(listRead, hush);
 
@@ -134,10 +131,14 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const known = useRef(lines);
   known.current = active ? sessionLines(list ?? [], ids) : [];
 
-  const take = useCallback((answer: PickupList) => {
-    changes.current += 1;
-    setList(answer.pickups);
-  }, []);
+  // A mark or a dismissal answers with the whole list, so it is as good as a read of it.
+  const take = useCallback(
+    (answer: PickupList) => {
+      changed(true);
+      setList(answer.pickups);
+    },
+    [changed],
+  );
 
   const jumpTo = useCallback(
     (line: PickupItem | undefined) => {

@@ -4,6 +4,7 @@ import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../hooks/useErrorToast'
 import { overlay } from '../../overlay/overlayService';
 import { answerOrder } from '../../studio/answerOrder';
 import { shortened } from '../../visibleText';
+import { untilAbandoned } from '../engine/useLiveTracks';
 import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
 
 /** One read's Retry: `unread` until the read works, `busy` while a press is out. */
@@ -27,6 +28,11 @@ let failures = 0;
 export function useToldRead<T>({ what, ask, show, of = '' }: { what: string; ask: () => Promise<T>; show: (answer: T) => void; of?: string }): {
   read: () => Promise<void>;
   again: ReadAgain;
+  /**
+   * What is read was changed here: a read begun before answers for it as it was, so it is neither shown nor said. `known`: the change's own answer says
+   * what it is now, as a read does; if not, it is read again.
+   */
+  changed: (known: boolean) => void;
 } {
   const latest = useRef({ ask, show, of });
   latest.current = { ask, show, of };
@@ -34,13 +40,23 @@ export function useToldRead<T>({ what, ask, show, of = '' }: { what: string; ask
   const failure = failed?.of === of ? failed : undefined;
   const [order] = useState(answerOrder);
   const alive = useRef(true);
+  const left = useRef<AbortController>(undefined);
   useEffect(() => {
     alive.current = true;
-    return () => void (alive.current = false);
+    const leaving = (left.current = new AbortController());
+    return () => {
+      alive.current = false;
+      leaving.abort();
+    };
   }, []);
-  // A Retry that is out ends once its read or a newer one has answered: a read that hangs keeps no button busy.
+  // A Retry that is out ends once its read or a newer one has answered, or after the shared limit: a read that hangs keeps no button busy, and its answer still counts if it comes.
   const started = useRef(0);
   const waiting = useRef<{ read: number; done: () => void }[]>([]);
+  const settle = useCallback((upTo: number) => {
+    const done = waiting.current.filter((retry) => retry.read <= upTo);
+    waiting.current = waiting.current.filter((retry) => retry.read > upTo);
+    done.forEach((retry) => retry.done());
+  }, []);
   const read = useCallback(async () => {
     const mine = ++started.current;
     const answer = order();
@@ -62,17 +78,26 @@ export function useToldRead<T>({ what, ask, show, of = '' }: { what: string; ask
     }
     if (!alive.current || asked !== latest.current.of || !answer.show()) return;
     take();
-    const done = waiting.current.filter((retry) => retry.read <= mine);
-    waiting.current = waiting.current.filter((retry) => retry.read > mine);
-    done.forEach((retry) => retry.done());
-  }, [order]);
+    settle(mine);
+  }, [order, settle]);
+  const changed = useCallback(
+    (known: boolean) => {
+      const mine = ++started.current;
+      order().show();
+      if (!known) return void read();
+      setFailed(undefined);
+      settle(mine);
+    },
+    [order, read, settle],
+  );
   const answered = useRef<Promise<void>>(undefined);
   const { busy, run: press } = useBusyUntilAnswered(() => {
     void read();
-    return (answered.current = new Promise<void>((done) => waiting.current.push({ read: started.current, done })));
+    const answer = new Promise<void>((done) => waiting.current.push({ read: started.current, done }));
+    return (answered.current = untilAbandoned(answer, left.current?.signal).catch(() => undefined));
   });
   const run = useCallback(() => (press() ? answered.current : undefined), [press]);
-  return { read, again: { what, unread: failure !== undefined, failure, busy, run } };
+  return { read, changed, again: { what, unread: failure !== undefined, failure, busy, run } };
 }
 
 /**

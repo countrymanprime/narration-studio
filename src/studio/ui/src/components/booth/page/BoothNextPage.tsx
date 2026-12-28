@@ -93,7 +93,8 @@ import { BoothUnavailable } from './BoothUnavailable';
 import { BoothGutter, BoothMessage } from './BoothMessage';
 import { creditsFixAnchor } from '../../../creditsFix';
 import { CreditsWarning } from './CreditsWarning';
-import { bodyParagraphIndex, creditsParagraphs, entityAtWord, headingParagraphs, readingParagraphsOf } from './readingSource';
+import { bodyParagraphIndex, creditsParagraphs, entityAtWord, headingParagraphs, positionAtOffset, readingParagraphsOf } from './readingSource';
+import type { ReadingPosition } from '../reading/readingPosition';
 import { useMoveTarget } from './useMoveTarget';
 import { useFollowChapterInDaw } from '../../../hooks/useDawGoesToChapter';
 import { useArmBoothOnOpen, useFollowDawOnOpen, useLatchOnce, useMoveDawOnOpen, useReleaseBoothMonitorOnLeave } from './useDawFollow';
@@ -684,18 +685,22 @@ function BoothSession({
   // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter.
   const startLine = pickups.lines.find((line) => line.id === pickups.at);
   const placed = useRef(false);
-  // The place the page opened at, kept once the list has failed: lines read late do not take a narrator who has moved, or recorded, since back to the first one.
-  const openedAt = useRef<typeof at>(undefined);
-  const listLate = pickups.again.shown;
+  // Where the text was first drawn, or the place the address names: the list is being read since then, and however late it comes it does not take a narrator who
+  // has moved or recorded back to the first line.
+  const openedAt = useRef<ReadingPosition>(undefined);
+  const arrived = useRef(false);
+  const spot = page.position;
   useEffect(() => {
-    if (placed.current || units.length === 0) return;
-    if (listLate) openedAt.current ??= at;
-    const was = openedAt.current;
-    if (taking || (was && (was.cur !== at.cur || was.wcur !== at.wcur))) placed.current = true;
+    if (placed.current || units.length === 0 || paragraphs.length === 0) return;
+    openedAt.current ??= (from && positionAtOffset(paragraphs, from.paragraphId, from.offset)) || spot;
+    const moved = spot?.paragraphId !== openedAt.current?.paragraphId || spot?.word !== openedAt.current?.word;
+    // The page takes itself to the address's place just after the text is drawn.
+    if (taking || (moved && arrived.current)) placed.current = true;
+    if (!moved) arrived.current = true;
     if (placed.current || !startLine) return;
     placed.current = true;
     if (startLine.chapterId === chapter?.id && startLine.paragraphId) pick(startLine.paragraphId, 0);
-  }, [startLine, units.length, chapter?.id, pick, listLate, at, taking]);
+  }, [startLine, units.length, chapter?.id, pick, spot, paragraphs, from, taking]);
 
   const bookmarkUndoKey = useMemo(
     () => (undoGesture ? { keys: gestureKeys(undoGesture), shortcut: gestureAriaShortcut(undoGesture) } : undefined),
