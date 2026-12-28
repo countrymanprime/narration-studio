@@ -70,6 +70,12 @@ export const PICK_HOLD_SENTENCE = 'Enter came just after a choice, so the take g
 /** What the Booth says when a take key lands while a chapter change is under way (the address asks for a chapter this page does not draw yet): nothing started, and it says so. */
 export const CHAPTER_OPENING_SENTENCE = 'The chapter is opening, so nothing started. Press again in a moment.';
 
+/** A press kept while the DAW was asked what it records, and not answered within its limit (#5019). */
+export const dawNoAnswerSentence = (name: string): string => `${name} did not say in time whether it is recording, so no take was started.`;
+/** The narrator stopped the DAW while a press waited for its take. */
+export const dawStoppedSentence = (name: string): string => `${name} stopped recording, so the Booth started no take.`;
+/** The take the DAW held turned out to be this chapter's. */
+export const dawFollowedSentence = (name: string): string => `${name} is already recording this chapter’s take, so the Booth is following it.`;
 /** Said while a press waits for the chapter's microphone and devices to be read (a chapter just opened); the take then starts (#5019). */
 export const WAITING_FOR_MICROPHONE = 'Getting the microphone ready, then the take starts.';
 

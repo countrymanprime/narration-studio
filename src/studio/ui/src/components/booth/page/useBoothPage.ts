@@ -444,7 +444,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const latestKind = useRef(dawKind);
   latestKind.current = dawKind;
   const isCalledOff = useCallback(() => calledOff.current, []);
-  useWaitingNote(held, control.starting, () => (calledOff.current || leavingStart.current ? null : startWaitingSentence(dawKind)));
+  useWaitingNote(held, control.starting || control.askingDaw, () => (calledOff.current || leavingStart.current ? null : startWaitingSentence(dawKind)));
   // The press of Record, for a message's Retry that is said before the press itself is defined.
   const retryTake = useRef<() => Promise<void>>(async () => {});
   const { recording, toggle: recordToggle } = control;

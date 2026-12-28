@@ -993,7 +993,7 @@ describe('the claim is ended outside any Booth, and what is only a stop of liste
     expect(answer).toBe(true);
     expect(view.hook.result.current.recording).toBe(true);
     expect(view.recordStart).not.toHaveBeenCalled();
-    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/already recording this chapter's take/), HELD_TOPIC);
+    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/already recording this chapter.s take/), HELD_TOPIC);
   });
 
   it('a lane read that never answers is asked again at the short poll, not the long one (B6)', async () => {
@@ -1051,7 +1051,9 @@ describe('one press of Record starts a take (#5019)', () => {
     await settle();
     expect(out.took).toBeUndefined();
     expect(view.recordStart).not.toHaveBeenCalled();
+    expect(view.hook.result.current.askingDaw).toBe(true);
     await answerLane(view);
+    expect(view.hook.result.current.askingDaw).toBe(false);
     expect(out.took).toBe(true);
     expect(view.recordStart).toHaveBeenCalledTimes(1);
     expect(view.notify).not.toHaveBeenCalled();
@@ -1087,7 +1089,7 @@ describe('one press of Record starts a take (#5019)', () => {
     const out = press(view);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.dawAnswer + 10)));
     expect(out.took).toBe(false);
-    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/did not say in time whether it is recording/), expect.anything());
+    expect(view.hook.result.current.reason).toMatch(/did not say in time whether it is recording/);
     await answerLane(view);
     expect(view.recordStart).not.toHaveBeenCalled();
     press(view);
@@ -1126,6 +1128,8 @@ describe('one press of Record starts a take (#5019)', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.dawAnswer)));
     expect(out.took).toBe(false);
     expect(view.recordStart).not.toHaveBeenCalled();
-    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/stopped recording, so the Booth started no take/), expect.anything());
+    expect(view.overlay.getSnapshot().toasts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ text: expect.stringMatching(/stopped recording, so the Booth started no take/), tone: 'error' })]),
+    );
   });
 });

@@ -13,7 +13,17 @@ import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/
 import { usePort } from '../../../ports/usePort';
 import type { DawClient, DawRecordStart } from '../../../ports/daw';
 import { noAnswerSentence, unreachedSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
-import { backInDaw, heldInDawSentence, lostInDaw, START_GUARD_SENTENCE, stoppedInDaw, unseenTakeNotStopped } from '../toastSentences';
+import {
+  backInDaw,
+  heldInDawSentence,
+  lostInDaw,
+  START_GUARD_SENTENCE,
+  stoppedInDaw,
+  unseenTakeNotStopped,
+  dawFollowedSentence,
+  dawNoAnswerSentence,
+  dawStoppedSentence,
+} from '../toastSentences';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
@@ -49,8 +59,6 @@ export const HELD_TOPIC = 'daw-held';
 const RECORD_BLOCKED_TOPIC = 'record-blocked';
 /** The topic of "the Booth stopped listening" (another lane or project mid-take): up while it has stopped, gone when it follows the take again. */
 const STOPPED_LISTENING_TOPIC = 'daw-stopped-listening';
-/** The topic of the notice that the lane has not been read yet: gone once it is. */
-
 /** The statuses that say the DAW records: true of the moment of the read only, so they are not kept once the transport says it stopped. */
 const isRecordingStatus = (status: ReadAloudReaperStatus) => status === 'recording_here' || status === 'recording_elsewhere';
 
@@ -83,6 +91,8 @@ export type RecordControlState = {
   dawRecords: boolean;
   /** True while the host call that starts a take is out: no take yet, and one about to be, which a leave can no longer cancel. The leave guard counts it as a take. */
   starting: boolean;
+  /** A press is kept while the DAW is asked whose take it holds (#5019). */
+  askingDaw: boolean;
   /** True while a Stop press waits for the DAW's answer. */
   stopPending: boolean;
   /** True while a start called off on a Booth that was left is still not answered: Record is busy here too, and nothing new starts. */
@@ -827,6 +837,7 @@ export function useRecordControl({
   // Presses kept until it is known what the DAW is recording (`toggle`). Declared after the adoption above, so a press woken here sees the
   // take as followed.
   const awaitingDaw = useRef(new Set<() => void>());
+  const [askingDaw, setAskingDaw] = useState(false);
   const wakePresses = useCallback(() => {
     awaitingDaw.current.forEach((wake) => wake());
     awaitingDaw.current.clear();
@@ -1349,22 +1360,28 @@ export function useRecordControl({
         const wanted = () => alive.current && !how?.calledOff?.() && (!how?.current || how.current());
         if (undecidedRef.current) {
           refresh();
+          setAskingDaw(true);
           const answer = await limited('dawAnswer', new Promise<void>((resolve) => awaitingDaw.current.add(resolve)));
+          // A newer press that is asking owns the flag now.
+          if (press === pressNumber.current) setAskingDaw(false);
           if (!wanted()) return 'ended';
           if (answer.timedOut) {
             const name = recorderNameCapital(capabilitiesRef.current?.daw);
-            notifyRef.current(`${name} did not say in time whether it is recording, so no take was started.`, PRESS_TOPIC);
+            // Refused as the project check's time-out is: an error with Check again, and Record describes it.
+            const sentence = dawNoAnswerSentence(name);
+            setRefused({ chapterId, sentence });
+            block({ cause: 'failed', reason: sentence });
             return 'ended';
           }
         }
         if (heldAtPress && dawStops.current > stopsAtPress) {
           const name = recorderNameCapital(capabilitiesRef.current?.daw);
-          notifyRef.current(`${name} stopped recording, so the Booth started no take.`, PRESS_TOPIC);
+          overlay.toast(dawStoppedSentence(name), { tone: 'error', topic: PRESS_TOPIC });
           return 'ended';
         }
         if (recordingRef.current) {
           const name = recorderNameCapital(capabilitiesRef.current?.daw);
-          notifyRef.current(`${name} is already recording this chapter's take, so the Booth is following it.`, HELD_TOPIC);
+          notifyRef.current(dawFollowedSentence(name), HELD_TOPIC);
           return 'followed';
         }
         if (gateRef.current) {
@@ -1669,6 +1686,7 @@ export function useRecordControl({
     projectFailed,
     stoppedListening,
     recording,
+    askingDaw,
     dawRecords: capabilities?.reachable !== false && project?.playState === 'recording' && !dawIdle,
     starting,
     stopPending,
