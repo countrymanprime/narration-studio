@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import type { Notify } from '../primitives/Toast';
 import { keepUnits } from './editingCheckText';
 import { plural } from '../../plural';
+import { useRequestOut } from '../../hooks/useRequestOut';
 
 /**
  * Item gain: the editing check's row for `bridge.LevelMatchClient` (src/studio/desktop/internal/bridge/levelnormalize.go). It previews the items
@@ -34,6 +35,8 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const api = useApi();
   const capability = useCapability('item_gain');
   const action = usePendingAction();
+  const requests = useRequestOut(api);
+  const applyKey = `level-match:${chapterId}`;
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
 
   const openPreview = () =>
@@ -53,7 +56,9 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const apply = () =>
     action.run('gain-apply', async () => {
       try {
-        const result = await api.levelMatchApply(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB);
+        const result = await requests.during(applyKey, () =>
+          api.levelMatchApply(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB),
+        );
         if (result.changed.length > 0) notify(`Matched levels on ${plural(result.changed.length, 'item')}.`, 'info');
         else if (result.stale.length > 0) {
           // The host measures again on apply: an item that moved on since the preview is left as it is, and a run that changed nothing is not a success.
@@ -94,6 +99,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
           confirm={() => void apply()}
           cancel={() => setPreview(undefined)}
           pending={action.isPending('gain-apply')}
+          blocked={!action.isPending('gain-apply') && requests.isOut(applyKey) ? 'This chapter’s levels are still being matched.' : ''}
           body={
             <div className="space-y-2">
               <p>

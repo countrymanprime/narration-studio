@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import type { Notify } from '../../primitives/Toast';
 import { pluralWord } from '../../../plural';
 import { useSameQuestion } from '../../../hooks/useSameQuestion';
+import { useRequestOut } from '../../../hooks/useRequestOut';
 
 const counted = (n: number, one: string, many: string) => `${n === 1 ? 'one' : n.toLocaleString('en-US')} ${pluralWord(n, one, many)}`;
 
@@ -42,6 +43,7 @@ function DeleteStoryBibleDataDialog({
 }) {
   const storyBible = usePort('storyBible');
   const sameQuestion = useSameQuestion(true);
+  const requests = useRequestOut(storyBible);
   const project = projectName ? `“${projectName}”` : 'this project';
   const goes = [counted(entries, 'entry', 'entries'), suggestions > 0 ? counted(suggestions, 'scan suggestion', 'scan suggestions') : undefined]
     .filter(Boolean)
@@ -50,7 +52,7 @@ function DeleteStoryBibleDataDialog({
     deleting.run('delete', async () => {
       const stillAsked = sameQuestion();
       try {
-        const deleted = await storyBible.guideDeleteAll();
+        const deleted = await requests.during('story-bible-delete', () => storyBible.guideDeleteAll());
         projectDataChanged(); // the Changed mark of the Story Bible types reads the project again
         if (stillAsked()) onClose();
         notify(deletedMessage(deleted));
@@ -77,6 +79,7 @@ function DeleteStoryBibleDataDialog({
       confirmVariant="danger"
       focusCancel
       pending={deleting.isPending('delete')}
+      blocked={!deleting.isPending('delete') && requests.isOut('story-bible-delete') ? 'The Story Bible is still being deleted.' : ''}
       confirm={() => void remove()}
       cancel={onClose}
     />

@@ -18,6 +18,7 @@ import { handFocusAfterPress, isSecondClick } from '../primitives/echoGuard';
 import { UnreadLine } from '../layout/UnreadLine';
 import { plural } from '../../plural';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
+import { useRequestOut } from '../../hooks/useRequestOut';
 
 /** A select option's value: a built-in at its version, a custom profile by its id alone (it always judges with its latest revision). */
 export const optionValue = (ref: DeliveryProfileRef | DeliveryProfile) =>
@@ -78,6 +79,7 @@ const sayUnread = (why: string) =>
  */
 export function useDeliveryProfiles(notify: Notify) {
   const api = useApi();
+  const requests = useRequestOut(api);
   const [state, setState] = useState<DeliveryProfilesState>();
   const [loadError, setLoadError] = useState<string>();
   // What is running: the key of the profile being copied, so its button keeps the keyboard, or '' for every other action.
@@ -247,7 +249,7 @@ export function useDeliveryProfiles(notify: Notify) {
   };
   const remove = (profile: DeliveryProfile) =>
     run('The profile was not deleted', async () => {
-      setState(await api.deliveryDeleteProfile(profile.id));
+      setState(await requests.during(`profile-delete:${profile.id}`, () => api.deliveryDeleteProfile(profile.id)));
       setDeleting(undefined);
       notify(`Deleted "${isolatedIfRtl(profile.name, 'ltr')}".`);
     });
@@ -258,6 +260,8 @@ export function useDeliveryProfiles(notify: Notify) {
     load,
     busy,
     running,
+    /** Whether a delete of this profile is still out, sent by this panel or one drawn before it (#4972). */
+    isDeleting: (id: string) => requests.isOut(`profile-delete:${id}`),
     editing,
     setEditing,
     editError,
@@ -304,6 +308,7 @@ function ProfileDialogs({ ctl, afterDelete }: { ctl: DeliveryProfilesController;
           confirmLabel="Delete profile"
           confirmVariant="danger"
           pending={ctl.busy}
+          blocked={!ctl.busy && ctl.isDeleting(deleting.id) ? 'This profile is still being deleted.' : ''}
           returnFocus={afterDelete}
           confirm={() => void ctl.remove(deleting)}
           cancel={() => ctl.setDeleting(undefined)}

@@ -81,7 +81,8 @@ recent project there switches to it. While the app is still writing to the open 
 A question that asks before it acts (a delete, a clear, a reset) is busy while the app does it. If the app has not answered after
 10 seconds, **Cancel** reads **Close** and works again, as do the close button and Escape, and the question says "This is taking
 longer than it should. You can close this; it may still finish." Closing it stops nothing: what the app then answers is still shown or said. The **Unsaved changes** question is the
-exception: it has its own 15-second limit, described above. A manuscript offered by the app that you close this way is not imported.
+exception: it has its own 15-second limit, described above. A manuscript offered by the app that you close this way is not imported. If you ask again for a delete, a clear
+or a level match that has not answered yet, even after leaving its page, the question says it is still running and will not send it twice.
 
 Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
 the chapter of a running reading session first. Otherwise every chapter page reopens on that project's last chapter, the one you last chose

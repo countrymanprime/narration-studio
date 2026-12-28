@@ -46,6 +46,31 @@ describe('CleanupAction', () => {
     expect(screen.queryByRole('button', { name: /Trim silence/ })).toBeNull();
   });
 
+  // #4972: the panel is drawn anew when it is opened again, and must still know the first match has not answered.
+  it('does not send a second match from a panel drawn while the first is still out', async () => {
+    const user = userEvent.setup();
+    const api = createMockApi({}, {});
+    let answer: () => void = () => {};
+    const apply = vi.spyOn(api, 'levelMatchApply').mockImplementation(() => new Promise((resolve) => (answer = () => resolve({ changed: [], stale: [] }))));
+    const action = (
+      <ApiProvider api={api}>
+        <CleanupAction chapterId={chapterId} notify={vi.fn()} />
+      </ApiProvider>
+    );
+    render(action);
+    await user.click(await screen.findByRole('button', { name: 'Match levels…' }));
+    await user.click(await screen.findByRole('button', { name: 'Match' }));
+    cleanup();
+    render(action);
+    await user.click(await screen.findByRole('button', { name: 'Match levels…' }));
+    const again = await screen.findByRole('button', { name: 'Match' });
+    expect(again.getAttribute('aria-disabled')).toBe('true');
+    await user.click(again);
+    expect(apply).toHaveBeenCalledTimes(1);
+    answer();
+    await waitFor(() => expect(again.getAttribute('aria-disabled')).toBeNull());
+  });
+
   it('previews then matches the linked track’s item levels', async () => {
     const user = userEvent.setup();
     const { notify } = renderAction({ daw: {} });
