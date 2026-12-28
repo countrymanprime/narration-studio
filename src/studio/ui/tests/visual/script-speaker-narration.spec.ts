@@ -8,6 +8,9 @@ import { boothChapterReady } from './helpers/viewTop';
 
 const search = (page: Page) => page.getByRole('combobox', { name: 'Search speakers' });
 
+/** The outline drawn around what has the keyboard. */
+const ringOfFocused = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+
 async function openScript(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.goto('/');
@@ -41,6 +44,7 @@ for (const [width, height] of [
     await search(page).pressSequentially('narr');
     await page.keyboard.press('Enter');
     await expect(page.locator('button[data-chip]')).toHaveCount(chips - 1);
+    await expect.poll(() => ringOfFocused(page)).toBe('none');
   });
 
   test(`Unknown by keyboard shows the ? chip, and Undo brings the suggestion back at ${width}x${height}`, async ({ page }) => {
@@ -78,6 +82,7 @@ for (const [width, height] of [
     await expect(chips).toHaveCount(before - 1);
     await expect(page.getByText('Set to narration.').first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.activeElement?.hasAttribute('data-booth-text'))).toBe(true);
+    expect(await ringOfFocused(page)).toBe('none');
     // The take key works at once. Space: an Enter this soon after a pick is held, as after any pick, against a double press.
     await page.keyboard.press('Space');
     await expect(page.getByRole('button', { name: /^Stop/ }).first()).toBeVisible();

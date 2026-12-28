@@ -66,8 +66,9 @@ export function useBoothStoryBible() {
       const cue = cues?.find((row) => row.id === cueId);
       const done = await attributeCue(journal, storyBible, cue ?? { id: cueId }, entityId);
       if (!done.ok) throw new Error(done.refusal.reason);
-      offerPlainNarrationUndo(journal, cue, entityId, done.value.id);
+      // After the read: the keyboard can go to the text only once the chip that held it is gone.
       await read('cues');
+      offerPlainNarrationUndo(journal, cue, entityId, done.value.id);
     },
     [storyBible, journal, cues, read],
   );

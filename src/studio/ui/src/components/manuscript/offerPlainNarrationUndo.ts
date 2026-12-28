@@ -25,7 +25,9 @@ export function offerPlainNarrationUndo(journal: Pick<Journal, 'undo'>, cue: Gui
   // Once the page has drawn the line without its chip.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body) readingText()?.focus({ preventScroll: true });
+      // No ring: the narrator did not move there, and on the reading it would stay through a take.
+      const options: FocusOptions & { focusVisible?: boolean } = { preventScroll: true, focusVisible: false };
+      if (document.activeElement === document.body) readingText()?.focus(options);
     }),
   );
 }
