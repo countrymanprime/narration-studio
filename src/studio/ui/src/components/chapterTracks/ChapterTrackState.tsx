@@ -870,7 +870,8 @@ export function ProjectTrackProviders({
   children: ReactNode;
 }) {
   return (
-    <VoiceSetupProvider projectFolder={state.projectFolder}>
+    // Keyed as the chapter-track state is: a read of the last project's setup that is still out is neither shown nor said for this one.
+    <VoiceSetupProvider key={folderKey(state.projectFolder)} projectFolder={state.projectFolder}>
       {/* Keyed by the project: another project starts with none of the last one's tracks or links. Not by the document: an import changes it while the screens above this stay mounted (a dialog open through it). */}
       <ChapterTrackStateProvider key={folderKey(state.projectFolder)} {...state}>
         {children}
