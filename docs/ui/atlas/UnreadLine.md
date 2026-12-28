@@ -18,6 +18,8 @@ Storybook title: `Layout/UnreadLine`. Source: `src/components/layout/UnreadLine.
 - `src/components/editing/cleanup/CleanupTab.tsx`
 - `src/components/editing/effects/AddEffect.tsx`
 - `src/components/production/CreditsRowPanel.tsx`
+- `src/components/recordingcheck/CheckRecordingsDialog.tsx`
+- `src/components/recordingcheck/CheckResult.tsx`
 - `src/components/script/page/rail/threads/ThreadsTab.tsx`
 - `src/components/script/page/rail/words/DefinitionBlock.tsx`
 - `src/components/script/page/rail/words/WordCard.tsx`

@@ -233,9 +233,10 @@ const Section = memo(function Section(props: SectionProps) {
         <div className="font-['IBM_Plex_Sans',ui-sans-serif,sans-serif]" style={{ minHeight: estimated }}>
           <LoadErrorPanel
             title="This chapter could not be read"
+            of={chapter.id}
             message={failure.message}
             retry={() => {
-              // The panel goes with the read: the keyboard stays at this chapter's heading.
+              // The panel goes with the read: the keyboard waits at this chapter's heading, where the text comes in; a failure takes it back to Retry.
               document.querySelector<HTMLElement>(`[data-bound][data-ch="${chapter.id}"] h2`)?.focus({ preventScroll: true });
               failure.retry();
             }}

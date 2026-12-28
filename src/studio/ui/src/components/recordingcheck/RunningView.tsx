@@ -42,7 +42,7 @@ export function RunningView({
       {others.length > 0 && onQueue ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{others.map((chapter) => headingName(chapter)).join(', ')}: not part of this check.</p>
-          <Button ref={keepFocusOnRemoval} variant="secondary" onClick={onQueue}>
+          <Button ref={keepFocusOnRemoval} data-starts variant="secondary" onClick={onQueue}>
             Check after these
           </Button>
         </div>

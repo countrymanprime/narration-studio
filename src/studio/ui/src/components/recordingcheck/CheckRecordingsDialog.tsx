@@ -5,7 +5,8 @@ import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CoverageEngines, CoverageResult } from '../../api/contracts/coverage';
 import type { WhisperInstallJob } from '../../api/contracts/whisper';
-import { describeApiError } from '../../api/errorMessage';
+import { describeApiError, readableFailure } from '../../api/errorMessage';
+import { UnreadLine } from '../layout/UnreadLine';
 import { useAssetInstall } from '../../hooks/useAssetInstall';
 import { addressPath } from '../../navigation/address';
 import { scriptPath } from '../../navigation/scriptPath';
@@ -45,6 +46,13 @@ import { SectionLabel } from '../primitives/SectionLabel';
 
 type Loaded = { chapters: ChapterWithLines[]; results: Record<string, CoverageResult>; engines: CoverageEngines };
 
+/** A failed read as the line's sentence: what was not read, and why. */
+const unreadSentence = (what: string, error: unknown) => `${what} could not be read: ${readableFailure(error, 'The host gave no reason.')}`;
+const named = <T,>(what: string, read: Promise<T>): Promise<T> =>
+  read.catch((error: unknown) => {
+    throw new Error(unreadSentence(what, error));
+  });
+
 /**
  * Check recordings (mock pickups/CheckRecordings.tsx), the app's one recording check: how the check is made (`RunOptions`), the recorded
  * chapters with their check state and last result, the audio to check, and a live run of up to "Chapters at once" chapters (the host runs one
@@ -75,7 +83,8 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const [cleared, setCleared] = useState<ReadonlySet<string>>(() => new Set());
   // The chapter whose full result is shown instead of the form, and why its result could not be read again.
   const [viewing, setViewing] = useState<string>();
-  const [viewError, setViewError] = useState('');
+  const [viewFailure, setViewFailure] = useState<{ id: string; why: string }>();
+  const viewError = viewFailure && viewFailure.id === viewing ? viewFailure.why : '';
   // When the run that produced the shown result ended, so its activity panel's clock stops there.
   const [endedAt, setEndedAt] = useState<number>();
 
@@ -91,43 +100,58 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     [store],
   );
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const [allChapters, engines] = await Promise.all([readChapters(), coverage.coverageEngines()]);
-        const chapters = recordedChapters(allChapters, preselected);
-        const results = Object.fromEntries(
-          await Promise.all(chapters.map(async (chapter) => [chapter.id, await coverage.coverageResult(chapter.id)] as const)),
-        );
-        if (!active) return;
-        store.learn(Object.fromEntries(allChapters.map((chapter) => [chapter.id, headingName(chapter)])));
-        setLoaded({ chapters, results, engines });
-        setChoices(startChoices(engines));
-        // Opened with no chapter in mind (Proof's all chapters): the chapters whose check is not up to date, the rule every page's own list uses.
-        setTicked((current) =>
-          current.size === 0
-            ? new Set(chapters.filter((chapter) => results[chapter.id]?.state !== 'current').map((chapter) => chapter.id))
-            : new Set([...current].filter((id) => chapters.some((chapter) => chapter.id === id))),
-        );
-      } catch (error) {
-        if (active) setLoadError(describeApiError(error));
-      }
-    })();
-    return () => {
-      active = false;
-    };
+  // The newest read is the one shown; Retry asks again and leaves the sentence up until it answers.
+  const loads = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++loads.current;
+    try {
+      const [allChapters, engines] = await Promise.all([named('The chapters', readChapters()), named('The transcription models', coverage.coverageEngines())]);
+      const chapters = recordedChapters(allChapters, preselected);
+      const results = Object.fromEntries(
+        await Promise.all(chapters.map(async (chapter) => [chapter.id, await named('The result', coverage.coverageResult(chapter.id))] as const)),
+      );
+      if (mine !== loads.current) return;
+      store.learn(Object.fromEntries(allChapters.map((chapter) => [chapter.id, headingName(chapter)])));
+      setLoaded({ chapters, results, engines });
+      setLoadError('');
+      setChoices((current) => current ?? startChoices(engines));
+      // Opened with no chapter in mind (Proof's all chapters): the chapters whose check is not up to date, the rule every page's own list uses.
+      setTicked((current) =>
+        current.size === 0
+          ? new Set(chapters.filter((chapter) => results[chapter.id]?.state !== 'current').map((chapter) => chapter.id))
+          : new Set([...current].filter((id) => chapters.some((chapter) => chapter.id === id))),
+      );
+    } catch (error) {
+      if (mine === loads.current) setLoadError(readableFailure(error, 'The host gave no reason.'));
+    }
   }, [readChapters, coverage, preselected, store]);
+  useEffect(() => {
+    void load();
+    return () => {
+      loads.current += 1;
+    };
+  }, [load]);
 
   // A finished or stopped run reports from the stored results, not from the run. It closes unless a chapter was refused: the host's words stay in its row.
   useEffect(() => {
     if ((run.step !== 'done' && run.step !== 'stopped') || !store.claimReport()) return;
     void (async () => {
-      const finished = await Promise.all(run.finished.map((id) => coverage.coverageResult(id)));
+      // One chapter checked: its full result, in place of the form, which says more than a message would.
+      const single = run.step === 'done' && run.ids.length === 1 && run.finished.length === 1;
+      let finished: CoverageResult[];
+      try {
+        finished = await Promise.all(run.finished.map((id) => coverage.coverageResult(id)));
+      } catch (error) {
+        const why = unreadSentence('The result', error);
+        if (!single) return setLoadError(why);
+        setEndedAt(Date.now());
+        setViewing(run.finished[0]);
+        setViewFailure({ id: run.finished[0], why });
+        return;
+      }
       const merged = (current: Loaded | undefined) =>
         current && { ...current, results: { ...current.results, ...Object.fromEntries(run.finished.map((id, i) => [id, finished[i]])) } };
-      // One chapter checked: its full result, in place of the form, which says more than a message would.
-      if (run.step === 'done' && run.ids.length === 1 && run.finished.length === 1) {
+      if (single) {
         setLoaded(merged);
         setEndedAt(Date.now());
         setViewing(run.finished[0]);
@@ -179,11 +203,11 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const reload = useCallback(
     async (id: string) => {
       try {
-        setViewError('');
         const result = await coverage.coverageResult(id);
         setLoaded((current) => current && { ...current, results: { ...current.results, [id]: result } });
+        setViewFailure(undefined);
       } catch (error) {
-        setViewError(describeApiError(error));
+        setViewFailure({ id, why: unreadSentence('The result', error) });
       }
     },
     [coverage],
@@ -219,8 +243,8 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     if (scroller) scroller.scrollTop = 0;
   }, [view]);
 
-  if (loadError) return <p role="alert">{loadError}</p>;
-  if (!loaded || !choices) return <p aria-live="polite">Loading…</p>;
+  // Not read yet, or not read: the line stands where the result or the list would, with its Retry once a read failed.
+  if (loadError || !loaded || !choices) return <UnreadLine failed={!!loadError} reading="Loading…" unread={loadError} retry={load} />;
   if (running) {
     // Chapters this dialog was opened for that the run does not have (another check is going on): offered to wait their turn.
     const others = chapters.filter((chapter) => preselected.includes(chapter.id) && !run.ids.includes(chapter.id));
@@ -321,14 +345,14 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
             openWorkspace={shown.id === chapterOnScreen() ? undefined : () => leave(addressPath({ page: 'editing', chapter: shown.id }))}
             onNavigate={close}
             actions={
-              <Button ref={keepFocusOnRemoval} disabled={blocked || blockedByDaw} onClick={() => begin([shown.id])}>
+              <Button ref={keepFocusOnRemoval} data-starts disabled={blocked || blockedByDaw} onClick={() => begin([shown.id])}>
                 {checked ? 'Check again' : 'Check recording'}
               </Button>
             }
           />
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 [@media(max-height:36rem)]:sticky [@media(max-height:36rem)]:bottom-0 [@media(max-height:36rem)]:bg-[var(--surface)] [@media(max-height:36rem)]:pt-2">
-          <Button ref={keepFocusOnRemoval} variant="secondary" onClick={() => setViewing(undefined)}>
+          <Button ref={keepFocusOnRemoval} data-retry-home variant="secondary" onClick={() => setViewing(undefined)}>
             Back to chapters
           </Button>
           <Button variant="primary" onClick={close}>
@@ -372,7 +396,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
               <p className="m-0 text-[var(--text-muted)]">No chapter has a recording to check yet.</p>
             ) : (
               // No scroller of its own: the dialog's one scroll area holds it (alignment audit XPF-2).
-              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              <ul data-retry-home className="m-0 flex list-none flex-col gap-2 p-0">
                 {chapters.map((chapter) => {
                   const result = loaded.results[chapter.id];
                   const last = lastResultSentence(result);
@@ -443,7 +467,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
         <Button variant="secondary" onClick={close}>
           Cancel
         </Button>
-        <Button ref={keepFocusOnRemoval} variant="primary" disabled={ids.length === 0 || blocked || blockedByDaw} onClick={() => begin(ids)}>
+        <Button ref={keepFocusOnRemoval} data-starts variant="primary" disabled={ids.length === 0 || blocked || blockedByDaw} onClick={() => begin(ids)}>
           {label}
         </Button>
       </div>

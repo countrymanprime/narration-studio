@@ -1,0 +1,226 @@
+// Issue #4963: every Retry is pressed with Enter while its read fails, fails again and works, and a further Enter starts nothing. T in the
+// Editing page says what is known of a line's takes while they are read, after a failed read, and once they are read.
+import { expect, test, type Page } from '@playwright/test';
+import { clickNav, goToPage } from './drivers/shared';
+import { settlePage } from './helpers/settle';
+
+type Mode = 'ok' | 'fail' | 'hold';
+
+/** The named host calls answer as `set` says; every call of theirs is counted. */
+async function host(page: Page, names: string[], start: Mode, also: string[] = []): Promise<(name: string, mode: Mode) => Promise<void>> {
+  await page.addInitScript(
+    ({ names, start, also }) => {
+      const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: Record<string, (...args: unknown[]) => Promise<unknown>> };
+      const mode: Record<string, string> = Object.fromEntries([...names.map((n) => [n, start]), ...also.map((n) => [n, 'ok'])]);
+      const calls: Record<string, number> = {};
+      const held: (() => void)[] = [];
+      Object.assign(w, { __MODE__: mode, __CALLS__: calls, __HELD__: held });
+      w.__NARRATION_MOCK_OVERRIDES__ = Object.fromEntries(
+        Object.keys(mode).map((name) => [
+          name,
+          (...args: unknown[]) => {
+            calls[name] = (calls[name] ?? 0) + 1;
+            const answer = () => w.__NARRATION_MOCK_BASE__![name]!(...args);
+            const settle = () => (mode[name] === 'fail' ? Promise.reject(new Error('The project did not answer.')) : answer());
+            return mode[name] === 'hold' ? new Promise<void>((done) => held.push(done)).then(settle) : settle();
+          },
+        ]),
+      );
+    },
+    { names, start, also },
+  );
+  return (name, mode) =>
+    page.evaluate(
+      ([name, mode]) => {
+        const w = window as unknown as { __MODE__: Record<string, string>; __HELD__: (() => void)[] };
+        w.__MODE__[name!] = mode!;
+        if (mode !== 'hold') w.__HELD__.splice(0).forEach((done) => done());
+      },
+      [name, mode],
+    );
+}
+
+const calls = (page: Page, name: string) => page.evaluate((name) => (window as unknown as { __CALLS__: Record<string, number> }).__CALLS__[name] ?? 0, name);
+const toasts = (page: Page) => page.locator('[data-toast-region] [data-tone]');
+/** Enter after the grace a toast's dismissal keeps for a double press. */
+const settledEnter = async (page: Page) => {
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Enter');
+};
+
+async function open(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: width === 960 ? 640 : 900 });
+  await page.goto('/');
+  await settlePage(page);
+}
+
+for (const width of [960, 1440]) {
+  test(`Check recordings / the track links Retry reads the links until they are read and never leaves the keyboard on Check / ${width}`, async ({ page }) => {
+    const set = await host(page, ['chapterTrackLinks'], 'fail', ['coverageStart']);
+    await open(page, width);
+    const links = toasts(page).filter({ hasText: 'track links could not be read' });
+    await expect(links).toBeVisible();
+    await goToPage(page, 'Editing');
+    await page
+      .getByRole('button', { name: /Check recording/ })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Check recordings' });
+    const check = dialog.getByRole('button', { name: /^Check \d+ chapter/ });
+    const first = dialog.getByRole('checkbox').filter({ visible: true }).and(dialog.locator('[data-retry-home] [role="checkbox"]')).first();
+
+    for (const attempt of ['fails', 'fails again', 'works']) {
+      if (attempt === 'works') await set('chapterTrackLinks', 'ok');
+      await check.focus();
+      await page.keyboard.press('F6');
+      await expect(links.getByRole('button', { name: 'Retry' })).toBeFocused();
+      const before = await calls(page, 'chapterTrackLinks');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => calls(page, 'chapterTrackLinks'), attempt).toBeGreaterThan(before);
+      await expect(first, attempt).toBeFocused();
+      if (attempt === 'works') await expect(links).toHaveCount(0);
+      else await expect(links, attempt).toHaveCount(1);
+      await settledEnter(page);
+      await expect(check, 'a second Enter starts nothing').toBeVisible();
+      expect(await calls(page, 'coverageStart')).toBe(0);
+    }
+  });
+
+  for (const [name, what] of [
+    ['coverageResult', 'The result could not be read: '],
+    ['coverageEngines', 'The transcription models could not be read: '],
+  ] as const) {
+    test(`Check recordings / ${name} unread says which, with a Retry that keeps the keyboard / ${width}`, async ({ page }) => {
+      const set = await host(page, [name], 'fail', ['coverageStart']);
+      await open(page, width);
+      await goToPage(page, 'Editing');
+      await page
+        .getByRole('button', { name: /Check recording/ })
+        .first()
+        .click();
+      const dialog = page.getByRole('dialog', { name: 'Check recordings' });
+      const line = dialog.getByRole('status').filter({ hasText: what });
+      const retry = dialog.getByRole('button', { name: 'Retry' });
+      await expect(line).toHaveText(`${what}The project did not answer.`);
+      await expect(toasts(page)).toHaveCount(0);
+      await retry.focus();
+      const box = await line.boundingBox();
+      for (const attempt of ['fails', 'fails again']) {
+        const before = await calls(page, name);
+        await page.keyboard.press('Enter');
+        await expect.poll(() => calls(page, name), attempt).toBeGreaterThan(before);
+        await expect(retry, attempt).toBeFocused();
+        await expect(line).toBeVisible();
+        expect(await line.boundingBox()).toEqual(box);
+      }
+      await set(name, 'ok');
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('button', { name: /^Check \d+ chapter/ })).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]') && document.activeElement?.getAttribute('role') !== 'dialog'))
+        .toBe(true);
+      await page.keyboard.press('Enter');
+      expect(await calls(page, 'coverageStart')).toBe(0);
+    });
+  }
+
+  test(`Check recordings / a result not read after a run says so in its place, with Retry / ${width}`, async ({ page }) => {
+    const set = await host(page, ['coverageResult'], 'ok');
+    await open(page, width);
+    await goToPage(page, 'Editing');
+    await page
+      .getByRole('button', { name: /Check recording/ })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Check recordings' });
+    const check = dialog.getByRole('button', { name: /^Check \d+ chapter/ });
+    await expect(check).toBeVisible();
+    await set('coverageResult', 'fail');
+    await check.click();
+    const line = dialog.getByRole('status').filter({ hasText: 'The result could not be read: The project did not answer.' });
+    await expect(line).toBeVisible({ timeout: 20_000 });
+    await set('coverageResult', 'ok');
+    await dialog.getByRole('button', { name: 'Retry' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(line).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Back to chapters' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Check (again|recording)$/ })).not.toBeFocused();
+  });
+
+  test(`This page could not be loaded / Retry keeps the keyboard through failures and leaves it with the page / ${width}`, async ({ page }) => {
+    const set = await host(page, ['productionPlan'], 'fail');
+    await open(page, width);
+    await goToPage(page, 'Schedule');
+    const retry = page.getByRole('button', { name: 'Retry' }).and(page.locator('main button'));
+    await retry.focus();
+    for (const attempt of ['fails', 'fails again']) {
+      const before = await calls(page, 'productionPlan');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => calls(page, 'productionPlan'), attempt).toBeGreaterThan(before);
+      await expect(retry, attempt).toBeFocused();
+    }
+    await set('productionPlan', 'ok');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('This page could not be loaded')).toHaveCount(0);
+    await expect(page.locator('main')).toBeFocused();
+    const before = await calls(page, 'productionPlan');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await calls(page, 'productionPlan')).toBe(before);
+  });
+
+  test(`Script / the chapter text's Retry keeps the keyboard, and the text has it when it works / ${width}`, async ({ page }) => {
+    const set = await host(page, ['manuscriptParagraphs'], 'fail');
+    await open(page, width);
+    await clickNav(page, 'Script');
+    const retry = page.getByRole('region').getByRole('button', { name: 'Retry' }).first();
+    await retry.focus();
+    for (const attempt of ['fails', 'fails again']) {
+      const before = await calls(page, 'manuscriptParagraphs');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => calls(page, 'manuscriptParagraphs'), attempt).toBeGreaterThan(before);
+      await expect(retry, attempt).toBeFocused();
+    }
+    await set('manuscriptParagraphs', 'ok');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('p[data-pid]').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('H2');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test(`Editing / T says what is known of the line's takes / ${width}`, async ({ page }) => {
+    const set = await host(page, ['workspaceTakes'], 'hold');
+    await open(page, width);
+    await goToPage(page, 'Editing');
+    const script = page.getByRole('textbox', { name: 'Script with what was heard' });
+    await script.focus();
+    await page.keyboard.press('t');
+    await expect(toasts(page).filter({ hasText: 'The takes are still being read.' })).toBeVisible();
+    await expect(page.getByText('This line has no takes.')).toHaveCount(0);
+
+    await set('workspaceTakes', 'fail');
+    const unread = toasts(page).filter({ hasText: 'The takes could not be read: The project did not answer.' });
+    await expect(unread).toBeVisible();
+    await expect(toasts(page).filter({ hasText: 'still being read' })).toHaveCount(0);
+    await unread.getByRole('button', { name: 'Dismiss message' }).click();
+    await expect(unread).toHaveCount(0);
+    await script.focus();
+    await page.keyboard.press('t');
+    await expect(unread).toHaveCount(1);
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(unread.getByRole('button', { name: 'Retry' })).toBeVisible();
+
+    await set('workspaceTakes', 'ok');
+    await unread.getByRole('button', { name: 'Retry' }).click();
+    await expect(unread).toHaveCount(0);
+    await script.focus();
+    await page.keyboard.press('t');
+    await expect(
+      page
+        .locator('[id^="takes-"]')
+        .or(toasts(page).filter({ hasText: 'This line has no takes.' }))
+        .first(),
+    ).toBeVisible();
+  });
+}

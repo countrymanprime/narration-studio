@@ -262,7 +262,7 @@ export function EditingBody(props: EditingBodyProps) {
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
   const prep = usePrepSteps({ journal, hidden: hide.hiddenIds });
-  const lineTakes = useLineTakes(currentLine, keep.keep);
+  const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
   const isOpen = (id: string): boolean => openLines.has(id) || (id === current && lineTakes.open);
   const setLineOpen = useCallback(
