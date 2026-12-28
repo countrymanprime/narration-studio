@@ -43,20 +43,24 @@ export function CueSpeakerPicker({
   onPick: (value: string) => void;
 }) {
   const listId = useId();
-  // The list as it stood when it opened, and none while closed: text that answers later never moves a row under the narrator.
+  // The list as it stood when it opened: text that answers later never moves a row under the narrator. It stays drawn while the popup leaves.
+  const [open, setOpen] = useState(false);
   const [speakers, setSpeakers] = useState<ScriptSpeakers>();
   const entry = entities.find((row) => row.id === value);
   const narration = value === NARRATION_PICK;
   const name = narration ? 'Narration' : (entry?.canonical_name ?? 'Unknown');
   const confirmed = held || cueIsConfirmed(cue);
   const reason = !confirmed ? cueSuggestionReason(cue) : undefined;
-  const onOpenChange = (open: boolean) => setSpeakers(open ? scriptSpeakers(entities, types, cues, paragraphs ?? [], cue.chapterId, heading) : undefined);
+  const onOpenChange = (next: boolean) => {
+    if (next) setSpeakers(scriptSpeakers(entities, types, cues, paragraphs ?? [], cue.chapterId, heading));
+    setOpen(next);
+  };
   const pick = (choice: SpeakerChoice) => {
     // Two entries can share a name: the one already here wins (the choice shown, the line's speaker, this page's entry).
     const here = [value, cue.speaker_entity_id, own].find((id) => entities.some((row) => row.id === id && row.canonical_name === choice));
     const chosen = typeof choice === 'string' ? (here ?? speakers?.entryOf.get(choice)) : cueValueOf(choice);
     if (chosen) onPick(chosen);
-    setSpeakers(undefined);
+    setOpen(false);
   };
 
   return (
@@ -65,7 +69,7 @@ export function CueSpeakerPicker({
       align="start"
       compact
       fitToWindow
-      open={speakers !== undefined}
+      open={open}
       onOpenChange={onOpenChange}
       trigger={
         <Button size="sm" variant="secondary" className="max-w-full min-w-0" disabled={busy} aria-label={`Speaker for “${cue.quote_text}”: ${name}`}>
