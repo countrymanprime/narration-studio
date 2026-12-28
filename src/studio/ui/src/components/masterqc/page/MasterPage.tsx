@@ -356,7 +356,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                     <ChapterStepper
                       chapters={bar}
                       value={chapterOfSelection.id}
-                      stepKeys={[keymap['editing.chapter.prev']?.[0], keymap['editing.chapter.next']?.[0]]}
+                      stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
                       onChange={goToChapter}
                       onStep={stepChapter}
                       quiet={fromTable}

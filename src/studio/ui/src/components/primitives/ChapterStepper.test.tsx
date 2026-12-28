@@ -22,7 +22,7 @@ function setup(props: Partial<React.ComponentProps<typeof ChapterStepper>> = {})
     <ChapterStepper
       chapters={chapters}
       value="2"
-      stepKeys={[gesture('keyboard', 'ArrowLeft'), gesture('keyboard', 'ArrowRight')]}
+      stepKeys={[[gesture('keyboard', 'ArrowLeft')], [gesture('keyboard', 'ArrowRight')]]}
       onChange={onChange}
       onStep={onStep}
       {...props}
@@ -176,7 +176,7 @@ describe('ChapterStepper', () => {
   });
 
   it('names the keys in the arrows tips and shows none on the picker', async () => {
-    const { user } = setup({ stepKeys: [gesture('keyboard', 'ArrowUp', ['Alt']), gesture('keyboard', 'ArrowDown', ['Alt'])] });
+    const { user } = setup({ stepKeys: [[gesture('keyboard', 'ArrowUp', ['Alt'])], [gesture('keyboard', 'ArrowDown', ['Alt'])]] });
     await user.hover(screen.getByRole('button', { name: 'Previous chapter' }));
     expect((await screen.findByRole('tooltip', undefined, { timeout: 2500 })).textContent).toBe('Previous chapter (Alt+↑)');
     expect(screen.getByRole('button', { name: /Change chapter/ }).textContent).not.toMatch(/Alt/);
@@ -587,12 +587,23 @@ describe('ChapterStepper keeps Home and End while it has the keyboard (#4386)', 
 
 describe('ChapterStepper with the narrator’s own chapter keys (#4855)', () => {
   it('names them in the tips, and a chord it steps with does not open the list', async () => {
-    const { user } = setup({ stepKeys: [gesture('keyboard', 'ArrowUp', ['Ctrl']), gesture('keyboard', 'ArrowDown', ['Ctrl'])] });
+    const { user } = setup({ stepKeys: [[gesture('keyboard', 'ArrowUp', ['Ctrl'])], [gesture('keyboard', 'ArrowDown', ['Ctrl'])]] });
     const picker = screen.getByRole('button', { name: /^Chapter: / });
     picker.focus();
     await user.keyboard('{Control>}{ArrowDown}{/Control}');
     expect(screen.queryByRole('menu')).toBeNull();
     await user.tab({ shift: true });
     expect((await screen.findByRole('tooltip')).textContent).toBe('Next chapter (Ctrl+↓)');
+  });
+});
+
+describe('ChapterStepper with two keys for a step (#4855)', () => {
+  it('names the first, and neither opens the list', async () => {
+    const next = [gesture('keyboard', 'ArrowDown', ['Ctrl']), gesture('keyboard', 'ArrowDown', ['Alt'])];
+    const { user } = setup({ stepKeys: [[], next] });
+    screen.getByRole('button', { name: /^Chapter: / }).focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await user.keyboard('{Control>}{ArrowDown}{/Control}');
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

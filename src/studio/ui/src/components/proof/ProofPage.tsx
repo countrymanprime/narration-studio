@@ -964,7 +964,7 @@ export function ProofPage({
       })}
       value={chapter ? chapter.id : ALL_CHAPTERS}
       allowAll
-      stepKeys={[keymap['proof.chapter.prev']?.[0], keymap['proof.chapter.next']?.[0]]}
+      stepKeys={[keymap['proof.chapter.prev'] ?? [], keymap['proof.chapter.next'] ?? []]}
       onChange={chooseChapter}
       onStep={pickStep}
     />

@@ -15,7 +15,7 @@ const chapters = [
 const meta = {
   title: 'Primitives/ChapterStepper',
   component: ChapterStepper,
-  args: { chapters, value: '2', stepKeys: [gesture('keyboard', 'ArrowLeft'), gesture('keyboard', 'ArrowRight')], onChange: fn(), onStep: fn() },
+  args: { chapters, value: '2', stepKeys: [[gesture('keyboard', 'ArrowLeft')], [gesture('keyboard', 'ArrowRight')]], onChange: fn(), onStep: fn() },
   render: (args) => (
     <div className="p-2">
       <ChapterStepper {...args} />
@@ -32,7 +32,7 @@ export const LastChapter: Story = { args: { value: '4' } };
 export const AllSelected: Story = { args: { allowAll: true, value: ALL_CHAPTERS } };
 /** A take is running: the arrows and the picker are off, each says why, and the picker's hint is reachable by keyboard. */
 export const OffWhileRecording: Story = { args: { disabled: 'Not while recording. Stop the take first.' } };
-export const AltKeys: Story = { args: { stepKeys: [gesture('keyboard', 'ArrowUp', ['Alt']), gesture('keyboard', 'ArrowDown', ['Alt'])] } };
+export const AltKeys: Story = { args: { stepKeys: [[gesture('keyboard', 'ArrowUp', ['Alt'])], [gesture('keyboard', 'ArrowDown', ['Alt'])]] } };
 export const VeryLongChapterName: Story = {
   args: { chapters: [...chapters, { id: '5', name: 'An exceedingly long chapter name that goes on well past any sensible width for a picker' }], value: '5' },
   render: (args) => (

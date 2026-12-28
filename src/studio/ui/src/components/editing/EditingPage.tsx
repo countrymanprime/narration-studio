@@ -254,7 +254,7 @@ function EditingLoaded({
       <ChapterStepper
         chapters={list}
         value={chapter.id}
-        stepKeys={[keymap['editing.chapter.prev']?.[0], keymap['editing.chapter.next']?.[0]]}
+        stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
         onChange={choose}
         onStep={step}
       />

@@ -53,7 +53,7 @@ export function sayAfterChapter(sentence: string): void {
   const just = lastSaid && Date.now() - lastSaid.at < CHAPTER_STILL_SPEAKING_MS ? lastSaid.label : null;
   overlay.announce(just ? `${just}. ${rest}.` : sentence);
 }
-const keyName = (key: Gesture | undefined): string => (key ? gestureKeys(key).join('+') : '');
+const keyName = (keys: readonly Gesture[] | undefined): string => (keys?.[0] ? gestureKeys(keys[0]).join('+') : '');
 
 /** The page in the address, under either router: another page's stepper takes nothing up. */
 const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
@@ -79,9 +79,9 @@ export function ChapterStepper({
   value: string;
   // Adds "All chapters" on top of the list.
   allowAll?: boolean;
-  // The first key of the commands the page binds to previous and next, as the narrator has them now, named in the arrows' tips. A page that binds
-  // none (the Booth) leaves it out, and a command with no key is `undefined`: a tip never promises a shortcut that does nothing.
-  stepKeys?: readonly [Gesture | undefined, Gesture | undefined];
+  // Every key of the commands the page binds to previous and next, as the narrator has them now. The arrows' tips name the first of each. A page
+  // that binds none (the Booth) leaves it out, and a command with no key has an empty list: a tip never promises a shortcut that does nothing.
+  stepKeys?: readonly [readonly Gesture[], readonly Gesture[]];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
   /** The page says this change itself (a table row that was chosen), so the chapter is not announced again. */
@@ -189,7 +189,7 @@ export function ChapterStepper({
           // A chord the page steps with (`stepKeys`) is its own and not a way into the list (#4703).
           onKeyDown={(event) => {
             const pressed = serializeGesture(gestureFromKeyboardEvent(event.nativeEvent));
-            if (stepKeys?.some((key) => key && serializeGesture(key) === pressed))
+            if (stepKeys?.flat().some((key) => serializeGesture(key) === pressed))
               (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler();
           }}
           // The label ends in an ellipsis in a narrow picker; the title is how to read the rest (#3274).

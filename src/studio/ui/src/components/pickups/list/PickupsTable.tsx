@@ -606,7 +606,7 @@ export function PickupsTable({
             chapters={[...chapters]}
             value={scope}
             allowAll
-            stepKeys={[keymap['editing.chapter.prev']?.[0], keymap['editing.chapter.next']?.[0]]}
+            stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
             onChange={onScope}
             onStep={onStep}
           />
