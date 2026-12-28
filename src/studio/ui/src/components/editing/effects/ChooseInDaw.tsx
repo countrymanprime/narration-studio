@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { ChooseState } from '../range/fx/useChooseInDaw';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
@@ -24,7 +25,7 @@ export function ChooseInDaw({
   dawName: string;
   onKeep: () => void;
   onCancel: () => void;
-  onCheck: () => void;
+  onCheck: () => unknown;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -42,6 +43,7 @@ export function ChooseInDaw({
       act();
     },
   });
+  const sayAgain = useErrorToast(problem);
   const quiet = heardAt === null ? false : now - heardAt > CHOOSE_QUIET_MS;
   const chosen = choice?.fx ?? [];
   return (
@@ -78,11 +80,6 @@ export function ChooseInDaw({
           ))}
         </ul>
       ) : null}
-      {problem ? (
-        <p role="alert" className="m-0 [overflow-wrap:anywhere] text-[var(--danger-text)]">
-          {problem}
-        </p>
-      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" {...step('keep', onKeep)} disabled={(busy && pressed !== 'keep') || !chosen.length}>
           Keep it
@@ -90,7 +87,7 @@ export function ChooseInDaw({
         <Button size="sm" variant="secondary" {...step('cancel', onCancel)}>
           Cancel
         </Button>
-        <Button size="sm" variant="secondary" {...step('check', onCheck)}>
+        <Button size="sm" variant="secondary" {...step('check', () => void Promise.resolve(onCheck()).then(sayAgain))}>
           Check again
         </Button>
       </div>

@@ -88,14 +88,29 @@ const LISTS: readonly ScriptList[] = ['chapters', 'marks', 'prep', 'entries', 't
 /** What a failed read says when the host's failure carried no words. */
 const NO_REASON = 'Part of this page could not be read. The host gave no reason.';
 
+/** What each read holds, as a failure's message begins. */
+const UNREAD: Record<ScriptList, string> = {
+  chapters: 'The chapters',
+  marks: 'The notes',
+  prep: 'The prep',
+  entries: 'The Story Bible',
+  types: 'The Story Bible’s kinds',
+};
+
 /**
- * The host's sentence of a read that failed, or nothing when none did. Reads still running do not hide it; a read being retried is
+ * What failed and the host's sentence, or nothing when no read did. Reads still running do not hide it; a read being retried is
  * loading, not failed, so its sentence goes while the retry runs and is said again if that fails.
  */
 export function failedRead(state: ScriptDataState): string {
-  const reads = [...LISTS.map((list) => state[list]), ...Object.values(state.cues), ...Object.values(state.paragraphs)];
-  const failed = reads.find((read) => read?.status === 'error');
-  return failed?.status === 'error' ? failed.message : '';
+  const reads: (readonly [string, Loadable<unknown> | undefined])[] = [
+    ...LISTS.map((list) => [UNREAD[list], state[list]] as const),
+    ...Object.values(state.cues).map((read) => ['The speakers', read] as const),
+    ...Object.values(state.paragraphs).map((read) => ['The text', read] as const),
+  ];
+  for (const [what, read] of reads) {
+    if (read?.status === 'error') return read.message === NO_REASON ? NO_REASON : `${what} could not be read: ${read.message}`;
+  }
+  return '';
 }
 
 const failedIn = (reads: Readonly<Record<string, Loadable<unknown>>>) => Object.keys(reads).filter((id) => reads[id].status === 'error');

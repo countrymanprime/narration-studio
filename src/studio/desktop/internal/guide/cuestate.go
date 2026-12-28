@@ -16,7 +16,14 @@ type CueState struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-var cueSources = []string{"tag", "continuation", "proximity", "unknown", "correction", cueSourceLocalModel}
+var cueSources = []string{"tag", "continuation", "proximity", "unknown", "correction", cueSourceLocalModel, cueSourceNarration}
+
+const (
+	// NarrationSpeaker is what CorrectCue takes for a quoted line that is not speech (#4257). No entry's id has a "#".
+	NarrationSpeaker = "#narration"
+	// cueSourceNarration is the speaker_source of such a line: it has no speaker, and it is not one still to be found.
+	cueSourceNarration = "narration"
+)
 
 const (
 	maxCueSpeakerBytes = 200

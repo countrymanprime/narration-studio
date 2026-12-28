@@ -2,6 +2,7 @@ package dawporttest
 
 import (
 	"context"
+	"desktop/internal/bridge"
 	"errors"
 	"maps"
 	"sync"
@@ -346,6 +347,15 @@ func (r fxChainsRole) ApplyFXChain(context.Context, string, string) (dawport.FXC
 }
 
 type itemGainRole struct{ role }
+
+// Read answers every candidate at unity item and take volume.
+func (r itemGainRole) Read(_ context.Context, candidates []dawport.GainCandidate) (dawport.ReadGainResult, error) {
+	var result dawport.ReadGainResult
+	for _, candidate := range candidates {
+		result.Items = append(result.Items, bridge.ItemVolume{ItemGUID: candidate.ItemGUID, ItemVolume: 1, TakeVolume: 1})
+	}
+	return result, r.do("Read")
+}
 
 func (r itemGainRole) Apply(context.Context, []dawport.GainCandidate) (dawport.ApplyGainResult, error) {
 	return dawport.ApplyGainResult{}, r.do("Apply")

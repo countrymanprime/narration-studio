@@ -1,9 +1,9 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { describeApiError } from '../../../api/errorMessage';
 import { useApi } from '../../../api/ApiContext';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
-import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
 import { IconButton } from '../../primitives/IconButton';
 import { Disclosure } from '../../primitives/Disclosure';
 import type { Notify } from '../../primitives/Toast';
@@ -95,6 +95,14 @@ export function NamePronunciation({
   const port = usePort('pronunciationSources');
   const mutation = usePendingAction();
   const sayUnread = useErrorToast(sources.error, sources.retry);
+  // Once the dictionaries answer their Retry goes: the keyboard moves to the source beside it, or to the name's field.
+  const sourceCell = useRef<HTMLDivElement>(null);
+  const [retryFocus] = useState(() =>
+    focusWhatCameIn({
+      otherwise: () =>
+        sourceCell.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? sourceCell.current?.closest('[data-name]')?.querySelector('input') ?? null,
+    }),
+  );
   const { name, aliasIndex, pronunciation } = row;
   const [text, setText] = useState(pronunciation.ipa);
   const [shown, setShown] = useState(pronunciation.ipa);
@@ -193,7 +201,7 @@ export function NamePronunciation({
           <Unbroken text={pronunciation.ipa || '—'} />
         </span>
       )}
-      <div className={`${CELL} flex-wrap gap-2`}>
+      <div ref={sourceCell} className={`${CELL} flex-wrap gap-2`}>
         {(editing || pronunciation.ipa) && (
           <PronSourceTag
             src={pronunciation.source}
@@ -208,7 +216,7 @@ export function NamePronunciation({
         {/* The message goes after a while; the way to read again stays, once for the entry (#3850). */}
         {sources.error && (primary || !showName) && (
           <IconButton
-            ref={keepFocusOnRemoval}
+            ref={retryFocus}
             action="retry"
             size="sm"
             label="Read the dictionaries again"

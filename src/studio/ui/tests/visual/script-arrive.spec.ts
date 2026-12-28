@@ -154,8 +154,12 @@ test('B bookmarks the line arrived at, then the line the header names after a sc
   const arrived = (await line(page, 'p-80').locator('p').innerText()).slice(0, 20);
   expect(await addAndRead()).toContain(arrived);
   await reader(page).hover();
-  await page.mouse.wheel(0, -1500);
-  await expect(heading(page)).not.toContainText('Chapter 40');
+  // Scrolled until an earlier chapter is named. The first wheel after arriving at the very end of the book can be spent on the rows being
+  // measured (it is whenever the closing credits card has no token strip, as with a book whose credits are filled in).
+  await expect(async () => {
+    await page.mouse.wheel(0, -1500);
+    await expect(heading(page)).toHaveText(/^Chapter [1-3]?\d\b/, { timeout: 1_000 });
+  }).toPass();
   // The line the header now names, by its chapter and its place in it.
   const chapter = Number((await heading(page).innerText()).match(/Chapter (\d+)/)![1]);
   const paragraph = Number((await heading(page).locator('xpath=following-sibling::div').innerText()).match(/¶ (\d+)/)![1]);

@@ -46,6 +46,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/editing/bar/SelectionBar.tsx`
 - `src/components/editing/cleanup/CleanupList.tsx`
 - `src/components/editing/drawer/Drawer.tsx`
+- `src/components/editing/effects/CoverageStrip.tsx`
 - `src/components/editing/effects/EffectInspector.tsx`
 - `src/components/editing/effects/OnWords.tsx`
 - `src/components/editing/output/OutputControls.tsx`

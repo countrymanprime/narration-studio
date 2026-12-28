@@ -340,6 +340,10 @@ describe('normalise-uses-the-item-gain-path', () => {
     expect(levelMatchPreview).toHaveBeenCalledTimes(1);
     expect(levelMatchPreview.mock.calls[0][0]).toBe('5');
     expect(confirm).toHaveBeenCalledTimes(1);
+    // #4988: the volume is set, not added to, so the question says a hand-set one goes.
+    const asked = render(<>{(confirm.mock.calls[0]![0] as { body: ReactNode }).body}</>);
+    expect(asked.container.textContent).toContain('replacing a volume you set on it by hand');
+    asked.unmount();
     expect(levelMatchApply).toHaveBeenCalledTimes(1);
     expect(deleteRange).not.toHaveBeenCalled();
     expect((await journal.entries())[0].label).toMatch(/Normalised/);
@@ -429,7 +433,7 @@ describe('stale-evidence-is-never-shown-as-current', () => {
     await flush();
     expect(deleteRange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-evidence]')).toBeNull();
-    expect(document.querySelector('[data-takes-footer]')!.textContent).toMatch(/could not be measured again/);
+    expect(document.querySelector('[data-takes-footer] [data-prep-status="stale"]')!.textContent).toBe('Figures not measured');
   });
 });
 

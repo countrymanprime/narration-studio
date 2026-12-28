@@ -140,9 +140,26 @@ describe('the Backups tab', () => {
     await flush();
     await act(async () => void fireEvent.click(document.querySelector('[data-bkrestore]')!));
     await flush();
-    expect(toasts()).toContain(gone);
+    expect(toasts()).toContain(`The backup was not put back: ${gone}`);
     expect(rows()[0]!.textContent).toContain('Missing');
     expect(await journal.entries()).toHaveLength(1);
+  });
+
+  it('a restore the DAW did not answer in time is not said to have failed, nor the backup shown missing', async () => {
+    const daw = spyDaw(DAW_SETUPS.audacity);
+    await backUp(daw, 'Roll at ¶ 3');
+    const late = 'Audacity did not answer within 120 seconds. Check the project before trying again.';
+    mount(
+      spyDaw(DAW_SETUPS.audacity, {
+        backups: daw.backups,
+        restoreBackup: async (): Promise<DawResult> => ({ ok: false, changed: false, message: late, undoSteps: 0, refused: late, code: 'unconfirmed' }),
+      }),
+    );
+    await flush();
+    await act(async () => void fireEvent.click(document.querySelector('[data-bkrestore]')!));
+    await flush();
+    expect(toasts()).toContain(`It is not known whether the backup was put back: ${late}`);
+    expect(rows()[0]!.textContent).not.toContain('Missing');
   });
 
   it('settings-window-and-retention: the values and their limits are the settings port’s, and a change is saved through it', async () => {

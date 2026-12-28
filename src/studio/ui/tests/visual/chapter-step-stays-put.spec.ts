@@ -160,7 +160,9 @@ for (const name of ['Proof', 'Pickups'] as const) {
       await expect(picker(page)).toHaveAttribute('aria-label', /All chapters/);
       await page.getByRole('button', { name: 'Next chapter' }).scrollIntoViewIfNeeded();
       const at = await centre(page, 'Next chapter');
-      for (const n of [1, 2, 3]) {
+      // Pickups steps from the chapter of the line on screen (#4395), and the mock's first line is in Chapter 3; Proof starts at the first chapter.
+      const first = name === 'Pickups' ? 4 : 1;
+      for (const n of [first, first + 1, first + 2]) {
         await page.mouse.click(at.x, at.y);
         await expect(picker(page)).toHaveAttribute('aria-label', new RegExp(`Chapter ${n}:`));
       }

@@ -622,6 +622,11 @@ describe('EditingPage', () => {
         expect(note).not.toBeNull();
         return note!;
       });
+    /** What the header's mark says when it is pressed. */
+    const why = async () => {
+      fireEvent.click(within(await shown()).getByRole('button'));
+      return (await screen.findByRole('dialog')).textContent;
+    };
 
     // As the app drives the page: a step changes the address, which drops a link's parameters, and the host answers late.
     it('a step from a link opens no dialog, and another address after it asks again (#4643)', async () => {
@@ -884,7 +889,7 @@ describe('EditingPage', () => {
       mount({ api: noAudioApi('empty') });
       await script();
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect((await shown()).textContent).toMatch(/track has no audio on it/);
+      expect(await why()).toMatch(/track has no audio on it/);
     });
 
     it('a chapter with its track and its words has no banner, and the words keep their marks', async () => {
@@ -897,9 +902,9 @@ describe('EditingPage', () => {
     it('the built-in recorder, which has no track to link, points at recording instead', async () => {
       mount({ setup: 'builtin', api: unlinked });
       await script();
-      const note = await shown();
-      expect(note.textContent).toMatch(/Nothing is recorded for Chapter One yet/);
+      expect((await shown()).textContent).toContain('Not recorded');
       expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await why()).toMatch(/Nothing is recorded for Chapter One yet/);
     });
   });
 
@@ -1025,27 +1030,26 @@ describe('EditingPage', () => {
       expect((await within(open).findByRole('alert')).textContent).toContain('Link a REAPER project file before starting REAPER.');
     });
 
-    it('says why Delete, Mute and Add FX are off in words on the page, not only in a hint', async () => {
+    it('says why Delete, Mute and Add FX are off in the key hints, with no strip over the bar', async () => {
       mount({ setup: 'reaper-off' });
       await script();
-      const notice = await waitFor(() => document.querySelector<HTMLElement>('#editoff')!);
-      expect(notice.textContent).toContain('Delete, Mute and Add FX are off.');
-      expect(notice.textContent).toContain(DAW_SETUPS['reaper-off'].capabilities['cut_range'].message!);
-      // R4TA-8: the key hints under it do not offer what it says is off: they stay listed, struck through with the reason after them, so the footer keeps its length (#4060).
+      const why = DAW_SETUPS['reaper-off'].capabilities['cut_range'].message!;
+      // R4TA-8: the key hints do not offer what is off: they stay listed, struck through with the reason after them, so the footer keeps its length (#4060).
+      await waitFor(() => expect(document.querySelector('#keyhints')!.textContent).toContain(why));
       const hints = document.querySelector<HTMLElement>('#keyhints')!;
       for (const label of ['Delete words and audio', 'Add FX']) {
         const hint = within(hints).getByText(label);
         expect(hint.className).toContain('line-through');
-        expect(hint.parentElement!.textContent).toContain(DAW_SETUPS['reaper-off'].capabilities['cut_range'].message!);
+        expect(hint.parentElement!.textContent).toContain(why);
       }
       expect(within(hints).getByText('Play from here').className).not.toContain('line-through');
+      expect(screen.queryByText('Delete, Mute and Add FX are off.')).toBeNull();
     });
 
-    it('has no such notice while the edits are on', async () => {
+    it('offers the keys while the edits are on', async () => {
       mount({ setup: 'reaper' });
       await script();
       await act(async () => {});
-      expect(document.querySelector('#editoff')).toBeNull();
       expect(document.querySelector('#keyhints')!.textContent).toContain('Delete words and audio');
     });
 

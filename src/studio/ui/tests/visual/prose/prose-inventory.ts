@@ -87,7 +87,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/editing/CleanupAction.tsx',
-    text: "Matching changes each item's volume in REAPER to bring it onto target, in one undo step.",
+    text: "Matching sets each item's volume in REAPER to bring it onto target, in one undo step. A volume you set on it by hand is replaced.",
     class: 'overlay',
   },
   { file: 'components/editing/EditingCheckPanel.tsx', text: 'A met or not-met status shows only while this chapter is in Editing.', class: 'overlay' },
@@ -123,11 +123,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Hide … (…) of this passage. They are muted and put out of the way, never deleted, and Undo brings them back.',
     class: 'overlay',
   },
-  {
-    file: 'components/editing/takes/TakeCompare.tsx',
-    text: 'These two were recorded … dB apart, so they are not comparable by loudness or noise.',
-    class: 'state',
-  },
   { file: 'components/editing/takes/TakeLines.tsx', text: 'This take reads the line twice. The second read starts at ….', class: 'state' },
   {
     file: 'components/editing/takes/prep/HideOthersConfirm.tsx',
@@ -137,7 +132,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/editing/takes/prep/HideOthersConfirm.tsx', text: 'It is one undo step in …: Undo there brings them back.', class: 'overlay' },
   {
     file: 'components/editing/takes/prep/PrepConfirm.tsx',
-    text: 'Bring … on this chapter&apos;s linked track to … dBFS RMS, so the takes can be compared. This changes each item&apos;s volume in ….',
+    text: 'Bring … on this chapter&apos;s linked track to … dBFS RMS, so the takes can be compared. This sets each item&apos;s volume in …, replacing a volume you set on it by hand.',
     class: 'overlay',
   },
   {
@@ -398,7 +393,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'overlay',
   },
   { file: 'components/script/page/rail/threads/ThreadsPanel.tsx', text: 'No notes in this chapter yet. Select text and choose Mark.', class: 'empty' },
-  { file: 'components/script/page/rail/words/DefinitionBlock.tsx', text: 'cannot be reached. The web links below still work.', class: 'error' },
   {
     file: 'components/settings/AboutPanel.tsx',
     text: 'This is a development build, not a release, so it has no version to compare with a newer one.',

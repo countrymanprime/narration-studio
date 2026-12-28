@@ -77,7 +77,6 @@ import type { PlaylistSegment } from '../../proof/playlist';
 import { docTimeOf, doubledCut, doubledStart, stretchOrigin, wordAt, type ChapterRead } from './chapterSource';
 import { EditingOutput } from '../output/EditingOutput';
 import { EditingHeader } from './EditingHeader';
-import { EditOffNotice } from './EditOffNotice';
 import { installBackupSteps, tokensIn } from '../backups/backupBefore';
 import { FxMarkersContext } from '../range/fx/fxMarkers';
 import { registerSelectionAction } from '../bar/selectionActions';
@@ -88,7 +87,7 @@ import { useDrawerKeyboard } from '../../primitives/useDrawerKeyboard';
 import { IconButton } from '../../primitives/IconButton';
 import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
-import { NoAudioBanner } from './NoAudioBanner';
+import { NoAudioMark } from './NoAudioMark';
 import { useRereadFeedback } from './useRereadFeedback';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
@@ -639,6 +638,14 @@ export function EditingBody(props: EditingBodyProps) {
                 <>
                   <SavedProjectChip />
                   {chapterLink.indicator}
+                  <NoAudioMark
+                    audio={read.audio}
+                    chapterName={chapterName}
+                    daw={dawName}
+                    onReread={reread}
+                    rereading={rereading}
+                    save={canSaveFromApp(caps) ? save : undefined}
+                  />
                 </>
               }
               strip={panels.strip}
@@ -649,15 +656,6 @@ export function EditingBody(props: EditingBodyProps) {
               dawTools
               checkRecording={checkRecording}
               checkReason={checkRecordingsReason(read.audio)}
-            />
-            {/* Under the header, so the title stays where it is on every state (XED-7). */}
-            <NoAudioBanner
-              audio={read.audio}
-              chapterName={chapterName}
-              daw={dawName}
-              onReread={reread}
-              rereading={rereading}
-              save={canSaveFromApp(caps) ? save : undefined}
             />
             <ScriptHost box={scriptBox} root={root}>
               {doc.paras.length ? (
@@ -680,7 +678,6 @@ export function EditingBody(props: EditingBodyProps) {
               )}
             </ScriptHost>
             {panels.strip.open && stripFits ? <TimelineStrip {...stripProps} /> : null}
-            {cut.plan?.kind === 'refused' ? <EditOffNotice reason={cut.plan.reason} /> : null}
             {doc.paras.length ? (
               <WaveDock
                 chapterId={chapterId}

@@ -38,7 +38,8 @@ export function usePickupsPageCommands(page: {
         hint: nameOf(pickup.chapterId),
         icon: 'locate',
         run: () => {
-          page.onScope(pickup.chapterId);
+          // From every chapter the line is already listed, so the list is left as it is (#4395); from another chapter's view it goes to the line's.
+          if (page.scope !== ALL_SCOPE && page.scope !== pickup.chapterId) page.onScope(pickup.chapterId);
           page.onReveal(pickup.id);
         },
       });
