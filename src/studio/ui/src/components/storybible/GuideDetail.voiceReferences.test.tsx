@@ -110,6 +110,12 @@ describe('Story Bible character detail: voice references', () => {
   });
 });
 
+/** Opens the cue's speaker list and chooses a row of it. */
+async function pickSpeaker(user: ReturnType<typeof userEvent.setup>, row: RegExp) {
+  await user.click(screen.getByRole('button', { name: /^Speaker for “Have some wine\.”/ }));
+  await user.click(within(await screen.findByRole('listbox', { name: 'Speakers' })).getByRole('option', { name: row }));
+}
+
 describe('Story Bible character detail: dialogue cue attribution', () => {
   it('shows an unknown cue and lets the narrator attribute it', async () => {
     const alice = WIRE_ENTITIES.find((row) => row.id === 'alice');
@@ -118,8 +124,7 @@ describe('Story Bible character detail: dialogue cue attribution', () => {
     const api = renderDetail(alice);
     expect(await screen.findByText('“Have some wine.”')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
-    const select = screen.getByRole('combobox', { name: 'Speaker for “Have some wine.”' });
-    await user.selectOptions(select, 'Alice');
+    await pickSpeaker(user, /^Alice/);
     // Held in the edit until Save (#3447).
     expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_entity_id).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
@@ -134,12 +139,36 @@ describe('Story Bible character detail: dialogue cue attribution', () => {
   });
 });
 
+// The one speaker list of the Booth and Script (#4258): search, the two that are no character, and a suggestion can be confirmed.
+describe('Story Bible cue speaker list', () => {
+  const open = async () => {
+    const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
+    const user = userEvent.setup();
+    const api = renderDetail(alice);
+    await screen.findByText('“Have some wine.”');
+    await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    await user.click(screen.getByRole('button', { name: /^Speaker for “Have some wine\.”: Unknown/ }));
+    return { user, api };
+  };
+
+  it('finds a speaker by typing, and holds Narration until Save', async () => {
+    const { user, api } = await open();
+    await user.type(screen.getByRole('combobox', { name: 'Search speakers' }), 'narr');
+    expect(within(screen.getByRole('listbox', { name: 'Speakers' })).getAllByRole('option')).toHaveLength(1);
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: /^Speaker for “Have some wine\.”: Narration/ })).toBeTruthy();
+    expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_source).toBe('unknown');
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(async () => expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_source).toBe('narration'));
+  });
+});
+
 describe('Story Bible entry: cue speakers saved with the entry (#3447)', () => {
   const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
   const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {
     await screen.findByText('“Have some wine.”');
     await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Speaker for “Have some wine.”' }), 'Alice');
+    await pickSpeaker(user, /^Alice/);
   };
 
   it('closes the editor after Save of a cue alone', async () => {

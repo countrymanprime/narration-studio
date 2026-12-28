@@ -180,6 +180,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/stages/StageEvidence.tsx`
 - `src/components/stages/StageSuggestion.tsx`
 - `src/components/storybible/CommonsAudioLookup.tsx`
+- `src/components/storybible/CueSpeakerPicker.tsx`
 - `src/components/storybible/FilterMenu.tsx`
 - `src/components/storybible/Guide.tsx`
 - `src/components/storybible/GuideDetail.tsx`

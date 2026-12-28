@@ -433,6 +433,7 @@
         "src/components/stages/StageEvidence.tsx",
         "src/components/stages/StageSuggestion.tsx",
         "src/components/storybible/CommonsAudioLookup.tsx",
+        "src/components/storybible/CueSpeakerPicker.tsx",
         "src/components/storybible/FilterMenu.tsx",
         "src/components/storybible/Guide.tsx",
         "src/components/storybible/GuideDetail.tsx",
@@ -2769,6 +2770,7 @@
         "src/components/script/page/reader/Reader.tsx",
         "src/components/script/page/registry/useScriptRegistry.ts",
         "src/components/script/page/tools/text/TextSettings.tsx",
+        "src/components/storybible/CueSpeakerPicker.tsx",
         "src/components/storybible/source/SourceMenu.tsx"
       ],
       "a11yDebt": false
@@ -3411,7 +3413,6 @@
         "src/components/settings/controls/MicBody.tsx",
         "src/components/settings/controls/SampleOutputBody.tsx",
         "src/components/settings/row/ValueControl.tsx",
-        "src/components/storybible/DialogueCueAttribution.tsx",
         "src/components/storybible/VoiceReferencesSection.tsx",
         "src/components/storybible/voicesamples/MoveVoiceSampleDialog.tsx"
       ],
@@ -3600,7 +3601,8 @@
         "src/components/booth/page/useBoothSpeakers.ts",
         "src/components/booth/reading/BoothText.tsx",
         "src/components/booth/reading/SpeakerChip.tsx",
-        "src/components/script/page/ScriptPage.tsx"
+        "src/components/script/page/ScriptPage.tsx",
+        "src/components/storybible/CueSpeakerPicker.tsx"
       ],
       "a11yDebt": false
     },

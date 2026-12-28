@@ -1,3 +1,4 @@
+import { cueIsConfirmed } from '../manuscript/dialogueCues.selectors';
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import { keptTopic, useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
@@ -973,7 +974,9 @@ export function GuideDetail({
     setDraft((current) => {
       const others = { ...current.cues };
       delete others[cue.id];
-      return { ...current, cues: to === (cue.speaker_entity_id ?? UNKNOWN_SPEAKER) ? others : { ...others, [cue.id]: { from: cue, to } } };
+      // Choosing the speaker a line only suggests confirms it, so that is a change too.
+      const same = to === (cue.speaker_entity_id ?? UNKNOWN_SPEAKER) && (cueIsConfirmed(cue) || !cue.speaker_entity_id);
+      return { ...current, cues: same ? others : { ...others, [cue.id]: { from: cue, to } } };
     });
   // Mark reviewed clears the flags of the entry and every name, or of one name. Undo flags back exactly what the entry carried, so a
   // flag the narrator never had is not invented; the host is the one place that decides what a cleared entry looks like.
@@ -1594,6 +1597,7 @@ export function GuideDetail({
                     entity={entity}
                     entities={entities}
                     canSpeak={(category) => isCharacter(types, category)}
+                    types={types}
                     readOnly={editingDisabled}
                     picked={draft.cues}
                     busy={mutation.isBusy}
