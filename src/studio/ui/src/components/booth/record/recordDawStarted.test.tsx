@@ -1115,4 +1115,17 @@ describe('one press of Record starts a take (#5019)', () => {
     expect(out.took).toBe(false);
     expect(view.recordStart).not.toHaveBeenCalled();
   });
+
+  it('a take stopped in the DAW while the press waits for it starts no other, then or later (walkthrough of #5019)', async () => {
+    const view = await open({ lane: 'hang' });
+    await view.dawTake(true);
+    const out = press(view);
+    await settle();
+    await view.dawTake(false);
+    await answerLane(view);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.dawAnswer)));
+    expect(out.took).toBe(false);
+    expect(view.recordStart).not.toHaveBeenCalled();
+    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/stopped recording, so the Booth started no take/), expect.anything());
+  });
 });

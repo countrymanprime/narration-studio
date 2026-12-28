@@ -71,7 +71,7 @@ export const PICK_HOLD_SENTENCE = 'Enter came just after a choice, so the take g
 export const CHAPTER_OPENING_SENTENCE = 'The chapter is opening, so nothing started. Press again in a moment.';
 
 /** Said while a press waits for the chapter's microphone and devices to be read (a chapter just opened); the take then starts (#5019). */
-export const WAITING_FOR_MICROPHONE = 'Reading the microphone, then the take starts.';
+export const WAITING_FOR_MICROPHONE = 'Getting the microphone ready, then the take starts.';
 
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';

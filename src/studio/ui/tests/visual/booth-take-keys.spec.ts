@@ -1057,12 +1057,9 @@ test('with a DAW input read that never answers, the take key stops a take starte
   expect(await dawRecording(page)).toBeFalsy();
 });
 
-// A speech listener devices read that never answers is given up with the others: the first seconds refuse a press with a sentence, and past them the press goes to the host (which says what it needs, here a microphone to
-// listen on): the refusal cannot stick, and it is not what the narrator reads once the press has been answered.
-test('with a speech-listener devices read that never answers, Record is refused with a sentence at first and, past the 3 s, is answered by the host instead', async ({
-  page,
-}) => {
-  const refusal = page.locator('[data-toast-text]', { hasText: 'The microphone is still being read, so nothing started. Press again in a moment.' });
+// A speech listener devices read that never answers is given up with the others: a press in the first seconds is kept, and past them it goes to the host (which says what it needs, here a microphone to
+// listen on). One press is enough, and nothing asks for another (#5019).
+test('with a speech-listener devices read that never answers, one press of Record is kept and, past the 3 s, is answered by the host', async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
       teleprompterDevices: () => new Promise(() => {}),
@@ -1070,12 +1067,9 @@ test('with a speech-listener devices read that never answers, Record is refused 
   });
   await openBooth(page);
   await page.getByRole('button', { name: /^Record$/ }).click();
-  await expect(refusal).toBeVisible();
+  await expect(page.locator('[data-toast-text]', { hasText: 'Getting the microphone ready, then the take starts.' })).toBeVisible();
   expect(await dawRecording(page)).toBeFalsy();
-  await page.waitForTimeout(3600);
-  await page.getByRole('button', { name: /^Record$/ }).click();
   await expect(page.locator('[data-toast-text]', { hasText: 'Recording did not start' })).toBeVisible({ timeout: 15_000 });
-  await expect(refusal).toHaveCount(0);
 });
 
 // Designer review of f1578a213 (B1): "Stop recording?" opens with no button focused, and focus never rests outside it. With the page's clock held (the `leave-dialog` driver, the way the designer reached it) it

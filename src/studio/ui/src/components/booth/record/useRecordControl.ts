@@ -420,6 +420,8 @@ const subscribeResting = (listener: () => void): (() => void) => {
   restingListeners.add(listener);
   return () => void restingListeners.delete(listener);
 };
+/** How long after a stop a "not recording" from the DAW is taken for that stop's own, heard late. */
+const OWN_STOP_TAIL_MS = 5000;
 // When the last take was stopped by a press of this app, accepted by the host or refused by the app's own recorder because no take was left (on `now()`'s clock): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
 let lastStopAt = 0;
 // The host's take is one: a start answered late by an abandoned press (a Booth left, a chapter changed, a press given up on) must stop only a take
@@ -1031,6 +1033,9 @@ export function useRecordControl({
   };
   // Where the DAW's take began, as its transport event said it: the play head a later read finds has moved on.
   const transportRecording = useRef(false);
+  // How many times the transport has said the DAW is not recording: a press kept for a take the DAW holds must not start one after that
+  // take is stopped there (#5019).
+  const dawStops = useRef(0);
   const seenStart = useRef<number | undefined>(undefined);
   // The transport is pushed on a change: a take the narrator starts or stops in the DAW itself is heard here at once, not at the next read.
   useEffect(
@@ -1039,6 +1044,7 @@ export function useRecordControl({
         setProjectHeard(true);
         if (transport.recording && !transportRecording.current) seenStart.current = transport.position;
         if (!transport.recording) {
+          dawStops.current += 1;
           seenStart.current = undefined;
           dawAnswersStopped();
         }
@@ -1320,9 +1326,6 @@ export function useRecordControl({
       const starting = !recordingRef.current;
       // What an earlier start said about itself is not true of this one.
       if (starting) {
-        // The narrator's own take takes the room: a voice sample still sounding stops here, quietly, so the recording it starts has nothing to stop
-        // and does not say "stop recording first" about the take just asked for (#4477).
-        stopSample();
         setRefused(null);
         held.release(PRESS_TOPIC);
       } else setStopPending(true);
@@ -1335,6 +1338,10 @@ export function useRecordControl({
       let running = !starting;
       let done: (took: boolean) => void = () => {};
       inflight.current = new Promise<boolean>((resolve) => (done = resolve));
+      // The narrator stopping the DAW while this press waits for its take is not a go-ahead for a new one. Right after the app's own stop
+      // the DAW's late "stopped" is that stop's, and the press goes on.
+      const heldAtPress = starting && undecidedRef.current && !(lastStopAt > 0 && now() - lastStopAt < OWN_STOP_TAIL_MS);
+      const stopsAtPress = dawStops.current;
       // The DAW reads as recording and whose take that is is not known yet: the press is kept, asks the DAW now, and goes on from the
       // answer, so it is never answered with "press again" (#5019). Asked again after each wait: a take the DAW began meanwhile would
       // be fought by a start. `start` is free to go on; `followed` is the chapter's own take, now the Booth's; `ended` has said why.
@@ -1349,6 +1356,11 @@ export function useRecordControl({
             notifyRef.current(`${name} did not say in time whether it is recording, so no take was started.`, PRESS_TOPIC);
             return 'ended';
           }
+        }
+        if (heldAtPress && dawStops.current > stopsAtPress) {
+          const name = recorderNameCapital(capabilitiesRef.current?.daw);
+          notifyRef.current(`${name} stopped recording, so the Booth started no take.`, PRESS_TOPIC);
+          return 'ended';
         }
         if (recordingRef.current) {
           const name = recorderNameCapital(capabilitiesRef.current?.daw);
@@ -1365,6 +1377,9 @@ export function useRecordControl({
         if (starting) {
           const clear = await clearToStart();
           if (clear !== 'start') return clear === 'followed';
+          // The narrator's own take takes the room: a voice sample still sounding stops here, quietly, so the recording it starts has nothing
+          // to stop and does not say "stop recording first" about the take just asked for (#4477). Only once the DAW is known to be free.
+          stopSample();
         }
         // Another project can be opened in the DAW with no event to say so, and the last read may be seconds old: a start asks once more first, so a
         // take never begins in a project that is not the linked one. A read that fails claims nothing and the start goes on.
