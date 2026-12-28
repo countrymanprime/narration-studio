@@ -7,7 +7,7 @@ import { resetPickHold } from './input/pickHold';
 import { forgetAnsweredKeys } from './components/primitives/dialogClosed';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
-import { forgetChosenEntries } from './components/storybible/chosenEntry';
+import { forgetShownBibles } from './components/storybible/chosenEntry';
 import { forgetKeptText } from './studio/drafts/unsavedDrafts';
 import { forgetAppMoved } from './hooks/useAppHistory';
 import { forgetSharedChapter } from './sharedChapter';
@@ -44,8 +44,8 @@ afterEach(() => {
   cleanup();
   // What Proof keeps for a Back (the selected note, an unsaved decision note) is the session's, never a test's.
   forgetProofMemory();
-  // Nor is which Story Bible entry was open in a history entry: a memory router gives every test the same first one.
-  forgetChosenEntries();
+  // Nor is what the Story Bible showed in a history entry: a memory router gives every test the same first one.
+  forgetShownBibles();
   forgetKeptText();
   forgetAppMoved();
   // Nor is a last chapter held in memory (a write storage refused, one that waited for a project).

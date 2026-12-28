@@ -4,7 +4,8 @@ import { LoadError } from '../layout/LoadError';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { chosenEntry, historyEntryKey, recordChosenEntry } from './chosenEntry';
+import { historyEntryKey, recordShownBible, shownBible } from './chosenEntry';
+import { noteBoxes, startAtTop } from '../layout/PageScroll';
 import { useGuardedAction, useGuardedNavigate, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import type { GuideEntity, GuideType } from '../../types';
@@ -125,15 +126,20 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const [rows, setRows] = useState<GuideEntity[]>([]);
   // False until the entries have been read once, so "No entries match" is told apart from "still reading".
   const [entriesRead, setEntriesRead] = useState(false);
-  // Back and Forward open the entry that was open there; a link or the menu starts as ever.
+  // Back and Forward open what the page showed there; a link or the menu starts as ever.
   const navigationType = useNavigationType();
-  const [selectedId, setSelectedId] = useState<string | undefined>(() => (navigationType === 'POP' ? chosenEntry(historyEntryKey(location.key)) : undefined));
-  useEffect(() => {
-    if (selectedId !== undefined) recordChosenEntry(historyEntryKey(location.key), selectedId);
-  }, [selectedId, location.key]);
-  const [query, setQuery] = useState('');
+  const [before] = useState(() => (navigationType === 'POP' ? shownBible(historyEntryKey(location.key)) : undefined));
+  const [selectedId, setSelectedId] = useState(before?.entry);
+  // The entry that was open there, until the first read says whether it still exists.
+  const putBack = useRef(before?.entry);
+  const [query, setQuery] = useState(before?.query ?? '');
   // What the Filter menu keeps (SNB-D3): kinds (several at once), Pronunciation and Show. The search text is `query`.
-  const [filter, setFilter] = useState<FilterChoice>(NO_FILTER);
+  const [filter, setFilter] = useState<FilterChoice>(before?.filter ?? NO_FILTER);
+  useEffect(() => {
+    recordShownBible(historyEntryKey(location.key), { entry: selectedId, query, filter });
+  }, [selectedId, query, filter, location.key]);
+  // Another entry is a new box at its top, though one of its name may have been left further down.
+  useEffect(() => noteBoxes(detailRef.current), [selectedId]);
   // The host's list of types: the Filter menu's kinds, and the colour each row is drawn in (SN-B95). Until it is read the menu has no kinds.
   const [types, setTypes] = useState<GuideType[]>([]);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -186,6 +192,9 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       if (want === wanted.current) forget();
       setEntriesRead(true);
       setRows(next);
+      // The entry Back was to open has been deleted: the places are another entry's, so the page starts at the top.
+      if (putBack.current !== undefined && !next.some((row) => row.id === putBack.current)) startAtTop(detailRef.current);
+      putBack.current = undefined;
       // Text kept for an entry that has gone (deleted, merged away, removed by a scan) has nowhere to go back to (#4540).
       const prefix = keptNow.current.keyFor('story-bible-entry:');
       for (const key of keptNow.current.keptKeys()) if (key.startsWith(prefix) && !next.some((row) => prefix + row.id === key)) keptNow.current.forget(key);

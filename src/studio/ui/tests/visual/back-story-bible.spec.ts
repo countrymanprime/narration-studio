@@ -56,3 +56,74 @@ for (const [width, height] of [
     });
   }
 }
+
+const search = (page: Page) => page.getByLabel('Search entries', { exact: true });
+
+for (const [width, height] of [
+  [960, 640],
+  [1440, 420],
+] as const) {
+  const open = async (page: Page) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Story Bible');
+    await page.locator('[data-entry-id]').first().waitFor();
+  };
+
+  test(`Back keeps the search, so the open entry's row is where it was, at ${width}`, async ({ page }) => {
+    await open(page);
+    await search(page).fill('a');
+    await page.locator('[data-entry-id]').last().click();
+    const row = await page.locator('[data-entry-id]').last().getAttribute('data-entry-id');
+    await page.waitForTimeout(300);
+    const was = await tops(page);
+    // Where the row stands, in sight or (below the two-pane width, where opening an entry scrolls down to it) above the window.
+    const stands = async () => Math.round((await page.locator(`[data-entry-id="${row}"]`).boundingBox())!.y);
+    const stood = await stands();
+    await goToPage(page, 'Schedule');
+    await page.goBack();
+    await expect(search(page)).toHaveValue('a');
+    await expect.poll(() => tops(page)).toEqual(was);
+    expect(await stands()).toBe(stood);
+  });
+
+  test(`the menu pressed while on the page leaves a step Back can put back, at ${width}`, async ({ page }) => {
+    await open(page);
+    await page.locator('[data-entry-id]').last().click();
+    await page.waitForTimeout(300);
+    const was = await tops(page);
+    await goToPage(page, 'Story Bible');
+    await page.waitForTimeout(300);
+    await goToPage(page, 'Schedule');
+    await page.goBack();
+    await expect.poll(() => tops(page)).toEqual(was);
+  });
+
+  test(`an entry deleted meanwhile leaves the page, the list and the entry at the top, at ${width}`, async ({ page }) => {
+    await open(page);
+    await page.locator('[data-entry-id]').last().click();
+    const row = await page.locator('[data-entry-id]').last().getAttribute('data-entry-id');
+    await page.locator(BOXES.entry).waitFor();
+    for (const selector of Object.values(BOXES))
+      await page
+        .locator(selector)
+        .first()
+        .evaluate((el) => (el.scrollTop = 200));
+    await page.waitForTimeout(300);
+    await goToPage(page, 'Schedule');
+    await goToPage(page, 'Story Bible');
+    await page.locator(`[data-entry-id="${row}"]`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete entry' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: /^Delete/ })
+      .click();
+    await expect(page.locator(`[data-entry-id="${row}"]`)).toHaveCount(0);
+    await page.goBack();
+    await page.goBack();
+    await page.locator(BOXES.entry).waitFor();
+    await page.waitForTimeout(500);
+    expect(await tops(page)).toEqual({ page: 0, list: 0, entry: 0 });
+  });
+}

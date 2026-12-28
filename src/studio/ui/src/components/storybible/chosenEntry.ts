@@ -1,15 +1,20 @@
-// Which entry was open in each history entry of the session, so Back and Forward put the Story Bible on it again, and its scroll place (`PageScroll`) then
-// has the same entry to apply to (#4980). Kept in memory, as `proof/proofMemory.ts` keeps Proof's; a reload starts afresh.
-const chosen = new Map<string, string>();
+import type { FilterChoice } from './FilterMenu';
+
+// What the Story Bible showed in each history entry of the session, so Back and Forward put it back: the entry that was open, and the search and filter that
+// narrowed the list, without which the list's scroll place (`PageScroll`) would be another list's (#4980). Kept in memory, as `proof/proofMemory.ts` keeps
+// Proof's; a reload starts afresh.
+export type ShownBible = { entry: string | undefined; query: string; filter: FilterChoice };
+
+const shown = new Map<string, ShownBible>();
 
 /** The position and the router's key together: an entry the router did not make has the key of the first one loaded. */
 export const historyEntryKey = (routerKey: string): string => `${(window.history.state as { idx?: number } | null)?.idx ?? 0}:${routerKey}`;
 
-export const recordChosenEntry = (entryKey: string, id: string): void => {
-  chosen.set(entryKey, id);
+export const recordShownBible = (entryKey: string, what: ShownBible): void => {
+  shown.set(entryKey, what);
 };
 
-export const chosenEntry = (entryKey: string): string | undefined => chosen.get(entryKey);
+export const shownBible = (entryKey: string): ShownBible | undefined => shown.get(entryKey);
 
 /** Forgets everything: for tests. */
-export const forgetChosenEntries = (): void => chosen.clear();
+export const forgetShownBibles = (): void => shown.clear();
