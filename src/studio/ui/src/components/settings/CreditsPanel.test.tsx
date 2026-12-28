@@ -7,6 +7,7 @@ import { expectHolderCleanAfterSave } from '../../studio/drafts/holderContract';
 import { UnsavedDraftsProvider, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { withoutCredits } from '../../chapterKinds';
 import { CreditsPanel } from './CreditsPanel';
+import { OVERDUE_MS } from '../primitives/overdue';
 
 afterEach(cleanup);
 
@@ -29,7 +30,7 @@ function renderPanel(overrides: Parameters<typeof createMockApi>[0] = {}) {
     <ApiProvider api={api}>
       <UnsavedDraftsProvider>
         <RegistryProbe />
-        <CreditsPanel notify={notify} />
+        <CreditsPanel notify={notify} onChangeNarrator={() => {}} />
       </UnsavedDraftsProvider>
     </ApiProvider>,
   );
@@ -514,9 +515,18 @@ describe('CreditsPanel', () => {
         return reads === 1 ? Promise.reject(new Error('The host could not read them.')) : real.creditsProjectValues();
       },
     });
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The project values could not be read'), 'error', expect.anything()));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('The project values could not be read'),
+        'error',
+        expect.anything(),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
+    );
     expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText('The values could not be read.')).toBeTruthy();
+    expect(screen.getByText('No values to show.')).toBeTruthy();
     const retry = notify.mock.calls.find((call) => String(call[0]).includes('project values could not be read'))![2] as { onAction: () => void };
     await act(async () => retry.onAction());
     await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(false));
@@ -564,9 +574,18 @@ describe('CreditsPanel', () => {
         return reads === 1 ? Promise.reject(new Error('The host could not list them.')) : real.creditsTemplates();
       },
     });
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The templates could not be read'), 'error', expect.anything()));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('The templates could not be read'),
+        'error',
+        expect.anything(),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
+    );
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).disabled).toBe(true);
-    expect(screen.getByText('The templates could not be read.')).toBeTruthy();
+    expect(screen.getByText('No templates to show.')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
     await waitFor(() => expect((screen.getByLabelText('Body') as HTMLTextAreaElement).disabled).toBe(false));
     expect(reads).toBe(2);
@@ -582,7 +601,7 @@ describe('CreditsPanel', () => {
         return reads === 1 ? Promise.reject(new Error('no')) : real.creditsProjectValues();
       },
     });
-    expect(await screen.findByText('The values could not be read.')).toBeTruthy();
+    expect(await screen.findByText('No values to show.')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
     await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(false));
   });
@@ -604,7 +623,16 @@ describe('CreditsPanel', () => {
     const deleted = select.value;
     failNext = true;
     pressDelete();
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The templates could not be read'), 'error', expect.anything()));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('The templates could not be read'),
+        'error',
+        expect.anything(),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
+    );
     // The editor and the picker are already on another template, and the deleted one is gone from the picker.
     expect(select.value).not.toBe(deleted);
     expect([...select.options].some((option) => option.value === deleted)).toBe(false);
@@ -709,6 +737,9 @@ describe('CreditsPanel', () => {
         expect.stringContaining('The templates could not be read: The host could not list them.'),
         'error',
         expect.anything(),
+        undefined,
+        undefined,
+        expect.any(String),
       ),
     );
     const created = (await real()).find((template) => template.body === 'Created late.')!;
@@ -724,7 +755,16 @@ describe('CreditsPanel', () => {
     const { answers } = await newTemplateSaveGivenUp(api, 'Created late.');
     vi.spyOn(api, 'creditsTemplates').mockRejectedValueOnce(new Error('The host could not list them.'));
     answers[0]!();
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The templates could not be read'), 'error', expect.anything()));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('The templates could not be read'),
+        'error',
+        expect.anything(),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
+    );
     // A second New draft, with text typed in it, and then Retry.
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'second draft text' } });
@@ -883,7 +923,9 @@ describe('Clear credits', () => {
     await setTitle('Alice in Wonderland');
     fireEvent.click(screen.getByRole('button', { name: 'Clear credits' }));
     const dialog = await screen.findByRole('alertdialog', { name: "Clear this project's credits?" });
-    expect(dialog.textContent).toMatch(/Title, Subtitle, Author, Series, Book number, Copyright, Year, Copyright holder, Publisher and the Narrator override/);
+    expect(dialog.textContent).toMatch(
+      /Title, Subtitle, Author, Series, Book number, Copyright, Year, Copyright holder and Publisher\. The narrator name stays\./,
+    );
     expect(dialog.textContent).toMatch(/templates in your library stay/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -902,6 +944,35 @@ describe('Clear credits', () => {
     expect(Object.values((await api.creditsProjectValues()).values).filter(Boolean)).toEqual([]);
     expect(notify).toHaveBeenCalledWith('Credits cleared for this project.');
     expect(screen.getByRole('button', { name: 'Clear credits' })).toHaveProperty('disabled', true);
+  });
+});
+
+// #4986: the clear empties whatever is in the values when it ends, so nothing goes in while it is out.
+describe('while a credits clear is out', () => {
+  it('holds the value fields and the suggestions, and says why once the question is closed', async () => {
+    let answer: () => void = () => {};
+    const { api } = renderPanel({ saveCreditsProjectValues: () => new Promise((resolve) => (answer = () => resolve({}))) });
+    await screen.findByText(/unresolved token/);
+    fireEvent.change(screen.getByLabelText('Author'), { target: { value: 'Lewis Carroll' } });
+    answer();
+    const suggestion = (await screen.findAllByRole('button', { name: 'Use this suggestion' }))[0]!;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Clear credits' })).toHaveProperty('disabled', false));
+    const save = vi.spyOn(api, 'saveCreditsProjectValues');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear credits' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear credits' }));
+    await act(async () => void vi.advanceTimersByTime(OVERDUE_MS));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getAllByRole('button', { name: 'Close' })[0]!);
+    vi.useRealTimers();
+    expect(screen.getByLabelText('Title')).toHaveProperty('readOnly', true);
+    expect(suggestion.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(suggestion);
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The credits are still being cleared. The values can be changed when it ends.')).toBeTruthy();
+    await act(async () => answer());
+    expect(screen.getByLabelText('Title')).toHaveProperty('readOnly', false);
+    expect(screen.queryByText(/still being cleared/)).toBeNull();
   });
 });
 
@@ -945,7 +1016,7 @@ describe('Retail sample', () => {
       <ApiProvider api={api}>
         <UnsavedDraftsProvider>
           <RegistryProbe />
-          <CreditsPanel notify={vi.fn()} />
+          <CreditsPanel notify={vi.fn()} onChangeNarrator={() => {}} />
         </UnsavedDraftsProvider>
       </ApiProvider>,
     );
@@ -961,7 +1032,7 @@ describe('Retail sample', () => {
   });
 
   it('shows the refusal for a range over 5 minutes and keeps nothing', async () => {
-    const { api } = renderPanel();
+    const { api, notify } = renderPanel();
     const chapters = withoutCredits((await api.manuscriptChapters()).chapters);
     await screen.findByRole('combobox', { name: 'Sample starts in' });
     pick('Sample starts in', chapters[0].id);
@@ -969,7 +1040,9 @@ describe('Retail sample', () => {
     pick('Sample ends in', chapters[11].id);
     pick('End line', '1');
     fireEvent.click(screen.getByRole('button', { name: 'Save sample' }));
-    expect(await screen.findByText(/at most 5 minutes/)).toBeTruthy();
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(expect.stringMatching(/at most 5 minutes/), 'error', undefined, undefined, undefined, expect.any(String)),
+    );
     expect((await api.creditsRetailSample()).sample).toBeNull();
   });
 
@@ -980,7 +1053,7 @@ describe('Retail sample', () => {
     const api = createMockApi({}, { retailSample: { startParagraphId: first.id, endParagraphId: second.id } });
     render(
       <ApiProvider api={api}>
-        <CreditsPanel notify={vi.fn()} />
+        <CreditsPanel notify={vi.fn()} onChangeNarrator={() => {}} />
       </ApiProvider>,
     );
     expect(await screen.findByText(/^Chapter 2: The Pool of Tears, lines 1 to 2 \(/)).toBeTruthy();
@@ -1022,7 +1095,7 @@ describe('CreditsPanel layout', () => {
     });
     render(
       <ApiProvider api={api}>
-        <CreditsPanel notify={vi.fn()} />
+        <CreditsPanel notify={vi.fn()} onChangeNarrator={() => {}} />
       </ApiProvider>,
     );
     const picker = await screen.findByRole('combobox', { name: 'Template' });
@@ -1358,7 +1431,7 @@ describe('CreditsPanel: walkthrough findings (#4502, #4497)', () => {
     if (button === 'Delete') pressDelete();
     else await click(button);
     await act(async () => {});
-    expect(notify).toHaveBeenCalledWith(message, 'error', expect.anything());
+    expect(notify).toHaveBeenCalledWith(message, 'error', expect.anything(), undefined, undefined, expect.any(String));
     const retry = notify.mock.calls.find((made) => made[1] === 'error')![2] as { onAction: () => void };
     await new Promise((resolve) => setTimeout(resolve, 600));
     await act(async () => retry.onAction());
@@ -1492,7 +1565,7 @@ describe('CreditsPanel: a host that answers after the panel is gone (#4497, #450
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear credits' }));
     cleanup();
     await act(async () => fail());
-    expect(notify).toHaveBeenLastCalledWith('The credits were not cleared: no disk', 'error', undefined);
+    expect(notify).toHaveBeenLastCalledWith('The credits were not cleared: no disk', 'error', undefined, undefined, undefined, expect.any(String));
   });
 });
 
@@ -1511,5 +1584,20 @@ describe('CreditsPanel: Retry on a failed template save after moving on (#4502)'
     expect(save).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenLastCalledWith('Nothing was saved: you have left that template.');
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toBe('B half');
+  });
+});
+
+describe('Enter in a template name (#3495)', () => {
+  it('saves as Save template does, and says why when it is off', async () => {
+    const { api, notify } = renderPanel();
+    const name = (await screen.findByLabelText('Name')) as HTMLInputElement;
+    await waitFor(() => expect(name.value).not.toBe(''));
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(notify).toHaveBeenLastCalledWith('No changes to save.');
+    const sent = vi.spyOn(api, 'saveCreditsTemplate');
+    fireEvent.change(name, { target: { value: 'Renamed by Enter' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    expect(JSON.stringify(sent.mock.calls[0])).toContain('Renamed by Enter');
   });
 });

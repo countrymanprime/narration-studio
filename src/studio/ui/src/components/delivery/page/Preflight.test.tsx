@@ -19,7 +19,7 @@ const IDLE_RUN = {
   checking: false,
   jobError: undefined,
   lastHeard: undefined,
-  checkAgain: () => {},
+  checkAgain: async () => {},
   problem: undefined,
   check: async () => {},
   chooseOther: async () => {},

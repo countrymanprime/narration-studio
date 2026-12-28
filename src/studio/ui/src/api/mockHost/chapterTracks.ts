@@ -112,7 +112,7 @@ export function createChapterTracksMock(
       isFolder: false,
     });
   };
-  const liveProject = (): TracksProject => ({ ...project, tracks: [...project.tracks, ...added] });
+  const liveProject = (): TracksProject => ({ ...project, tracks: [...project.tracks, ...added.map((track) => ({ ...track, notSaved: true }))] });
   // A Voice folders project links Chapter 1 to its folder, in place of the default seed's link to its first track. A seed that made Chapter 1's
   // link several or missing (`?mockChapterLink=ambiguous|missing`) stays, so those states can be seen in a Voice folders project.
   const firstLinks = s.chapterTrackMappings.filter((link) => link.chapterId === WIRE_CHAPTERS[0].id);
@@ -518,7 +518,9 @@ export function createChapterTracksMock(
       await manuscriptReady;
       const state = s.tracksDiscovery.candidates.length === 0 ? 'none' : s.tracksDiscovery.selected ? 'ready' : 'choose';
       // Unlike chapter sync and the region plan (which come from the picked tracks), the links list holds the credits, as the host's does.
-      return wireClone(mockChapterTrackLinks(chaptersWithCredits(), project, s.chapterTrackMappings, state, notVoiceGuids()));
+      // As the host does (chapterTrackLinksLive): judged against REAPER's list while it has the project open.
+      const read = initial.liveTracks !== 'saved' && dawFileLinked() && dawLive() ? liveProject() : project;
+      return wireClone(mockChapterTrackLinks(chaptersWithCredits(), read, s.chapterTrackMappings, state, notVoiceGuids()));
     },
     chapterSyncState: async () => {
       await manuscriptReady;

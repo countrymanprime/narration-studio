@@ -25,19 +25,19 @@ describe('Master & QC files', () => {
     mount({ files, chapters: CHAPTERS, chapterRows: true, texts });
     expect(screen.getByRole('columnheader', { name: 'Text' })).toBeTruthy();
     const textOf = (name: string) => within(row(name)).getAllByRole('cell')[6]!;
-    expect(textOf('Chapter 1 — Down the Rabbit-Hole').textContent).toContain('97%');
+    expect(textOf('Chapter 1: Down the Rabbit-Hole').textContent).toContain('97%');
     expect(textOf('Chapter 3').textContent).toContain('71%');
     expect(textOf('Chapter 3').textContent).toContain('(not met)');
-    expect(textOf('Chapter 4 — The Rabbit Sends in a Little Bill').textContent).toContain('Not checked');
-    expect(textOf('Chapter 4 — The Rabbit Sends in a Little Bill').textContent).not.toContain('(not met)');
+    expect(textOf('Chapter 4: The Rabbit Sends in a Little Bill').textContent).toContain('Not checked');
+    expect(textOf('Chapter 4: The Rabbit Sends in a Little Bill').textContent).not.toContain('(not met)');
   });
 
   it('labels each file with the chapter heading in the manuscript style, and the retail sample row', () => {
     const files = [...TWO_FAIL, passing('Retail Sample.wav'), passing('Interlude.wav')];
     mount({ files, chapters: CHAPTERS });
-    expect(row('Chapter 1 — Down the Rabbit-Hole')).toBeTruthy();
+    expect(row('Chapter 1: Down the Rabbit-Hole')).toBeTruthy();
     expect(row('Chapter 3')).toBeTruthy();
-    expect(row('Chapter 4 — The Rabbit Sends in a Little Bill')).toBeTruthy();
+    expect(row('Chapter 4: The Rabbit Sends in a Little Bill')).toBeTruthy();
     expect(row('Retail sample')).toBeTruthy();
     // A file that matches no chapter keeps its file name.
     expect(row('Interlude.wav')).toBeTruthy();
@@ -52,27 +52,42 @@ describe('Master & QC files', () => {
     expect(openingId(rowsOf(ALL_PASS))).toBe(ALL_PASS[0]!.path);
   });
 
-  it('brings the selected row into the capped, scrolling box, the opening one and a chapter restored later', async () => {
+  // jsdom has no layout: the box is 100 px tall and every row lies below it, so bringing the selected one in moves the box.
+  const layout = () => {
     const scrolled: string[] = [];
+    const paged = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (this.tagName === 'TR' ? { top: 200, bottom: 240, height: 40 } : { top: 0, bottom: 100, height: 0 }) as DOMRect;
+    });
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (this: Element) {
       scrolled.push(this.textContent ?? '');
     };
+    return {
+      /** The rows the page itself was asked to move for. */
+      scrolled,
+      box: () => screen.getByRole('group', { name: 'Per-file checks scroll area' }),
+      restore: () => {
+        paged.mockRestore();
+        Element.prototype.scrollIntoView = original;
+      },
+    };
+  };
+
+  // #4631: stepping to a chapter scrolls the table's box, never the page, so the chapter arrows stay under the pointer.
+  it('brings the selected row into the capped, scrolling box without moving the page', async () => {
+    const page = layout();
     try {
       mount();
-      await waitFor(() => expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true));
+      await waitFor(() => expect(page.box().scrollTop).toBeGreaterThan(0));
+      expect(page.scrolled).toEqual([]);
     } finally {
-      Element.prototype.scrollIntoView = original;
+      page.restore();
     }
   });
 
   // The kept chapter, or a `#file=` link, is selected before the delivery profile and the files are read: the box and its rows come later, and the selected row is still brought into view.
   it('scrolls a row selected before the table existed once the table and its rows arrive', () => {
-    const scrolled: string[] = [];
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this.textContent ?? '');
-    };
+    const page = layout();
     try {
       const target = failingTwo().path;
       const view = render(
@@ -80,15 +95,38 @@ describe('Master & QC files', () => {
           <FilesDemo files={TWO_FAIL} initial={target} noProfile />
         </Host>,
       );
-      expect(scrolled).toEqual([]);
       view.rerender(
         <Host>
           <FilesDemo files={TWO_FAIL} initial={target} />
         </Host>,
       );
-      expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true);
+      expect(page.box().scrollTop).toBeGreaterThan(0);
     } finally {
-      Element.prototype.scrollIntoView = original;
+      page.restore();
+    }
+  });
+
+  // A newer engine's scrollIntoView answers with a promise, which must not become the effect's cleanup; and a link is followed once.
+  it('shows a linked row by moving the page once, and survives stepping away and back', () => {
+    const page = layout();
+    Element.prototype.scrollIntoView = function (this: Element) {
+      page.scrolled.push(this.textContent ?? '');
+      return Promise.resolve() as unknown as void;
+    };
+    try {
+      const target = failingTwo().path;
+      const table = (selected: string) => (
+        <Host>
+          <FilesDemo files={TWO_FAIL} initial={selected} linked={target} />
+        </Host>
+      );
+      const view = render(table(target));
+      fireEvent.click(row('Chapter 01'));
+      fireEvent.click(row('Chapter 04'));
+      expect(page.scrolled).toHaveLength(1);
+      view.unmount();
+    } finally {
+      page.restore();
     }
   });
 
@@ -149,6 +187,13 @@ describe('Master & QC files', () => {
     expect(onSelected).toHaveBeenLastCalledWith(failingTwo().path);
     fireEvent.keyDown(row('Chapter 03'), { key: 'Enter' });
     expect(onSelected).toHaveBeenLastCalledWith(waiting().path);
+  });
+
+  it('says under each failed check which stage puts it right, and nothing under a passing one (#3792)', () => {
+    mount({ files: [failingTwo()], initial: failingTwo().path });
+    const lines = screen.getAllByRole('listitem').filter((item) => item.querySelector('strong') !== null);
+    expect(lines.map((item) => item.querySelector('strong')!.textContent)).toEqual(['Recording.', 'Editing.']);
+    for (const line of lines) expect(line.textContent).toContain('Fail');
   });
 
   it('says a message several rows share once, in the card, and keeps a message of its own in its row (R4MS1-6, R3MS-3)', () => {

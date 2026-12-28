@@ -20,6 +20,7 @@ describe('codeLabel', () => {
   it('names the zoom keys a narrator reads on the cap', () => {
     expect(codeLabel('Equal')).toBe('=');
     expect(codeLabel('NumpadAdd')).toBe('Num +');
+    expect(codeLabel('ContextMenu')).toBe('Menu');
     expect(codeLabel('Numpad0')).toBe('Num 0');
   });
 
@@ -39,6 +40,22 @@ describe('gestureKeys', () => {
 });
 
 describe('footerHints', () => {
+  const proofHint = (keys: ReturnType<typeof defaultKeymap>, id: string) => footerHints('proof', keys).find((hint) => hint.id === `hint-${id}`);
+
+  it('keeps a place for Window and Edge when Chapter has no key, drawn only while a slider has the keyboard (#4833)', () => {
+    const none = { ...defaultKeymap(), 'proof.chapter.next': [], 'proof.chapter.prev': [] };
+    expect(proofHint(none, 'proof.chapter.prev')).toMatchObject({ keys: [], held: { window: { keys: ['←', '→'], label: 'Window' } } });
+  });
+
+  it('shows the Notes keys a slider does not take, and the one that is left (#4833, #4857)', () => {
+    const base = defaultKeymap();
+    expect(proofHint(base, 'proof.note.prev')?.held?.window).toEqual({ keys: ['K', 'J'], label: 'Notes' });
+    const arrowsOnly = { ...base, 'proof.note.next': base['proof.note.next']!.slice(0, 1) };
+    expect(proofHint(arrowsOnly, 'proof.note.prev')?.held?.window).toEqual({ keys: ['K'], label: 'Notes' });
+    const neither = { ...arrowsOnly, 'proof.note.prev': base['proof.note.prev']!.slice(0, 1) };
+    expect(proofHint(neither, 'proof.note.prev')?.held).toEqual({ window: null, 'window-edge': null });
+  });
+
   const keymap = defaultKeymap(COMMAND_CATALOG, false);
 
   it('footer-specs-name-real-commands: every id in every spec is a catalogue row', () => {
@@ -133,6 +150,11 @@ describe('footerHints', () => {
     expect(withPickups.find((hint) => hint.label === 'Next pickup')?.keys).toEqual(['N']);
   });
 
+  it('the-exit-hint-names-Pickups-in-a-pickup-session: Esc goes back there, not to the Script (#4455)', () => {
+    const exit = footerHints('booth', keymap, undefined, undefined, new Set(['pickupSession' as const])).find((hint) => hint.id === 'hint-booth.exit');
+    expect(exit?.label).toBe('Exit to Pickups');
+  });
+
   it('non-key-hints-are-extra: an extra hint follows the hint it names and carries no command id', () => {
     const spec = [
       { id: 'booth.roll', label: 'Roll' },
@@ -156,8 +178,15 @@ describe('footerHints', () => {
     const unbound = { ...keymap, 'reading.toggle': [], 'booth.phrase.next': [] };
     const labels = footerHints('booth', unbound).map((hint) => hint.label);
     expect(labels).not.toContain('Record / stop');
-    expect(labels).not.toContain('Phrase');
     expect(labels).toContain('Word');
+    // One key of a pair taken away: the other is still listed under the same word (#4857).
+    expect(footerHints('booth', unbound).find((hint) => hint.label === 'Phrase')?.keys).toEqual(
+      footerHints('booth', keymap)
+        .find((hint) => hint.label === 'Phrase')
+        ?.keys.slice(0, -1),
+    );
+    const neither = { ...unbound, 'booth.phrase.prev': [] };
+    expect(footerHints('booth', neither).map((hint) => hint.label)).not.toContain('Phrase');
   });
 
   it('a spec naming an id that is not in the catalogue is caught by the catalogue check', () => {

@@ -33,20 +33,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/booth/ResumePrompt.tsx',
-    text: 'Checking where REAPER and your last reading are… You can press Play now to start from the top.',
-    class: 'state',
-  },
-  {
-    file: 'components/booth/ResumePrompt.tsx',
-    text: 'Finding where you stopped listens to the end of your recording with the … Whisper model, which is not downloaded yet. Until then reading starts from the top.',
+    text: 'Finding where you stopped listens to the end of your recording with the … transcription model, which is not downloaded yet. Until then reading starts from the top.',
     class: 'state',
   },
   { file: 'components/booth/ResumePrompt.tsx', text: 'This chapter is recorded to the end. Play reads from the top.', class: 'state' },
-  {
-    file: 'components/booth/UnresolvedCreditsWarning.tsx',
-    text: 'will show as written, in brackets. You can still start reading; fill them in under Settings &gt; Credits first so the recording says the right thing.',
-    class: 'state',
-  },
+  { file: 'components/booth/ResumePrompt.tsx', text: 'Not checked: the text was not read.', class: 'state' },
   {
     file: 'components/booth/frame/LevelsMenu.tsx',
     text: 'Seconds before the word that “Punch from here” starts, for every project. Also in Settings.',
@@ -96,7 +87,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/editing/CleanupAction.tsx',
-    text: "Matching changes each item's volume in REAPER to bring it onto target, in one undo step.",
+    text: "Matching sets each item's volume in REAPER to bring it onto target, in one undo step. A volume you set on it by hand is replaced.",
     class: 'overlay',
   },
   { file: 'components/editing/EditingCheckPanel.tsx', text: 'A met or not-met status shows only while this chapter is in Editing.', class: 'overlay' },
@@ -132,11 +123,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Hide … (…) of this passage. They are muted and put out of the way, never deleted, and Undo brings them back.',
     class: 'overlay',
   },
-  {
-    file: 'components/editing/takes/TakeCompare.tsx',
-    text: 'These two were recorded … dB apart, so they are not comparable by loudness or noise.',
-    class: 'state',
-  },
   { file: 'components/editing/takes/TakeLines.tsx', text: 'This take reads the line twice. The second read starts at ….', class: 'state' },
   {
     file: 'components/editing/takes/prep/HideOthersConfirm.tsx',
@@ -146,7 +132,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/editing/takes/prep/HideOthersConfirm.tsx', text: 'It is one undo step in …: Undo there brings them back.', class: 'overlay' },
   {
     file: 'components/editing/takes/prep/PrepConfirm.tsx',
-    text: 'Bring … on this chapter&apos;s linked track to … dBFS RMS, so the takes can be compared. This changes each item&apos;s volume in ….',
+    text: 'Bring … on this chapter&apos;s linked track to … dBFS RMS, so the takes can be compared. This sets each item&apos;s volume in …, replacing a volume you set on it by hand.',
     class: 'overlay',
   },
   {
@@ -354,11 +340,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   {
-    file: 'components/proof/ProofChapterPage.tsx',
-    text: 'This chapter isn’t linked to a REAPER … yet. Link one from the Chapter links table in the audio engine panel.',
-    class: 'empty',
-  },
-  {
     file: 'components/proof/inspector/EvidenceChangedBanner.tsx',
     text: 'The check heard the same words again; their timing or confidence changed.',
     class: 'state',
@@ -373,6 +354,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Saved at once for this project. Settings sets the same values for every project.',
     class: 'overlay',
   },
+  { file: 'components/recordingcheck/RunningView.tsx', text: ': not part of this check.', class: 'overlay' },
   {
     file: 'components/recordingcheck/background/BackgroundChecksNotice.tsx',
     text: '… changed since … last check. The app can listen back to what you recorded while you work and mark skipped or misread words, so they are ready on Editing and Pickups.',
@@ -400,34 +382,20 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/recordingcheck/RunOptions.tsx',
-    text: 'Only the passages that are missing or that Whisper was unsure of are transcribed a second time.',
-    class: 'overlay',
-  },
-  {
-    file: 'components/recordingcheck/RunOptions.tsx',
     text: 'Chapters share the processors and the memory, so more chapters at once means fewer transcriptions for each.',
     class: 'overlay',
   },
-  { file: 'components/recordingcheck/RunOptions.tsx', text: 'Automatic: plan it from the processors, the free memory and the model', class: 'overlay' },
   { file: 'components/schedule/MilestoneTable.tsx', text: 'No other milestones yet. Add one with +.', class: 'empty' },
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {
     file: 'components/schedule/WorkedOut.tsx',
-    text: 'Finished audio is words ÷ …. Recording takes …, editing … and proofing … the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ….',
+    text: 'Finished audio is words ÷ …. Recording takes …, editing … and proofing … the finished hours. Your pace is an estimate, not measured from your sessions: it assumes …. Pickups counts … minutes for each open one, not its measured length. Every line is rounded down to the minute, so together they can come to a little less than Work left.',
     class: 'overlay',
   },
   { file: 'components/script/page/rail/threads/ThreadsPanel.tsx', text: 'No notes in this chapter yet. Select text and choose Mark.', class: 'empty' },
-  { file: 'components/script/page/rail/words/DefinitionBlock.tsx', text: 'cannot be reached. The web links below still work.', class: 'error' },
   {
     file: 'components/settings/AboutPanel.tsx',
     text: 'This is a development build, not a release, so it has no version to compare with a newer one.',
-    class: 'state',
-  },
-  { file: 'components/settings/BackupsSection.tsx', text: 'The backups settings could not be read: ….', class: 'error' },
-  { file: 'components/settings/BackupsSection.tsx', text: 'The change was not saved: ….', class: 'error' },
-  {
-    file: 'components/settings/CreditsPanel.tsx',
-    text: 'The global narrator default is …; a narrator override here applies only to this project.',
     class: 'state',
   },
   { file: 'components/settings/CreditsPanel.tsx', text: 'Detected from …: “…”….', class: 'state' },
@@ -491,8 +459,8 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/settings/controls/MicBody.tsx',
-    text: 'Type the device name the Booth should use, or leave it empty to listen automatically.',
-    class: 'error',
+    text: 'No microphone is listed. Type the device name the Booth should use, or leave it empty to listen automatically.',
+    class: 'empty',
   },
   {
     file: 'components/settings/controls/MwKeyBody.tsx',
@@ -504,13 +472,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'The app needs a transcription model to check recordings and a voice to preview names. The recommended pair is about 600 MB.',
     class: 'overlay',
   },
-  { file: 'components/settings/page/ScopedFieldsPanel.tsx', text: 'Settings could not be loaded: ….', class: 'error' },
-  {
-    file: 'components/settings/page/SettingsPage.tsx',
-    text: 'The last change was not kept and the previous value is still in use. The setting says why.',
-    class: 'error',
-  },
-  { file: 'components/settings/page/SettingsPage.tsx', text: '. Nothing can be changed until the file can be read.', class: 'state' },
   {
     file: 'components/stages/StageEvidence.tsx',
     text: 'You confirmed the move from … to … on …. A check since then is not met (below). Nothing has changed: the chapter stays in … unless you revert it.',
@@ -518,6 +479,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/stages/StageEvidence.tsx', text: 'Based on the saved REAPER project, file modified … …. Read ….', class: 'state' },
   { file: 'components/storybible/AppearsIn.tsx', text: 'Not listed yet. Build the Story Bible again to list the chapters.', class: 'empty' },
+  { file: 'components/storybible/Guide.tsx', text: 'No entries yet. Add one, or scan the manuscript from More actions.', class: 'empty' },
   {
     file: 'components/storybible/Guide.tsx',
     text: 'This link points to an entry that is not in the Story Bible. It may have been deleted or merged since the link was made.',
@@ -673,13 +635,14 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'A chapter counts as recorded when each paragraph has at least … of its words read and no more than … in a row are missing.',
     class: 'state',
   },
-  { file: 'components/settings/RecordingCheckSummary.tsx', text: 'The two-pass check is off: every check runs the Proof model above alone.', class: 'state' },
+  { file: 'components/settings/RecordingCheckSummary.tsx', text: 'Looking again is off: every check uses the transcription model above.', class: 'state' },
   {
     file: 'components/settings/RecordingCheckSummary.tsx',
-    text: 'The two-pass check is on: a fast first pass with …, then anything it reports missing is re-checked with ….',
+    text: 'Looking again is on: … transcribes first, then … looks again at what is missing.',
     class: 'state',
   },
   { file: 'components/settings/RetailSamplePanel.tsx', text: 'The saved sample cannot be shown: ….', class: 'error' },
+  { file: 'components/settings/page/SettingsPage.tsx', text: '…. Nothing can be changed until the file can be read.', class: 'error' },
   {
     file: 'components/settings/controls/AppearanceBodies.tsx',
     text: '“Off with her head!” the Queen shouted at the top of her voice. Nobody moved.',
@@ -719,7 +682,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/storybible/voicesamples/MoveVoiceSampleDialog.tsx', text: '… has … samples. Delete one first.', class: 'overlay' },
   {
     file: 'components/storybible/voicesamples/VoiceSamplesBody.tsx',
-    text: 'Mark one in Editing: select words you voiced well and press V.',
+    text: 'Mark one in Editing: select words you voiced well and ….',
     class: 'overlay',
   },
   {

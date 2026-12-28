@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { providedCommands } from '../../input/commandProviders';
 import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from '../../input/commands.catalog';
-import type { Gesture } from '../../input/gestures';
+import { gestureKeys } from '../../input/hints';
 import type { Keymap } from '../../input/keymap';
 import { currentPageContext, type PageItem } from '../../input/pageCommands';
 import { commandsFor } from '../../input/surfaces';
@@ -14,15 +14,8 @@ import { TextField } from '../primitives/TextField';
 import { useJumpSearch, type SearchFailure } from './useJumpSearch';
 import { COMMANDS_HEADING, PAGE_HEADING, hitEntries, pageEntries, pageGroupRows, pageHeading, rankEntries, type Entry, type GroupRef } from './jumpMenuModel';
 import { plural } from '../../plural';
-
-// A resolved gesture's `code` is the physical key, so this reads "Slash" where the key cap should say "/".
-const NAMED_CODES: Record<string, string> = { Equal: '=', Minus: '-', BracketLeft: '[', BracketRight: ']', Slash: '/', Comma: ',', Period: '.' };
-function gestureKeys(gesture: Gesture | undefined): string[] | undefined {
-  if (!gesture) return undefined;
-  if (gesture.source !== 'keyboard') return [gesture.code];
-  const code = gesture.code.replace(/^(Key|Digit)/, '');
-  return [...gesture.modifiers, NAMED_CODES[code] ?? code];
-}
+import { notePick } from '../../input/pickHold';
+import { pressAgeMs } from '../primitives/echoGuard';
 
 type JumpMenuProps = {
   /** The narrator's gestures, so a catalogue row draws the key it is really bound to. */
@@ -128,6 +121,10 @@ function JumpMenu({
   }, [page]);
 
   const pageRows = useMemo(() => pageEntries(page, loaded), [page, loaded]);
+  // Counts the rows that ran and stayed (`staysOpen`): the providers are asked again for each.
+  const [asked, setAsked] = useState(0);
+  // The row that stays and has not finished yet.
+  const [running, setRunning] = useState<string | null>(null);
   const commands = useMemo<Entry[]>(() => {
     const off = disabledReasons?.() ?? {};
     const replaced = new Set(page?.supersedes ?? []);
@@ -138,24 +135,30 @@ function JumpMenu({
         groupName: row.group ?? 'Commands',
         title: row.label,
         hint: row.hint,
-        keys: gestureKeys(keymap[row.id]?.[0]),
+        keys: keymap[row.id]?.[0] && gestureKeys(keymap[row.id]![0]!),
         source: 'command',
+        // Settings has its own command beside "Go to Settings"; it is the one a typed "settings" means. It is last in the side navigation.
+        page: row.id === 'nav.settings' ? { name: 'Settings', order: Number.MAX_SAFE_INTEGER } : undefined,
         disabledReason: off[row.id],
         run: () => runCommand(row.id),
       })),
-      ...providedCommands(catalog).map<Entry>((row) => ({
+      ...providedCommands(catalog).map<Entry>((row, order) => ({
+        page: row.pageName === undefined ? undefined : { name: row.pageName, order },
         id: `provided-${row.id}`,
         group: row.group,
         groupName: row.group,
         title: row.label,
         hint: row.hint,
+        keys: row.keys,
         source: 'command',
         disabledReason: row.disabledReason,
+        sub: row.sub,
+        staysOpen: row.staysOpen,
         run: row.run,
       })),
     ].filter((entry) => !replaced.has(entry.groupName));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the reasons are read once per open, like the providers.
-  }, [catalog, keymap, runCommand, page]);
+  }, [catalog, keymap, runCommand, page, asked]);
 
   const raw = query.trim();
   const commandsOnly = raw.startsWith('>');
@@ -221,14 +224,26 @@ function JumpMenu({
     } else if (entry.opens) {
       setGroup(entry.opens);
       setActive(0);
+    } else if (entry.staysOpen) {
+      if (running === entry.id) return;
+      setRunning(entry.id);
+      // After the page has drawn what came of it, so the providers registered then are the ones asked.
+      void Promise.resolve(entry.run())
+        .catch((error: unknown) => console.warn('A jump menu row that stays open failed.', error))
+        .then(() =>
+          setTimeout(() => {
+            setRunning(null);
+            setAsked((n) => n + 1);
+          }),
+        );
     } else {
       close();
-      entry.run();
+      void entry.run();
     }
   };
 
   const options = entries.map<ListboxOption>((entry, index) => {
-    const trailing: ReactNode = entry.keys ? <KeyChord keys={entry.keys} /> : entry.sub;
+    const trailing: ReactNode = entry.keys ? <KeyChord keys={entry.keys} /> : running === entry.id ? entry.staysOpen : entry.sub;
     // A reason the row above in the same group already showed is not drawn again ("Import a manuscript to unlock this page." nine times):
     // the first row of the run shows it, and every row keeps it for a screen reader (alignment audit XSL-6).
     const before = entries[index - 1];
@@ -290,6 +305,10 @@ function JumpMenu({
               setActive(Math.max(0, activeIndex - 1));
             } else if (event.key === 'Enter') {
               event.preventDefault();
+              // A row that closes the menu may open the Booth, where the second press of a double Enter must not start a take (#4400). Only the take keys
+              // read the hold, so a row that goes elsewhere arms nothing anyone sees. A row that stays, goes back or is off keeps the menu, and holds nothing.
+              if (activeEntry && !activeEntry.disabledReason && !activeEntry.waiting && !activeEntry.opens && !activeEntry.staysOpen)
+                notePick(performance.now() - pressAgeMs());
               choose(activeEntry);
             } else if (event.key === 'Backspace' && !query && group) {
               event.preventDefault();
@@ -326,6 +345,7 @@ function JumpMenu({
             ) : undefined
           }
           flush
+          replacesPressed
         />
       </div>
       {/* The last row keeps an inset above the dialog's edge when the list scrolls (alignment audit XSL-16, R3SL-7). */}

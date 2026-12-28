@@ -63,6 +63,10 @@ const (
 	// ChapterEnd is AtEnd for a chapter linked to a folder of voices (RecordOptions.Folder names it): the end is the latest item of the
 	// folder and every track inside it, and the cursor stays where the chapter last stopped, on whichever voice.
 	ChapterEnd StartRule = "chapter_end"
+	// AtEndOnly and ChapterEndOnly are AtEnd and ChapterEnd with no stopped-here exception: the take starts after the last item wherever the
+	// cursor is (Record from the end). An older script refuses them as unknown rules.
+	AtEndOnly      StartRule = "end_only"
+	ChapterEndOnly StartRule = "chapter_end_only"
 )
 
 // RecordOptions is what RecordStart is asked besides the track.
@@ -155,7 +159,7 @@ func (a *Actions) RecordStart(ctx context.Context, trackGUID string, opts Record
 	args := []string{trackGUID}
 	if opts.Start != StartHere {
 		args = append(args, string(opts.Start))
-		if opts.Start == ChapterEnd {
+		if opts.Start == ChapterEnd || opts.Start == ChapterEndOnly {
 			args = append(args, opts.Folder)
 			if list := notVoiceList(opts.NotVoice); list != "" {
 				args = append(args, list)

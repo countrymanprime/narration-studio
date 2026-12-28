@@ -1,10 +1,11 @@
 import { createContext, type AnchorHTMLAttributes, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useHref, useNavigate, type NavigateOptions } from 'react-router-dom';
+import { overlay } from '../../overlay/overlayService';
 import type { DraftLabel, HeldDraft } from './draftSentence';
 
 // The registry of drafts: text a page holds that is not saved yet and that leaving the page, or switching what the editor shows, would drop (#3400). A
 // holder joins with `useUnsavedDraft`; the app shell asks `useUnsavedDrafts` whether anything is held before every exit (the nav, Back and Forward, the
-// jump menu, Switch project) and puts one question to the narrator ("Save & continue", "Discard & continue", "Cancel"). A move inside a page that
+// jump menu, Switch project) and puts one question to the narrator ("Save & continue", "Discard & continue", "Keep editing"). A move inside a page that
 // would unmount or replace a holder (another Settings category, another entry, Close on the credits editor) goes through `useGuardedAction`, and a
 // link that leaves the page through `useGuardedNavigate`, so both ask the same question. Settings' own fields keep their separate registry
 // (`SettingsFormsProvider`), because they save as a form; this one is for every other editor with a Save of its own.
@@ -67,11 +68,58 @@ export type UnsavedDraft = DraftLabel & {
   onAsk?: () => void;
   /** The question has closed and this draft is still held: an editor that closed for it, and could not save, shows itself again here. */
   onStay?: () => void;
+  /**
+   * Ctrl+S (#4617): saves what the editor holds and leaves it as it is (open, with its cursor), saying nothing itself. Only for an editor whose Save stores what
+   * was typed, never one that sends or starts something.
+   */
+  saveStaying?: () => Promise<StayingSave>;
+  /** What Ctrl+S says of a draft it does not save ("Your reply is not sent yet."); absent, "Not saved yet: <brief label>." */
+  notYet?: string;
+  /** Why the last `save` answered false, in the editor's own words ("Give this entry a name."), for the question's message (#4634). */
+  whyNot?: () => string | undefined;
   /** Drops the draft. The page is about to go, so this only has to settle what must not outlive it. */
   discard: () => void;
 };
 
-type Registry = {
+/** What a form's Ctrl+S save came to: how the message names it, whether more has been typed since it was sent (`since`, asked each time the message is said), and why it was not saved ("it needs a name."). */
+/** `partly`: the form itself was saved and something beside it was not, which `problem` names ("a cue’s speaker was not: …"). */
+export type StayingSave = { name: string; problem?: string; partly?: true; since?: () => boolean };
+/** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
+export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
+
+/** Text kept for something not on screen: what it is called, the way back to it, and the editor's own record of it. */
+type KeptText = {
+  name: string;
+  open: () => void;
+  text: unknown;
+  /** A Proof decision note (#4810): the question counts these rather than naming them. */ kind?: 'note';
+};
+
+/** The topic of the message that says a save failed and offers the text back: it goes when the kept text is put back, saved or dropped. */
+export const keptTopic = (key: string) => `kept-text:${key}`;
+
+/** Where text whose save failed after its editor had gone is held (#4540), outside every page, until an editor takes it back. */
+type Kept = {
+  /** The key of `id` in the project open now; taken when the save is sent, so a late answer lands in the project it was typed in. */
+  keyFor: (id: string) => string;
+  /** How many saves of this key have landed; taken when a save is sent, so a failure that answers after a later save keeps nothing. */
+  savedCount: (key: string) => number;
+  keep: (key: string, entry: KeptText, since: number) => void;
+  kept: (key: string) => KeptText | undefined;
+  /** Everything kept in the project open now, in the order it was, for the question before it would be lost. */
+  keptAll: () => readonly KeptText[];
+  keptKeys: () => readonly string[];
+  /** The narrator chose to lose these, the ones a question named; anything kept since stays. */
+  dropKept: (named: readonly KeptText[]) => void;
+  /** The editor has taken the text back. `stillNews`: it landed in an editor already open, so the message that says why stays up. */
+  forget: (key: string, stillNews?: boolean) => void;
+  /** A save of this key landed: what was kept for it is older than what is saved. */
+  saved: (key: string) => void;
+  setProject: (folder: string) => void;
+};
+
+type Registry = Kept & {
+  saveStaying: () => StayingSaves;
   /** What is held right now, read from the editors themselves and not from the last render: an edit committed a moment ago (a box that saves on blur) counts. */
   heldNow: () => readonly HeldDraft[];
   join: (id: string, draft: () => UnsavedDraft) => void;
@@ -113,7 +161,7 @@ export type AskOptions = {
   settled?: boolean;
   /** What the change is, for the question's "before …?" when the narrator is not leaving. */
   before?: string;
-  /** Runs when the narrator answers Cancel (or Keep editing): the change did not happen, so whatever showed it should show what it was. */
+  /** Runs when the narrator answers Keep editing: the change did not happen, so whatever showed it should show what it was. */
   onCancel?: () => void;
 };
 type Shell = {
@@ -129,6 +177,58 @@ const toHeld = ({ label, brief, kind, many, needs, save }: UnsavedDraft): HeldDr
 
 const DraftsContext = createContext<Registry | undefined>(undefined);
 
+// The kept text itself: one store for the session, outside the React tree, so it holds across pages and for an editor drawn without the provider.
+const keptTexts = new Map<string, KeptText>();
+const keptCounts = new Map<string, number>();
+let keptProject = '';
+
+/** Forgets all kept text: for tests. */
+export function forgetKeptText(): void {
+  keptTexts.clear();
+  keptCounts.clear();
+  keptProject = '';
+}
+
+/** `changed` runs when what is kept comes or goes. New text under a key already kept is stored quietly, so a box can keep what is typed on every keystroke. */
+function keptStore(changed: () => void): Kept {
+  const here = () => [...keptTexts].filter(([key]) => key.startsWith(`${keptProject}\n`));
+  const remove = (key: string) => {
+    if (keptTexts.delete(key)) changed();
+  };
+  return {
+    keyFor: (id) => `${keptProject}\n${id}`,
+    savedCount: (key) => keptCounts.get(key) ?? 0,
+    keep: (key, entry, since) => {
+      if ((keptCounts.get(key) ?? 0) !== since) return;
+      const had = keptTexts.has(key);
+      keptTexts.set(key, entry);
+      if (!had) changed();
+    },
+    kept: (key) => keptTexts.get(key),
+    keptAll: () => here().map(([, entry]) => entry),
+    keptKeys: () => here().map(([key]) => key),
+    dropKept: (named) => {
+      for (const [key, entry] of keptTexts) {
+        if (!named.includes(entry)) continue;
+        overlay.dismissTopic(keptTopic(key));
+        remove(key);
+      }
+    },
+    forget: (key, stillNews) => {
+      if (!stillNews) overlay.dismissTopic(keptTopic(key));
+      remove(key);
+    },
+    saved: (key) => {
+      keptCounts.set(key, (keptCounts.get(key) ?? 0) + 1);
+      overlay.dismissTopic(keptTopic(key));
+      remove(key);
+    },
+    setProject: (folder) => {
+      keptProject = folder;
+    },
+  };
+}
+
 /** Mounted once, above the routes. */
 export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   // Each entry reads the editor's latest props (see `useUnsavedDraft`), so `dirty` is as of its last render and not of the last effect.
@@ -139,6 +239,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const saving = useRef<Promise<SaveResult> | null>(null);
   // Bumped on every join and leave (an editor's `dirty` changing is a join), so the shell re-renders when what is held changes and a question open over it can notice.
   const [version, setVersion] = useState(0);
+  const kept = useMemo(() => keptStore(() => setVersion((current) => current + 1)), []);
   const heldNow = useCallback(
     (): HeldDraft[] =>
       [...drafts.current.values()]
@@ -166,7 +267,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
       const kept = entries.filter(([, draft]) => !draft.save).map(([, draft]) => toHeld(draft));
       // All or nothing: saving an editor can close it and a draft beside it that cannot be saved with it, so while one is held nothing is saved.
       if (kept.length > 0) return { saved: false, failed: [], kept, late: [] };
-      const failed: HeldDraft[] = [];
+      let failed: HeldDraft[] = [];
       const failedIds = new Set<string>();
       let tried = 0;
       for (const [id, draft] of entries) {
@@ -192,6 +293,13 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
         .map(([, read]) => read())
         .filter((draft) => draft.dirty)
         .map(toHeld);
+      // Asked after the settle: an editor's refusal is state, drawn a moment after its save answered.
+      failed = failed.map((held, index) => ({
+        ...held,
+        why: drafts.current
+          .get([...failedIds][index]!)?.()
+          .whyNot?.(),
+      }));
       return { saved: failed.length === 0, failed, kept, late };
     })();
     let gaveUp = false;
@@ -223,6 +331,13 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const stayed = useCallback(() => {
     for (const draft of dirtyNow()) draft.onStay?.();
   }, [dirtyNow]);
+  const saveStaying = useCallback((): StayingSaves => {
+    const held = dirtyNow();
+    return {
+      saves: held.flatMap((draft) => (draft.saveStaying ? [draft.saveStaying()] : [])),
+      notYet: held.filter((draft) => !draft.saveStaying).map((draft) => draft.notYet ?? `Not saved yet: ${draft.brief ?? draft.label}.`),
+    };
+  }, [dirtyNow]);
   const discard = useCallback((): DiscardResult => {
     discards.current += 1;
     const failed: HeldDraft[] = [];
@@ -245,8 +360,8 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
   const value = useMemo(
-    () => ({ heldNow, join, leave, save, asked, stayed, discard, setShell, ask, go, version }),
-    [version, heldNow, join, leave, save, asked, stayed, discard, setShell, ask, go],
+    () => ({ ...kept, heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go, version }),
+    [version, kept, heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go],
   );
   return <DraftsContext.Provider value={value}>{children}</DraftsContext.Provider>;
 }
@@ -273,6 +388,7 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
       save: latest.current.save ? () => latest.current.save?.() ?? Promise.resolve(false) : undefined,
       onAsk: () => latest.current.onAsk?.(),
       onStay: () => latest.current.onStay?.(),
+      saveStaying: latest.current.saveStaying ? () => latest.current.saveStaying?.() ?? Promise.reject(new Error('The form closed.')) : undefined,
       discard: () => latest.current.discard(),
     }));
     // `many` is a function the editor makes anew on every render: it is read through `latest`, and is not a reason to join again.
@@ -284,15 +400,18 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
 }
 
 /** For the app shell: what is held now, the one Save and the one Discard that reach every holder, and the hooks it plugs its guarded moves into. */
-export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
+export function useUnsavedDrafts(): Pick<Registry, keyof Kept | 'go' | 'heldNow' | 'save' | 'saveStaying' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
   const registry = useContext(DraftsContext);
   return useMemo(
     () =>
       registry ?? {
+        ...keptStore(() => {}),
+        go: () => false,
         heldNow: () => [],
         save: async () => ({ saved: true, failed: [], kept: [], late: [] }),
         asked: () => {},
         stayed: () => {},
+        saveStaying: () => ({ saves: [], notYet: [] }),
         discard: () => ({ failed: [] }),
         setShell: () => {},
       },

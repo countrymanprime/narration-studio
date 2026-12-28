@@ -262,7 +262,7 @@ export const settingsDrivers: Record<string, Driver> = {
     const path = page.getByLabel('REAPER program', { exact: true });
     await path.fill('C:\\Program Files\\REAPER\\notes.txt');
     await path.press('Enter');
-    await page.getByText('This is not the path to reaper.exe.', { exact: false }).waitFor();
+    await alerts(page).filter({ hasText: 'This is not the path to reaper.exe.' }).waitFor();
     await showSettingsRow(page, 'daw.reaperPath');
   },
 
@@ -279,7 +279,7 @@ export const settingsDrivers: Record<string, Driver> = {
   'speech-advanced': async (page) => {
     await openSettings(page, 'Speech to text');
     await openAdvanced(page);
-    await page.getByLabel('Coverage chunk length (all projects)', { exact: true }).waitFor();
+    await page.getByLabel('Recording check piece length (all projects)', { exact: true }).waitFor();
   },
   // The Recording check rows sit below the fold of 'speech-advanced', so the Coverage chunk length row is captured on its own.
   'speech-odd-chunk-values': async (page) => {
@@ -297,7 +297,7 @@ export const settingsDrivers: Record<string, Driver> = {
   'speech-coverage-chunk': async (page) => {
     await openSettings(page, 'Speech to text');
     await openAdvanced(page);
-    await page.getByLabel('Coverage chunk length (all projects)', { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByLabel('Recording check piece length (all projects)', { exact: true }).scrollIntoViewIfNeeded();
   },
   'speech-model-offer': async (page) => {
     // Booted without the downloads installed, so the model the row names is not on this computer and the row offers it.
@@ -376,7 +376,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-remove-confirm': async (page) => {
     await openModels(page);
-    // An asset no setting is stuck on: Small is the only Whisper model, so its Remove is off (models-remove-refused).
+    // An asset no setting is stuck on: Small is the only transcription model, so its Remove is off (models-remove-refused).
     await page
       .locator('[data-asset^="dictionary/"]')
       .getByRole('button', { name: /^Remove / })
@@ -424,7 +424,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-error': async (page) => {
     await openSettings(page, 'Models & downloads', '?mockAssetsList=fails');
-    await page.getByText('The list of models could not be read.').waitFor();
+    await alerts(page).filter({ hasText: 'The list of models could not be read:' }).waitFor();
   },
 
   // ---- Delivery
@@ -522,14 +522,17 @@ export const settingsDrivers: Record<string, Driver> = {
     await openCreditsEditor(page);
     await page.getByRole('combobox', { name: 'Sample ends in' }).selectOption({ label: 'Chapter 12: Alice’s Evidence' });
     await page.getByRole('button', { name: 'Save sample' }).click();
-    await page.getByText(/at most 5 minutes/).waitFor();
+    await page
+      .locator('[data-toast-stack]')
+      .getByText(/at most 5 minutes/)
+      .waitFor();
     await page.getByRole('button', { name: 'Save sample' }).scrollIntoViewIfNeeded();
   },
   'project-data-confirm': async (page) => {
     await openSettings(page, 'Project');
     await openAdvanced(page);
     await page.getByRole('button', { name: 'Clear derived data…' }).click();
-    await confirmDialog(page, 'Clear derived project data?').waitFor();
+    await confirmDialog(page, 'Clear this project’s data?').waitFor();
   },
 
   // ---- Appearance & keys
@@ -723,7 +726,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'about-check-failed': async (page) => {
     await openUpdates(page, 'failed');
-    await page.getByText('Could not reach GitHub to check for updates.').waitFor();
+    await alerts(page).filter({ hasText: 'Could not reach GitHub to check for updates.' }).waitFor();
   },
 
   // ---- Settings only one page reads, in their categories
@@ -851,8 +854,7 @@ export const settingsDrivers: Record<string, Driver> = {
   'save-failed': async (page) => {
     await openSettings(page, 'App & updates', '?mockSettings=save-fails');
     await page.getByRole('switch', { name: /Tell me when a long task finishes/ }).click();
-    await page.getByText('Changes cannot be saved right now.').waitFor();
-    await page.locator('[data-row="app.notify"]').getByText('The settings file is read-only.').waitFor();
+    await alerts(page).filter({ hasText: 'The settings file is read-only.' }).waitFor();
   },
   override: async (page) => {
     await openSettings(page, 'Project');

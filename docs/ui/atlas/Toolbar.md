@@ -18,3 +18,6 @@ Storybook title: `Primitives/Toolbar`. Source: `src/components/primitives/Toolba
 
 - `src/components/booth/CompanionShell.tsx`
 - `src/components/engine/DawToolsMenu.tsx`
+- `src/components/script/page/tools/select/KindMenu.tsx`
+- `src/components/script/page/tools/select/MarkMenu.tsx`
+- `src/components/script/page/tools/select/SelectionTool.tsx`

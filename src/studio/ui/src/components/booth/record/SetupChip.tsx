@@ -1,3 +1,4 @@
+import { uncheckedSentence, type Unchecked } from '../../chapterTracks/chapterLink';
 import type { DawCapabilities, DawChoice, DawProjectState } from '../../../api/contracts/daw';
 import { recordsInApp } from '../../../studio/dawNames';
 import { destinationFor } from '../../engine/destination';
@@ -67,7 +68,8 @@ const PROBLEMS: Record<Exclude<SetupProblem, 'no_track' | 'several_tracks' | 'tr
   not_armed: { words: 'not armed', sentence: () => 'no track is armed to record on' },
 };
 /** A problem's words and sentence: the two about the chapter's link name what it is linked to from the project's layout. */
-const problemOf = (issue: SetupProblem, dest: ReturnType<typeof destinationFor>) => {
+const problemOf = (issue: SetupProblem, dest: ReturnType<typeof destinationFor>, unchecked: Unchecked | null) => {
+  if (issue === 'track_missing' && unchecked) return { words: unchecked.label.toLowerCase(), sentence: () => uncheckedSentence(unchecked, dest.noun) };
   if (issue === 'no_track') return { words: dest.chipNoTrack.words, sentence: () => dest.chipNoTrack.sentence };
   if (issue === 'several_tracks') return { words: dest.chipSeveral.words, sentence: () => dest.chipSeveral.sentence };
   if (issue === 'track_missing') return { words: dest.chipMissing.words, sentence: () => dest.chipMissing.sentence };
@@ -92,6 +94,7 @@ export function SetupChip({
   toolFacts,
   otherProject = false,
   problem,
+  unchecked = null,
   notFollowed,
 }: {
   capabilities: DawCapabilities;
@@ -105,6 +108,8 @@ export function SetupChip({
   otherProject?: boolean;
   /** What the Booth knows is wrong with the setup beyond the DAW choice's own state (see `SetupProblem`): connected, or so it reads, but Record will not start. */
   problem?: SetupProblem;
+  /** With `track_missing`: why the track cannot be called gone (`uncheckedList`). */
+  unchecked?: Unchecked | null;
   /** With `recording_elsewhere`: why the take is not followed, in the tooltip. */
   notFollowed?: NotFollowedWhy | null;
 }) {
@@ -132,7 +137,19 @@ export function SetupChip({
   const issue = standalone ? undefined : problem;
   const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : reachable);
   // A project with a link of its own wears the tone the header gives that link's state (kinds/statusTone), unless something else is wrong with the setup.
-  const tone = otherProject || issue ? 'warning' : toolFacts ? linkTone(toolFacts.status) : !ready ? 'warning' : standalone ? 'neutral' : 'success';
+  // A first read still out is not a fault: nothing is wrong yet (#3416).
+  const tone =
+    !otherProject && issue === 'track_missing' && unchecked?.muted
+      ? 'neutral'
+      : otherProject || issue
+        ? 'warning'
+        : toolFacts
+          ? linkTone(toolFacts.status)
+          : !ready
+            ? 'warning'
+            : standalone
+              ? 'neutral'
+              : 'success';
   const detail =
     choice && !byTool
       ? choiceDetail(choice)
@@ -167,12 +184,13 @@ export function SetupChip({
             : otherProjectOpen
               ? OTHER_PROJECT
               : '';
-  const stateWords = otherProject ? OTHER_PROJECT : dawShort || (issue ? problemOf(issue, dest).words : '');
+  const stateWords = otherProject ? OTHER_PROJECT : dawShort || (issue ? problemOf(issue, dest, unchecked).words : '');
+  const wordsMayGo = !otherProject && !dawShort && issue === 'recording_elsewhere';
   const state = stateWords ? `, ${stateWords}` : '';
   const problemText = otherProject
     ? ` · ${name} has a different project open`
     : !dawShort && issue
-      ? ` · ${issue === 'recording_elsewhere' && notFollowed ? NOT_FOLLOWED(notFollowed, name) : problemOf(issue, dest).sentence(name)}`
+      ? ` · ${issue === 'recording_elsewhere' && notFollowed ? NOT_FOLLOWED(notFollowed, name) : problemOf(issue, dest, unchecked).sentence(name)}`
       : '';
   const tooltip = `${noProject ? `${name} not linked` : detail}${problemText}${unsaved ? ` · ${UNSAVED}` : ''}`;
   const aria = `Recording setup: ${name}${state}${unsaved ? `, ${UNSAVED}` : ''}`;
@@ -180,7 +198,19 @@ export function SetupChip({
   const destination = standalone ? 'recording-settings' : 'engine-panel';
   return (
     <EngineChipButton destination={destination} tooltip={tooltip} tone={tone} label={aria}>
-      {stateWords ? `${name} · ${stateWords}` : name}
+      {/* A take runs somewhere else: the bar's REC pill says who records, so at the narrowest the chip is the name alone and leaves the bar's room to the
+          chapter's name, which is cut only after that (#4897; the picker's sizing is what keeps the one row). The words stay in the hint and the accessible name. */}
+      {wordsMayGo ? (
+        // One flex item of the chip, so its gap does not fall between the name and the words.
+        <span>
+          {name}
+          <span className="max-[1180px]:hidden">{` · ${stateWords}`}</span>
+        </span>
+      ) : stateWords ? (
+        `${name} · ${stateWords}`
+      ) : (
+        name
+      )}
     </EngineChipButton>
   );
 }

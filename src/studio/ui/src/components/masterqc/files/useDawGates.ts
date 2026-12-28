@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
@@ -12,8 +12,8 @@ export type DawGates = {
   recheck: Gate;
   /** Set when the last read of the DAW's capabilities failed: the gates are shut with this sentence and say so, not "Checking". */
   readProblem?: string;
-  /** Reads the capabilities again (the visible Check again). */
-  checkAgain: () => void;
+  /** Reads the capabilities again (the visible Check again), and settles once they have answered. */
+  checkAgain: () => Promise<void>;
 };
 
 const CHECKING = 'Checking what the DAW can do…';
@@ -44,37 +44,34 @@ export function useDawGates(): DawGates {
   const daw = usePort('daw');
   const [capabilities, setCapabilities] = useState<DawCapabilities>();
   const [readProblem, setReadProblem] = useState<string>();
+  // The newest read (or the DAW's own report) is the one shown; a read that comes after it, or after the page has gone, says nothing.
+  const newest = useRef(0);
   const read = useCallback(() => {
-    let current = true;
-    daw.capabilities().then(
+    const mine = ++newest.current;
+    return daw.capabilities().then(
       (found) => {
-        if (!current) return;
+        if (mine !== newest.current) return;
         setCapabilities(found);
         setReadProblem(undefined);
       },
       (error: unknown) => {
-        if (!current) return;
+        if (mine !== newest.current) return;
         setCapabilities(undefined);
         setReadProblem(`Can't tell what your DAW can do right now: ${apiErrorMessage(error)}`);
       },
     );
-    return () => {
-      current = false;
-    };
   }, [daw]);
   useEffect(() => {
-    let stop = read();
-    const again = () => {
-      stop();
-      stop = read();
-    };
+    void read();
+    const again = () => void read();
     window.addEventListener('focus', again);
     const unsubscribe = daw.subscribeCapabilities?.((next) => {
+      newest.current += 1;
       setCapabilities(next);
       setReadProblem(undefined);
     });
     return () => {
-      stop();
+      newest.current += 1;
       window.removeEventListener('focus', again);
       unsubscribe?.();
     };
@@ -86,6 +83,6 @@ export function useDawGates(): DawGates {
     play: unreadable(gateOf(capabilities, PLAY)),
     recheck: unreadable(gateOf(capabilities, RECHECK)),
     readProblem,
-    checkAgain: () => void read(),
+    checkAgain: read,
   };
 }

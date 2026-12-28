@@ -109,7 +109,7 @@ func TestNothingAsksWithoutAManuscriptOrOnceEveryTokenResolves(t *testing.T) {
 	}
 
 	host := hostWithImportedBook(t)
-	raw, err := host.CreditsSetupSave(map[string]string{"title": "After the Applause", "author": "Adrian Crow", "narrator": "Ada Finch"})
+	raw, err := host.CreditsSetupSave(map[string]string{"title": "After the Applause", "author": "Adrian Crow", "narrator": "Ada Finch"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +124,11 @@ func TestNothingAsksWithoutAManuscriptOrOnceEveryTokenResolves(t *testing.T) {
 
 func TestTheSetupSaveOnlyFillsEmptyValues(t *testing.T) {
 	host := hostWithImportedBook(t)
-	if _, err := host.CreditsSaveProjectValues("My Own Title", "", "", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("My Own Title", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := host.CreditsSetupSave(map[string]string{"title": "After the Applause", "author": "Adrian Crow"}); err != nil {
+	if _, err := host.CreditsSetupSave(map[string]string{"title": "After the Applause", "author": "Adrian Crow"}, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,7 +139,7 @@ func TestTheSetupSaveOnlyFillsEmptyValues(t *testing.T) {
 	if manifest.Credits.Title != "My Own Title" || manifest.Credits.Author != "Adrian Crow" {
 		t.Fatalf("credits = %+v", manifest.Credits)
 	}
-	if _, err := host.CreditsSetupSave(map[string]string{"isbn": "x"}); err == nil {
+	if _, err := host.CreditsSetupSave(map[string]string{"isbn": "x"}, true); err == nil {
 		t.Fatal("an unknown field was saved")
 	}
 }

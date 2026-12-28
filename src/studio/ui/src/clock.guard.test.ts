@@ -58,27 +58,41 @@ describe('one clock for every duration', () => {
   });
 });
 
+// #3696: a range of positions is written by `clockRange` and nowhere else, so it never reads "A–B" on one screen and "A to B" on another.
+const HAND_RANGE = /\b(?:clock|clockTenths|noteTime|at)\((?:[^()]|\([^()]*\))*\)\}?\s*(?:–|—| to )\s*\$?\{?(?:clock|clockTenths|noteTime|at)\(/;
+
+describe('one way to write a range of positions', () => {
+  it.each(['{clock(a)}–{clock(b)}', '`${clock(a, { full: true })} to ${clock(b, { full: true })}`', '{at(win.start)}–{at(end)}'])('sees %s', (code) =>
+    expect(HAND_RANGE.test(code)).toBe(true),
+  );
+  it('has no file writing its own range', () => {
+    const own = [...sources(SRC)]
+      .map((path) => relative(SRC, path).split(sep).join('/'))
+      .filter((file) => file !== 'clock.ts' && !file.startsWith('api/mock') && HAND_RANGE.test(readFileSync(join(SRC, file), 'utf8')));
+    expect(own).toEqual([]);
+  });
+});
+
 // #3443 (owner, 2026-11-16): every POSITION (a point or range in the recording) on Editing and Proof is written in the full hh:mm:ss.fff form, and no other screen uses
-// it, so the same cursor or selection never reads two ways on one screen. A `clock(` call under components/editing or components/proof is either `full: true` or a duration
+// it, so the same cursor or selection never reads two ways on one screen. A `clock(` or `clockRange(` call under components/editing or components/proof is either `full: true` or a duration
 // (a length, an estimate, an elapsed time), and each such CALL is on the list below, by its text, with what it measures: a new floored clock(position) in a file that
 // already has a duration is a new call and fails here. A stale entry fails, so the list only shrinks. `clockTenths` (a fine reading with tenths) is not used there at all.
 const FINE = /^components\/(editing|proof)\//;
 const DURATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'components/editing/backups/BackupsInspector.tsx': { 'clock(total)': "the chapter's whole length beside a backup's span" },
-  'components/editing/bar/SelectionBar.tsx': { 'clock(end)': "the chapter's length after the transport position" },
-  'components/editing/takes/TakeLines.tsx': { 'clock(take.sourceLength)': "a take's source length" },
+  'components/editing/takes/TakeLines.tsx': {
+    'clock(take.sourceLength)': "a take's source length",
+    'clock(played.of)': 'the length of what plays of a take',
+    'clock(played.seconds) x2': "the elapsed time of a take's play",
+  },
   'components/editing/range/replace/ReplaceDialog.tsx': {
     'clock(f.length)': 'the length of their file',
     'clock(length)': "the length of their file, in the waveform's name",
   },
-  'components/proof/PreviewPanel.tsx': {
-    'clock(candidate.estimatedSeconds) x2': 'an estimated length of a preview',
-    'clock(pinned.candidate.estimatedSeconds)': 'the same estimate, pinned',
-  },
+  'components/proof/spot/SpotTakes.tsx': { 'clock(take.sourceLength)': "a take's source length" },
   'components/proof/CompareRun.tsx': { 'clock(state.elapsed) x2': 'the elapsed time of a comparison' },
   'components/proof/checkcard/cardSelectors.ts': {
     'clock(seconds)': 'the recorded length',
-    'clock(Math.round((wordCount / WPH) * 3600))': "the script's estimate",
+    'clock(Math.round((wordCount / wph) * 3600))': "the script's estimate",
   },
   'components/proof/deliveryFindingFormat.ts': { 'clock(value)': "a file's duration in a delivery finding" },
 };
@@ -88,7 +102,7 @@ const code = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '')
 function clockCalls(text: string): string[] {
   const calls: string[] = [];
   text = code(text);
-  for (const match of text.matchAll(/(?<![\w$.])clock\s*\(/g)) {
+  for (const match of text.matchAll(/(?<![\w$.])clock(?:Range|RangeShown)?\s*\(/g)) {
     const at = match.index;
     let depth = 0;
     let end = at + match[0].length - 1;

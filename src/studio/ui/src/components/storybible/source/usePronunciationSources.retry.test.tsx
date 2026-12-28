@@ -32,7 +32,7 @@ describe('a failed read of the pronunciation sources', () => {
 
   it("is an error toast with Retry on a name's row, which reads the list again", async () => {
     const api = createMockApi();
-    const read = vi.spyOn(api, 'pronunciationSources').mockRejectedValueOnce(new Error('the sources did not answer'));
+    const read = vi.spyOn(api, 'pronunciationSources').mockRejectedValue(new Error('the sources did not answer'));
     const toast = vi.spyOn(overlay, 'toast');
     function Row() {
       const sources = usePronunciationSources();
@@ -40,6 +40,7 @@ describe('a failed read of the pronunciation sources', () => {
         <NamePronunciation
           entityId="alice"
           row={{ name: 'Alice', pronunciation: { ipa: '', source: '', confidence: '' } }}
+          primary
           editing
           sources={sources}
           reload={async () => undefined}
@@ -63,5 +64,13 @@ describe('a failed read of the pronunciation sources', () => {
     act(() => options!.action!.onAction());
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByLabelText('How I say Alice')).toBeTruthy());
+    // The row keeps the way to read again once the message has gone (#3850).
+    read.mockRestore();
+    const again = screen.getByRole('button', { name: 'Read the dictionaries again' });
+    again.focus();
+    act(() => again.click());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Read the dictionaries again' })).toBeNull());
+    // The keyboard stays in the row, on the source (#4045).
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Pronunciation source for Alice/ })));
   });
 });

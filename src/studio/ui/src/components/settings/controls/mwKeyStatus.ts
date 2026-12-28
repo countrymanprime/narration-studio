@@ -24,21 +24,23 @@ export function useNetwork(): boolean {
 }
 
 /** The key's status as the host reports it (never the key itself), read again when another body saves or removes it. `undefined` until read, or when it cannot be. */
-export function useMwKeyStatus(): { status: PronunciationOnlineKeyStatus | undefined; error: string | undefined; reload: () => void } {
+export function useMwKeyStatus(): { status: PronunciationOnlineKeyStatus | undefined; error: string | undefined; reload: () => Promise<void> } {
   const port = usePort('pronunciationOnline');
   const [status, setStatus] = useState<PronunciationOnlineKeyStatus>();
   const [error, setError] = useState<string>();
-  const reload = useCallback(() => {
-    port.pronunciationOnlineKeyStatus().then(
-      (next) => {
-        setStatus(next);
-        setError(undefined);
-      },
-      (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
-    );
-  }, [port]);
+  const reload = useCallback(
+    () =>
+      port.pronunciationOnlineKeyStatus().then(
+        (next) => {
+          setStatus(next);
+          setError(undefined);
+        },
+        (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
+      ),
+    [port],
+  );
   useEffect(() => {
-    reload();
+    void reload();
     window.addEventListener(CHANGED, reload);
     return () => window.removeEventListener(CHANGED, reload);
   }, [reload]);

@@ -125,3 +125,22 @@ describe('what it leaves to others', () => {
     expect(said).toEqual([]);
   });
 });
+
+describe('a selection a drag made, and the handle keys after it (#3696)', () => {
+  const select = (to: number, drag: boolean) =>
+    act(() => page.dispatch({ type: 'selectSpan', span: { start: 0, end: 1 }, anchor: words[0]!.key, head: words[to]!.key, drag }));
+
+  it('is silent for the drag and for a nudge inside the same words, and says words that changed however fast the keys repeat', () => {
+    select(1, true);
+    settle();
+    select(1, false);
+    settle();
+    expect(said).toEqual([]);
+    select(3, false);
+    act(() => void vi.advanceTimersByTime(ANNOUNCE_SETTLE_MS / 5));
+    select(3, false);
+    settle();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^4 words selected/);
+  });
+});

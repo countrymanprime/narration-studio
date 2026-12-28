@@ -100,13 +100,15 @@ async function stopAndLeave(page: Page): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
 }
 const STILL_OPEN = /Quit and reopen the app/;
+/** The header's mark for a session no page owns (#4533): it replaced the sentence that used to follow the narrator. */
+const micMark = (page: Page) => page.locator('header').getByRole('button', { name: 'Microphone on' });
 
-test('leaving with "Stop and leave" while every stop is refused says on the next page that the microphone may be open', async ({ page }) => {
+test('leaving with "Stop and leave" while every stop is refused shows the microphone mark on the next page', async ({ page }) => {
   await openBooth(page, 99);
   await recordThenStop(page);
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await stopAndLeave(page);
-  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 10_000 });
+  await expect(micMark(page)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 });
 
@@ -141,10 +143,10 @@ async function stopTakeAndLeave(page: Page): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 10_000 });
 }
 
-test('leaving mid-take with "Stop and leave" while every listening stop is refused says it on the next page', async ({ page }) => {
+test('leaving mid-take with "Stop and leave" while every listening stop is refused shows the microphone mark', async ({ page }) => {
   await openBooth(page, 99);
   await stopTakeAndLeave(page);
-  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 15_000 });
+  await expect(micMark(page)).toBeVisible({ timeout: 15_000 });
 });
 
 test('leaving mid-take with "Stop and leave" when the listening stop is taken says nothing', async ({ page }) => {
@@ -222,7 +224,7 @@ test('a leave retry is not sent once the narrator is back and a take joined the 
   expect(await stops(page)).toBe(3);
 });
 
-test('after a "Stop and leave" the DAW refused and "Keep recording", ending the take and leaving still says the microphone may be open', async ({ page }) => {
+test('after a "Stop and leave" the DAW refused and "Keep recording", ending the take and leaving shows the microphone mark', async ({ page }) => {
   await openBooth(page, 99);
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible({ timeout: 8000 });
@@ -249,7 +251,7 @@ test('after a "Stop and leave" the DAW refused and "Keep recording", ending the 
     .first()
     .click();
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
-  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 15_000 });
+  await expect(micMark(page)).toBeVisible({ timeout: 15_000 });
 });
 
 test('Ctrl+Alt+C to the Companion with the sentence up tries the stop once more, and says it only if that is refused too', async ({ page }) => {
@@ -264,7 +266,7 @@ test('Ctrl+Alt+C to the Companion with the sentence up tries the stop once more,
 });
 
 for (const how of ['refused', 'hung'] as const) {
-  test(`leaving with the jump menu while a Retry that the host ${how === 'refused' ? 'refuses again' : 'never answers'} is out says the microphone may be open`, async ({
+  test(`leaving with the jump menu while a Retry that the host ${how === 'refused' ? 'refuses again' : 'never answers'} is out shows the microphone mark`, async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -280,6 +282,6 @@ for (const how of ['refused', 'hung'] as const) {
       .first()
       .click();
     await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
-    await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 60_000 });
+    await expect(micMark(page)).toBeVisible({ timeout: 60_000 });
   });
 }

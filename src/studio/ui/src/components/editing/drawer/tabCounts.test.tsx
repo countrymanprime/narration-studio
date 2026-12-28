@@ -41,6 +41,13 @@ describe('the counts the drawer tabs wear', () => {
     mount(true, FINDINGS, [backup('a', '5'), backup('b', '6'), backup('c', '5')]);
     await waitFor(() => expect(screen.getByTestId('c').textContent).toBe(`${proposalTotal(FINDINGS)}/2`));
   });
+  it('wears no backups count after a failed read: not read is not none', async () => {
+    const { daw } = mount(true);
+    daw.backups.mockRejectedValue(new Error('The file is locked.'));
+    // The first read may have answered already; a change makes the tab read again.
+    notifyCleanupChanged();
+    await waitFor(() => expect(screen.getByTestId('c').textContent).toBe(`${proposalTotal(FINDINGS)}/null`));
+  });
   it('does not ask the DAW for backups where it keeps none', async () => {
     const { daw } = mount(false);
     await waitFor(() => expect(screen.getByTestId('c').textContent).toBe(`${proposalTotal(FINDINGS)}/0`));

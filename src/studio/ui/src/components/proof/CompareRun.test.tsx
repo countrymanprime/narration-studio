@@ -53,6 +53,75 @@ describe('CompareRun actions that answer late or fail', () => {
   });
 });
 
+describe('CompareRun second presses (#3318)', () => {
+  const props = {
+    chapterTitle: 'Chapter 1',
+    notify: vi.fn(),
+    dawFileLinked: true,
+    reviewingLast: false,
+    onReviewLast: vi.fn(),
+    onCloseLast: vi.fn(),
+    foundHere: 0,
+  };
+  const exported = (phase: 'idle' | 'exporting' | 'complete', rows = WIRE_DISCREPANCIES) => ({
+    ...WIRE_TRANSCRIPT,
+    phase: 'success' as const,
+    rows,
+    markerExport: { phase, message: '', added: 0, skipped: 0 },
+  });
+
+  it.each([
+    ['Start comparison', WIRE_TRANSCRIPT],
+    ['Chapter 2', { ...WIRE_TRANSCRIPT, phase: 'need_chapter' as const, chapters: ['Chapter 1', 'Chapter 2'] }],
+  ])('%s asks the host once however often it is pressed, and says it was heard', async (name, state) => {
+    const transcriptStart = vi.fn(() => new Promise<never>(() => {}));
+    render(
+      <ApiProvider api={createMockApi({ transcriptStart })}>
+        <CompareRun {...props} state={state} />
+      </ApiProvider>,
+    );
+    const button = screen.getByRole('button', { name });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    fireEvent.click(button);
+    expect(transcriptStart).toHaveBeenCalledOnce();
+  });
+
+  it('Export asks once, and keeps the keyboard while it runs and when nothing is left to export', async () => {
+    let answer = () => {};
+    const transcriptExportMarkers = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const api = createMockApi({ transcriptExportMarkers });
+    const view = (state: ReturnType<typeof exported>) => (
+      <ApiProvider api={api}>
+        <CompareRun {...props} state={state} />
+      </ApiProvider>
+    );
+    const { rerender } = render(view(exported('idle')));
+    const button = screen.getByRole('button', { name: /^Export/ });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(transcriptExportMarkers).toHaveBeenCalledOnce();
+
+    rerender(view(exported('exporting')));
+    await act(async () => answer());
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    expect(transcriptExportMarkers).toHaveBeenCalledOnce();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+
+    rerender(view(exported('complete', [])));
+    expect(screen.getByRole('button', { name: /^Export/ })).toBe(button);
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-description')).toBe('No new markers are ready to export');
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(transcriptExportMarkers).toHaveBeenCalledOnce();
+  });
+});
+
 describe('CompareRun DAW-link gating', () => {
   it('gates Start comparison without a linked DAW file, and lets it run once linked', async () => {
     const transcriptStart = vi.fn().mockResolvedValue({ status: 'started' });
@@ -130,7 +199,7 @@ describe('CompareRun DAW-link gating', () => {
         />
       </ApiProvider>,
     );
-    expect((screen.getByRole('button', { name: /Export/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Export/ }).getAttribute('aria-disabled')).toBe('true');
     rerender(
       <ApiProvider api={createMockApi()}>
         <CompareRun
@@ -146,7 +215,7 @@ describe('CompareRun DAW-link gating', () => {
         />
       </ApiProvider>,
     );
-    expect((screen.getByRole('button', { name: /Export/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Export/ }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 
@@ -314,12 +383,12 @@ describe('CompareRun vocabulary suggestions', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Start comparison/ }));
-    await screen.findByText('Download local Whisper model?');
+    await screen.findByText('Download the transcription model?');
     fireEvent.click(screen.getByRole('button', { name: 'Download model' }));
 
     await waitFor(() => expect(whisperInstall).toHaveBeenCalledWith('small'));
     await waitFor(() => expect(transcriptStart).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText('Download local Whisper model?')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Download the transcription model?')).toBeNull());
   });
 });
 
@@ -828,6 +897,9 @@ describe('CompareRun vocabulary hints feedback', () => {
         'The saved vocabulary hints could not be loaded: the saved vocabulary hints file is not a valid list. Hints you add now will replace them.',
         'error',
         expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        expect.any(String),
       ),
     );
     expect(screen.getByText('Vocabulary hints')).toBeTruthy();
@@ -838,7 +910,14 @@ describe('CompareRun vocabulary hints feedback', () => {
     const transcriptHints = vi.fn().mockRejectedValueOnce('the saved vocabulary hints file is not a valid list').mockResolvedValue([]);
     const notify = renderHints({ transcriptHints });
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.stringContaining('could not be loaded'), 'error', expect.objectContaining({ label: 'Retry' })),
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('could not be loaded'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
     );
     notify.mock.calls.find((call) => call[1] === 'error')![2].onAction();
     await waitFor(() => expect(transcriptHints).toHaveBeenCalledTimes(2));
@@ -963,7 +1042,7 @@ describe('CompareRun starting values from Settings', () => {
         />
       </ApiProvider>,
     );
-    const group = await screen.findByRole('group', { name: 'Chunk length' });
+    const group = await screen.findByRole('group', { name: 'Piece length' });
     await waitFor(() => expect(settingsForScope).toHaveBeenCalled());
     await waitFor(() => {
       const chosen = within(group)
@@ -1036,5 +1115,32 @@ describe('CompareRun focus when the phase changes (#4513)', () => {
     block.blur();
     finish();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+// The log at Normal keeps the lines that name the model, by its new words and by the old ones an earlier log holds (#4923).
+describe('CompareRun live activity at Normal', () => {
+  it('shows the model loading line, new or old, and not an unrelated one', () => {
+    render(
+      <ApiProvider api={createMockApi()}>
+        <CompareRun
+          chapterTitle="Chapter 1"
+          state={{
+            ...WIRE_TRANSCRIPT,
+            phase: 'running',
+            logs: ["Loading the transcription model 'small'...", "Loading Whisper model 'tiny'...", 'An unrelated detail'],
+          }}
+          notify={vi.fn()}
+          dawFileLinked
+          reviewingLast={false}
+          onReviewLast={vi.fn()}
+          onCloseLast={vi.fn()}
+          foundHere={0}
+        />
+      </ApiProvider>,
+    );
+    expect(screen.getByText("Loading the transcription model 'small'...")).toBeTruthy();
+    expect(screen.getByText("Loading Whisper model 'tiny'...")).toBeTruthy();
+    expect(screen.queryByText('An unrelated detail')).toBeNull();
   });
 });

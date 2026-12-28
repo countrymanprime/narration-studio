@@ -28,7 +28,7 @@ export function chapter(id: string, overrides: Partial<ProductionChapter> = {}):
 
 /** The opening or closing credits as the overview lists them: a narration chapter with no logged time and no readiness. */
 export function creditsChapter(kind: 'opening' | 'closing', overrides: Partial<ProductionChapter> = {}): ProductionChapter {
-  return chapter(`credits-${kind}`, { title: kind === 'opening' ? 'Opening credits' : 'Closing credits', wordCount: 40, ...overrides });
+  return chapter(`credits-${kind}`, { isCredits: true, title: kind === 'opening' ? 'Opening credits' : 'Closing credits', wordCount: 40, ...overrides });
 }
 
 /** Mid-book: one chapter in each stage, with a measured recording under way. */

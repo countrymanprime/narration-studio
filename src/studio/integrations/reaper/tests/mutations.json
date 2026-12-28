@@ -330,16 +330,46 @@
     "replace": "if false then"
   },
   {
-    "name": "apply_item_gain opens an undo block even when nothing was applied",
+    "name": "set_item_gain opens an undo block even when nothing was applied",
     "file": "narration_level_normalize.lua",
     "find": "if #plan > 0 then\n    reaper.Undo_BeginBlock2(0)",
     "replace": "if true then\n    reaper.Undo_BeginBlock2(0)"
   },
   {
-    "name": "apply_item_gain applies the delta from scratch instead of onto the item's existing volume",
+    "name": "set_item_gain divides by a take turned all the way down",
     "file": "narration_level_normalize.lua",
-    "find": "local after = before * 10 ^ (change.delta_db / 20)",
-    "replace": "local after = 10 ^ (change.delta_db / 20)"
+    "find": "if take == 0 then",
+    "replace": "if false then"
+  },
+  {
+    "name": "set_item_gain counts an inverted take as a negative volume",
+    "file": "narration_level_normalize.lua",
+    "find": "take and math.abs(reaper.GetMediaItemTakeInfo_Value(take, 'D_VOL')) or 1",
+    "replace": "take and reaper.GetMediaItemTakeInfo_Value(take, 'D_VOL') or 1"
+  },
+  {
+    "name": "set_item_gain writes an item that is already there",
+    "file": "narration_level_normalize.lua",
+    "find": "> entry.volume * 1e-6 then",
+    "replace": ">= 0 then"
+  },
+  {
+    "name": "the level match acts on a take that was not measured",
+    "file": "narration_level_normalize.lua",
+    "find": "elseif row.take_text ~= '' and",
+    "replace": "elseif false and"
+  },
+  {
+    "name": "set_item_gain forgets the take's volume",
+    "file": "narration_level_normalize.lua",
+    "find": "entry.volume = 10 ^ (entry.gain_db / 20) / take",
+    "replace": "entry.volume = 10 ^ (entry.gain_db / 20)"
+  },
+  {
+    "name": "set_item_gain multiplies onto the item's volume instead of setting it",
+    "file": "narration_level_normalize.lua",
+    "find": "reaper.SetMediaItemInfo_Value(change.item, 'D_VOL', change.volume)",
+    "replace": "reaper.SetMediaItemInfo_Value(change.item, 'D_VOL', reaper.GetMediaItemInfo_Value(change.item, 'D_VOL') * change.volume)"
   },
   {
     "name": "pick_retake_lane plays a lane on a track that is not in fixed-lane mode",
@@ -1026,6 +1056,18 @@
     "replace": "  if start_rule == 'end' then\n    reaper.SetEditCurPos(track_end(find_track(guid_text) or reaper.GetTrack(0, 0)), true, false)\n  end\n  if recording() then\n    event(session_dir, 'ERROR', run_id, 'REAPER is already recording.')"
   },
   {
+    "name": "record_start end_only goes on from the last stop like end",
+    "file": "narration_transport.lua",
+    "find": "local here = not end_only and stopped_here()",
+    "replace": "local here = stopped_here()"
+  },
+  {
+    "name": "record_start chapter_end_only forgets the folder",
+    "file": "narration_transport.lua",
+    "find": "start_rule = start_rule == 'end_only' and 'end' or 'chapter_end'",
+    "replace": "start_rule = 'end'"
+  },
+  {
     "name": "record_start end uses the item start instead of its end",
     "file": "narration_transport.lua",
     "find": "reaper.GetMediaItemInfo_Value(item, 'D_POSITION') + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')",
@@ -1267,7 +1309,7 @@
   },
   {
     "name": "delete_range: the Cuts track is not muted",
-    "file": "narration_range.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then",
     "replace": "  if false then"
   },
@@ -1351,9 +1393,9 @@
   },
   {
     "name": "delete_range: a second Cuts track is added for every cut",
-    "file": "narration_range.lua",
-    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()",
-    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()"
+    "file": "narration_bridge_core.lua",
+    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()",
+    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()"
   },
   {
     "name": "delete_range: a missing call is not refused",
@@ -3192,8 +3234,8 @@
   {
     "name": "the narrator's selection and solos are never put back",
     "file": "narration_transport.lua",
-    "find": "  local left = put_back(rows)\n  if #left > 0 then\n    save_isolation(left)\n    state.recovered = false\n  else\n    os.remove(isolation_path())\n  end\n  return true",
-    "replace": "  os.remove(isolation_path())\n  return true"
+    "find": "  local left = put_back(rows)\n  if #left > 0 then\n    save_isolation(left)\n    state.recovered, state.forget_wait = false, nil\n  else\n    forget_isolation(state)\n  end\n  return true",
+    "replace": "  forget_isolation(state)\n  return true"
   },
   {
     "name": "a play with no stretch keeps the track isolated after REAPER stops",
@@ -3234,7 +3276,7 @@
   {
     "name": "the isolation file is left behind after everything is put back",
     "file": "narration_transport.lua",
-    "find": "  else\n    os.remove(isolation_path())\n  end\n  return true",
+    "find": "  else\n    forget_isolation(state)\n  end\n  return true",
     "replace": "  else\n    local _ = isolation_path()\n  end\n  return true"
   },
   {
@@ -3550,22 +3592,10 @@
     "replace": "    index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)"
   },
   {
-    "name": "delete_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_range.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "replace_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_replace.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "stack_takes' Cuts track is appended inside a folder left open at the end",
-    "file": "narration_takes.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
+    "name": "the Cuts track is appended inside a folder left open at the end",
+    "file": "narration_bridge_core.lua",
+    "find": "    track = M.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)",
+    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)"
   },
   {
     "name": "import_audio_track's track is appended inside a folder left open at the end",
@@ -4658,5 +4688,34 @@
     "file": "narration_bridge_core.lua",
     "find": "      if left then\n        left:close()\n        return false",
     "replace": "      if left then\n        left:close()\n        return true"
+  },
+  {
+    "name": "isolation: a file that cannot be removed is left listing what was put back",
+    "file": "narration_transport.lua",
+    "find": "    local out = io.open(isolation_path(), 'w')\n    if out then\n      out:close()\n    end\n    state.forget_wait",
+    "replace": "    state.forget_wait"
+  },
+  {
+    "name": "isolation: a file that cannot be removed is never tried again",
+    "file": "narration_transport.lua",
+    "find": "      if state.forget_wait <= 0 then",
+    "replace": "      if false then"
+  },
+  {"name": "own stop: a play the narrator started since is stopped", "file": "narration_transport.lua", "find": "  if only_own and not state.own_play then", "replace": "  if false then"},
+  {"name": "own stop: the app play is never forgotten when REAPER stops", "file": "narration_transport.lua", "find": "  if play_state >= 4 or (play_state == 0 and (own.seen or own.waited >= OWN_START_TICKS)) then", "replace": "  if false then"},
+  {"name": "own stop: a plain stop keeps the app play", "file": "narration_transport.lua", "find": "  state.own_play = nil\n  state.range = nil\n  if recording() then", "replace": "  state.range = nil\n  if recording() then"},
+  {"name": "own stop: a finding loop is still counted as the app play", "file": "narration_transport.lua", "find": "  core.on_playback_taken(function()\n    state.own_play = nil", "replace": "  core.on_playback_taken(function()\n    state.kept = nil"},
+  {"name": "own stop: a Compare pass is still counted as the app play", "file": "narration_range.lua", "find": "  core.playback_taken()\n  reaper.OnPlayButton()", "replace": "  reaper.OnPlayButton()"},
+  {
+    "name": "a preview never says it ended",
+    "file": "narration_media_file.lua",
+    "find": "    if position >= current.finish then\n      head(current, current.finish, true)\n",
+    "replace": "    if position >= current.finish then\n"
+  },
+  {
+    "name": "a preview's position is sent on every cycle",
+    "file": "narration_media_file.lua",
+    "find": "    if position ~= current.sent and now - current.sent_at >= HEAD_SECONDS then",
+    "replace": "    if true then"
   }
 ]

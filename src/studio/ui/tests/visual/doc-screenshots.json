@@ -74,7 +74,7 @@
     "state": "rail-pronunciation-leave-confirm",
     "viewport": "desktop",
     "docName": "script-rail-leave-confirm",
-    "caption": "Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "script",
@@ -183,6 +183,13 @@
   },
   {
     "page": "proof",
+    "state": "decision-note-leave-confirm",
+    "viewport": "desktop",
+    "docName": "proof-decision-note-leave-confirm",
+    "caption": "Proof - switching project with a note typed for a decision and not saved asks Unsaved changes, with Keep editing and Discard & continue"
+  },
+  {
+    "page": "proof",
     "state": "compare-open",
     "viewport": "desktop",
     "docName": "proof-compare-panel",
@@ -259,6 +266,20 @@
     "caption": "Import manuscript, step 2 of 2: the import options above one accordion of chapters, character suggestions and repairs, with a sample of the selected chapter below"
   },
   {
+    "page": "production",
+    "state": "import-failed-replace",
+    "viewport": "desktop",
+    "docName": "production-import-failed",
+    "caption": "A replacement that failed: the window says the manuscript was not replaced and nothing was changed, then why"
+  },
+  {
+    "page": "production",
+    "state": "import-review-overdue",
+    "viewport": "desktop",
+    "docName": "production-import-overdue",
+    "caption": "The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off"
+  },
+  {
     "page": "proof-chapter",
     "state": "compare-hints-chips",
     "viewport": "desktop",
@@ -284,7 +305,7 @@
     "state": "compare-setup-alt",
     "viewport": "desktop",
     "docName": "proof-chapter-compare-setup-alt",
-    "caption": "Proof chapter view - a different model, chunk length, and worker count selected"
+    "caption": "Proof chapter view - a different model, piece length, and number at once selected"
   },
   {
     "page": "proof-chapter",
@@ -442,6 +463,27 @@
   },
   {
     "page": "booth",
+    "state": "credits-unread",
+    "viewport": "desktop",
+    "docName": "booth-credits-unread",
+    "caption": "Booth - credits that could not be read: the panel with the reason and Retry"
+  },
+  {
+    "page": "booth",
+    "state": "names-unread",
+    "viewport": "desktop",
+    "docName": "booth-names-unread",
+    "caption": "Booth - the Story Bible's names could not be read: the text without them, a message that says why, and the button in the top bar that reads them again"
+  },
+  {
+    "page": "booth",
+    "state": "pickups-unread",
+    "viewport": "desktop",
+    "docName": "booth-pickups-unread",
+    "caption": "Booth - the pickups and the chapter's voice could not be read: the side panel and the voice control say so, and one button in the top bar reads both again"
+  },
+  {
+    "page": "booth",
     "state": "record-unlinked",
     "viewport": "desktop",
     "docName": "booth-record-unlinked",
@@ -459,7 +501,7 @@
     "state": "record-unlinked-closed",
     "viewport": "desktop",
     "docName": "booth-record-unlinked-closed",
-    "caption": "Booth - the dialog closed: the Not linked to a track chip under the text, which reopens it"
+    "caption": "Booth - the dialog closed: the Not linked to a track chip on the top bar, which reopens it"
   },
   {
     "page": "booth",
@@ -508,7 +550,7 @@
     "state": "credits-navigate-away-confirm",
     "viewport": "desktop",
     "docName": "settings-credits-leave-confirm",
-    "caption": "Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "settings",
@@ -522,7 +564,7 @@
     "state": "key-navigate-away-confirm",
     "viewport": "desktop",
     "docName": "settings-key-leave-confirm",
-    "caption": "Settings - leaving with a Merriam-Webster key pasted and not saved asks Unsaved changes, names the key, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Settings - leaving with a Merriam-Webster key pasted and not saved asks Unsaved changes, names the key, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "settings",
@@ -760,7 +802,7 @@
     "state": "models-checking",
     "viewport": "desktop",
     "docName": "settings-models-checking",
-    "caption": "Settings - Models & downloads checking the files of the Whisper model: Checking the files in its row and the check icon spinning"
+    "caption": "Settings - Models & downloads checking the files of a transcription model: Checking the files in its row and the check icon spinning"
   },
   {
     "page": "settings",
@@ -963,7 +1005,21 @@
     "state": "entry-leave-confirm",
     "viewport": "desktop",
     "docName": "storybible-entry-leave-confirm",
-    "caption": "Story Bible - leaving an entry with an edit not saved asks Unsaved changes, with Save & continue, Discard & continue and Cancel"
+    "caption": "Story Bible - leaving an entry with an edit not saved asks Unsaved changes, with Save & continue, Discard & continue and Keep editing"
+  },
+  {
+    "page": "storybible",
+    "state": "save-failed-late",
+    "viewport": "desktop",
+    "docName": "storybible-save-failed-late",
+    "caption": "Story Bible - a Save that failed after another entry was opened: the row says Not saved and the message offers Open"
+  },
+  {
+    "page": "storybible",
+    "state": "kept-leave-confirm",
+    "viewport": "desktop",
+    "docName": "storybible-kept-leave-confirm",
+    "caption": "Story Bible - switching project with text a failed Save left unsaved asks Unsaved changes, with Keep editing and Discard & continue"
   },
   {
     "page": "storybible",
@@ -1005,7 +1061,7 @@
     "state": "unsaved-take",
     "viewport": "desktop",
     "docName": "editing-unsaved-take",
-    "caption": "Editing - a chapter whose recording is still unsaved in REAPER: the note says so, with Save in REAPER and read beside Read again"
+    "caption": "Editing - a chapter whose recording is still unsaved in REAPER: the header's mark opens a dialog that says so, with Save in REAPER and read beside Read again"
   },
   {
     "page": "editing",
@@ -1649,7 +1705,7 @@
     "state": "listening-no-mic",
     "viewport": "desktop",
     "docName": "booth-no-mic",
-    "caption": "Booth with no microphone listed: the footer says the text cannot follow the voice"
+    "caption": "Booth with no microphone listed: Record options wears a dot because the text cannot follow the voice"
   },
   {
     "page": "booth",
@@ -1922,7 +1978,7 @@
     "state": "note-leave-confirm",
     "viewport": "desktop",
     "docName": "proof-note-leave-confirm",
-    "caption": "Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "proof",
@@ -1943,7 +1999,7 @@
     "state": "background-check-running",
     "viewport": "desktop",
     "docName": "background-check-running",
-    "caption": "Editing - a background check in progress at the bottom left, with Pause and Cancel"
+    "caption": "Editing - a background check in progress: its header chip opened, with Pause and Cancel"
   },
   {
     "page": "editing",

@@ -8,7 +8,8 @@ import { CompanionShell } from '../CompanionShell';
 import { ResumePrompt } from '../ResumePrompt';
 import { recordedStart } from './companionResume';
 import { useRecordedThrough } from './useRecordedThrough';
-import { UnresolvedCreditsWarning } from '../UnresolvedCreditsWarning';
+import { CreditsWarning } from '../page/CreditsWarning';
+import { creditsFixAnchor } from '../../../creditsFix';
 import { flagMarks, flagSaves, visibleFlags, withMarks } from '../readerFlags';
 import { CREDITS_LABEL, readerMarks, type ReaderMark } from '../readerModel';
 import { loadFlagVisibility } from '../readerPreferences';
@@ -34,7 +35,7 @@ type Props = {
   /** "Full app" and the double Escape: the Booth on the same chapter or credits. */
   onFullApp: () => void;
   /** The credits' unresolved-token warning's "Fill them in Settings". */
-  onFixCredits?: () => void;
+  onFixCredits?: (anchor: 'narrator' | 'credits') => void;
 };
 
 /**
@@ -107,11 +108,13 @@ export function CompanionHost({ source, projectName, entities = NO_ENTITIES, typ
         model={session.model}
         active={session.active}
         recorded={recorded}
-        recordedPending={readingRecorded || (recordedThrough !== undefined && paragraphs === undefined)}
+        // No place is looked for until the text is read: a Retry of the text then keeps the card at its one line.
+        recordedPending={readingRecorded || paragraphs === undefined}
+        textUnread={session.textError !== undefined}
         onStartWord={(word) => session.setStartWord(word)}
       />
     ) : source.preview.unresolved.length > 0 ? (
-      <UnresolvedCreditsWarning kind={source.credits} tokens={source.preview.unresolved} onFix={onFixCredits} />
+      <CreditsWarning tokens={source.preview.unresolved} onFix={() => onFixCredits?.(creditsFixAnchor(source.preview.unresolved))} />
     ) : undefined;
 
   return (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural, pluralWord } from '../../plural';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { scrollerOf } from '../../hooks/rowWindow';
@@ -70,6 +70,8 @@ function isChanged(keymap: Keymap, defaults: Keymap, commandId: CommandId): bool
 
 // One topic for every message this page raises, so a new one replaces the last: an Undo only ever undoes the latest change.
 const TOPIC = 'shortcuts';
+/** The topic of a save that failed, apart from the changes' own, so that leaving takes away its Retry and not an Undo. */
+const ERROR_TOPIC = `${TOPIC}-error`;
 
 // With `onRemove`, each key has its own remove button (#4421): one key can go and the others stay.
 function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRemove?: (gesture: Gesture) => void; busy?: boolean }) {
@@ -249,7 +251,8 @@ function Recorder({
     <div
       ref={box}
       tabIndex={-1}
-      className="rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+      // A pixel of scroll margin: the scroll that brings the box in lands on a whole pixel, which can leave a fraction of it outside.
+      className="scroll-my-px rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
       {...{ [GESTURE_RECORDER_ATTRIBUTE]: '' }}
     >
       <InsetCard role="group" aria-label={`Change "${command.label}"`} tone="accent" fill className="mt-3">
@@ -279,12 +282,9 @@ function Recorder({
             <p className="m-0 text-sm">
               {status}
               {captured && !conflict && !windows ? alsoUsedBy : null}
+              {/* What the press takes, said before it: the button is the decision, and nothing asks again. */}
+              {(resetSays || takes) && ` ${resetSays || [takes, removes].filter(Boolean).join(' ')}`}
             </p>
-          )}
-          {(resetSays || takes) && (
-            <InsetCard as="p" tone="warn" className="mt-1 text-[0.82rem]">
-              <span style={{ color: 'var(--warn-text)' }}>{resetSays || [takes, removes].filter(Boolean).join(' ')}</span>
-            </InsetCard>
           )}
           {/* A free key's main button takes nothing, so what the other one removes is said quietly. */}
           {!resetSays && !takes && removes && (
@@ -388,6 +388,14 @@ export function KeyboardPanel({
     [dismissTopic],
   );
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      dismissTopic(ERROR_TOPIC);
+    };
+  }, [dismissTopic]);
   // The second press of a double Enter lands on the Change button focus was handed back to, and would open the recorder again (#4468).
   const closedAt = useRef(0);
   const closeRecorder = useCallback((id: CommandId | undefined) => {
@@ -424,6 +432,7 @@ export function KeyboardPanel({
     async (nextKeymap: Keymap, { message, undoTo = keymap, keepOpen }: { message?: string; undoTo?: Keymap | null; keepOpen?: boolean } = {}) => {
       // The last message's Undo or Retry would write over this change, so it goes before this one is saved.
       dismissTopic(TOPIC);
+      dismissTopic(ERROR_TOPIC);
       setBusy(true);
       try {
         const bindings = bindingsFromKeymap(nextKeymap, catalog);
@@ -438,13 +447,14 @@ export function KeyboardPanel({
         await reload();
       } catch (error) {
         // The same keymap saved again sets the same values, so it is safe to repeat.
+        // A panel that is gone says it with no Retry: the press would save for a page the narrator has left.
         notify(
-          describeApiError(error),
+          `The shortcut was not saved: ${apiErrorMessage(error)}`,
           'error',
-          retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })),
+          mounted.current ? retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })) : undefined,
           undefined,
           undefined,
-          TOPIC,
+          ERROR_TOPIC,
         );
       } finally {
         setBusy(false);

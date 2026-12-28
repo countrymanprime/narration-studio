@@ -7,7 +7,7 @@ import { overlay } from '../../../../overlay/overlayService';
 import { StudioProvider } from '../../../../studio/StudioProvider';
 import { WPH } from '../../../schedule/estimates';
 import { CREDITS, ONE, TWO, chapterHost } from './chapterFixtures';
-import { ChapterCard, HeldChapterCard } from './ChapterCard';
+import { cardFacts, ChapterCard, HeldChapterCard } from './ChapterCard';
 
 /** The facts paragraph, whose facts are separate unbreakable spans (alignment audit XSC-10), matched on its whole text. */
 const factsLine = (pattern: RegExp) => (_: string, element: Element | null) =>
@@ -22,18 +22,32 @@ function mount(props: Partial<React.ComponentProps<typeof ChapterCard>> = {}) {
   render(
     <ApiProvider api={chapterHost()}>
       <StudioProvider>
-        <ChapterCard chapter={TWO} previous={ONE} onRecord={() => undefined} {...props} />
+        <ChapterCard chapter={TWO} previous={ONE} wph={WPH} onRecord={() => undefined} {...props} />
       </StudioProvider>
     </ApiProvider>,
   );
 }
 
 describe('chapter card', () => {
+  it('says on a card still to be recorded that it is over the longest file, and nothing on one that is not (#3788)', () => {
+    const lengthLimit = { minutes: 120, owner: 'ACX’s' };
+    const long = { ...TWO, wordCount: 20_800, status: 'not_started' as const };
+    mount({ chapter: long, lengthLimit });
+    const line = screen.getByText('Over ACX’s 120 min limit for one file.').closest('p')!;
+    expect(line.textContent).toContain('Plan where to split it.');
+    cleanup();
+    mount({ chapter: { ...long, status: 'editing' }, lengthLimit });
+    expect(screen.queryByText(/limit for one file/)).toBeNull();
+    cleanup();
+    mount({ lengthLimit });
+    expect(screen.queryByText(/limit for one file/)).toBeNull();
+  });
+
   it('shows the boundary, label, title, words, finished minutes and the facts line', async () => {
     mount();
     expect(screen.getByText('End of Chapter 1 · 3,182 words')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Chapter 2: The Salt Marsh' })).toBeTruthy();
-    const minutes = Math.round((TWO.wordCount / WPH) * 60);
+    const minutes = Math.floor((TWO.wordCount * 60) / WPH);
     await vi.waitFor(() =>
       expect(screen.getByText(factsLine(new RegExp(`2,044 words · about ${minutes} min finished audio · 1 note`))).textContent).toContain(
         'without pronunciation',
@@ -124,4 +138,15 @@ describe('held chapter card', () => {
     render(<HeldChapterCard chapter={{ ...TWO, title: '   ', subtitle: undefined }} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Untitled chapter' })).toBeTruthy();
   });
+});
+
+// #3735: every time floors, and none of it is "less than 1 min", never "about 0 min".
+describe('the finished minutes', () => {
+  it.each([
+    [2140, 'about 13 min finished audio'],
+    [9300, 'about 60 min finished audio'],
+    [154, 'less than 1 min finished audio'],
+    [0, 'less than 1 min finished audio'],
+  ])('of %i words read "%s"', (count, said) => expect(cardFacts(count, '', WPH)[1]).toBe(said));
+  it('wait for the pace', () => expect(cardFacts(2140, '', undefined)[1]).toBe('about … min finished audio'));
 });

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { overlay } from '../../../overlay/overlayService';
+import { retryAction } from '../../primitives/Toast';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { GUIDE_TYPE_COLOURS, type GuideType, type GuideTypeColour } from '../../../types';
@@ -7,6 +9,7 @@ import { kindSwatch } from '../../storybible/entryList';
 import { typeHueColour } from '../../../kinds/entityColour';
 import { Checkbox } from '../../primitives/Checkbox';
 import { ColourField, type ColourChoice } from '../../primitives/ColourField';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
 import { Swatch, type SwatchColour } from '../../primitives/Swatch';
@@ -26,6 +29,7 @@ const COLOUR_CHOICES: readonly ColourChoice<GuideTypeColour>[] = GUIDE_TYPE_COLO
   name: COLOUR_LABELS[colour],
 }));
 const NEW_NAME = 'Give the type a new name.';
+const TOPIC = 'story-bible-types';
 
 export type StoryBibleTypesViewProps = {
   /** The host's types, in order; absent while they are read. */
@@ -33,7 +37,7 @@ export type StoryBibleTypesViewProps = {
   /** How many entries each type has; absent while the entries are read, and Remove waits for it. */
   counts?: Readonly<Record<string, number>>;
   busy?: boolean;
-  /** A failed read or a refused change, in the host's words. */
+  /** A failed read or a refused change, in the host's words: it marks the New type box and is told by a toast, not drawn here. */
   error?: string;
   /** Resolves true when the host renamed the type, false when it refused (the field then goes back). */
   onRename: (name: string, to: string) => Promise<boolean>;
@@ -44,6 +48,8 @@ export type StoryBibleTypesViewProps = {
   onAdd: (name: string) => Promise<boolean>;
   /** An empty name, refused before it reaches the host. */
   onRefuse: (message: string) => void;
+  /** Reads the types again after a failed read. */
+  onRetry?: () => unknown;
 };
 
 function TypeRow({
@@ -90,9 +96,7 @@ function TypeRow({
           disabled={busy}
           onChange={setValue}
           onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commit();
-          }}
+          onEnter={commit}
         />
       </span>
       <span className="flex w-full items-center gap-2 pl-6 @max-sm:pl-0 @[28.5rem]:w-auto @[28.5rem]:gap-2 @[28.5rem]:pl-0">
@@ -171,33 +175,46 @@ function useRowKeys(types: readonly GuideType[] | undefined) {
 }
 
 /** The rows and the New type field without a panel: the Settings page's Entry types row draws this. */
-export function StoryBibleTypesList({ types, counts, busy = false, error, onRename, onColour, onSpeaks, onRemove, onAdd, onRefuse }: StoryBibleTypesViewProps) {
+export function StoryBibleTypesList({
+  types,
+  counts,
+  busy = false,
+  error,
+  onRename,
+  onColour,
+  onSpeaks,
+  onRemove,
+  onAdd,
+  onRefuse,
+  onRetry,
+}: StoryBibleTypesViewProps) {
   const rowKey = useRowKeys(types);
   const removal = useRowRemoval();
   const [name, setName] = useState('');
   // A name whose add is on its way is not an unsaved draft, and is added once: a Save & continue over it would send a second add that the host refuses as a duplicate (#3457 B12).
   const [adding, setAdding] = useState(false);
+  // The name the host last refused to add: its box is marked while it still holds that name.
+  const [refused, setRefused] = useState<string>();
+  const send = async () => {
+    const added = await onAdd(name);
+    if (added) setName('');
+    setRefused(added ? undefined : name);
+    return added;
+  };
   const add = () => {
-    if (!hasVisibleText(name)) return onRefuse(NEW_NAME);
     if (adding) return;
+    if (!hasVisibleText(name)) return onRefuse(NEW_NAME);
     setAdding(true);
-    void onAdd(name)
-      .then((added) => {
-        if (added) setName('');
-      })
-      .finally(() => setAdding(false));
+    void send().finally(() => setAdding(false));
   };
   // A name typed in New type is added by Enter or the Add type button, not by leaving the box: blurring commits nothing, so leaving the page asks, and Save & continue adds it (#3457).
   useUnsavedDraft('story-bible-new-type', {
     dirty: hasVisibleText(name) && !adding,
     label: `the new type “${isolatedIfRtl(shortName(name, 18))}”`,
     brief: 'a new type',
-    save: async () => {
-      const added = await onAdd(name);
-      if (added) setName('');
-      return added;
-    },
+    save: send,
     discard: () => setName(''),
+    whyNot: () => (hasVisibleText(name) ? error : undefined),
   });
   return (
     <>
@@ -221,28 +238,23 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
             ))}
           </ul>
         ) : (
-          !error && <p className="text-sm text-[var(--text-muted)]">Reading the Story Bible types…</p>
+          <UnreadLine failed={Boolean(error)} reading="Reading the Story Bible types…" unread="No types to show." retry={() => Promise.resolve(onRetry?.())} />
         )}
         {types && (
           <div className="flex items-center gap-3 pl-6">
             <TextField
               label="New type"
+              // Marked so a failed Save & continue can bring it into view (#4634).
+              aria-invalid={error && name === refused ? true : undefined}
               placeholder="New type"
               value={name}
               className="min-w-[8rem] flex-1 @[28.5rem]:max-w-[16rem] @[28.5rem]:min-w-[6.75rem]"
               disabled={busy}
               onChange={setName}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') add();
-              }}
+              onEnter={add}
             />
             <IconButton data-row-add action="add" label="Add type" pending={busy} onClick={add} />
           </div>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-[var(--danger-text)]">
-            {error}
-          </p>
         )}
       </div>
     </>
@@ -258,7 +270,7 @@ function countByType(entries: readonly { category: string }[]): Record<string, n
 /**
  * Settings > Story Bible types (SN-M53): the host's list of types (`guideTypes`, SN-B95), changed with its calls and read again after
  * each, so the Story Bible list, its chips and the Script's speaker choices follow. The host refuses a taken or reserved name, a type in
- * use and the last type; its sentence shows under the list.
+ * use and the last type; its sentence is told in a toast.
  */
 export function StoryBibleTypesPanel() {
   return <StoryBibleTypesView {...useStoryBibleTypes()} />;
@@ -270,6 +282,15 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
   const [types, setTypes] = useState<GuideType[]>();
   const [counts, setCounts] = useState<Record<string, number>>();
   const [error, setError] = useState<string>();
+  // Said as it happens, not from the state: the same refusal twice is told twice.
+  const say = useCallback((message: string, retry?: () => void) => {
+    setError(message);
+    overlay.toast(message, { tone: 'error', topic: TOPIC, ...(retry ? { action: retryAction(retry) } : {}) });
+  }, []);
+  const clear = useCallback(() => {
+    setError(undefined);
+    overlay.dismissTopic(TOPIC);
+  }, []);
 
   // `live` is false once the panel is gone, so a late answer is dropped.
   const read = useCallback(
@@ -282,13 +303,22 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     [port],
   );
 
+  const readAgain = useRef<() => Promise<unknown>>(undefined);
   useEffect(() => {
     let live = true;
-    read(() => live).catch((failure: unknown) => live && setError(`The Story Bible types could not be read: ${apiErrorMessage(failure)}`));
+    const start = (): Promise<unknown> =>
+      read(() => live).then(
+        () => live && clear(),
+        (failure: unknown) => live && say(`The Story Bible types could not be read: ${apiErrorMessage(failure)}`, () => void start()),
+      );
+    readAgain.current = start;
+    void start();
     return () => {
       live = false;
+      // The toast goes with the panel: its Retry would read for a list that is gone.
+      overlay.dismissTopic(TOPIC);
     };
-  }, [read]);
+  }, [read, say, clear]);
 
   // Changes run one at a time, in the order they were pressed (the controls are drawn
   // busy while one is waiting or out, so a second press is answered, not dropped), and a press made while a rename is out waits for it. A rename is
@@ -303,10 +333,10 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
         await call();
         await read();
         projectDataChanged();
-        setError(undefined);
+        clear();
         return true;
       } catch (failure) {
-        setError(apiErrorMessage(failure));
+        say(apiErrorMessage(failure));
         return false;
       } finally {
         if (counts) setWaiting((n) => n - 1);
@@ -328,6 +358,7 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     onSpeaks: (name, speaks) => void change('speaks', () => port.guideTypeSetSpeaks(name, speaks)),
     onRemove: (name) => void change('remove', () => port.guideTypeRemove(name)),
     onAdd: (name) => change('add', () => port.guideTypeAdd(name)),
-    onRefuse: setError,
+    onRefuse: say,
+    onRetry: () => readAgain.current?.(),
   };
 }

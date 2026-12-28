@@ -29,7 +29,23 @@ func (h *Host) MarksRestoreMessage(id string, index int, message marks.Message) 
 	return encodeBinding(h.marks().RestoreMessage(id, index, message))
 }
 
+// MarksChange gives a mark another type or other opening text in place and returns the mark: its id, replies and times are kept.
+func (h *Host) MarksChange(id, typeKey, text string) (string, error) {
+	return encodeBinding(h.marks().Change(id, typeKey, text))
+}
+
+// MarksRestore puts a deleted mark back as it was, id, replies and times included, and returns it.
+func (h *Host) MarksRestore(mark marks.Mark) (string, error) {
+	return encodeBinding(h.marks().Restore(mark))
+}
+
 // MarksSetStatus resolves or reopens a question: status is "open" or "resolved", and a mark whose kind does not ask refuses.
 func (h *Host) MarksSetStatus(id, status string) (string, error) {
 	return encodeBinding(h.marks().SetStatus(id, status))
+}
+
+// MarksRestoreType puts a removed mark type back at index in the list, with the marks removed with it as the narrator saw them,
+// and returns the types and the marks. It is all or nothing: refused, changing nothing, when it no longer fits (#4531).
+func (h *Host) MarksRestoreType(markType marks.MarkType, index int, removed []marks.Resolved) (string, error) {
+	return encodeBinding(h.marks().RestoreType(markType, index, removed))
 }

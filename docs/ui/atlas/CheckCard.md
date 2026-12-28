@@ -13,6 +13,7 @@ Storybook title: `Proof/CheckCard`. Source: `src/components/proof/checkcard/Chec
 - Stale Text
 - Stale Recording
 - Stale Save
+- Reading
 
 ## Used by
 

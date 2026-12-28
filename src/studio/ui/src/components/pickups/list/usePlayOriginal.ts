@@ -1,6 +1,6 @@
 import { chapterTrackOf } from '../../../api/chapterTrackItems';
+import type { ShownLayout } from '../../engine/voiceLayout';
 import { PLAY_DEADLINE_MS, dawNameOf } from '../../engine/ShowInDaw';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 import { destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { APP, playReadiness, playThrough, quietWhileRecording, type PlaybackProvider } from '../../../playback/providers';
-import { chapterLink, linkStateOf, tracksUnreadable, type ChapterLinkState } from '../../chapterTracks/chapterLink';
+import { chapterLink, linkStateOf, tracksUnreadable, uncheckedList, uncheckedLead, type ChapterLinkState } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 
 /** The Retry a line that played nothing offers is one toast at a time; a newer press, Stop or leaving the page withdraws it. */
@@ -32,7 +32,7 @@ const CLIP_FAILED = 'The recording for this line could not be played.';
 const NO_AUDIO = 'The recording of this chapter is not in the project, so the original cannot be played.';
 
 /** Why a pickup of a chapter in this link state has no recording to play. */
-function noSpotReason(state: ChapterLinkState, layout: VoiceTracksLayout): string {
+function noSpotReason(state: ChapterLinkState, layout: ShownLayout): string {
   if (state === 'unlinked') return destinationFor(layout).noOriginal.unlinked;
   if (state === 'missing') return destinationFor(layout).noOriginal.missing;
   return NO_AUDIO;
@@ -111,7 +111,7 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
     clearTimer();
     // A failed stop leaves the DAW playing; say so, as the Editing page does.
     void stopAndSay(dawNameOf(dawCaps.current.caps), stopFailedToast, () =>
-      sync.dawTransportSync('stop', 0).then((result) => (result.ok ? null : result.message)),
+      dawPlayOwner.whileStopping(() => sync.dawTransportSync('stop', 0)).then((result) => (result.ok ? null : result.message)),
     );
   }, [sync]);
 
@@ -196,7 +196,18 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
       const found = project ? chapterTrackOf(project.tracks, link.trackGuid) : undefined;
       const spot = sourceSpot(found?.items ?? [], pickup);
       // Why there is nothing to play, in the link's own terms (the same words the Engine list and Editing use), not one sentence for every case.
-      const missing = tracksUnreadable(shared.current) ?? (!project ? NO_AUDIO : noSpotReason(linkStateOf(link, Boolean(found)), layout));
+      const state = linkStateOf(link, Boolean(found));
+      // Not called gone while the list it was looked for in cannot be trusted (#3416).
+      const unchecked = state === 'missing' ? uncheckedList(shared.current.live) : null;
+      const missing =
+        tracksUnreadable(shared.current) ??
+        (!project
+          ? NO_AUDIO
+          : unchecked
+            ? unchecked.muted
+              ? 'The tracks are still being checked, so the original cannot be played yet. Try again in a moment.'
+              : `${uncheckedLead(unchecked, destinationFor(layout).noun)} The original cannot be played meanwhile.`
+            : noSpotReason(state, layout));
       // The state is a few seconds old at most; a press asks it to read again for the next one.
       const app: PlaybackProvider<PickupItem> = {
         name: APP,

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { MAX_REVIEW_NOTE_LENGTH } from '../../../api/contracts/findings';
 import { createMockApi } from '../../../api/mockApi';
+import { useUnsavedDrafts } from '../../../studio/drafts/unsavedDrafts';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createMockDawClient } from '../../../ports/daw';
 import { PortOverrides } from '../../../ports/usePort';
@@ -16,6 +17,8 @@ import { inspectorFinding } from './testFinding';
 afterEach(cleanup);
 
 const ORDER = ['f1', 'f2'];
+/** How many texts a close would ask about. */
+const keptCount = () => renderHook(() => useUnsavedDrafts()).result.current.keptAll().length;
 
 function setup(initial: Finding = inspectorFinding(), props: Partial<React.ComponentProps<typeof Inspector>> = {}) {
   const findingsReview = vi.fn(async (request: { id: string; evidenceVersion: string; status: Finding['review']['status']; note: string }) =>
@@ -181,6 +184,27 @@ describe('decision-note-keeps-its-limit-and-survives', () => {
     expect(screen.getByText('2000 of 2000')).toBeTruthy();
     await userEvent.click(decision(/^Defer/));
     expect(t.findingsReview).toHaveBeenCalledWith(expect.objectContaining({ status: 'deferred', note: 'x'.repeat(1000) + 'y'.repeat(1000) }));
+  });
+
+  it('keeps what is typed while the decision is being saved', async () => {
+    const t = setup();
+    let answer: () => void = () => undefined;
+    t.findingsReview.mockImplementationOnce(
+      (request) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve(inspectorFinding({ id: request.id, version: request.evidenceVersion, review: { status: request.status, note: request.note } }));
+        }),
+    );
+    const box = () => screen.getByRole('textbox', { name: /Note with the decision/ }) as HTMLTextAreaElement;
+    await userEvent.type(box(), 'one');
+    await userEvent.click(decision(/^Defer/));
+    await userEvent.type(box(), ' and two');
+    answer();
+    await waitFor(() => expect(t.onChanged).toHaveBeenCalled());
+    t.recheck(t.onChanged.mock.calls[0]![0] as Finding);
+    expect(box().value).toBe('one and two');
+    expect(keptCount()).toBe(1);
   });
 
   it('keeps the typed note across a re-check', async () => {

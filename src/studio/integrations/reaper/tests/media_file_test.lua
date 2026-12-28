@@ -55,22 +55,55 @@ H.test('preview_file_range stops the preview once it reaches the end of the stre
   preview.values.D_POSITION = 14.9
   s:tick()
   H.eq(preview.stopped, false, 'still inside the stretch')
+  H.eq(s:events(), { { 'FILE_PREVIEW_HEAD', '', path, '10.000000', '4.900000', '5.000000', '0' } })
   preview.values.D_POSITION = 15
   s:tick()
   H.eq(preview.stopped, true, 'stopped at the end of the stretch')
   s:tick()
   H.eq(preview.source.destroyed, true, 'the source is freed the cycle after the stop')
-  H.eq(s:events(), {}, 'the end of a preview is not an answer to anything')
+  H.eq(s:events(), { { 'FILE_PREVIEW_HEAD', '', path, '10.000000', '5.000000', '5.000000', '1' } }, 'its end is told once')
+end)
+
+H.test('a preview tells where it is as it moves, at most every fifth of a second, and nothing while it has not moved', function()
+  local s, path = new_session()
+  s.fake.clock_step = 0.05
+  s:send('preview_file_range', 'p1', path, '10', '5')
+  s:events()
+  local preview = s.fake.previews[1]
+  s:tick()
+  H.eq(s:events(), {}, 'not moved yet')
+  preview.values.D_POSITION = 10.5
+  for _ = 1, 8 do
+    s:tick()
+  end
+  H.eq(s:events(), { { 'FILE_PREVIEW_HEAD', '', path, '10.000000', '0.500000', '5.000000', '0' } }, 'one for one move')
+  preview.values.D_POSITION = 11
+  s:tick()
+  preview.values.D_POSITION = 11.1
+  s:tick()
+  H.truthy(#s:events() <= 1, 'two moves within a fifth of a second send one')
+end)
+
+H.test('a preview the app stops or replaces tells nothing more', function()
+  local s, path = new_session()
+  s:send('preview_file_range', 'p1', path, '0', '5')
+  s:send('stop_file_preview', 's1')
+  s:events()
+  s:tick()
+  s:tick()
+  H.eq(s:events(), {})
 end)
 
 H.test('preview_file_range frees the source when the preview ends on its own', function()
   local s, path = new_session({ file_length = 6 })
   s:send('preview_file_range', 'p1', path, '4', '5')
   local preview = s.fake.previews[1]
+  s:events()
   s.fake:finish_preview(preview)
   s:tick()
   s:tick()
   H.eq(preview.source.destroyed, true)
+  H.eq(s:events(), { { 'FILE_PREVIEW_HEAD', '', path, '4.000000', '2.000000', '2.000000', '1' } })
 end)
 
 H.test('preview_file_range shortens a stretch that runs past the end of the file', function()

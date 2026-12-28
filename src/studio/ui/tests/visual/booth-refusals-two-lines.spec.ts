@@ -11,7 +11,7 @@ import { settlePage } from './helpers/settle';
 const WIDTHS = [1440, 1100, 960, 768] as const;
 
 /** The label of the button next to Dismiss for each budget: none, Retry, and the longest label a Booth refusal carries. `__raiseToast` takes null for no button. */
-const LABEL: Record<ToastButton, string | null> = { plain: null, retry: 'Retry', checkAgain: 'Check again' };
+const LABEL: Record<ToastButton, string | null> = { plain: null, retry: 'Retry', checkAgain: 'Check again', fromEnd: 'Record from the end' };
 
 const PROSE =
   'The Booth could not stop listening, so your microphone may still be open. Quit and reopen the app to be sure it stopped, then record the take again from the top of the chapter.';
@@ -105,7 +105,7 @@ test('the track-created message stays on two lines in the Booth', async ({ page 
   const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });
   await dialog.getByRole('button', { name: 'Create a new track' }).click();
   await dialog.waitFor({ state: 'detached' });
-  await expect(shownText(page).filter({ hasText: /is in REAPER, linked here/ })).toBeVisible();
+  await expect(shownText(page).filter({ hasText: /created in REAPER and linked/ })).toBeVisible();
   const box = await measure(page);
   expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1);
 });

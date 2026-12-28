@@ -1,5 +1,6 @@
 import { Field as BaseField } from '@base-ui/react/field';
 import type { ReactNode } from 'react';
+import { enterKey } from './enterKey';
 
 // The look every field label shares: ~14px, Plex Sans 500, --text-muted. A control with no visible `Field` wrapper (a raw `<label>` beside a `Select`, a read-only value's caption)
 // imports this instead of pasting its own copy, so a size fix here reaches every consumer.
@@ -17,7 +18,9 @@ export function Field({
   value,
   onChange,
   onBlur,
+  onEnter,
   disabled,
+  readOnly,
   textarea = false,
   placeholder,
   autoFocus,
@@ -33,7 +36,11 @@ export function Field({
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  // What Enter does in a single-line box: the same as its Save (`enterKey`). Never with `textarea`.
+  onEnter?: () => void;
   disabled?: boolean;
+  // Held still while its save runs: unlike `disabled`, the box keeps the focus, so a refused save leaves the narrator in it.
+  readOnly?: boolean;
   textarea?: boolean;
   placeholder?: string;
   // Focus the control when it mounts: a dialog whose one job is this field opens with it ready (see Dialog's initial focus).
@@ -85,12 +92,14 @@ export function Field({
           )
         }
         disabled={disabled}
+        readOnly={readOnly}
         {...(describedBy ? { 'aria-describedby': describedBy } : {})}
         placeholder={placeholder}
         autoFocus={autoFocus}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
+        {...(onEnter ? { onKeyDown: enterKey(onEnter) } : {})}
       />
       {hint != null && hint !== false && hint !== '' && (
         <BaseField.Description className="mt-1 block text-xs text-[var(--text-muted)]">{hint}</BaseField.Description>

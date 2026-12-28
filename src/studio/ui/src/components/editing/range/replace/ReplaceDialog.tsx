@@ -7,16 +7,17 @@ import { IconButton } from '../../../primitives/IconButton';
 import { NumberInput } from '../../../primitives/NumberInput';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { Select } from '../../../primitives/Select';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
 import { overlay } from '../../../../overlay/overlayService';
 import { retryAction } from '../../../primitives/Toast';
-import { clock } from '../../../../clock';
+import { clock, clockRange, clockRangeShown } from '../../../../clock';
 import { DialogActions } from '../../../primitives/Dialog';
 import type { ReplaceAsk } from './replaceCommand';
 import { plural } from '../../../../plural';
 import { hasVisibleText } from '../../../../visibleText';
 import { clamp } from '../../../../clamp';
+import { useExitGuard, type ExitGuard } from '../../../../studio/drafts/exitGuard';
 import { focusIsLost } from '../../../../hooks/focusIsLost';
-import { ignoreKeyRepeat } from '../../../primitives/keyRepeat';
 
 /** The fades at each seam the dialog offers, in milliseconds (the host takes 0 to 500); 10 ms is the cut's default seam. */
 const REPLACE_FADES = [0, 5, 10, 25, 50] as const;
@@ -59,6 +60,8 @@ export interface ReplaceDialogProps {
   dawName: string;
   onCancel: () => void;
   onConfirm: (ask: ReplaceAsk) => void;
+  /** Asked before Escape, the close button or Back closes the dialog. */
+  exitGuard?: ExitGuard;
 }
 
 /**
@@ -69,10 +72,13 @@ export interface ReplaceDialogProps {
  * the DAW until Replace; Cancel has the focus. A narrator with no files can be removed again (#2737, an addition to the mock), by the remove button
  * beside the list.
  */
-export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, words, start, end, dawName, onCancel, onConfirm }: ReplaceDialogProps) {
+export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, words, start, end, dawName, onCancel, onConfirm, exitGuard }: ReplaceDialogProps) {
   const [narrators, setNarrators] = useState<Narrator[] | null>(null);
+  const ownToasts = useOwnToasts();
   const [narratorId, setNarratorId] = useState('');
   const [fileId, setFileId] = useState('');
+  // The choice the dialog made itself, or that came with an addition the host already has: anything else is the narrator's pick.
+  const [offered, setOffered] = useState({ narratorId: '', fileId: '' });
   const [newName, setNewName] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'narrator' | 'file' | false>(false);
@@ -94,12 +100,13 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
   chosen.current = { narratorId, fileId };
   const mine = end - start;
 
-  const take = useCallback((list: Narrator[], pick?: { narrator?: string; file?: string }) => {
+  const take = useCallback((list: Narrator[], pick?: { narrator?: string; file?: string }, picked = false) => {
     setNarrators(list);
     const narrator = list.find((n) => n.id === pick?.narrator) ?? list.find((n) => n.files.length > 0) ?? list[0];
     setNarratorId(narrator?.id ?? '');
     const file = narrator?.files.find((f) => f.id === pick?.file) ?? narrator?.files[0];
     setFileId(file?.id ?? '');
+    if (!picked) setOffered({ narratorId: narrator?.id ?? '', fileId: file?.id ?? '' });
   }, []);
   useEffect(() => {
     let live = true;
@@ -122,13 +129,39 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
 
   const narrator = narrators?.find((n) => n.id === narratorId);
   const file = narrator?.files.find((f) => f.id === fileId);
+  const firstTo = (length: number): number => round(Math.min(length, Math.max(mine, REPLACE_MIN_SECONDS)));
+  // Text a number box has not accepted yet (out of range, emptied, not a number) reverts with the box and never reaches the values below (#4826).
+  const [halfTyped, setHalfTyped] = useState(false);
+  const atFocus = useRef('');
+  const numberBoxes = {
+    onFocus: (event: { target: EventTarget }) => {
+      atFocus.current = (event.target as HTMLInputElement).value;
+    },
+    onInput: (event: { target: EventTarget }) => setHalfTyped((event.target as HTMLInputElement).value !== atFocus.current),
+    onBlur: () => setHalfTyped(false),
+    // Enter and the arrows settle the box where it stands: nothing half typed is left in it.
+    onKeyUp: (event: { key: string; target: EventTarget }) => {
+      if (!['Enter', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      atFocus.current = (event.target as HTMLInputElement).value;
+      setHalfTyped(false);
+    },
+  };
+  const changed =
+    halfTyped ||
+    hasVisibleText(newName) ||
+    narratorId !== offered.narratorId ||
+    fileId !== offered.fileId ||
+    (!!file && (from !== 0 || to !== firstTo(file.length))) ||
+    (gainTouched && gain !== plan?.gainDb) ||
+    fade !== DEFAULT_FADE;
+  const leave = useExitGuard(exitGuard, changed, 'this replacement');
   // A new file starts with a stretch as long as the words, from its start, for the narrator to move.
   useEffect(() => {
     setPeaks(null);
     setPlan(null);
     if (!file) return;
     setFrom(0);
-    setTo(round(Math.min(file.length, Math.max(mine, REPLACE_MIN_SECONDS))));
+    setTo(firstTo(file.length));
     let live = true;
     api.replaceFilePeaks(file.id).then(
       (p) => live && setPeaks(p),
@@ -192,6 +225,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
       if (change.changed.includes(chosen.current.narratorId)) {
         setNarratorId('');
         setFileId('');
+        setOffered({ narratorId: '', fileId: '' });
       }
       overlay.announce(`Removed ${name} from the list`);
     } catch (e) {
@@ -200,10 +234,10 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
       const reread = async (): Promise<void> => {
         try {
           const list = await api.replaceNarrators();
-          take(list.narrators, { narrator: chosen.current.narratorId, file: chosen.current.fileId });
+          take(list.narrators, { narrator: chosen.current.narratorId, file: chosen.current.fileId }, true);
         } catch (again) {
           // The list stays as it was; the failed re-read is said too, so a stale button state is not trusted silently.
-          overlay.toast(why(again), { tone: 'error', action: retryAction(() => void reread()) });
+          if (ownToasts.alive.current) overlay.toast(why(again), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void reread()) });
         }
       };
       await reread();
@@ -238,7 +272,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
           {text}
         </div>
         <span className="font-mono text-sm text-[var(--text-muted)]">
-          {clock(start, { full: true })} to {clock(end, { full: true })} · {sec(mine)}
+          {clockRangeShown(start, end, { full: true })} · {sec(mine)}
         </span>
       </div>
 
@@ -262,7 +296,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
                   className="min-w-0 truncate"
                   value={narratorId}
                   placeholder="Choose the other narrator"
-                  onChange={(id) => take(narrators, { narrator: id })}
+                  onChange={(id) => take(narrators, { narrator: id }, true)}
                   options={narrators.map((n) => ({ value: n.id, label: n.name }))}
                 />
                 {narrator ? (
@@ -290,14 +324,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
                 }))}
               />
             </Captioned>
-            <Button
-              type="button"
-              variant="secondary"
-              pending={busy === 'file'}
-              disabled={!!busy || !narrator}
-              onClick={() => void addFile()}
-              onKeyDown={ignoreKeyRepeat}
-            >
+            <Button type="button" variant="secondary" pending={busy === 'file'} disabled={!!busy || !narrator} onClick={() => void addFile()}>
               Add a file of theirs…
             </Button>
           </div>
@@ -320,7 +347,6 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
             pending={busy === 'narrator'}
             disabled={!!busy || !hasVisibleText(newName)}
             onClick={() => void addNarrator()}
-            onKeyDown={ignoreKeyRepeat}
           >
             Add
           </Button>
@@ -352,7 +378,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
               setTo(round(b));
             }}
           />
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3" {...numberBoxes}>
             <Captioned caption="From (seconds)">
               <NumberInput label="From (seconds)" value={from} min={0} max={file.length} step={0.01} onValueChange={(v) => setFrom(round(v))} />
             </Captioned>
@@ -360,7 +386,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
               <NumberInput label="To (seconds)" value={to} min={0} max={file.length} step={0.01} onValueChange={(v) => setTo(round(v))} />
             </Captioned>
             <span className="pb-2 font-mono text-sm" data-replace-stretch>
-              {clock(from, { full: true })} to {clock(to, { full: true })} · {sec(Math.max(0, to - from))}
+              {clockRangeShown(from, to, { full: true })} · {sec(Math.max(0, to - from))}
             </span>
           </div>
           <p className="m-0 text-sm text-[var(--text-muted)]">
@@ -398,7 +424,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
                 : `The later audio on this track moves ${sec(Math.abs(shift))} ${shift < 0 ? 'earlier' : 'later'}.`}
             </dd>
           </dl>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3" {...numberBoxes}>
             <Captioned caption="Level change (dB)">
               <NumberInput
                 label="Level change (dB)"
@@ -430,7 +456,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
         not changed. Undo takes it back while it is {dawName}'s last action; <strong>Put my audio back</strong> works later too.
       </p>
       <DialogActions>
-        <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
+        <Button type="button" variant="secondary" autoFocus onClick={() => leave(onCancel)}>
           Cancel
         </Button>
         <Button
@@ -489,7 +515,7 @@ function StretchWave({
     <svg
       ref={ref}
       role="img"
-      aria-label={`Their file, ${clock(length)} long, with ${clock(from, { full: true })} to ${clock(to, { full: true })} chosen`}
+      aria-label={`Their file, ${clock(length)} long, with ${clockRange(from, to, { full: true })} chosen`}
       viewBox="0 0 1000 60"
       preserveAspectRatio="none"
       className="h-16 w-full cursor-crosshair touch-none rounded-[var(--control-radius)] border border-[var(--border)] bg-[var(--surface-2)]"

@@ -152,11 +152,8 @@ const WRITERS: Parity = {
     'components/editing/effects/useFxCap.ts': 'daw.fxCap',
     'tips/tipsStore.ts': 'app.tips',
   },
-  exempt: {
-    'components/credits/CreditsSetupDialog.tsx':
-      'Writes the narrator name for “all my projects”, the same value as project.narrator’s global scope; the dialog is that row’s prompt.',
-  },
-  cap: 1,
+  exempt: {},
+  cap: 0,
 };
 
 // The binding scan above reads names that contain Set, Choose, Enable or Disable after a lowercase start; a name that starts with `set` does

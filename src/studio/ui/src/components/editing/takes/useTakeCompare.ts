@@ -13,7 +13,7 @@ export interface TakeCompareArgs {
   onPlay: (take: LineTake) => void;
   /** The take whose play is being asked, or that was asked and played nothing (the notice offers Retry), or null. A run holds on it. */
   waitingId?: string | null;
-  /** `TakeAudition.stops`: a change since the run began is a stop from outside (the script's Play), which ends the run. */
+  /** `TakeAudition.stops`: a change since the run began is a stop the run did not make (the script's Play, a take's own Stop), which ends the run. */
   stops?: number;
 }
 
@@ -45,8 +45,6 @@ interface Run {
   queue: string[];
   current: string;
   seen: boolean;
-  /** True once the run held on `current` (its play was asked, or played nothing). */
-  holding: boolean;
 }
 
 /**
@@ -86,7 +84,7 @@ export function useTakeCompare({ passage, keptId, playingId, onPlay, waitingId =
     const { takes: all, playingId: now, onPlay: play } = live.current;
     const [first, ...queue] = ids;
     if (first === undefined) return;
-    run.current = { queue, current: first, seen: now === first, holding: false };
+    run.current = { queue, current: first, seen: now === first };
     setRunning(kind);
     const take = all.find((t) => t.id === first);
     // The take already playing is the start of the run; calling its Play would stop it.
@@ -103,7 +101,7 @@ export function useTakeCompare({ passage, keptId, playingId, onPlay, waitingId =
   }, [takes, playable, begin]);
   const playAB = useCallback(() => begin('ab', [aId, bId]), [begin, aId, bId]);
 
-  // A stop from outside (the script's Play) ends the run: it must not start the next take over what stopped it.
+  // A stop from outside the run ends it: it must not start the next take over what stopped it.
   const stopsSeen = useRef(stops);
   useEffect(() => {
     if (stopsSeen.current === stops) return;
@@ -120,12 +118,11 @@ export function useTakeCompare({ passage, keptId, playingId, onPlay, waitingId =
       return;
     }
     // A take being asked, or one that played nothing, has not ended: the run holds on it, so Retry plays it and the run goes on from there.
-    // A different take asked by hand while the run holds ends the run.
+    // A different take asked by hand ends the run, holding or not: its play has not started yet, and the run must not start its next take beside it.
     if (waitingId === current.current) {
-      current.holding = true;
       return;
     }
-    if (waitingId !== null && current.holding) {
+    if (waitingId !== null) {
       end();
       return;
     }
@@ -142,7 +139,6 @@ export function useTakeCompare({ passage, keptId, playingId, onPlay, waitingId =
     }
     current.current = take.id;
     current.seen = false;
-    current.holding = false;
     onPlay(take);
   }, [playingId, waitingId, byId, onPlay, end]);
 

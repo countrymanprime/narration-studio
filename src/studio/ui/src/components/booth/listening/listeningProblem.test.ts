@@ -23,7 +23,7 @@ describe('listeningProblem', () => {
   });
   it('keeps saying the speech model is missing once the question about it is answered, and not while it is open', () => {
     expect(listeningProblem({ ...base, modelMissing: true })).toBe(
-      'The text cannot follow your voice: the speech model is not downloaded. Start a take to be asked again, or download it in Settings.',
+      'The text cannot follow your voice: the live model is not downloaded. Start a take to be asked again, or download it in Settings.',
     );
     expect(listeningProblem({ ...base, modelMissing: true, prompt: {} })).toBeUndefined();
   });
@@ -32,9 +32,9 @@ describe('listeningProblem', () => {
     expect(said).toContain('The take is still recording');
     expect(said).not.toMatch(/press space/i);
   });
-  it('says before Record that the speech model is not downloaded, in words that do not claim the narrator was asked', () => {
+  it('says before Record that the live model is not downloaded, in words that do not claim the narrator was asked', () => {
     expect(listeningProblem({ ...base, modelNotInstalled: true })).toBe(
-      'The text cannot follow your voice yet: the speech model is not downloaded. Download it in Settings, or start a take and you will be asked.',
+      'The text cannot follow your voice yet: the live model is not downloaded. Download it in Settings, or start a take and you will be asked.',
     );
   });
   it('says that only while nothing else explains it: not while the question is open, and the asked-again sentence wins once it was asked', () => {

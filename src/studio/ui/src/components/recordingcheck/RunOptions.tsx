@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { clamp } from '../../clamp';
 import type { CoverageEngine, CoverageEngines } from '../../api/contracts/coverage';
 import { Checkbox } from '../primitives/Checkbox';
+import { Disclosure } from '../primitives/Disclosure';
 import { Select } from '../primitives/Select';
 import { Slider } from '../primitives/Slider';
 import { choiceLabel } from '../settings/data/values';
@@ -8,10 +10,11 @@ import { rowOf } from '../settings/registry/rows';
 import { engineOptionLabel } from './checkSelection';
 import { CHAPTERS_AT_ONCE, DOUBT_SHARES, runProblem, runSummary, withChoice, type RunChoices } from './runChoices';
 import { useWorkerPlan, workerPlanSentences } from './workerPlan';
+import { FIELD_LABEL_CLASSES } from '../primitives/Field';
 
 const engineOptions = (engines: readonly CoverageEngine[]) => engines.map((candidate) => ({ value: candidate.id, label: engineOptionLabel(candidate) }));
 
-/** The chunk lengths Settings offers for Coverage chunk length (0 is the whole-recording checkbox), so the dialog and the setting can show the same values. */
+/** The chunk lengths Settings offers for Recording check piece length (0 is the whole-recording checkbox), so the dialog and the setting can show the same values. */
 const CHUNK_ROW = rowOf('stt.chunk');
 const CHUNK_CHOICES = Object.keys(CHUNK_ROW?.options ?? {})
   .map(Number)
@@ -22,8 +25,6 @@ const WORKER_RANGE = { min: 1, max: 8, step: 1 };
 /** Where the chunk length lands when "Transcribe each recording whole" is turned off. */
 const UNWHOLE_CHUNK_DEFAULT = 60;
 
-const LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase';
-
 /**
  * How a recording check is made: the speech model, whether a larger model looks again and at what, and how a long recording is cut up and shared
  * between processes and chapters. The Check recordings dialog draws it; it starts from the host's defaults (the narrator's
@@ -32,6 +33,7 @@ const LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase';
  * "Chapters at once" is how many checks of the run may be in progress together.
  */
 export function RunOptions({ engines, choices, onChange }: { engines: CoverageEngines; choices: RunChoices; onChange: (patch: Partial<RunChoices>) => void }) {
+  const [advanced, setAdvanced] = useState(false);
   const whole = choices.chunkSeconds === 0;
   const automatic = choices.workers === 0;
   const cpus = typeof navigator === 'undefined' ? 4 : navigator.hardwareConcurrency || 4;
@@ -47,17 +49,23 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
   return (
     <div className="@container flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1">
-        <span className={LABEL}>Speech model</span>
-        <Select label="Speech model" fullWidth value={choices.model} onChange={(model) => onChange({ model })} options={engineOptions(engines.engines)} />
+        <span className={FIELD_LABEL_CLASSES}>Transcription model</span>
+        <Select
+          label="Transcription model"
+          fullWidth
+          value={choices.model}
+          onChange={(model) => onChange({ model })}
+          options={engineOptions(engines.engines)}
+        />
       </label>
       <Checkbox checked={choices.recheck} onChange={(recheck) => onChange({ recheck })}>
         Look again with a larger model
-        <span className="block text-[var(--text-muted)]">Only the passages that are missing or that Whisper was unsure of are transcribed a second time.</span>
+        <span className="block text-[var(--text-muted)]">Only what is missing or unclear is transcribed again.</span>
       </Checkbox>
       {choices.recheck ? (
         <div className="flex flex-col gap-3 pl-6">
           <label className="flex flex-col gap-1">
-            <span className={LABEL}>Larger model</span>
+            <span className={FIELD_LABEL_CLASSES}>Larger model</span>
             <Select
               label="Larger model"
               fullWidth
@@ -67,9 +75,9 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className={LABEL}>Also look again at words scored under</span>
+            <span className={FIELD_LABEL_CLASSES}>Also look again at words less certain than</span>
             <Select
-              label="Also look again at words scored under"
+              label="Also look again at words less certain than"
               fullWidth
               value={String(choices.recheckBelow)}
               onChange={(value) => onChange({ recheckBelow: Number(value) })}
@@ -81,15 +89,22 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
           </label>
         </div>
       ) : null}
-      <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 border-t border-[var(--border)] p-0 pt-3">
-        <legend className="sr-only">Long recordings</legend>
+      {/* How a recording is cut up and shared out is rarely the narrator's to think about (#4090 item 10): closed on every opening. The summary
+          under it says what it is set to, and the values are sent either way. */}
+      <Disclosure
+        title="Advanced"
+        open={advanced}
+        onOpenChange={setAdvanced}
+        className="border-t border-[var(--border)] pt-2"
+        panelClassName="flex min-w-0 flex-col gap-3 pt-2"
+      >
         <Checkbox checked={whole} onChange={(on) => onChange({ chunkSeconds: on ? 0 : UNWHOLE_CHUNK_DEFAULT })}>
-          Transcribe each recording whole
+          Do not cut recordings into pieces
         </Checkbox>
         <label className="flex flex-col gap-1">
-          <span className={LABEL}>Chunk length</span>
+          <span className={FIELD_LABEL_CLASSES}>Piece length</span>
           <Select
-            label="Chunk length"
+            label="Piece length"
             fullWidth
             disabled={whole}
             value={String(choices.chunkSeconds)}
@@ -101,8 +116,8 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
           />
         </label>
         <Slider
-          label={<span className={LABEL}>Overlap between chunks</span>}
-          aria-label="Overlap between chunks"
+          label={<span className={FIELD_LABEL_CLASSES}>Overlap between pieces</span>}
+          aria-label="Overlap between pieces"
           valueText={`${choices.overlapSeconds} s`}
           min={OVERLAP_RANGE.min}
           max={OVERLAP_RANGE.max}
@@ -112,10 +127,10 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
           onValueChange={(overlapSeconds) => onChange({ overlapSeconds })}
         />
         {/* Each hint sits under the controls it explains (alignment audit XPF-20). */}
-        <p className="m-0 text-sm text-[var(--text-muted)]">Chunks overlap so a word on an edge is whole in one of them.</p>
+        <p className="m-0 text-sm text-[var(--text-muted)]">Pieces overlap so that no word is cut in half.</p>
         <Slider
-          label={<span className={LABEL}>Parallel workers</span>}
-          aria-label="Parallel workers"
+          label={<span className={FIELD_LABEL_CLASSES}>Transcriptions at once</span>}
+          aria-label="Transcriptions at once"
           valueText={whole ? '1' : automatic ? 'Automatic' : String(choices.workers)}
           min={WORKER_RANGE.min}
           max={WORKER_RANGE.max}
@@ -129,7 +144,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
           disabled={whole}
           onChange={(on) => onChange({ workers: on ? 0 : clamp(cpus, WORKER_RANGE.min, WORKER_RANGE.max) })}
         >
-          Automatic: plan it from the processors, the free memory and the model
+          Automatic: as many as this computer can run
         </Checkbox>
         {/* A reserved slot: the plan arrives after the dialog opens and changes with the choices, so it holds three lines and moves nothing. */}
         <p className="m-0 min-h-[3lh] text-sm text-[var(--text-muted)]" data-live="workerPlan" aria-live="polite">
@@ -140,7 +155,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
               : 'Working out how many run at once…'}
         </p>
         <label className="flex flex-col gap-1">
-          <span className={LABEL}>Chapters at once</span>
+          <span className={FIELD_LABEL_CLASSES}>Chapters at once</span>
           <Select
             label="Chapters at once"
             fullWidth
@@ -152,7 +167,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
         <p className="m-0 text-sm text-[var(--text-muted)]">
           Chapters share the processors and the memory, so more chapters at once means fewer transcriptions for each.
         </p>
-      </fieldset>
+      </Disclosure>
       <p className="m-0">{runSummary(choices, engines)}</p>
       {problem ? (
         <p role="status" className="m-0 text-[var(--text-muted)]">

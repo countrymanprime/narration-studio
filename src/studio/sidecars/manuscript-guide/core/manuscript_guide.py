@@ -208,6 +208,23 @@ def candidate(args: argparse.Namespace) -> None:
     print(json.dumps(result, ensure_ascii=False))
 
 
+# How long a words file that is held by another program is tried again. On Windows the host's rename gives the file its name a moment before
+# it lets go of it, and an open in that moment is refused (#4638); a virus scanner can hold a new file the same way.
+WORDS_FILE_BUSY_TIMEOUT = 5.0
+WORDS_FILE_BUSY_WAIT = 0.02
+
+
+def _read_words_file(path: Path) -> str:
+    deadline = time.monotonic() + WORDS_FILE_BUSY_TIMEOUT
+    while True:
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(WORDS_FILE_BUSY_WAIT)
+
+
 def lookup_pronunciations(args: argparse.Namespace) -> None:
     """Prints ``pronunciation()`` for each word, in order, one JSON line each: the whole value (``ipa``, ``source``, ``confidence``).
 
@@ -227,7 +244,7 @@ def lookup_pronunciations(args: argparse.Namespace) -> None:
     if bool(args.word) == bool(words_file):
         raise ValueError("Give the words to look up as --word or as --words-file, not both.")
     if words_file:
-        words = json.loads(Path(words_file).read_text(encoding="utf-8"))
+        words = json.loads(_read_words_file(Path(words_file)))
         if not isinstance(words, list) or not all(isinstance(word, str) and (word or source) for word in words):
             raise ValueError("The words file is not a list of names.")
     else:

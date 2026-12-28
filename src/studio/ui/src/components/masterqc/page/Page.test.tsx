@@ -1,9 +1,10 @@
+import { currentPageContext, type PageItem } from '../../../input/pageCommands';
 // @vitest-environment jsdom
 import { overlay } from '../../../overlay/overlayService';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
@@ -69,6 +70,57 @@ describe('Master & QC page body', () => {
   };
   const bar = () => screen.getByRole('button', { name: /^Chapter: / });
 
+  it('Alt+Down and Alt+Up step from a chapter arrow, and from a table row the keyboard follows, one chapter a press (#4703)', async () => {
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    const next = await screen.findByRole('button', { name: 'Next chapter' });
+    await user.click(next);
+    const label = () => bar().getAttribute('aria-label');
+    const start = label();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const second = label();
+    expect(second).not.toBe(start);
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(label()).toBe(start);
+    expect(document.activeElement).toBe(next);
+    rowNow().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(label()).toBe(second);
+    expect(document.activeElement).toBe(rowNow());
+  });
+
+  it('leaves Alt+Down to a form field (#4703)', async () => {
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    const label = () => bar().getAttribute('aria-label');
+    const start = label();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    // Not prevented: a select opens on this chord.
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown', code: 'ArrowDown', altKey: true })).toBe(true);
+    expect(label()).toBe(start);
+    field.remove();
+  });
+
+  it('says the chapter for a key from a chapter arrow, not for one from a table row, and leaves Alt+Home to the page', async () => {
+    const said = vi.spyOn(overlay, 'announce');
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    rowNow().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const after = bar().getAttribute('aria-label');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(said).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Alt>}{Home}{/Alt}');
+    expect(bar().getAttribute('aria-label')).toBe(after);
+    said.mockRestore();
+  });
+
   // #2820: the next step after Proof is to render the chapters in REAPER, so the structure tools sit beside Check files until there are files.
   it('offers the DAW tools beside Check files while no file has been measured, and not once there are files', async () => {
     mount([]);
@@ -130,16 +182,29 @@ describe('Master & QC page body', () => {
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
     // The table's own opening pick is not the narrator's: it keeps nothing.
     expect(loadSharedChapter('/p')).toBe('');
-    await user.click(screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }));
+    await user.click(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }));
     expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears');
     expect(loadSharedChapter('/p')).toBe('chapter-2');
     // The arrow keys move between files, and the bar goes with them.
-    screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }).focus();
+    screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).focus();
     await user.keyboard('{ArrowDown}');
     expect(bar().getAttribute('aria-label')).toContain('Chapter 3');
     // The bar moves the file the other way; a chapter with no file reads Not mastered yet.
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
-    expect(screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  // #4273: "Go to Chapter N" from here selects that chapter here; the shell's own entry would have left for the Script.
+  it('takes the jump menu’s chapters for itself and shows the one chosen', async () => {
+    window.localStorage.clear();
+    withChapters(ALL_PASS);
+    await waitFor(() => expect(bar()).toBeTruthy());
+    const context = currentPageContext()!;
+    expect(context.supersedes).toContain('Chapters');
+    const third = context.items.find((item: PageItem) => /Chapter 3/.test(item.label))!;
+    act(() => void third.run());
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 3'));
+    expect(currentPageContext()!.items.find((item: PageItem) => item.id === third.id)!.disabledReason).toBe('Already showing this chapter.');
   });
 
   it('lists the opening credits first and the closing credits last in the table, and steps to them with the chapter bar', async () => {
@@ -155,10 +220,10 @@ describe('Master & QC page body', () => {
     expect(names[0]).toContain('Opening credits');
     expect(names.at(-2)).toContain('Closing credits');
     // The bar holds both: Previous from chapter 1 reaches the opening credits, Next from chapter 4 the closing credits.
-    await user.click(screen.getByRole('row', { name: /Chapter 1 — / }));
+    await user.click(screen.getByRole('row', { name: /Chapter 1: / }));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
     expect(bar().getAttribute('aria-label')).toContain('Opening credits');
-    await user.click(screen.getByRole('row', { name: /Chapter 4 — / }));
+    await user.click(screen.getByRole('row', { name: /Chapter 4: / }));
     await user.click(screen.getByRole('button', { name: 'Next chapter' }));
     expect(bar().getAttribute('aria-label')).toContain('Closing credits');
     expect(loadSharedChapter('/p')).toBe('credits-closing');
@@ -170,7 +235,7 @@ describe('Master & QC page body', () => {
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4'));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
-    expect(await screen.findByRole('heading', { name: 'Chapter 2 — The Pool of Tears · Not mastered' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Chapter 2: The Pool of Tears · Not mastered' })).toBeTruthy();
     expect(screen.getByText('No file measured yet.')).toBeTruthy();
   });
 
@@ -218,12 +283,12 @@ describe('Master & QC page body', () => {
         <MasterPage {...PROPS} onOpenDelivery={vi.fn()} openSettings={vi.fn()} />
       </PageHost>,
     );
-    const two = await screen.findByRole('row', { name: /Chapter 2 — The Pool of Tears/ });
+    const two = await screen.findByRole('row', { name: /Chapter 2: The Pool of Tears/ });
     expect(within(two).getByText('Waiting on 3 pickups · not mastered')).toBeTruthy();
-    expect(within(screen.getByRole('row', { name: /^Chapter 1 / })).getByText('Waiting on 1 pickup · not mastered')).toBeTruthy();
+    expect(within(screen.getByRole('row', { name: /^Chapter 1: / })).getByText('Waiting on 1 pickup · not mastered')).toBeTruthy();
   });
 
-  it('draws the title, the chapter bar, the profile as a pill and one refresh icon in the table panel', async () => {
+  it('draws the title, the chapter bar, the profile as a pill and one check-again icon in the table panel', async () => {
     const onOpenDelivery = vi.fn();
     withChapters(TWO_FAIL, { onOpenDelivery });
     const panel = (await screen.findByRole('grid', { name: 'Per-file checks' })).closest('section')!;
@@ -236,7 +301,7 @@ describe('Master & QC page body', () => {
 
   it('opens on the chapter a link names by its id when the chapter has a file', async () => {
     withChapters(TWO_FAIL, { focusFile: 'chapter-2' });
-    expect(await screen.findByRole('heading', { name: 'Chapter 2 — The Pool of Tears · Checks' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Chapter 2: The Pool of Tears · Checks' })).toBeTruthy();
   });
 
   it('asks for the manuscript first', () => {
@@ -571,21 +636,19 @@ describe('Master & QC package panel loading state', () => {
 // A failed read of the chapters or of the profile leaves the page working and says so in a toast (rule 7), never a line in the card; the toast
 // offers Retry that reads again.
 describe.each([
-  // The package panel shows its skeleton while the chapters are read again; a measured job already carries its profile, so a profile read
-  // again shows no skeleton.
+  // The page keeps what is on screen while the chapters or the profile are read again: no skeleton (#3850).
   {
     what: 'the chapters',
     seam: 'manuscriptChapters',
-    skeleton: true,
     line: (reason: string) => new RegExp(`The chapters could not be read, so the files keep their file names: ${reason}`),
   },
   {
     what: 'the delivery profile',
     seam: 'deliveryProfiles',
-    skeleton: false,
     line: (reason: string) => new RegExp(`The delivery profile could not be read: ${reason}`),
   },
-] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line, skeleton }) => {
+] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line }) => {
+  const button = 'Read again what could not be read';
   const region = () => screen.queryByRole('group', { name: 'Loading the delivery package checks' });
   const retry = async (reason: string) => {
     const toast = await findToast(line(reason));
@@ -615,15 +678,26 @@ describe.each([
     await waitFor(() => expect(region()).toBeNull());
   });
 
-  it("shows the package panel's skeleton where it applies while it reads again, then the loaded page with no toast", async () => {
+  it('keeps the page as it is, with no skeleton, while it reads again, then the loaded page with no toast', async () => {
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     mountWith(steps([fail('first'), () => held.then(real)]));
     await retry('first');
-    if (skeleton) expect(region()?.getAttribute('aria-busy')).toBe('true');
+    expect(region()).toBeNull();
     await act(async () => release());
     await waitFor(() => expect(region()).toBeNull());
     expect(toastTexts()).toEqual([]);
+  });
+
+  it('keeps a button on the page once the message has gone, which reads again (#3850)', async () => {
+    mountWith(steps([fail('first'), fail('second'), real]));
+    const toast = await findToast(line('first'));
+    act(() => overlay.dismissToast(toast.id));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await findToast(line('second'));
+    await userEvent.click(await screen.findByRole('button', { name: button }));
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+    await waitFor(() => expect(screen.queryByRole('button', { name: button })).toBeNull());
   });
 
   it('toasts the new reason when the second read fails too', async () => {
@@ -661,4 +735,31 @@ describe.each([
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
+});
+
+it('Master & QC: one button reads again every read that failed, and is busy while they are all out (#3850)', async () => {
+  const failed = () => Promise.reject(new Error('unreadable'));
+  const chapters = vi.fn(failed);
+  const profiles = vi.fn(failed);
+  const measurement = vi.fn(failed);
+  mount(ALL_PASS, acx, { manuscriptChapters: chapters, deliveryProfiles: profiles, measureState: measurement } as Partial<NarrationApi>);
+  await findToast('Parts of Master & QC could not be read: unreadable');
+  // One message for them all, not one each.
+  await waitFor(() => expect(toastTexts()).toHaveLength(1));
+  const button = screen.getByRole('button', { name: 'Read again what could not be read' });
+  // One picture, one meaning: checking the files again is not drawn as reading again.
+  const drawing = (name: string) => screen.getByRole('button', { name }).querySelector('svg')!.innerHTML;
+  expect(drawing('Check the files again')).not.toBe(drawing('Read again what could not be read'));
+  const refusals: ((reason: Error) => void)[] = [];
+  const reads = [chapters, profiles, measurement];
+  for (const read of reads) read.mockImplementation(() => new Promise((_, reject) => refusals.push(reject)));
+  const before = reads.map((read) => read.mock.calls.length);
+  button.focus();
+  await userEvent.keyboard('{Enter}');
+  expect(reads.map((read) => read.mock.calls.length)).toEqual(before.map((calls) => calls + 1));
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => refusals.forEach((refuse) => refuse(new Error('unreadable'))));
+  await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+  expect(document.activeElement).toBe(button);
 });

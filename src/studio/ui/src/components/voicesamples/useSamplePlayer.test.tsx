@@ -14,7 +14,7 @@
 //   rapid double-fire           'play twice restarts and never overlaps', 'three presses make one Audio and one sample'
 //   Esc                         'Esc stops it and only while one plays'
 //   finished                    'a finished sample says so and plays again'
-//   other audio                 'audio registered with onSampleStart stops when a sample starts, not when one is refused'
+//   other audio                 'audio registered with onPlayStart stops when a sample starts, not when one is refused'
 //   long, RTL, emoji name       'a name in any script reaches the live region as given'
 //   leave mid-action            'the page that started a sample takes it away when it unmounts'
 //   reload mid-action           not tested: a reload discards the page, its Audio and this module with it
@@ -30,12 +30,12 @@ import {
   SAMPLE_FAILED,
   SAMPLE_FINISHED,
   escapeJustStoppedASample,
-  onSampleStart,
   prefetchSample,
   releasePrefetched,
   samplePlayerState,
   stopSample,
 } from './samplePlayerStore';
+import { onPlayStart } from '../../playback/onePlay';
 import { useSamplePlayer, type SamplePlayerOptions } from './useSamplePlayer';
 
 class FakeAudio extends EventTarget {
@@ -345,12 +345,12 @@ describe('useSamplePlayer', () => {
     expect(result.current).toMatchObject({ status: 'loading', id: A, announcement: '' });
   });
 
-  it('audio registered with onSampleStart stops when a sample starts, not when one is refused', () => {
+  it('audio registered with onPlayStart stops when a sample starts, not when one is refused', () => {
     const stop = vi.fn();
     const broken = vi.fn(() => {
       throw new Error('another page failed to stop');
     });
-    const off = [onSampleStart(broken), onSampleStart(stop)];
+    const off = [onPlayStart(broken), onPlayStart(stop)];
     const refused = mount({ guard: { recording: true }, notify: vi.fn() });
     act(() => void refused.result.current.play(A));
     expect(stop).not.toHaveBeenCalled();

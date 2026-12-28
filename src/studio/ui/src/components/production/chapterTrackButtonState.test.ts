@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterTrackLink, ManuscriptChapter, Track, TrackMapping } from '../../types';
 import { chapterTrackRows } from '../engine/chapterTrackRows';
+import { uncheckedList } from '../chapterTracks/chapterLink';
 import { chapterTrackButtonLabel, chapterTrackButtonState, followLiveTracks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 
 const base: ChapterTrackLink = {
@@ -191,5 +192,90 @@ describe('followLiveTracks before the live list is read (#3363)', () => {
     // One link with no live list stays as read.
     const one = { ...base, status: 'confirmed' as const, track, links: [mapping], warnings: ['confirmed-track-missing' as const] };
     expect(followLiveTracks(one, undefined)).toBe(one);
+  });
+});
+
+describe('a track the DAW has and the saved file does not (#3416)', () => {
+  const links = [{ trackGuid: '{T}', chapterId: 'c-1', chapterTitle: 'Chapter 6', confirmedAt: '2026-01-01T00:00:00Z' }];
+  const live = [{ guid: '{T}', name: 'CHAPTER SIX', index: 5, notSaved: true }];
+
+  it('is linked and not saved, whether or not the links were read from the saved file', () => {
+    const merged: ChapterTrackLink = { ...base, status: 'confirmed', track, links };
+    const fromFile: ChapterTrackLink = { ...base, links, warnings: ['confirmed-track-missing'] };
+    for (const link of [merged, fromFile]) {
+      expect(chapterTrackButtonState(followLiveTracks(link, live))).toEqual({ kind: 'linked', trackName: 'CHAPTER SIX', trackGuid: '{T}', notSaved: true });
+    }
+  });
+
+  it('is missing once the live list has no such track', () => {
+    const link: ChapterTrackLink = { ...base, status: 'confirmed', track, links };
+    expect(chapterTrackButtonState(followLiveTracks(link, [])).kind).toBe('missing');
+  });
+});
+
+const UNANSWERED = uncheckedList({ reason: 'not_running', message: '', error: '', readAt: 1, busy: false })!;
+
+describe('the DAW list not read (#3416)', () => {
+  const link: ChapterTrackLink = {
+    ...base,
+    status: 'confirmed',
+    track,
+    links: [{ trackGuid: '{T}', chapterId: 'c-1', chapterTitle: 'Chapter 6', confirmedAt: '2026-01-01T00:00:00Z' }],
+  };
+
+  it("says can't tell, not missing, and claims neither", () => {
+    const followed = chapterTrackButtonState(followLiveTracks(link, [], UNANSWERED));
+    expect(followed).toEqual({ kind: 'missing', unchecked: UNANSWERED });
+    expect(noShowableTrackReason(followLiveTracks(link, [], UNANSWERED), 'flat')).toBe(
+      'Can’t tell whether the linked track is still there: REAPER did not answer',
+    );
+  });
+
+  it('leaves a track the saved file has as linked', () => {
+    expect(chapterTrackButtonState(followLiveTracks(link, [{ guid: '{T}', name: 'CHAPTER SIX' }], UNANSWERED)).kind).toBe('linked');
+  });
+
+  it('is unchecked while the DAW did not answer, could not list everything, or has not answered yet, each with its reason', () => {
+    const live = { reason: '', message: '', error: '', readAt: 1, busy: false };
+    const why = (over: Partial<typeof live>) => uncheckedList({ ...live, ...over })?.why ?? null;
+    expect(why({})).toBeNull();
+    expect(why({ reason: 'not_running' })).toBe('REAPER did not answer');
+    expect(why({ reason: 'failed' })).toBe('REAPER did not answer');
+    expect(why({ reason: 'outdated' })).toBe('the app’s script in REAPER is out of date');
+    expect(why({ reason: 'too_many' })).toBe('REAPER has more tracks than the app can list');
+    expect(why({ reason: 'standalone' })).toBe('REAPER is not connected to this app');
+    expect(why({ reason: 'other_project' })).toBe('REAPER has another project open');
+    expect(why({ reason: 'unsupported', message: 'REAPER cannot list its tracks to this app.' })).toBe('REAPER cannot list its tracks to this app');
+    // Audacity's snapshot: the list is the one it gave.
+    expect(why({ reason: 'unsupported' })).toBeNull();
+    expect(why({ error: 'x' })).toBeNull();
+    expect(why({ error: 'x', readAt: null as unknown as number })).toBe('REAPER did not answer');
+    // The first read: out, and nothing heard yet. A project whose tracks are never read live (none out) is not "checking" for good.
+    expect(why({ readAt: null as unknown as number, busy: true })).toBe('');
+    expect(why({ readAt: null as unknown as number })).toBeNull();
+    expect(why({ busy: true })).toBeNull();
+    // A first read given up.
+    expect(uncheckedList({ ...live, readAt: null, unanswered: true })?.why).toBe('REAPER did not answer');
+  });
+});
+
+describe('a saved-file guess by name is never drawn as the linked track (#3416)', () => {
+  const link: ChapterTrackLink = {
+    ...base,
+    status: 'matched',
+    track: { ...track, trackGuid: '{Older}', trackIndex: 0 },
+    warnings: ['confirmed-track-missing'],
+    links: [{ trackGuid: '{T}', chapterId: 'c-1', chapterTitle: 'Chapter 6', confirmedAt: '2026-01-01T00:00:00Z' }],
+  };
+
+  it('takes the live track’s guid and number once REAPER’s list has it', () => {
+    const followed = followLiveTracks(link, [{ guid: '{T}', name: 'CHAPTER SIX', index: 8, notSaved: true }]);
+    expect(followed.track).toMatchObject({ trackGuid: '{T}', trackIndex: 8 });
+    expect(showableTrackGuid(followed)).toBe('{T}');
+  });
+
+  it('draws no track while the linked one is missing or can’t be told', () => {
+    expect(followLiveTracks(link, []).track).toBeNull();
+    expect(followLiveTracks(link, [], UNANSWERED)).toMatchObject({ track: null, unchecked: UNANSWERED });
   });
 });

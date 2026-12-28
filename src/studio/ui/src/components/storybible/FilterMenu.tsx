@@ -115,7 +115,16 @@ export function FilterMenu({
 }
 
 /** The filters on, each a chip that removes it, then Clear all. Drawn only while a filter is on. */
-export function FilterChips({ value, onChange }: { value: FilterChoice; onChange: (next: FilterChoice) => void }) {
+export function FilterChips({
+  value,
+  onChange,
+  onRemove = (_press, act) => act(),
+}: {
+  value: FilterChoice;
+  onChange: (next: FilterChoice) => void;
+  /** Takes a chip's or Clear all's press, so the page can place focus once the button has gone (`useRowRemoval`). */
+  onRemove?: (press: { detail: number; currentTarget: Element }, act: () => void) => void;
+}) {
   const chips = [
     ...value.kinds.map((kind) => ({ key: `kind:${kind}`, label: kind, remove: () => onChange({ ...value, kinds: value.kinds.filter((k) => k !== kind) }) })),
     ...(value.pron === 'any' ? [] : [{ key: 'pron', label: PRON_LABEL[value.pron], remove: () => onChange({ ...value, pron: 'any' }) }]),
@@ -128,7 +137,8 @@ export function FilterChips({ value, onChange }: { value: FilterChoice; onChange
         <Badge
           key={chip.key}
           colors={toneColors('neutral')}
-          onClick={chip.remove}
+          data-row-remove="filter-chip"
+          onClick={(event) => onRemove(event, chip.remove)}
           label={
             <>
               <span className="sr-only">Remove filter</span> {chip.label}
@@ -139,7 +149,7 @@ export function FilterChips({ value, onChange }: { value: FilterChoice; onChange
           }
         />
       ))}
-      <Button variant="link" onClick={() => onChange(NO_FILTER)}>
+      <Button variant="link" onClick={(event) => onRemove(event, () => onChange(NO_FILTER))}>
         Clear all
       </Button>
     </div>

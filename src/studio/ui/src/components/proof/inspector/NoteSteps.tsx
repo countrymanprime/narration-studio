@@ -1,14 +1,38 @@
 import { IconButton } from '../../primitives/IconButton';
 
 /**
- * Previous and next note (the rebuilt Inspector's `#prevn` and `#nextn`). Each is disabled at its end; the move itself goes
- * through the caller's handler, which refuses it while the evidence is changed.
+ * Previous and next note (the rebuilt Inspector's `#prevn` and `#nextn`). At its end each is off with its reason and keeps the keyboard, so one
+ * more press never goes the other way (#4867). The move itself goes through the caller's handler; while the evidence is changed both are disabled.
  */
-export function NoteSteps({ canPrev, canNext, onStep }: { canPrev: boolean; canNext: boolean; onStep: (delta: -1 | 1) => void }) {
+export function NoteSteps({
+  canPrev,
+  canNext,
+  disabled = false,
+  onStep,
+}: {
+  canPrev: boolean;
+  canNext: boolean;
+  disabled?: boolean;
+  onStep: (delta: -1 | 1) => void;
+}) {
   return (
     <div role="group" aria-label="Notes" className="ml-auto inline-flex gap-1">
-      <IconButton action="previous" label="Previous note" repeats disabled={!canPrev} onClick={() => onStep(-1)} />
-      <IconButton action="next" label="Next note" repeats disabled={!canNext} onClick={() => onStep(1)} />
+      <IconButton
+        action="previous"
+        label="Previous note"
+        repeats
+        disabled={disabled}
+        disabledReason={canPrev ? '' : 'This is the first note.'}
+        onClick={() => onStep(-1)}
+      />
+      <IconButton
+        action="next"
+        label="Next note"
+        repeats
+        disabled={disabled}
+        disabledReason={canNext ? '' : 'This is the last note.'}
+        onClick={() => onStep(1)}
+      />
     </div>
   );
 }

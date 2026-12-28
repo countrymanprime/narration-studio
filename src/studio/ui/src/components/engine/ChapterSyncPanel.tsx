@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import { useApi } from '../../api/ApiContext';
 import { describeApiError } from '../../api/errorMessage';
@@ -7,7 +7,8 @@ import type { ChapterSyncPreview } from '../../api/contracts/chapterSync';
 import type { TrackMapping } from '../../api/contracts/chapterTrackMap';
 import type { TrackHead } from '../../types';
 import type { Notify } from '../primitives/Toast';
-import { retryAction } from '../primitives/Toast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
@@ -28,6 +29,9 @@ import {
   chapterSyncSummaryFacts,
   type ChapterSyncDaw,
 } from './chapterSyncText';
+
+/** After a Retry that worked the keyboard is on the layout switch or the first picker, or on the card's text when it has neither: never on a button a second Enter would press. */
+const focusSync = focusWhatCameIn({ within: '[data-after-retry]' });
 
 /**
  * Chapter sync's own section of the engine panel the on/off state and last-sync summary, the Needs you list with an inline Link
@@ -65,22 +69,20 @@ export function ChapterSyncPanel({
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [linkingChapterId, setLinkingChapterId] = useState('');
 
-  // Reading the preview changes nothing, so a failed read is an error toast with Retry (issue #2919).
-  const loadPreview = useCallback(async (): Promise<void> => {
-    try {
-      setPreview(await api.chapterSyncPreview());
-    } catch (error) {
-      notify(
-        describeApiError(error),
-        'error',
-        retryAction(() => void loadPreview()),
-      );
-    }
-  }, [api, notify]);
+  const { read: loadPreview, again: previewAgain } = useToldRead({ what: 'What chapter sync found', ask: () => api.chapterSyncPreview(), show: setPreview });
+  const on = state?.consent === 'on' && state.project === 'ready';
+  // Off, the card lists nothing, so it misses nothing.
+  // Nor does it miss anything when turned on again, until a read of that time has answered: the failure from before is not news.
+  const [readSinceOn, setReadSinceOn] = useState(false);
+  const unread = on && readSinceOn && previewAgain.unread;
+  const readAgain = useReadsMessage(unread ? [previewAgain] : [], 'chapter sync');
 
   useEffect(() => {
-    if (state?.consent === 'on' && state.project === 'ready') void loadPreview();
-  }, [state?.consent, state?.project, state?.lastSync, loadPreview]);
+    if (!on) return setReadSinceOn(false);
+    let live = true;
+    void loadPreview().then(() => live && setReadSinceOn(true));
+    return () => void (live = false);
+  }, [on, state?.lastSync, loadPreview]);
 
   const drawn = Boolean(state && state.project === 'ready' && state.consent !== 'undecided');
   const hasLayout = Boolean(layout);
@@ -103,18 +105,25 @@ export function ChapterSyncPanel({
   };
 
   // The on/off button is in the card's header in both states, so it never moves and the card keeps its header (alignment audit ENX-8).
-  const toggleButton = (on: boolean) => (
-    <IconButton
-      action={on ? 'turnOn' : 'turnOff'}
-      label={on ? 'Turn on chapter sync' : 'Turn off chapter sync'}
-      pending={toggling}
-      onClick={() => void toggle(on)}
-    />
+  const turnsOn = !on;
+  // One element for both, so the button that was pressed stays and keeps the keyboard; the Retry comes before it.
+  const headerActions = (
+    <>
+      {unread && (
+        <IconButton ref={focusSync} action="retry" label="Read what chapter sync found again" pending={previewAgain.busy} onClick={() => void readAgain()} />
+      )}
+      <IconButton
+        action={turnsOn ? 'turnOn' : 'turnOff'}
+        label={turnsOn ? 'Turn on chapter sync' : 'Turn off chapter sync'}
+        pending={toggling}
+        onClick={() => void toggle(turnsOn)}
+      />
+    </>
   );
 
   if (state.consent === 'off') {
     return (
-      <Panel title="Chapter sync" actions={toggleButton(true)}>
+      <Panel title="Chapter sync" actions={headerActions}>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
           Chapter sync is off.
         </p>
@@ -155,68 +164,74 @@ export function ChapterSyncPanel({
     linked: state.counts.linked,
     daw,
   });
+  const rests = !layout && !preview?.needsYou.some((item) => item.candidates.length > 0);
   const background = chapterSyncBackgroundWaitText(state.background, daw.daw);
 
   // One fact per row, label beside value (R3EN2-3): the status, when and from what it last synced, the links, background checks while they
   // wait, and the tracks it found that are not chapters, which used to be a second column under a rule.
   return (
-    <Panel title="Chapter sync" actions={toggleButton(false)}>
-      <SyncFacts
-        rows={[
-          { label: 'Status', value: <StatusBadge tone="success" label="On" /> },
-          ...(layout ? [{ label: 'Layout', value: layout }] : []),
-          { label: 'Last synced', value: facts.synced },
-          { label: 'Links', value: facts.links },
-          ...(background ? [{ label: 'Background checks', value: background }] : []),
-          ...(notChapters ? [{ label: `Not chapters (${notChaptersCount})`, value: <span className="[overflow-wrap:anywhere]">{notChapters}</span> }] : []),
-        ]}
-      />
-      {/* Only REAPER's heartbeat carries an edit count, and the line names REAPER. */}
-      {state.unsavedEdits && daw.daw === 'REAPER' && (
-        <p role="status" className="mt-2 text-sm" style={{ color: 'var(--warn-text)' }}>
-          REAPER has changes that aren&rsquo;t saved yet. Sync reads the saved project, so it picks them up when you save.
-        </p>
-      )}
-      {preview && preview.needsYou.length > 0 && (
-        <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3">
-          <SectionLabel as="h3">Needs you ({preview.needsYou.length})</SectionLabel>
-          {preview.needsYou.map((item) => {
-            const fallback = item.best?.trackGuid ?? item.candidates[0]?.trackGuid ?? '';
-            const choices = syncChoices(item, trackState.outline?.tracks, trackState.mappings, nameOf);
-            // A pick (or suggestion) whose track the picker does not offer is no pick: the select shows its placeholder and Link waits.
-            const wanted = picked[item.chapterId] ?? fallback;
-            const selected = choices.some((choice) => choice.guid === wanted) ? wanted : '';
-            return (
-              <InsetCard key={item.chapterId} tone="accent" className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">{nameOf(item.chapterId) ?? item.chapterTitle}</div>
-                  <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                    {chapterSyncPanelReasonText(item)}
+    <Panel title="Chapter sync" actions={headerActions}>
+      {/* Focusable whether it rests here or not: a layout row that comes in meanwhile does not take the keyboard away. */}
+      <div tabIndex={-1} role="group" aria-label="What chapter sync found" data-after-retry={rests ? '' : undefined}>
+        <SyncFacts
+          rows={[
+            { label: 'Status', value: <StatusBadge tone="success" label="On" /> },
+            ...(layout ? [{ label: 'Layout', value: <div data-after-retry="">{layout}</div> }] : []),
+            { label: 'Last synced', value: facts.synced },
+            { label: 'Links', value: facts.links },
+            ...(background ? [{ label: 'Background checks', value: background }] : []),
+            // Never "none": the lists below were not read.
+            ...(!preview && unread ? [{ label: 'Needs you', value: 'Could not be read' }] : []),
+            ...(notChapters ? [{ label: `Not chapters (${notChaptersCount})`, value: <span className="[overflow-wrap:anywhere]">{notChapters}</span> }] : []),
+          ]}
+        />
+        {/* Only REAPER's heartbeat carries an edit count, and the line names REAPER. */}
+        {state.unsavedEdits && daw.daw === 'REAPER' && (
+          <p role="status" className="mt-2 text-sm" style={{ color: 'var(--warn-text)' }}>
+            REAPER has changes that aren&rsquo;t saved yet. Sync reads the saved project, so it picks them up when you save.
+          </p>
+        )}
+        {preview && preview.needsYou.length > 0 && (
+          <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3" data-after-retry="">
+            <SectionLabel as="h3">Needs you ({preview.needsYou.length})</SectionLabel>
+            {preview.needsYou.map((item) => {
+              const fallback = item.best?.trackGuid ?? item.candidates[0]?.trackGuid ?? '';
+              const choices = syncChoices(item, trackState.outline?.tracks, trackState.mappings, nameOf);
+              // A pick (or suggestion) whose track the picker does not offer is no pick: the select shows its placeholder and Link waits.
+              const wanted = picked[item.chapterId] ?? fallback;
+              const selected = choices.some((choice) => choice.guid === wanted) ? wanted : '';
+              return (
+                <InsetCard key={item.chapterId} tone="accent" className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{nameOf(item.chapterId) ?? item.chapterTitle}</div>
+                    <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                      {chapterSyncPanelReasonText(item)}
+                    </div>
                   </div>
-                </div>
-                {choices.length > 0 && (
-                  <div className="flex w-full min-w-0 items-center gap-2">
-                    <TrackSelect
-                      label={destinationFor(voiceLayout).pickerLabel(nameOf(item.chapterId) ?? item.chapterTitle)}
-                      choices={choices}
-                      fullWidth
-                      value={selected}
-                      onChange={(value) => setPicked((current) => ({ ...current, [item.chapterId]: value }))}
-                    />
-                    <Button
-                      pending={linkingChapterId === item.chapterId}
-                      disabledReason={selected ? '' : `Choose a ${destinationFor(voiceLayout).noun} for this chapter first.`}
-                      onClick={() => void link(item.chapterId, selected)}
-                    >
-                      Link
-                    </Button>
-                  </div>
-                )}
-              </InsetCard>
-            );
-          })}
-        </div>
-      )}
+                  {choices.length > 0 && (
+                    <div className="flex w-full min-w-0 items-center gap-2">
+                      <TrackSelect
+                        label={destinationFor(voiceLayout).pickerLabel(nameOf(item.chapterId) ?? item.chapterTitle)}
+                        choices={choices}
+                        fullWidth
+                        value={selected}
+                        onChange={(value) => setPicked((current) => ({ ...current, [item.chapterId]: value }))}
+                      />
+                      <Button
+                        pending={linkingChapterId === item.chapterId}
+                        disabledReason={selected ? '' : `Choose a ${destinationFor(voiceLayout).noun} for this chapter first.`}
+                        onClick={() => void link(item.chapterId, selected)}
+                      >
+                        Link
+                      </Button>
+                    </div>
+                  )}
+                </InsetCard>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }

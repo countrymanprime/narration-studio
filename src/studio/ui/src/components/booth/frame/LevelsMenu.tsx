@@ -27,6 +27,7 @@ import { useRecorderMeter } from './useRecorderMeter';
 import type { RecorderMeterView } from './recorderMeter';
 import type { ListeningMic } from '../listening/useListeningMic';
 import { plural } from '../../../plural';
+import { SectionLabel } from '../../primitives/SectionLabel';
 
 export type ListenProps = {
   devices: readonly TeleprompterDevice[];
@@ -82,8 +83,8 @@ export type LevelsMenuProps = {
    * side button takes the cold read's outline while it is chosen. Absent, the menu offers no choice. `locked` while a take or a cold read runs.
    */
   mainButton?: { cold: boolean; onChange: (cold: boolean) => void; locked: boolean; reason?: string };
-  /** Something about listening needs attention: a dot on the side button, so it is seen with the menu closed. */
-  warn?: boolean;
+  /** Why listening needs attention: a dot on the side button, so it is seen with the menu closed, and this sentence in the button's tooltip. */
+  warn?: string;
   level: InputLevel | null;
   error: string | null;
   open: boolean;
@@ -357,7 +358,7 @@ function BuiltinInput({ device, onDevice, recording }: { device: string; onDevic
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <span className={SECTION_LABEL}>Input</span>
+        <SectionLabel>Input</SectionLabel>
         <div data-testid="input-meter" className={reading === null ? 'opacity-50' : ''}>
           <LevelMeter label="Input level" peak={reading?.peak ?? null} rms={reading?.rms ?? null} size="regular" decorative={reading === null} />
         </div>
@@ -375,7 +376,7 @@ function BuiltinInput({ device, onDevice, recording }: { device: string; onDevic
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className={SECTION_LABEL}>Microphone</span>
+        <SectionLabel>Microphone</SectionLabel>
         <Devices devices={devices} problem={problem} device={device} onDevice={onDevice} />
       </div>
     </>
@@ -423,7 +424,7 @@ function LevelSliders({ levels, dawName, ownMeter }: { levels: NonNullable<Level
   const outputMeter = reading ? meterFor(state, 'output', dawName) : null;
   return (
     <div className="flex flex-col gap-1.5">
-      <span className={SECTION_LABEL}>Levels</span>
+      <SectionLabel>Levels</SectionLabel>
       <div className="flex flex-col gap-1">
         <LevelRow label="Input level" value={0} shown="—" disabled note={input?.message ?? 'The input level cannot be set from here.'} />
         {inputMeter ? <DawMeter caption={`${dawName} input`} label={`${dawName} input level`} db={inputMeter.db} why={inputMeter.why} /> : null}
@@ -448,7 +449,6 @@ function LevelSliders({ levels, dawName, ownMeter }: { levels: NonNullable<Level
 
 // The popover's sections (Input, Microphone, Levels, Punch) share one label style and one rhythm: 16 px between sections, 6 px from a
 // label to its controls; a control's own label (Input level, Monitor level) is the sentence-case label under it (alignment audit XBO-21).
-const SECTION_LABEL = 'text-xs font-semibold text-[var(--text-muted)] uppercase';
 
 /** How far before a word "Punch from here" starts: a computer-wide number, set here because only punching reads it. Offered with a DAW that has no pre-roll of its own. */
 function AppPrerollRow() {
@@ -470,6 +470,12 @@ function AppPrerollRow() {
 
 const oneDecimal = (seconds: number): string => seconds.toFixed(1);
 const measuresText = (measures: number): string => plural(measures, 'measure');
+
+/**
+ * The menu scrolls in a short window: a note opened under its last row is brought into view, with the line and button it belongs to, or only its
+ * first line would show. Where both do not fit, the button's row stays at the top.
+ */
+const showInView = (node: HTMLElement | null) => node?.closest('section')?.scrollIntoView?.({ block: 'nearest' });
 
 /**
  * The DAW's own pre-roll (#2251 item 11): the one the Booth punches with, so the app shows it rather than a number of its own that could disagree. It
@@ -499,9 +505,11 @@ function DawPrerollRow({ dawName }: { dawName: string }) {
         </CollapsibleTrigger>
       </span>
       <CollapsiblePanel className="text-xs text-[var(--text-muted)]">
-        {`${dawName}’s own pre-roll, the lead-in a punch uses. One measure is ${oneDecimal(preroll.measureSeconds)} s at the edit cursor. `}
-        {`On, ${dawName} plays from the bar line ${length} or more before the word, then records from the word. Off, a punch records from the word with no lead-in. `}
-        {`Change it in ${dawName}, for every project: “Pre-roll: Toggle pre-roll on record” turns it on or off.`}
+        <span ref={showInView} className="block">
+          {`${dawName}’s own pre-roll, the lead-in a punch uses. One measure is ${oneDecimal(preroll.measureSeconds)} s at the edit cursor. `}
+          {`On, ${dawName} plays from the bar line ${length} or more before the word, then records from the word. Off, a punch records from the word with no lead-in. `}
+          {`Change it in ${dawName}, for every project: “Pre-roll: Toggle pre-roll on record” turns it on or off.`}
+        </span>
       </CollapsiblePanel>
     </Collapsible>
   );
@@ -513,7 +521,7 @@ function PunchPrerollRow({ dawName, support }: { dawName: string; support: DawCa
   const own = support && support.level !== 'unsupported' && support.level !== 'not_yet_available';
   return (
     <div className="flex flex-col gap-1.5">
-      <span className={SECTION_LABEL}>Punch</span>
+      <SectionLabel>Punch</SectionLabel>
       {own && support.available ? <DawPrerollRow dawName={dawName} /> : null}
       {own && !support.available ? <span className="text-xs [overflow-wrap:anywhere] text-[var(--text-muted)]">{support.message}</span> : null}
       {own ? null : <AppPrerollRow />}
@@ -535,7 +543,7 @@ export function LevelsMenu({
   recorderMeter = false,
   recording = false,
   mainButton,
-  warn = false,
+  warn,
   level,
   error,
   open,
@@ -555,7 +563,17 @@ export function LevelsMenu({
       focusPopup
       open={open}
       onOpenChange={onOpenChange}
-      trigger={<SplitSide label="Record options" id="blevels" aria-haspopup="dialog" tone={mainButton?.cold && !recording ? 'cold' : 'primary'} badge={warn} />}
+      trigger={
+        <SplitSide
+          label="Record options"
+          id="blevels"
+          aria-haspopup="dialog"
+          aria-describedby={warn ? 'blisten-why' : undefined}
+          tone={mainButton?.cold && !recording ? 'cold' : 'primary'}
+          badge={Boolean(warn)}
+          hint={warn}
+        />
+      }
     >
       <div className="flex w-max max-w-[min(26rem,calc(100vw-5.5rem))] min-w-[min(18rem,100%)] flex-col gap-4">
         {/* The take key beats this popup (#4175): a Space on a control in it starts the take, and the line says so where the narrator is. It is a line above the menu's sections, not one of them (each section starts with its label). */}
@@ -563,7 +581,7 @@ export function LevelsMenu({
         <div className="flex flex-col gap-4">
           {mainButton ? (
             <div className="flex flex-col gap-1.5">
-              <span className={SECTION_LABEL}>Main button</span>
+              <SectionLabel>Main button</SectionLabel>
               <RadioGroup
                 label="Main button"
                 value={mainButton.cold ? 'cold' : 'record'}
@@ -583,11 +601,11 @@ export function LevelsMenu({
           ) : (
             <>
               <div className="flex flex-col gap-1.5">
-                <span className={SECTION_LABEL}>Input</span>
+                <SectionLabel>Input</SectionLabel>
                 <LevelMeter label="Input level" peak={off ? null : (level?.peak ?? null)} rms={off ? null : (level?.rms ?? null)} size="regular" />
               </div>
               <div className="flex flex-col gap-1.5">
-                <span className={SECTION_LABEL}>Microphone</span>
+                <SectionLabel>Microphone</SectionLabel>
                 {engine === 'builtin' ? (
                   <>
                     <BuiltinDevices device={device} onDevice={onDevice} />

@@ -66,16 +66,17 @@ describe('the removed Sync activity row (#3671)', () => {
   });
 });
 
-describe('the Parallel processes row (#2251)', () => {
+describe('the Transcriptions at once row (#2251)', () => {
   const row = ROWS.find((candidate) => candidate.id === 'stt.workers')!;
   it('says what Automatic does and shows the host’s plan live', () => {
-    expect(row.label).toBe('Parallel processes');
+    expect(row.label).toBe('Transcriptions at once');
     expect(row.live).toBe('workerPlan');
-    for (const words of ['copy of the speech model', 'half this computer’s processors', 'free memory', 'A number you choose is kept'])
+    for (const words of ['copy of the transcription model', 'half this computer’s processors', 'free memory', 'A number you choose is kept'])
       expect(row.more).toContain(words);
   });
   it('is found by the words a narrator uses', () => {
-    for (const query of ['transcriptions at once', 'workers', 'ram', 'automatic']) expect(search(query).some((hit) => hit.row.id === 'stt.workers')).toBe(true);
+    for (const query of ['transcriptions at once', 'workers', 'parallel processes', 'ram', 'automatic'])
+      expect(search(query).some((hit) => hit.row.id === 'stt.workers')).toBe(true);
   });
 });
 
@@ -83,8 +84,8 @@ describe('the two chunk length rows (#2980)', () => {
   const coverage = ROWS.find((candidate) => candidate.id === 'stt.chunk')!;
   const compare = ROWS.find((candidate) => candidate.id === 'stt.compareChunk')!;
   it('are named for what each one chunks, not both "Chunk length"', () => {
-    expect(coverage.label).toBe('Coverage chunk length');
-    expect(compare.label).toBe('Compare chunk length');
+    expect(coverage.label).toBe('Recording check piece length');
+    expect(compare.label).toBe('Compare piece length');
     expect(coverage.field).toEqual({ tool: 'RecordingCoverage', key: 'chunk_seconds' });
     expect(compare.field).toEqual({ tool: 'TranscriptCompare', key: 'chunk_seconds' });
   });

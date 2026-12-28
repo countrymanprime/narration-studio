@@ -61,7 +61,7 @@ describe('a-recording-stops-what-the-app-plays', () => {
   it('asks every player, takes the plays notices away and says why once', () => {
     const dismiss = vi.spyOn(overlay, 'dismissTopic');
     const stops = [vi.fn(() => true), vi.fn(() => false), vi.fn(() => true)];
-    undo.push(...stops.map((stop) => registerAppAudio(stop)), registerPlayNotice('a-play'));
+    undo.push(...stops.map((stop) => registerAppAudio(stop, () => true)), registerPlayNotice('a-play'));
     setDawRecording('REAPER');
     // A renamed or repeated report of the same recording stops nothing again.
     setDawRecording('REAPER');
@@ -72,7 +72,12 @@ describe('a-recording-stops-what-the-app-plays', () => {
   });
 
   it('says nothing when nothing was sounding', () => {
-    undo.push(registerAppAudio(() => false));
+    undo.push(
+      registerAppAudio(
+        () => false,
+        () => false,
+      ),
+    );
     setDawRecording('REAPER');
     expect(toast).not.toHaveBeenCalled();
   });
@@ -234,7 +239,7 @@ describe('a-recording-stops-what-the-app-plays', () => {
 
   it('hears the DAW through the app watcher', async () => {
     const stop = vi.fn(() => true);
-    undo.push(registerAppAudio(stop));
+    undo.push(registerAppAudio(stop, () => true));
     const api = createMockApi({}, { daw: {} });
     const control = window.__NARRATION_MOCK_DAW__ as DawMockControl;
     function Watcher() {

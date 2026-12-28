@@ -19,6 +19,17 @@ import {
 } from './shared';
 import { statuses } from '../helpers/toastQuery';
 
+// A first import whose commit the host never answers, with Import pressed.
+async function openWaitingReview(page: Page) {
+  await page.goto('/?mockNoManuscript=1&mockImportHangs=1');
+  await settlePage(page);
+  await page.getByRole('button', { name: 'Import manuscript' }).first().click();
+  await page.getByRole('button', { name: 'Choose a file…' }).click();
+  const review = page.getByRole('alertdialog', { name: /^Import Alice\./ });
+  await review.getByRole('button', { name: 'Import', exact: true }).click();
+  return review;
+}
+
 const PIPELINE_ROWS = 'table[aria-label="Chapter pipeline"] tbody tr[data-chapter-id]';
 
 async function openManyChapters(page: Page): Promise<void> {
@@ -326,6 +337,47 @@ export const productionDrivers: Record<string, Driver> = {
     // The progress dialog that precedes it is titled "Import manuscript"; the confirm names the file.
     await confirmDialog(page, 'Import Alice.docx').waitFor();
   },
+  // The page thinks there is no manuscript and the host has one: Import is answered with the reset question (#4922).
+  'import-reset-question': async (page) => {
+    await page.goto('/?mockNoManuscript=1&mockUnseenManuscript=1');
+    await settlePage(page);
+    await page.getByRole('button', { name: 'Import manuscript' }).first().click();
+    await page.getByRole('button', { name: 'Choose a file…' }).click();
+    await page
+      .getByRole('alertdialog', { name: /^Import Alice\./ })
+      .getByRole('button', { name: 'Import', exact: true })
+      .click();
+    await confirmDialog(page, 'Replace the manuscript?').waitFor();
+  },
+  // The host has not answered Import: Back and Close are off (#4940), and after 10 s Close is on again with the line that says so.
+  // The import fails in the open window: what became of the project, then why (#4958).
+  'import-failed': async (page) => {
+    await page.goto('/?mockNoManuscript=1&mockImportFails=1');
+    await settlePage(page);
+    await page.getByRole('button', { name: 'Import manuscript' }).first().click();
+    await page.getByRole('button', { name: 'Choose a file…' }).click();
+    await page
+      .getByRole('alertdialog', { name: /^Import Alice\./ })
+      .getByRole('button', { name: 'Import', exact: true })
+      .click();
+    await page.getByRole('alert').filter({ hasText: 'The manuscript was not imported' }).waitFor();
+  },
+  'import-failed-replace': async (page) => {
+    await page.goto('/?mockImportFails=1');
+    await settlePage(page);
+    const review = await openImportReview(page);
+    await review.getByRole('button', { name: 'Replace and reset' }).click();
+    await page.getByRole('alert').filter({ hasText: 'nothing was changed' }).waitFor();
+  },
+  'import-review-waiting': async (page) => {
+    await openWaitingReview(page);
+  },
+  'import-review-overdue': async (page) => {
+    await page.clock.install();
+    const review = await openWaitingReview(page);
+    await page.clock.runFor(10_000);
+    await review.getByText('This is taking longer than it should.', { exact: false }).waitFor();
+  },
   'import-review-collapsed': async (page) => {
     const review = await openImportReview(page);
     await review.getByRole('button', { name: /^Chapters/ }).click();
@@ -383,8 +435,8 @@ export const productionDrivers: Record<string, Driver> = {
   // The model cascade's own result: both models named, and the pickups it confirmed still missing.
   'recording-check-cascade': async (page) => {
     const dialog = await showResult(page, 'Chapter 4', 'mockCoverage=cascade');
-    await dialog.getByText(/passage.*re-checked with the large-v3-turbo Whisper model/).waitFor();
-    await dialog.getByText('Confirmed missing by the large-v3-turbo Whisper model.').first().waitFor();
+    await dialog.getByText(/passage.*looked at again with the large-v3-turbo model/).waitFor();
+    await dialog.getByText('Confirmed missing by the large-v3-turbo model.').first().waitFor();
   },
   // The report dialog on a book with an amount: the form beside the live preview.
   'report-dialog': async (page) => {
@@ -450,7 +502,7 @@ export const productionDrivers: Record<string, Driver> = {
   'recording-check-model-required': async (page) => {
     const dialog = await openRecordingCheck(page, 'Chapter 7', 'mockAssets=missing');
     await dialog.getByRole('button', { name: 'Check 1 chapter' }).click();
-    await confirmDialog(page, 'Download local Whisper model?').waitFor();
+    await confirmDialog(page, 'Download the transcription model?').waitFor();
   },
   // The re-check model's own missing-model gate: "Check with <first model> only" beside the download.
   'recording-check-recheck-model-required': async (page) => {
@@ -458,7 +510,7 @@ export const productionDrivers: Record<string, Driver> = {
     const second = dialog.getByRole('checkbox', { name: /^Look again with a larger model/ });
     if ((await second.getAttribute('aria-checked')) !== 'true') await second.click();
     await dialog.getByRole('button', { name: 'Check 1 chapter' }).click();
-    const ask = confirmDialog(page, 'Download the re-check model?');
+    const ask = confirmDialog(page, 'Download the larger model?');
     await ask.waitFor();
     await ask.getByRole('button', { name: / only$/ }).waitFor();
   },

@@ -6,6 +6,7 @@ import type { DawResult } from '../../../../api/contracts/daw';
 import type { Narrator, Replacement, ReplaceAudioApi } from '../../../../api/contracts/replace';
 import { createMockApi } from '../../../../api/mockApi';
 import { DAW_SETUPS, type DawSetupId } from '../../../../fixtures/daw';
+import { closeLayerForBack } from '../../../../input/takeKeys';
 import { OverlayHost } from '../../../../overlay/OverlayHost';
 import { overlay } from '../../../../overlay/overlayService';
 import { createMockDawClient, type DawClient } from '../../../../ports/daw';
@@ -160,6 +161,87 @@ afterEach(() => {
 });
 
 describe("Replace with another narrator's audio", () => {
+  describe('asks before it drops what was entered (#4826)', () => {
+    const openQuestion = async () => {
+      mount();
+      await flush();
+      await select('p-1:0', 'p-1:1');
+      await waitFor(() => expect((action("Replace with another narrator's audio") as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(action("Replace with another narrator's audio"));
+      const dialog = screen.getByRole('dialog');
+      await waitFor(() => expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Replace 2 words' }).disabled).toBe(false), { timeout: 2000 });
+      return dialog;
+    };
+    const question = () => screen.findByRole('alertdialog', { name: 'Discard this replacement?' });
+    const ways: [string, (dialog: HTMLElement) => unknown][] = [
+      ['Escape', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+      ['Back', () => act(() => void closeLayerForBack())],
+      ['the close button', (dialog) => fireEvent.click(dialog.querySelector('[data-dialog-close]')!)],
+      ['Cancel', (dialog) => fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))],
+    ];
+
+    it.each(ways)('%s with a name typed asks; Keep editing keeps it and Discard closes', async (_way, leave) => {
+      const dialog = await openQuestion();
+      const name = within(dialog).getByLabelText<HTMLInputElement>('Name another narrator');
+      name.focus();
+      fireEvent.change(name, { target: { value: 'Sara' } });
+      leave(dialog);
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(name.value).toBe('Sara');
+      leave(dialog);
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it.each(['9999', ''])('a From the box has not accepted (%j) is asked about too', async (text) => {
+      const dialog = await openQuestion();
+      const from = within(dialog).getByLabelText<HTMLInputElement>('From (seconds)');
+      act(() => from.focus());
+      fireEvent.input(from, { target: { value: text } });
+      fireEvent.keyDown(from, { key: 'Escape' });
+      expect(await question()).toBeTruthy();
+    });
+
+    it('an emptied From that Enter settles back asks nothing', async () => {
+      const dialog = await openQuestion();
+      const from = within(dialog).getByLabelText<HTMLInputElement>('From (seconds)');
+      act(() => from.focus());
+      fireEvent.input(from, { target: { value: '' } });
+      fireEvent.keyDown(from, { key: 'Enter' });
+      fireEvent.keyUp(from, { key: 'Enter' });
+      fireEvent.keyDown(from, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it.each(ways)('%s with nothing changed closes at once', async (_way, leave) => {
+      leave(await openQuestion());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it.each([
+      ['From (seconds)', '1'],
+      ['Level change (dB)', '5'],
+      ['Fade at each seam', '25'],
+    ])('a changed %s asks', async (label, value) => {
+      const dialog = await openQuestion();
+      fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(await question()).toBeTruthy();
+    });
+
+    it('a narrator the host has already added is not something to lose', async () => {
+      const dialog = await openQuestion();
+      fireEvent.change(within(dialog).getByLabelText('Name another narrator'), { target: { value: 'Eric Leach' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+      await waitFor(() => expect(within(dialog).getByLabelText<HTMLInputElement>('Name another narrator').value).toBe(''));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+  });
+
   it('opens the question from the bar, replaces on confirm, marks the stretch with their name, and Undo takes the one DAW point back', async () => {
     const toastUndo = vi.spyOn(overlay, 'toastUndo');
     mount();
@@ -235,6 +317,29 @@ describe("Replace with another narrator's audio", () => {
     await waitFor(() => expect(marks.at.size).toBe(0));
     expect(toast).toHaveBeenLastCalledWith("Put your audio back in place of Eric Leach's in REAPER.");
     expect(menuItems('p-1:0').map((i) => i.label)).toContain("Replace with another narrator's audio…");
+  });
+
+  // #4561: the title word has no token, so it is dropped before the question's words are read; the refusal looks at what was asked for.
+  it('refuses a selection over the chapter title and body even where only the body words are placed', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    mount();
+    await flush();
+    const token = locator.token.bind(locator);
+    vi.spyOn(locator, 'token').mockImplementation((key) => (key === 'p-1:0' ? undefined : token(key)));
+    const title = page.doc.items[page.doc.index.get('p-1:0')!]!;
+    const pid = title.pid;
+    title.pid = 'heading';
+    try {
+      const keys = ['p-1:0', 'p-1:1'];
+      const item = buildWordMenu({ doc: page.doc, keys, summary: summarize(page.doc, keys, [], (t) => t), play: vi.fn(), notify: vi.fn() })
+        .groups.flat()
+        .find((i) => i.key === 'replace-audio')!;
+      act(() => item.onSelect());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('chapter title'), { tone: 'error' });
+    } finally {
+      title.pid = pid;
+    }
   });
 
   it('is off, with the reason, when REAPER is not answering', async () => {

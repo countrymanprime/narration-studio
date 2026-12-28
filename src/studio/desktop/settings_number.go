@@ -35,7 +35,7 @@ var numberSpecs = map[string]map[string]numberSpec{
 		// The cascade's doubt line and the parallel run: a word score is a share from 0 (off) to 1; a worker is
 		// a whole process, up to the 32 CoverageStart accepts; the crossover is whole seconds, under the 60 it accepts.
 		"cascade_unsure_below":  {min: bound(0), max: bound(1), step: bound(0.05)},
-		"parallel_workers":      {min: bound(0), max: bound(maxCoverageWorkers), step: bound(1), unit: "processes"},
+		"parallel_workers":      {min: bound(0), max: bound(maxCoverageWorkers), step: bound(1), unit: "transcriptions"},
 		"chunk_overlap_seconds": {min: bound(0), max: bound(maxCoverageOverlap), step: bound(1), unit: "s"},
 		"parallel_chapters":     {min: bound(1), max: bound(maxCoverageChapters), step: bound(1), unit: "chapters"},
 		// A background check's processors: 0 is the host's own share (coverage.BackgroundCPUs), up to the worker cap.

@@ -1,7 +1,6 @@
 import type { ChapterSyncBackground } from '../../../api/contracts/chapterSync';
 import { Button } from '../../primitives/Button';
 import { Dialog } from '../../primitives/Dialog';
-import { modelPairText } from './backgroundCheckText';
 import { plural } from '../../../plural';
 
 /**
@@ -11,16 +10,18 @@ import { plural } from '../../../plural';
  */
 export function BackgroundChecksNotice({
   background,
-  busy,
+  answering,
   onAllow,
   onNotNow,
 }: {
   background: ChapterSyncBackground;
-  busy: boolean;
+  /** Which answer is being saved. Its button stays focusable, so the keyboard is still on it if the save is refused. */
+  answering: 'allow' | 'later' | null;
   onAllow: () => void;
   onNotNow: () => void;
 }) {
-  const models = modelPairText(background);
+  const busy = answering !== null;
+  const models = background.recheckModel ? `${background.firstPassModel} and ${background.recheckModel} models` : `${background.firstPassModel} model`;
   const chapters = `${plural(background.queued, 'chapter')}`;
   return (
     <Dialog
@@ -32,10 +33,10 @@ export function BackgroundChecksNotice({
       escapeCloses={!busy}
       actions={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onNotNow}>
+          <Button variant="secondary" pending={answering === 'later'} disabled={answering === 'allow'} onClick={onNotNow}>
             Not now
           </Button>
-          <Button pending={busy} onClick={onAllow}>
+          <Button pending={answering === 'allow'} disabled={answering === 'later'} onClick={onAllow}>
             Check in the background
           </Button>
         </>
@@ -43,7 +44,7 @@ export function BackgroundChecksNotice({
     >
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>
-          It uses Whisper {models}
+          It uses the {models}
           {background.recheckModel ? `: ${background.firstPassModel} listens first and ${background.recheckModel} double-checks what it was unsure of.` : '.'}
         </li>
         <li>Only audio no check has listened to is checked. Earlier takes are not checked again unless you change the model or the audio.</li>

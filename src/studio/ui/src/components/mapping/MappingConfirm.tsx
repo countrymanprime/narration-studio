@@ -1,3 +1,5 @@
+import { uncheckedList, uncheckedPhrase } from '../chapterTracks/chapterLink';
+import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { useEffect, useState } from 'react';
 import { trackName } from '../tracks/trackName';
 import { Button } from '../primitives/Button';
@@ -58,6 +60,8 @@ export function MappingConfirm({
 }: Props) {
   const destination = destinationFor(useVoiceLayout());
   const hasLink = Boolean(linkedTrackGuid);
+  // A linked track the list does not hold is not called gone while that list cannot be trusted (#3416).
+  const unchecked = uncheckedList(useChapterTrackState({ enabled: true, tracks: false }).live);
   const [picking, setPicking] = useState(!hasLink);
   const choices = plainTrackChoices(tracks, links, chapterId, nameOf);
   // Nothing is picked for the narrator: the select opens on "Choose a track" and Confirm waits for a pick, so one press cannot link the
@@ -79,7 +83,9 @@ export function MappingConfirm({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm">
           {linkedTrackName === undefined
-            ? destination.linkedMissing
+            ? unchecked
+              ? uncheckedPhrase(unchecked)
+              : destination.linkedMissing
             : trackName(linkedTrackName, tracks.find((track) => track.guid === linkedTrackGuid)?.index)}
         </span>
         <Button variant="secondary" onClick={() => setPicking(true)} disabled={busy}>
@@ -103,7 +109,15 @@ export function MappingConfirm({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <TrackSelect label={destination.pickerLabel(chapterTitle)} choices={choices} value={chosen} onChange={setChosen} />
-      <Button ref={keepFocusOnRemoval} variant={chosen ? 'primary' : 'secondary'} disabled={!chosen} onClick={() => onConfirm(chosen)} pending={busy}>
+      {/* Room for the pending spinner, so the button neither widens nor wraps under the press. */}
+      <Button
+        className="min-w-28"
+        ref={keepFocusOnRemoval}
+        variant={chosen ? 'primary' : 'secondary'}
+        disabled={!chosen}
+        onClick={() => onConfirm(chosen)}
+        pending={busy}
+      >
         Confirm
       </Button>
       {hasLink && (

@@ -48,13 +48,24 @@ const (
 // windows) add one track: the second runs after the first has linked the chapter and is refused as already_linked. made holds the
 // tracks this app added this session, by GUID key, with their names: they are the chapter's even before the project is saved, when
 // neither the saved file nor (with the engine not answering) the live list has them.
-var chapterTrackCreates = &chapterTrackCreateLock{made: map[string]string{}}
+var chapterTrackCreates = &chapterTrackCreateLock{made: map[string]string{}, pending: map[string]pendingCreate{}}
 
 // chapterTrackCreateLock is chapterTrackCreates' type: the lock every create holds, and the tracks made under it.
 type chapterTrackCreateLock struct {
 	mu sync.Mutex
 	// +checklocks:mu
 	made map[string]string
+	// pending holds, by project and chapter, the creates REAPER read and has not confirmed (#3645): for pendingVoiceFor the next press
+	// looks for the track and sends nothing.
+	// +checklocks:mu
+	pending map[string]pendingCreate
+}
+
+// pendingCreate is one create with no confirmation: when it was sent, and the GUID keys of the tracks REAPER listed just before it
+// (nil when they were not read from REAPER, and then no track can be told to be its own).
+type pendingCreate struct {
+	sent   time.Time
+	before map[string]bool
 }
 
 // setChapterLink writes the new track's link; a seam so a test can make the write fail after the engine added the track.
@@ -247,18 +258,32 @@ func chapterTrackCreateIn(ctx context.Context, svc hostServices, creator dawport
 	if err != nil {
 		return nil, err
 	}
-	present, known := projectTracksNow(ctx, svc)
+	present, live, known := projectTracksRead(ctx, svc)
 	if refusal, refused := alreadyLinked(name, noun, links, chapterTrackCreates.made, present, known); refused {
 		return refusal, nil
 	}
-	if taken, ok := trackNamed(present, title); ok {
+	key := svc.config.projectFolder + "\x00" + documentID + "\x00" + chapterID
+	var adopted *tracks.Track
+	pending, waiting := chapterTrackCreates.pending[key]
+	waiting = waiting && time.Since(pending.sent) < pendingVoiceFor
+	if waiting && live {
+		if found, ok, err := lateTrack(store, documentID, pending.before, present, title); err != nil {
+			return nil, err
+		} else if ok {
+			adopted = &found
+		}
+	}
+	if taken, ok := trackNamed(present, title); ok && adopted == nil && (!waiting || pending.before == nil) {
 		kind := "track"
 		if taken.IsFolder {
 			kind = "folder"
 		}
 		return trackCreateRefusedWith(trackCreateNameTaken, fmt.Sprintf("%s already has a %s named “%s”. Link that one with the picker instead of adding another.", name, kind, strings.TrimSpace(taken.Name))), nil
 	}
-	if creator == nil {
+	if waiting && adopted == nil {
+		return trackCreateRefusedWith(refusedFailed, fmt.Sprintf("%s took an earlier request for a %s named “%s” and has not confirmed it. Look in %s: it may already be there. If it is not, try again in two minutes.", name, noun, title, name)), nil
+	}
+	if creator == nil && adopted == nil {
 		return trackCreateUnavailable(name, title, support, noun), nil
 	}
 	children := []string{narratorVoice}
@@ -267,11 +292,41 @@ func chapterTrackCreateIn(ctx context.Context, svc hostServices, creator dawport
 			return nil, err
 		}
 	}
-	created, made, err := createChapterTrack(ctx, creator, title, folders, children)
-	svc.tracksCache.Invalidate() // a create that timed out may still have made the track: the next list is read again
-	if err != nil {
-		return trackCreateError(name, title, err, noun), nil
+	var created dawport.CreatedTrack
+	var made []createdTrack
+	if adopted != nil {
+		created, made = adoptedChapterTrack(present, *adopted)
+	} else {
+		created, made, err = createChapterTrack(ctx, creator, title, folders, children)
+		svc.tracksCache.Invalidate() // a create that timed out may still have made the track: the next list is read again
+		// REAPER read the command and has not confirmed it (#3645): read the tracks back and take the one it made. A command it never
+		// read was taken back, so nothing can land. ctx may be spent, so the read has its own time.
+		if errors.Is(err, bridge.ErrAnswerLate) {
+			var before map[string]bool
+			if live {
+				before = guidKeys(present)
+			}
+			after, readLive, _ := projectTracksRead(context.Background(), svc)
+			var found tracks.Track
+			ok := false
+			if readLive {
+				var listErr error
+				if found, ok, listErr = lateTrack(store, documentID, before, after, title); listErr != nil {
+					return nil, listErr
+				}
+			}
+			if ok {
+				created, made = adoptedChapterTrack(after, found)
+				err = nil
+			} else {
+				chapterTrackCreates.pending[key] = pendingCreate{sent: time.Now(), before: before}
+			}
+		}
+		if err != nil {
+			return trackCreateError(name, title, err, noun), nil
+		}
 	}
+	delete(chapterTrackCreates.pending, key)
 	chapterTrackCreates.made[guidKey(created.GUID)] = created.Name
 	var voice *createdTrack
 	var kids []createdChild
@@ -319,17 +374,51 @@ func chapterTrackCreateIn(ctx context.Context, svc hostServices, creator dawport
 	}, nil
 }
 
-// projectTracksNow is the project's tracks as the engine has them now, or the saved file's when it is not answering (tracksLiveIn);
-// known is false when neither could be read.
-func projectTracksNow(ctx context.Context, svc hostServices) ([]tracks.Track, bool) {
+// projectTracksRead is the project's tracks as the engine has them now (live), or the saved file's when it is not answering
+// (tracksLiveIn); known is false when neither could be read.
+func projectTracksRead(ctx context.Context, svc hostServices) (present []tracks.Track, live, known bool) {
 	lister, support := trackListerFrom(svc)
 	ctx, cancel := context.WithTimeout(ctx, tracksLiveTimeout)
 	defer cancel()
 	answer, err := tracksLiveIn(ctx, svc, lister, support, time.Now())
 	if err != nil {
-		return nil, false
+		return nil, false, false
 	}
-	return answer.Project.Tracks, true
+	return answer.Project.Tracks, answer.Source == tracksSourceLive, true
+}
+
+func guidKeys(present []tracks.Track) map[string]bool {
+	keys := map[string]bool{}
+	for _, track := range present {
+		keys[guidKey(track.GUID)] = true
+	}
+	return keys
+}
+
+// lateTrack is the track a create with no confirmation made: the one track of present named for title that is not in before and
+// that no chapter is linked to. With none, several or no before, nothing says which it is.
+func lateTrack(store *evidence.MappingStore, documentID string, before map[string]bool, present []tracks.Track, title string) (tracks.Track, bool, error) {
+	if before == nil {
+		return tracks.Track{}, false, nil
+	}
+	mappings, err := store.List(documentID)
+	if err != nil {
+		return tracks.Track{}, false, err
+	}
+	taken := map[string]bool{}
+	for _, mapping := range mappings {
+		taken[guidKey(mapping.TrackGUID)] = true
+	}
+	var found []tracks.Track
+	for _, track := range present {
+		if !before[guidKey(track.GUID)] && !taken[guidKey(track.GUID)] && strings.EqualFold(oneLineName(track.Name), oneLineName(title)) {
+			found = append(found, track)
+		}
+	}
+	if len(found) != 1 {
+		return tracks.Track{}, false, nil
+	}
+	return found[0], true, nil
 }
 
 // alreadyLinked refuses a create for a chapter linked to a track the project has, or to one this app added (made, not saved yet), naming
@@ -364,6 +453,18 @@ func trackNamed(present []tracks.Track, title string) (tracks.Track, bool) {
 		}
 	}
 	return tracks.Track{}, false
+}
+
+// adoptedChapterTrack is a track read back from present as createChapterTrack answers one it made: it, and a folder's direct children.
+func adoptedChapterTrack(present []tracks.Track, track tracks.Track) (dawport.CreatedTrack, []createdTrack) {
+	members, _ := tracks.Project{Tracks: present}.WithDescendants(track.GUID)
+	var made []createdTrack
+	for _, member := range members {
+		if member.Depth == track.Depth+1 {
+			made = append(made, createdTrack{GUID: member.GUID, Name: member.Name, Index: member.Index})
+		}
+	}
+	return dawport.CreatedTrack{GUID: track.GUID, Name: track.Name, Index: track.Index}, made
 }
 
 // oneLineName is a track name as track_create stores it: trimmed, with each run of line breaks and tabs as one space.

@@ -19,6 +19,8 @@ type ReadingPhrase = {
   speaker: string;
   /** The narrator confirmed the speaker (narration counts as confirmed); otherwise it is a suggestion. */
   confirmed: boolean;
+  /** A quotation the narrator set to narration: read as narration, with a chip so it can be changed back. */
+  toldAsNarration?: boolean;
 };
 
 export type ReadingParagraph = {
@@ -41,6 +43,7 @@ export type BoothUnit = {
   speaker: string;
   quoted: boolean;
   confirmed: boolean;
+  toldAsNarration?: boolean;
   text: string;
   words: number;
   /** A later sentence of the same quotation: it has no chip of its own. */
@@ -103,6 +106,7 @@ export function boothUnits(paragraphs: readonly ReadingParagraph[]): BoothUnit[]
           end,
           speaker: phrase.speaker,
           quoted: phrase.quoted,
+          ...(phrase.toldAsNarration ? { toldAsNarration: true } : {}),
           confirmed: phrase.confirmed,
           text,
           words: Math.max(1, wordCount(text)),
@@ -132,8 +136,10 @@ type WordToken = {
   /** The whitespace that follows; never part of the word's highlight. */
   gap: string;
   index: number;
-  entity?: WordDecoration;
-  mark?: WordDecoration;
+  /** Every Story Bible entry named here, one per entry however many of its names match. */
+  entities: WordDecoration[];
+  /** Every narrator's mark on the word. */
+  marks: WordDecoration[];
   find?: WordDecoration;
 };
 
@@ -149,7 +155,9 @@ export function unitWords(paragraph: ReadingParagraph, unit: Pick<BoothUnit, 'st
     const from = unit.start + match.index;
     const to = from + word.length;
     const hit = (kind: WordDecoration['kind']) => own.find((d) => d.kind === kind && d.start < to && d.end > from);
-    words.push({ text: word, gap: match[0].slice(word.length), index: words.length, entity: hit('entity'), mark: hit('mark'), find: hit('find') });
+    const all = (kind: WordDecoration['kind']) => own.filter((d) => d.kind === kind && d.start < to && d.end > from);
+    const entities = all('entity').filter((d, i, list) => list.findIndex((other) => other.title === d.title) === i);
+    words.push({ text: word, gap: match[0].slice(word.length), index: words.length, entities, marks: all('mark'), find: hit('find') });
   }
   return { lead: /^\s*/.exec(text)?.[0] ?? '', words };
 }

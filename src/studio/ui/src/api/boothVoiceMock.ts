@@ -13,6 +13,7 @@ type Deps = Pick<
   | 'tracksLive'
   | 'readAloudRecordStart'
   | 'readAloudRecordStartAt'
+  | 'readAloudRecordStartAtEnd'
   | 'readAloudRecordStop'
   | 'readAloudReaperState'
 >;
@@ -197,6 +198,7 @@ export function createBoothVoiceMock(api: Deps) {
       return voices?.length ? { ...state, trackGuid: voiceFor(voices, chosenFor(chapterId)) } : state;
     },
     readAloudRecordStart: (chapterId: string) => startedOn(chapterId, () => api.readAloudRecordStart(chapterId)),
+    readAloudRecordStartAtEnd: (chapterId: string) => startedOn(chapterId, () => api.readAloudRecordStartAtEnd(chapterId)),
     readAloudRecordStartAt: (chapterId: string, at: number) => startedOn(chapterId, () => api.readAloudRecordStartAt(chapterId, at)),
     async readAloudRecordStop() {
       const result = await api.readAloudRecordStop();

@@ -123,6 +123,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('the script says when it is following the voice (#4757)', () => {
+  it('marks itself while a followed play runs, so a cursor key does not pull the script back to the cursor', async () => {
+    mount();
+    const script = () => document.querySelector('[data-script]')!;
+    expect(script().hasAttribute('data-following')).toBe(false);
+    dawAt(1.3);
+    await poll();
+    expect(script().hasAttribute('data-following')).toBe(true);
+    act(() => playback.setFollow(false));
+    expect(script().hasAttribute('data-following')).toBe(false);
+  });
+});
+
 describe('lit-word-follows-the-daw-while-it-plays', () => {
   it('advances the playing word with the position, and keeps the last word lit after a stop until the cursor moves', async () => {
     mount();

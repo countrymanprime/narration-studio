@@ -165,6 +165,9 @@ export async function goToPage(page: Page, name: AppPage, options: { keepTips?: 
   // includeHidden: a dialog that opens by itself on arrival (the Booth's connect dialog, Editing's link dialog) hides the page from the accessibility tree.
   await page.getByRole('heading', { level: 1, name: PAGE_HEADING[name], exact: true, includeHidden: true }).waitFor();
   await PAGE_CONTENT[name]?.(page).first().waitFor();
+  // The nav's item left the page with the click, so a key within `SAME_GESTURE_MS` (echoGuard.ts) of it is taken for that click's own and ignored (#4268, #4898).
+  // A test reaches its first key within 80 ms of that click, which a narrator does not; 150 ms of real time is past it on a page clock at 70% too.
+  if (name === 'Booth') await page.waitForTimeout(150);
   // A first-use tip floats over the page the first time it is opened; every state but the tip's own is a picture of the page without it.
   if (name === 'Script' && !options.keepTips) await dismissTip(page);
 }
@@ -339,7 +342,7 @@ export async function productionLoaded(page: Page): Promise<void> {
 // A chapter's row in the Production pipeline. A prefix match on the Chapter cell ("Chapter 1" and "Chapter 1 — Down the Rabbit-Hole"),
 // with a word boundary so "Chapter 1" never matches "Chapter 10".
 // A string names an English chapter ("Chapter 4", ended by a `\b` word boundary); a RegExp is used as given, for a title that has no ASCII word boundary (an Arabic one).
-function boardRow(page: Page, chapter: string | RegExp): Locator {
+export function boardRow(page: Page, chapter: string | RegExp): Locator {
   return page
     .getByRole('table', { name: 'Chapter pipeline' })
     .getByRole('row')

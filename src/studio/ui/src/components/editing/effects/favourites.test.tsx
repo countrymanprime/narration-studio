@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { overlay } from '../../../overlay/overlayService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
@@ -175,9 +176,7 @@ describe('useFxFavourites', () => {
 describe('the Effects tab favourites', () => {
   it('stars each listed chain, shows which are favourites, and toggles one by name', () => {
     const toggle = vi.fn();
-    render(
-      <AddEffect hasSelection reason="" impact={null} cap={10} list={LIST} onAdd={vi.fn()} favourites={{ names: ['Warm.RfxChain'], toggle, error: '' }} />,
-    );
+    render(<AddEffect hasSelection reason="" impact={null} list={LIST} onAdd={vi.fn()} favourites={{ names: ['Warm.RfxChain'], toggle, error: '' }} />);
     const group = screen.getByRole('group', { name: LIST.source });
     expect(within(group).getByRole('button', { name: 'Favourite Warm.RfxChain' }).getAttribute('aria-pressed')).toBe('true');
     const air = within(group).getByRole('button', { name: 'Favourite Air.RfxChain' });
@@ -188,32 +187,39 @@ describe('the Effects tab favourites', () => {
 
   // Alignment audit XED-16, R3ED-18: the list's source is a section label, each row is the name then its Favourite, 8 px apart.
   it('labels the list like a section and puts each chain’s name before its Favourite', () => {
-    render(<AddEffect hasSelection reason="" impact={null} cap={10} list={LIST} onAdd={vi.fn()} favourites={{ names: [], toggle: vi.fn(), error: '' }} />);
+    render(<AddEffect hasSelection reason="" impact={null} list={LIST} onAdd={vi.fn()} favourites={{ names: [], toggle: vi.fn(), error: '' }} />);
     const group = screen.getByRole('group', { name: LIST.source });
     const items = within(group).getAllByRole('listitem');
-    for (const item of items) expect(item.lastElementChild!.tagName).toBe('BUTTON');
+    for (const item of items) expect(item.lastElementChild!.querySelector('button')).toBeTruthy();
     expect(items[0].parentElement!.className).toContain('gap-2');
     expect(within(group).getByText(LIST.source).className).toMatch(/uppercase/);
     expect(screen.queryByText(/›/)).toBeNull();
   });
 
-  it('writes the settings problem under the list', () => {
+  it('says a settings problem in a toast, not under the list, and holds the stars while the list was never read', () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const toggle = vi.fn();
     render(
       <AddEffect
         hasSelection
         reason=""
         impact={null}
-        cap={10}
         list={LIST}
         onAdd={vi.fn()}
-        favourites={{ names: [], toggle: vi.fn(), error: 'The settings file is read-only.' }}
+        favourites={{ names: [], toggle, error: 'The settings file cannot be opened.', retry: vi.fn() }}
       />,
     );
-    expect(screen.getByRole('alert').textContent).toContain('read-only');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(toast).toHaveBeenCalledWith('The settings file cannot be opened.', expect.objectContaining({ tone: 'error' }));
+    const star = screen.getAllByRole('button', { name: /^Favourite / })[0]!;
+    expect(star.getAttribute('aria-description')).toBe('The favourites could not be read.');
+    fireEvent.click(star);
+    expect(toggle).not.toHaveBeenCalled();
+    toast.mockRestore();
   });
 
   it('has no stars when the page gives no favourites', () => {
-    render(<AddEffect hasSelection reason="" impact={null} cap={10} list={LIST} onAdd={vi.fn()} />);
+    render(<AddEffect hasSelection reason="" impact={null} list={LIST} onAdd={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /^Favourite / })).toBeNull();
   });
 });

@@ -559,7 +559,7 @@ export const WIRE_LOGS = [
   { level: 'normal', text: '[00:04] Exported take audio (Track 3)' },
   { level: 'normal', text: '[00:09] Loaded vocabulary hints (5 terms)' },
   { level: 'verbose', text: '[00:10] Validated sample rate: 48 kHz' },
-  { level: 'normal', text: '[00:11] Whisper: model “small” ready' },
+  { level: 'normal', text: '[00:11] The transcription model “small” is ready' },
   { level: 'verbose', text: '[00:19] Chunk 2 queued behind worker 3' },
   { level: 'normal', text: '[00:33] Chunk 3/7 complete — 1 candidate discrepancy' },
 ];
@@ -798,7 +798,7 @@ export const wireSettings = (): Record<string, ScopedSettingField[]> => ({
     },
   ],
   TranscriptCompare: [
-    choice('model_size', 'Default Whisper model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'small'),
+    choice('model_size', 'Transcription model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'small'),
     choice('chunk_seconds', 'Default chunk length', ['30', '60', '300', '600'], '60'),
     {
       key: 'color_misread',
@@ -939,25 +939,25 @@ export const wireSettings = (): Record<string, ScopedSettingField[]> => ({
     bool('background_checks', 'Check changed chapters in the background', 'true'),
     // The model cascade's own three settings: off by default,
     // tiny for the first pass, large-v3-turbo for the re-check.
-    bool('cascade_enabled', "Two-pass check (fast first pass, then re-check what's missing)", 'false'),
-    choice('cascade_first_pass_model', 'First-pass Whisper model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'tiny'),
-    choice('cascade_recheck_model', 'Re-check Whisper model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'large-v3-turbo'),
+    bool('cascade_enabled', 'Look again with a larger model (a fast first model, then a larger one)', 'false'),
+    choice('cascade_first_pass_model', 'First model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'tiny'),
+    choice('cascade_recheck_model', 'Larger model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'large-v3-turbo'),
     // Also re-check passages Whisper scored under this, and how a long item is cut up.
-    recordingCheck('cascade_unsure_below', 'Also re-check passages Whisper is unsure of (word score under; 0 = off)', '0.5', {
+    recordingCheck('cascade_unsure_below', 'Also look again at words less certain than (0 = off)', '0.5', {
       min: 0,
       max: 1,
       step: 0.05,
       unit: '',
     }),
-    bool('cascade_pipeline', 'Run the larger model alongside the first pass', 'true'),
+    bool('cascade_pipeline', 'Run the larger model alongside the first model', 'true'),
     recordingCheck('parallel_workers', 'Transcriptions at once (0 = Automatic: from the processors, the free memory and the model)', '0', {
       min: 0,
       max: 32,
       step: 1,
-      unit: 'processes',
+      unit: 'transcriptions',
     }),
-    choice('chunk_seconds', 'Chunk length in seconds (0 = each item whole)', ['0', '60', '120', '300', '600', '900'], '60'),
-    recordingCheck('chunk_overlap_seconds', 'Crossover between neighbouring chunks', '6', { min: 0, max: 60, step: 1, unit: 's' }),
+    choice('chunk_seconds', 'Piece length in seconds (0 = each item whole)', ['0', '60', '120', '300', '600', '900'], '60'),
+    recordingCheck('chunk_overlap_seconds', 'Overlap between pieces', '6', { min: 0, max: 60, step: 1, unit: 's' }),
     recordingCheck('parallel_chapters', 'Chapters checked at once', '1', { min: 1, max: 8, step: 1, unit: 'chapters' }),
     // The background check's own: the first-time notice's answer, its model pair (tiny with small as the double-check) and its processors.
     bool('background_checks_confirmed', 'The narrator answered the background checks notice', 'false'),

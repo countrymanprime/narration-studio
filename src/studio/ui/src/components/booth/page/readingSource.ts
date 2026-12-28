@@ -1,4 +1,4 @@
-import { cueIsConfirmed } from '../../manuscript/dialogueCues.selectors';
+import { cueIsConfirmed, isPlainNarration } from '../../manuscript/dialogueCues.selectors';
 import type { GuideDialogueCue, GuideEntity, ManuscriptParagraph, TeleprompterFlag, TeleprompterSpan } from '../../../types';
 import type { CreditsKind } from '../readerModel';
 import { UNKNOWN_SPEAKER, wordCount, type BoothUnit, type ReadingParagraph, type WordDecoration } from '../reading/boothUnits';
@@ -30,8 +30,14 @@ export function readingParagraphsOf(
       if (end > at) phrases.push({ key: `${id}:${at}`, start: at, end, quoted: false, speaker: '', confirmed: true });
     };
     for (const cue of own) {
-      if (cue.quote_start < at) continue;
+      // A plain line set to narration is narration again, and nothing marks where it was.
+      if (cue.quote_start < at || isPlainNarration(cue)) continue;
       narration(cue.quote_start);
+      if (cue.speaker_source === 'narration') {
+        phrases.push({ key: cue.id, start: cue.quote_start, end: cue.quote_end, quoted: false, speaker: '', confirmed: true, toldAsNarration: true });
+        at = cue.quote_end;
+        continue;
+      }
       phrases.push({
         key: cue.id,
         start: cue.quote_start,

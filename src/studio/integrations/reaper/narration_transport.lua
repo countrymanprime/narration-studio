@@ -45,16 +45,8 @@
 local core = ...
 local event = core.event
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function track_guid(track)
-  return normalize_guid(reaper.GetTrackGUID(track))
-end
+local normalize_guid = core.normalize_guid
+local track_guid = core.track_guid
 local function tracks()
   local out = {}
   for index = 0, reaper.CountTracks(0) - 1 do
@@ -263,6 +255,25 @@ local function put_back(rows)
   return unresolved
 end
 
+-- Ticks between tries to remove an isolation file that would not go.
+local FORGET_RETRY_TICKS = 64
+
+-- Removes the isolation file. One that is still there (held open) is emptied, so it lists nothing for a later bridge start to put
+-- "back" over what the narrator has set since (#4586), and the removal is tried again on a later tick.
+local function forget_isolation(state)
+  os.remove(isolation_path())
+  local left = io.open(isolation_path(), 'r')
+  state.forget_wait = nil
+  if left then
+    left:close()
+    local out = io.open(isolation_path(), 'w')
+    if out then
+      out:close()
+    end
+    state.forget_wait = FORGET_RETRY_TICKS
+  end
+end
+
 local save_isolation
 local function release_isolation(state)
   local rows = state.isolated
@@ -273,9 +284,9 @@ local function release_isolation(state)
   local left = put_back(rows)
   if #left > 0 then
     save_isolation(left)
-    state.recovered = false
+    state.recovered, state.forget_wait = false, nil
   else
-    os.remove(isolation_path())
+    forget_isolation(state)
   end
   return true
 end
@@ -338,9 +349,9 @@ local function recover_isolation(state)
   if #left > 0 then
     -- Their project is not the one in front (or not open yet): keep them and look again on a later tick.
     save_isolation(left)
-    state.recovered = false
+    state.recovered, state.forget_wait = false, nil
   else
-    os.remove(isolation_path())
+    forget_isolation(state)
   end
 end
 
@@ -403,7 +414,8 @@ local function isolate(state, track)
   if not save_isolation(rows) then
     return false
   end
-  state.isolated = rows
+  -- The file is this isolation's now: no retry may remove it.
+  state.isolated, state.forget_wait = rows, nil
   for index, other in ipairs(tracks()) do
     local row = rows[index]
     if reaper.GetMediaTrackInfo_Value(other, 'I_SOLO') ~= row.set_solo then
@@ -484,10 +496,36 @@ local function play_from(session_dir, state, run_id, text, track_text, release_l
     reaper.SetEditCurPos(seconds, true, false)
     reaper.OnPlayButton()
   end
+  state.own_play = { seen = false, waited = 0 }
   event(session_dir, 'TRANSPORT_PLAYING', run_id, string.format('%.6f', seconds))
 end
 
-local function stop_play(session_dir, state, run_id, release_loop)
+-- How many ticks a play this app started is waited for to show before it is taken never to have started.
+local OWN_START_TICKS = 30
+
+-- The play this app started, kept while REAPER plays or pauses it: once REAPER stops (the narrator, the end of a stretch) or records, a play
+-- that follows is the narrator's, and `stop_play` with `own` leaves it (#4655).
+local function own_play_tick(state)
+  local own = state.own_play
+  if not own then
+    return
+  end
+  local play_state = reaper.GetPlayState()
+  if play_state >= 4 or (play_state == 0 and (own.seen or own.waited >= OWN_START_TICKS)) then
+    state.own_play = nil
+  elseif play_state == 0 then
+    own.waited = own.waited + 1
+  else
+    own.seen = true
+  end
+end
+
+local function stop_play(session_dir, state, run_id, only_own, release_loop)
+  if only_own and not state.own_play then
+    event(session_dir, 'TRANSPORT_STOPPED', run_id, string.format('%.6f', reaper.GetCursorPosition()), '0')
+    return
+  end
+  state.own_play = nil
   state.range = nil
   if recording() then
     event(session_dir, 'ERROR', run_id, RECORDING)
@@ -500,7 +538,7 @@ local function stop_play(session_dir, state, run_id, release_loop)
   if reaper.GetPlayState() > 0 then
     reaper.OnStopButton()
   end
-  event(session_dir, 'TRANSPORT_STOPPED', run_id, string.format('%.6f', reaper.GetCursorPosition()))
+  event(session_dir, 'TRANSPORT_STOPPED', run_id, string.format('%.6f', reaper.GetCursorPosition()), only_own and '1' or nil)
 end
 
 -- play_range: the longest stretch the DAW is asked to play, the room around the start in which the play head counts as having arrived (REAPER still
@@ -554,6 +592,7 @@ local function play_range(session_dir, state, run_id, start_text, end_text, trac
     reaper.OnPlayButton()
   end
   state.range = { start = start, stop = stop, arrived = false, deadline = reaper.time_precise() + (stop - start) + RANGE_DEADLINE_SLACK_SECONDS }
+  state.own_play = { seen = false, waited = 0 }
   event(session_dir, 'RANGE_PLAYING', run_id, string.format('%.6f', start), string.format('%.6f', stop))
 end
 
@@ -818,6 +857,11 @@ local function folder_end(folder, skip)
 end
 
 local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text, release_loop)
+  -- end_only and chapter_end_only are Record from the end: the narrator asked for the end, so a cursor left on the last stop does not count.
+  local end_only = start_rule == 'end_only' or start_rule == 'chapter_end_only'
+  if end_only then
+    start_rule = start_rule == 'end_only' and 'end' or 'chapter_end'
+  end
   if start_rule ~= '' and start_rule ~= 'end' and start_rule ~= 'chapter_end' then
     event(session_dir, 'ERROR', run_id, 'Unknown start rule: ' .. start_rule .. '.')
     return
@@ -895,7 +939,7 @@ local function record_start(session_dir, state, run_id, guid_text, start_rule, f
       end
       return false
     end
-    local here = stopped_here()
+    local here = not end_only and stopped_here()
     if not here then
       reaper.SetEditCurPos(folder and math.max(folder_end(folder, guid_set(skip_text)), track_end(target)) or track_end(target), true, false)
     end
@@ -1024,6 +1068,9 @@ return function(registry)
   core.on_cursor_moved(function()
     state.stop_guard = nil
   end)
+  core.on_playback_taken(function()
+    state.own_play = nil
+  end)
   registry.register('set_cursor', function(ctx, args)
     set_cursor(ctx.session_dir, args[1] or '', args[2] or '')
   end)
@@ -1034,7 +1081,7 @@ return function(registry)
     play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_play', function(ctx, args)
-    stop_play(ctx.session_dir, state, args[1] or '', registry.navigation_release_loop)
+    stop_play(ctx.session_dir, state, args[1] or '', args[2] == 'own', registry.navigation_release_loop)
   end)
   registry.register('watch_transport', function(ctx, args)
     watch_transport(ctx.session_dir, state, args[1] or '', args[2] or '')
@@ -1052,8 +1099,15 @@ return function(registry)
   -- Called by the tick loop (narration_ui_bridge.lua) once a tick after the commands.
   registry.transport_watch_tick = function(ctx)
     recover_isolation(state)
+    if state.forget_wait then
+      state.forget_wait = state.forget_wait - 1
+      if state.forget_wait <= 0 then
+        forget_isolation(state)
+      end
+    end
     range_tick(state)
     isolation_tick(state)
+    own_play_tick(state)
     watch_tick(ctx.session_dir, state)
   end
   -- Whether a play has isolated a track, and the recovery of the isolation a closed REAPER left: narration_solo_chapter.lua waits for the first and runs

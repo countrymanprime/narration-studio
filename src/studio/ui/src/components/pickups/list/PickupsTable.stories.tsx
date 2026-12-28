@@ -54,7 +54,7 @@ type Story = StoryObj<typeof meta>;
 export const SeveralChapters: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getAllByRole('button', { name: 'Open in Booth at this line' })[0]);
+    await userEvent.click(canvas.getAllByRole('button', { name: /^Open in Booth at this line:/ })[0]);
     await expect(args.onOpenInBooth).toHaveBeenCalledWith([SPEECH]);
   },
 };

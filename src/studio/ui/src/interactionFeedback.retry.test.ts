@@ -25,7 +25,8 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-type Site = { key: string; kind: 'notify' | 'toast' | 'hook'; hasRetry: boolean };
+/** `owned`: raised on the topic of its component's own toasts (`useOwnToasts`), or by `useErrorToast`, so it goes with the component. */
+type Site = { key: string; kind: 'notify' | 'toast' | 'hook'; hasRetry: boolean; owned: boolean };
 
 const isError = (node: ts.Node | undefined) => !!node && ts.isStringLiteral(node) && node.text === 'error';
 const toneIsError = (node: ts.Node | undefined, file: ts.SourceFile) =>
@@ -49,13 +50,44 @@ export function errorToastSites(source: string, name: string): Site[] {
       if (called === 'notify' && isError(second)) [kind, hasRetry] = ['notify', third !== undefined && !(ts.isIdentifier(third) && third.text === 'undefined')];
       else if (called === 'toast' && toneIsError(second, file)) [kind, hasRetry] = ['toast', hasAction(second, file)];
       else if (called === 'useErrorToast') [kind, hasRetry] = ['hook', node.arguments.length > 1];
-      if (kind) sites.push({ key: `${name}#${sites.length + 1}`, kind, hasRetry });
+      const owned = kind === 'hook' || node.arguments.some((arg) => /\w+Toasts\.topic\b/.test(arg.getText(file)));
+      if (kind) sites.push({ key: `${name}#${sites.length + 1}`, kind, hasRetry, owned });
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
   return sites;
 }
+
+const GONE_WITH_THE_BOOTH = 'Its topic is dismissed when the Booth goes.';
+const SHELL_READ = 'A read of the shell, not of a page: its Retry works wherever the narrator is.';
+const A_WRITE = 'A change that was not kept: the narrator can still send it after leaving.';
+/** The error toasts with a button that do not go through `useOwnToasts`, with why. Settings is left out: its page is judged with #4849. */
+const OUTLIVES_ITS_PAGE: Record<string, string> = {
+  'src/components/booth/listening/useStopFailedSentence.ts#1': 'The microphone may still be open: the message has to be seen wherever the narrator is.',
+  'src/components/booth/page/BoothNextPage.tsx#1': GONE_WITH_THE_BOOTH,
+  'src/components/booth/page/BoothNextPage.tsx#5': GONE_WITH_THE_BOOTH,
+  'src/components/booth/page/useBoothPage.ts#6': GONE_WITH_THE_BOOTH,
+  'src/components/booth/record/useRecordControl.ts#2': GONE_WITH_THE_BOOTH,
+  'src/components/booth/suspected/SuspectedLines.tsx#1': A_WRITE,
+  'src/components/chapterTracks/ChapterTrackState.tsx#1': SHELL_READ,
+  'src/components/chapterTracks/ChapterTrackState.tsx#2': SHELL_READ,
+  'src/components/chapterTracks/ChapterTrackState.tsx#3': SHELL_READ,
+  'src/components/editing/CleanupAction.tsx#1': 'A press that could not list the changes, not a read of the page.',
+  'src/components/editing/EditingCheckPanel.tsx#1': 'A save that failed after its panel closed: the Retry is what outlives it, on purpose.',
+  'src/components/editing/EditingCheckPanel.tsx#2': 'A check that did not start, not a read of the page.',
+  'src/components/editing/takes/prep/usePrepSteps.tsx#5': 'A press that could not list the changes, not a read of the page.',
+  'src/components/production/ManuscriptImport.tsx#1': A_WRITE,
+  'src/components/production/ProductionPage.tsx#2': A_WRITE,
+  'src/components/production/report/ReportDialog.tsx#1': 'A folder that did not open, not a read.',
+  'src/components/production/useChapterTools.tsx#2': SHELL_READ,
+  'src/components/proof/inspector/HearIt.tsx#1': 'A play that did not start, not a read.',
+  'src/components/script/scriptPageHost.ts#1': A_WRITE,
+  'src/components/storybible/GuideDetail.tsx#3': A_WRITE,
+  'src/components/storybible/GuideDetail.tsx#6': A_WRITE,
+  'src/main.tsx#1': "The mock build's test hook.",
+  'src/main.tsx#3': "The mock build's test hook.",
+};
 
 const actual = sourceFiles(srcRoot)
   .map((path) => relative(uiRoot, path).split(sep).join('/'))
@@ -74,15 +106,17 @@ describe('the error toast scan', () => {
       overlay.toast('e', { tone: 'error', action: retryAction(go) });
       overlay.toast('f');
       useErrorToast(message);
-      useErrorToast(message, again);`;
+      useErrorToast(message, again);
+      overlay.toast('h', { tone: 'error', topic: ownToasts.topic, action: retryAction(go) });`;
     expect(errorToastSites(source, 'probe.tsx')).toEqual([
-      { key: 'probe.tsx#1', kind: 'notify', hasRetry: false },
-      { key: 'probe.tsx#2', kind: 'notify', hasRetry: true },
-      { key: 'probe.tsx#3', kind: 'notify', hasRetry: false },
-      { key: 'probe.tsx#4', kind: 'toast', hasRetry: false },
-      { key: 'probe.tsx#5', kind: 'toast', hasRetry: true },
-      { key: 'probe.tsx#6', kind: 'hook', hasRetry: false },
-      { key: 'probe.tsx#7', kind: 'hook', hasRetry: true },
+      { key: 'probe.tsx#1', kind: 'notify', hasRetry: false, owned: false },
+      { key: 'probe.tsx#2', kind: 'notify', hasRetry: true, owned: false },
+      { key: 'probe.tsx#3', kind: 'notify', hasRetry: false, owned: false },
+      { key: 'probe.tsx#4', kind: 'toast', hasRetry: false, owned: false },
+      { key: 'probe.tsx#5', kind: 'toast', hasRetry: true, owned: false },
+      { key: 'probe.tsx#6', kind: 'hook', hasRetry: false, owned: true },
+      { key: 'probe.tsx#7', kind: 'hook', hasRetry: true, owned: true },
+      { key: 'probe.tsx#8', kind: 'toast', hasRetry: true, owned: true },
     ]);
   });
 });
@@ -123,5 +157,11 @@ describe('the retry column', () => {
       .filter((site) => (ERROR_TOAST_RETRY[site.key].retry === 'yes') !== site.hasRetry)
       .map((site) => site.key);
     expect(wrong).toEqual([]);
+  });
+
+  // #3857: a read's Retry acts for the page that asked, so its toast goes with that page.
+  test('an error toast with a Retry goes with what raised it, or says why it outlives it', () => {
+    const outlives = actual.filter((site) => site.hasRetry && !site.owned && !site.key.startsWith('src/components/settings/')).map((site) => site.key);
+    expect(outlives.sort()).toEqual(Object.keys(OUTLIVES_ITS_PAGE).sort());
   });
 });

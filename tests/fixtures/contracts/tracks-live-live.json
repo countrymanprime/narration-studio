@@ -72,6 +72,7 @@
         "items": null,
         "muted": false,
         "name": "Chapter III",
+        "notSaved": true,
         "soloed": false
       },
       {
@@ -83,6 +84,7 @@
         "items": null,
         "muted": false,
         "name": "Guard",
+        "notSaved": true,
         "soloed": false
       }
     ]

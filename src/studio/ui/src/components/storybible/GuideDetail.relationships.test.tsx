@@ -172,4 +172,118 @@ describe('the Relationships table', () => {
       await waitFor(() => expect(document.activeElement).toBe(next()));
     }
   }, 20_000);
+
+  it('moves the highlight in the picker with the arrow keys, and Enter picks the highlighted entry (#4401)', async () => {
+    const { relate } = await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    await user.click(within(screen.getByDisplayValue('follows').closest('tr')!).getByRole('button', { name: /^To: / }));
+    const options = within(await screen.findByRole('listbox', { name: 'Matching entries' })).getAllByRole('option');
+    const second = options[1]!;
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('combobox', { name: 'Search entries' }).getAttribute('aria-activedescendant')).toBe(second.id);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(relate).toHaveBeenCalledTimes(1));
+  });
+
+  // #4401: the changed relationship is a new row, so the focus has to follow it.
+  const onControl = async (row: () => HTMLElement, name: RegExp | string, role: 'button' | 'combobox') =>
+    waitFor(() => expect(document.activeElement).toBe(within(row()).getByRole(role, { name })));
+  const rowWith = (label: string) => () => screen.getByDisplayValue(label).closest('tr')!;
+  // The old row shows the typed words or the picked entry too, so a test waits for it to go before it looks for the new one.
+  const gone = (row: HTMLElement) => waitFor(() => expect(row.isConnected).toBe(false));
+
+  it('puts focus back on the To button after another entry is picked', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const old = rowWith('follows')();
+    within(old).getByRole('button', { name: /^To: / }).focus();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    await gone(old);
+    await onControl(rowWith('follows'), /^To: .*Hatter/, 'button');
+  });
+
+  it('puts focus on the To button of the row a first pick completes', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a relationship' }));
+    const user = userEvent.setup();
+    const blank = within(table()).getAllByRole('row').at(-1)!;
+    await user.type(within(blank).getByRole('combobox', { name: 'Relationship' }), 'pours tea for');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    await gone(blank);
+    await onControl(rowWith('pours tea for'), /^To: .*Hatter/, 'button');
+  });
+
+  it('keeps focus on the relationship box after Enter writes a new relationship, and on the To button after Tab', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const first = rowWith('follows')();
+    await user.clear(screen.getByDisplayValue('follows'));
+    await user.keyboard('chases{Enter}');
+    await gone(first);
+    await onControl(rowWith('chases'), 'Relationship', 'combobox');
+    const second = rowWith('chases')();
+    await user.clear(screen.getByDisplayValue('chases'));
+    await user.keyboard('trails');
+    await user.tab();
+    await gone(second);
+    await onControl(rowWith('trails'), /^To: /, 'button');
+  });
+
+  it('still follows the change being written when a second pick is refused meanwhile', async () => {
+    const { api, relate } = await renderAlice();
+    relate.mockRestore();
+    const write = api.guideRelate.bind(api);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const slow = vi.spyOn(api, 'guideRelate').mockImplementation(async (...args) => {
+      await held;
+      return write(...args);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const old = rowWith('follows')();
+    await user.clear(screen.getByDisplayValue('follows'));
+    await user.keyboard('chases');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    // The picker has gone and the keyboard is back on the old row before the write lands.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(within(old).getByRole('button', { name: /^To: / })));
+    release();
+    await gone(old);
+    await onControl(rowWith('chases'), /^To: /, 'button');
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the focus where the narrator moved it while a change was being written', async () => {
+    const { api, relate } = await renderAlice();
+    relate.mockRestore();
+    const write = api.guideRelate.bind(api);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(api, 'guideRelate').mockImplementation(async (...args) => {
+      await held;
+      return write(...args);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const old = rowWith('follows')();
+    await user.clear(screen.getByDisplayValue('follows'));
+    await user.keyboard('chases{Enter}');
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await user.click(name);
+    release();
+    await gone(old);
+    // The write is over once Add is on again, so any focus move has happened by then.
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Add a relationship' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(document.activeElement).toBe(name);
+  });
 });

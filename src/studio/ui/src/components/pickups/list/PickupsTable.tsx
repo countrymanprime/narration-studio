@@ -1,4 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useUserKeymap } from '../../../input/useUserKeymap';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useOverlay } from '../../../overlay/OverlayProvider';
@@ -10,17 +23,21 @@ import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { Heading } from '../../primitives/Heading';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { IconButton } from '../../primitives/IconButton';
+import { ECHO_WINDOW_MS, pressAgeMs } from '../../primitives/echoGuard';
 import { PANEL_FRAME_CLASS, PANEL_HEADER_CLASS } from '../../primitives/panelStyles';
 import { Popover } from '../../primitives/Popover';
 import { KindChip } from '../../primitives/KindChip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../../primitives/Table';
-import { useRowWindow, type RowSizes } from '../../../hooks/rowWindow';
+import { useRowWindow, type RowSizes, scrollerOf } from '../../../hooks/rowWindow';
 import { AddPickup, useAddPickup } from './AddPickup';
-import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
+import { lineText, pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
+import { TooltipTarget } from '../../primitives/Tooltip';
+import { lineInSight, usePlace, useStuckHeights } from './useStuckHead';
 import { formatCount } from '../../../plural';
+import { isolatedIfRtl } from '../../../visibleText';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
@@ -76,8 +93,79 @@ export type OriginalPlayer = {
 };
 /** Why a recorded line says it is not in the DAW yet. */
 const WAITING = 'The line is recorded here. The DAW did not take the change yet; it is written to the pickup marker the next time the DAW answers.';
-/** A control inside a row has its own key handling; the row's keys are for the row itself. */
+/** A control inside a row keeps Space and Enter; a press on it is not a press on the line. */
 const OWN_KEYS = 'button, a, input, textarea, select, [role="checkbox"]';
+
+/** Where a navigation key goes from a line: so many lines on, past either end, or a page. Null for another key. */
+function lineStep(event: KeyboardEvent): number | 'page-up' | 'page-down' | null {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  switch (event.key) {
+    case 'ArrowUp':
+      return -1;
+    case 'ArrowDown':
+      return 1;
+    case 'PageUp':
+      return 'page-up';
+    case 'PageDown':
+      return 'page-down';
+    case 'Home':
+      return -Infinity;
+    case 'End':
+      return Infinity;
+    default:
+      return null;
+  }
+}
+
+/** Whether the whole of `row` is within the scroll area it is read in. */
+function whollyInSight(row: Element): boolean {
+  const area = scrollerOf(row);
+  const { top, bottom } = 'getBoundingClientRect' in area ? area.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const at = row.getBoundingClientRect();
+  return at.top >= top + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0) - 1 && at.bottom <= bottom + 1;
+}
+
+/**
+ * The line a page key goes to: the first after (or before) `from` that is not wholly in sight, so no line is passed over unread (#4386). Past the
+ * ends, the last or first line. A line that is not drawn is out of sight.
+ */
+function pageTo(order: readonly string[], from: number, by: 1 | -1, rowOf: (id: string) => Element | null | undefined): number {
+  for (let at = from + by; at >= 0 && at < order.length; at += by) {
+    const row = rowOf(order[at]!);
+    if (!row || !whollyInSight(row)) return at;
+  }
+  return by > 0 ? order.length - 1 : 0;
+}
+
+/** Where a line that is moved to is put: the least scroll that shows it, or, after a page key, the top of the list's space or as low as it goes. */
+type Place = 'nearest' | 'top' | 'low';
+
+/**
+ * Brings the line's Show where, the row under it, into view too; when both do not fit, the line's top wins. Its text is read after it is drawn and it
+ * grows then, so this follows it until the narrator leaves the line or scrolls. Returns the way to stop.
+ */
+function showWithWhere(row: HTMLElement): (() => void) | undefined {
+  const under = row.nextElementSibling;
+  if (!under?.matches('[data-window-key^="where:"]')) return undefined;
+  const show = () => {
+    under.scrollIntoView?.({ block: 'nearest' });
+    row.scrollIntoView?.({ block: 'nearest' });
+  };
+  show();
+  if (typeof ResizeObserver === 'undefined') return undefined;
+  const watch = new ResizeObserver(() => (document.activeElement === row ? show() : stop()));
+  const stop = () => {
+    watch.disconnect();
+    window.removeEventListener('wheel', stop, true);
+    window.removeEventListener('pointerdown', stop, true);
+    row.removeEventListener('focusout', stop);
+  };
+  window.addEventListener('wheel', stop, true);
+  window.addEventListener('pointerdown', stop, true);
+  row.addEventListener('focusout', stop);
+  watch.observe(under);
+  return stop;
+}
 
 /** The toast topic of a removal with no Undo; one within `REMOVED_RUN_MS` of the last counts with it (the toast lasts five seconds). */
 const REMOVED_TOPIC = 'pickups:removed';
@@ -94,6 +182,62 @@ type Line =
 
 /** A row's height until it has been drawn and measured: the band, the one-line pickup, and Show where with its three paragraphs. */
 const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 71, where: 180 };
+
+/* The title row and the headings stay at the top of the page area (past its padding, which the rows would show through) where the card has
+   column headings and the window has the room for them (#4386). A row moved to stops below them (`scroll-margin`). */
+const STUCK_TITLE = '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--page-gutter)*-1)] z-[2] bg-[var(--surface)]';
+const STUCK_HEADINGS =
+  '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--pickup-title,0px)-var(--page-gutter))] z-[1] bg-[var(--surface)] shadow-[0_1px_0_var(--border)]';
+const STUCK_ROWS =
+  '[&_tbody_:is(tr,button,a,input)]:scroll-mt-[var(--pickup-head,0px)] [&_tbody_[role=checkbox]]:scroll-mt-[var(--pickup-head,0px)] ' +
+  // A chapter's first line stops a band lower (its 39 px, `ESTIMATE.band`), so the chapter's name is in sight with it.
+  '[&_tbody_tr[data-window-key^=band]+tr]:scroll-mt-[calc(var(--pickup-head,0px)+39px)]';
+
+/** Which line a row button acts on: its time and first words, as they are read (no script markup). Text with no spaces is cut by length. */
+function lineOf(pickup: PickupItem): string {
+  const words = lineText(pickup).trim().split(/\s+/);
+  const letters = [...words.slice(0, 5).join(' ')];
+  const cut = words.length > 5 || letters.length > 40;
+  return `${pickupTime(pickup.time)} ${letters.slice(0, 40).join('')}${cut ? '…' : ''}`.trim();
+}
+
+/** A row button's name: what it does, then which line it does it to. Its hint stays the action alone. */
+const named = (action: string, pickup: PickupItem): string => `${action}: ${lineOf(pickup)}`;
+
+/** Why a recorded line's box is off. */
+const recordedOut = (pickup: PickupItem): string => `${pickupTime(pickup.time)} is recorded, so it is not in a session. Mark it open again to include it.`;
+
+/**
+ * The row's "in the session" box. A recorded line's is off, and says why on hover, on focus and to a screen reader. The same elements either way, so
+ * the box keeps the keyboard when the line is marked recorded.
+ */
+function IncludeBox({ pickup, onChange }: { pickup: PickupItem; onChange: (included: boolean) => void }) {
+  const why = useId();
+  return (
+    <>
+      <TooltipTarget text={pickup.done ? recordedOut(pickup) : ''}>
+        <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} aria-describedby={pickup.done ? why : undefined} onChange={onChange}>
+          <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
+        </Checkbox>
+      </TooltipTarget>
+      {pickup.done && (
+        <span id={why} className="sr-only">
+          {recordedOut(pickup)}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** "Line 412 of 1,700" in the headings row. Hidden from a screen reader, which would read it as part of the column's name. */
+function PickupPlace({ card, order, selected }: { card: RefObject<HTMLElement | null>; order: readonly string[]; selected: string | null }) {
+  const place = usePlace(card, order, selected);
+  return place > 0 ? (
+    <span data-pickup-place="" aria-hidden className="whitespace-nowrap">
+      Line {formatCount(place)} of {formatCount(order.length)}
+    </span>
+  ) : null;
+}
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -137,6 +281,7 @@ export function PickupsTable({
   onFine,
   where,
   dawDialog,
+  chapterInSight,
 }: {
   /** Every pickup the host lists. */
   pickups: readonly PickupItem[];
@@ -158,7 +303,8 @@ export function PickupsTable({
   chaptersToCheck: readonly string[];
   onScope: (scope: string) => void;
   onStep: (direction: -1 | 1) => void;
-  onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
+  /** Adds a line by hand and answers the new line's id. */
+  onAdd: (chapterId: string, time: number, line: string) => Promise<string | undefined>;
   onSetIncluded: (id: string, included: boolean) => Promise<unknown>;
   onSetDone: (id: string, done: boolean) => Promise<unknown>;
   /** Removes the pickup and answers how to put it back; the list offers that as Undo. */
@@ -175,12 +321,17 @@ export function PickupsTable({
   where?: (pickup: PickupItem) => ReactNode;
   /** What the page puts at the header's right edge for the DAW: its not-connected dialog (the state itself is a toast, #4060). */
   dawDialog?: ReactNode;
+  /** Set to answer the chapter of the line the narrator is on, for a step from every chapter (#4395). */
+  chapterInSight?: RefObject<(() => string | undefined) | null>;
 }) {
+  const keymap = useUserKeymap();
   const overlay = useOverlay();
   const body = useRef<HTMLDivElement>(null);
   const region = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /* A press on the open line, or Escape, closes it: it reads as not selected, and stays the tab stop and the place the keys go on from. */
+  const [closed, setClosed] = useState(false);
 
   /* The row the next render puts focus on: it may not be drawn yet (a long list), so it is asked for and focused once it is there. */
   const [target, setTarget] = useState<string | null>(null);
@@ -194,10 +345,10 @@ export function PickupsTable({
         { kind: 'band', key: `band:${group.chapter.id}`, name: group.chapter.name, open: group.open },
         ...group.items.flatMap((pickup): Line[] => [
           { kind: 'pickup', key: `pickup:${pickup.id}`, pickup },
-          ...(pickup.id === selected ? [{ kind: 'where' as const, key: `where:${pickup.id}`, pickup }] : []),
+          ...(pickup.id === selected && !closed ? [{ kind: 'where' as const, key: `where:${pickup.id}`, pickup }] : []),
         ]),
       ]),
-    [list, chapters, selected],
+    [list, chapters, selected, closed],
   );
   const sizes = useMemo<RowSizes>(
     () => ({
@@ -218,6 +369,7 @@ export function PickupsTable({
   const order = useMemo(() => lines.flatMap((line) => (line.kind === 'pickup' ? [line.pickup.id] : [])), [lines]);
   const latestOrder = useRef(order);
   latestOrder.current = order;
+  useStuckHeights(region);
   // Kept drawn wherever the view is: the row being moved to, else the row with focus or with the focused control (a pickup's, or its Show where),
   // else the list's tab stop.
   const kept = [target && `pickup:${target}`, focused, tabbable && `pickup:${tabbable}`].reduce<number>(
@@ -233,10 +385,54 @@ export function PickupsTable({
     const row = target ? rowOf(target) : null;
     if (!row) return;
     row.focus();
+    followed.current?.();
+    if (landing.current === 'top') row.scrollIntoView?.({ block: 'start' });
+    else if (landing.current === 'low') (row.nextElementSibling ?? row).scrollIntoView?.({ block: 'end' });
+    followed.current = showUnder.current ? showWithWhere(row) : undefined;
     setTarget(null);
   }, [target, drawn, lines, order]);
-  const goTo = (id: string) => {
+  /* Another chapter's list: the selected line is brought into view if the list holds it, without taking the keyboard from the chapter's control; if
+     not, nothing is selected and the list starts at its top. */
+  // Null until the list has been read: the chapter it first opens on (the one left for the Booth) is no change.
+  const shownScope = useRef<string | null>(null);
+  // Read before the other chapter's rows are drawn: whether the keyboard is on a line that may be about to go (Alt+Down from a line).
+  const keyboardOnLine = useRef(false);
+  if (shownScope.current !== scope) keyboardOnLine.current = Boolean(body.current?.querySelector('tbody')?.contains(document.activeElement));
+  useLayoutEffect(() => {
+    if (read.kind !== 'ready') return;
+    const before = shownScope.current;
+    shownScope.current = scope;
+    if (before === null || before === scope) return;
+    // Its line has gone with the chapter: the keyboard goes to the new chapter's first line, or to the list's region when it has none (#4395).
+    if (keyboardOnLine.current && !region.current?.contains(document.activeElement)) {
+      if (order.length) return goTo(order[0]!);
+      region.current?.focus();
+    }
+    if (selected && order.includes(selected)) {
+      const row = rowOf(selected);
+      if (row) showWithWhere(row)?.();
+      row?.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      setSelected(null);
+      setClosed(false);
+      // Only up to the list's top: a list already in view from its top is left where it is, with what stands above it.
+      const top = region.current;
+      const area = top && scrollerOf(top);
+      if (top && area && top.getBoundingClientRect().top < ('getBoundingClientRect' in area ? area.getBoundingClientRect().top : 0))
+        top.scrollIntoView?.({ block: 'start' });
+    }
+  }, [scope, order, selected, read.kind]);
+  /* Stops following the Show where of the line last moved to. */
+  const followed = useRef<() => void>(undefined);
+  useEffect(() => () => followed.current?.(), []);
+  /* Whether the line being moved to shows what opens under it: not after a removal, which must not move the next Remove from under the pointer. */
+  const showUnder = useRef(true);
+  const landing = useRef<Place>('nearest');
+  const goTo = (id: string, show = true, at: Place = 'nearest') => {
+    showUnder.current = show;
+    landing.current = at;
     setSelected(id);
+    setClosed(false);
     setTarget(id);
   };
 
@@ -260,11 +456,24 @@ export function PickupsTable({
 
   // A pickup is added to a chapter with text to re-read, so the credits are never the target.
   const addTo = chapters.find((chapter) => chapter.id === currentChapterId && !chapter.credits) ?? chapters.find((chapter) => !chapter.credits) ?? chapters[0];
+  /* The line just added: said at once, since it may land out of sight, and selected as the form closes (#4395). */
+  const added = useRef<string | undefined>(undefined);
+  /* Read when the answer comes: a form closed meanwhile means the narrator has moved on, and the keyboard stays where they are. */
+  const formOpen = useRef(adding);
+  formOpen.current = adding;
   const addForm = useAddPickup({
     chapterId: addTo?.id ?? '',
     chapters: chapters.filter((chapter) => !chapter.credits),
-    onAdd,
-    onDone: () => closeAdd(),
+    onAdd: async (chapterId, time, line) => {
+      added.current = await onAdd(chapterId, time, line);
+      overlay.toast(`Added to ${isolatedIfRtl(chapters.find((chapter) => chapter.id === chapterId)?.name ?? 'the list')}.`);
+    },
+    onDone: () => {
+      const id = formOpen.current ? added.current : undefined;
+      closeAdd();
+      // Two frames later, as for a jump-menu pick: the closing form hands the keyboard back first. A line this view does not list leaves the selection be.
+      if (id) requestAnimationFrame(() => requestAnimationFrame(() => latestOrder.current.includes(id) && goTo(id)));
+    },
     open: adding,
     onAsk: () => closeAdd(),
     onRefused: () => setAdding(true),
@@ -332,10 +541,31 @@ export function PickupsTable({
         );
       }
       requestAnimationFrame(() => {
-        if (nextId && latestOrder.current.includes(nextId)) goTo(nextId);
+        if (nextId && latestOrder.current.includes(nextId)) goTo(nextId, false);
         else region.current?.focus();
       });
     });
+
+  /* A key press on a Remove scrolled out of sight shows its line first, and takes nothing: nobody is looking at what would go, and a checked line's
+     removal has no Undo (#4395). The second of a double press is not one made after seeing it, so it does nothing either. A pointer press
+     (`detail` above 0) is on screen by its nature; the context menu scrolls its row into view as it opens. */
+  const shown = useRef<{ id: string; at: number } | null>(null);
+  const pressRemove = (pickup: PickupItem, event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    if (event.detail > 0) return remove(pickup, event);
+    // When the key was pressed, not when a busy page got to it.
+    const pressed = Date.now() - pressAgeMs();
+    if (whollyInSight(button)) {
+      if (shown.current?.id !== pickup.id || pressed - shown.current.at >= ECHO_WINDOW_MS) remove(pickup, event);
+      return;
+    }
+    // The whole line, so all of it is read; then the button, which a line taller than the list would leave out.
+    button.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
+    button.scrollIntoView?.({ block: 'nearest' });
+    // From now, when the line is shown: a press made while a busy page had not yet shown it is not one made after seeing it.
+    shown.current = { id: pickup.id, at: Date.now() };
+    overlay.announce(`${lineOf(pickup)} is in view now. Press Remove again to take it off the list.`);
+  };
 
   const fine = (pickup: PickupItem) =>
     once(pickup.id, async () => {
@@ -368,33 +598,65 @@ export function PickupsTable({
     ...(onFine ? { onFine: fine } : {}),
   });
 
-  /* Up and Down move between lines; Space includes or leaves out; Enter opens the line in the Booth. */
+  const moveBy = (pickup: PickupItem, step: number | 'page-up' | 'page-down') => {
+    const from = order.indexOf(pickup.id);
+    if (step === 'page-down') goTo(order[pageTo(order, from, 1, rowOf)]!, true, 'top');
+    else if (step === 'page-up') goTo(order[pageTo(order, from, -1, rowOf)]!, true, 'low');
+    else goTo(order[clamp(from + step, 0, order.length - 1)]!);
+  };
+
+  /* Up, Down, Home, End and the Page keys move between lines, the selection with them; Space includes or leaves out; Enter opens the line in the Booth.
+     The line keys work from a row's buttons and box too, which have no use for them: from there they scrolled the page (#4395). */
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
-    if ((event.target as Element).closest(OWN_KEYS)) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    // Any key on the line ends the following of the last move's Show where: a move below starts its own.
+    followed.current?.();
+    if (event.key === 'Escape' && !event.defaultPrevented && pickup.id === selected && !closed) {
       event.preventDefault();
-      goTo(order[clamp(order.indexOf(pickup.id) + (event.key === 'ArrowDown' ? 1 : -1), 0, order.length - 1)]!);
+      setClosed(true);
+      return;
+    }
+    // A box a button opened is drawn elsewhere, and its keys reach here through React: they are its own.
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    const step = lineStep(event);
+    if (step === null && (event.target as Element).closest(OWN_KEYS)) return;
+    if (step !== null) {
+      event.preventDefault();
+      moveBy(pickup, step);
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!pickup.done) {
+        if (pickup.id !== selected) setClosed(false);
         setSelected(pickup.id);
         setIncluded(pickup.id, !pickup.included);
       }
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      onOpenInBooth([pickup]);
+      // A held Enter that removed a line lands its repeats on the next one: they open nothing.
+      if (!event.repeat) onOpenInBooth([pickup]);
     }
   };
+
+  useImperativeHandle(chapterInSight, () => () => {
+    const row = region.current && lineInSight(region.current, selected);
+    return list.find((pickup) => pickup.id === row?.dataset.pk)?.chapterId;
+  });
 
   const playOffId = useId();
 
   return (
     /* tabIndex -1: with no line left to focus, the region itself takes focus so the narrator is not dropped to the top of the page. */
-    <section ref={region} tabIndex={-1} aria-label="Pickups" className={`${PANEL_FRAME_CLASS} min-w-0 focus:outline-none`}>
-      <div className={PANEL_HEADER_CLASS}>
+    <section ref={region} tabIndex={-1} aria-label="Pickups" className={`${PANEL_FRAME_CLASS} @container/card min-w-0 focus:outline-none`}>
+      <div data-pickup-title="" className={`${PANEL_HEADER_CLASS} ${STUCK_TITLE}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <Heading title="Pickups" />
-          <ChapterStepper chapters={[...chapters]} value={scope} allowAll stepKeys={['Alt+↑', 'Alt+↓']} onChange={onScope} onStep={onStep} />
+          <ChapterStepper
+            chapters={[...chapters]}
+            value={scope}
+            allowAll
+            stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
+            onChange={onScope}
+            onStep={onStep}
+          />
         </div>
         {/* One group at the right edge: in a narrow card it wraps under the title as a whole, at the right, not under the title's start (XPK-8). */}
         <div className="ml-auto flex items-center gap-2">
@@ -477,18 +739,25 @@ export function PickupsTable({
           // Its own element: the empty and failed states must not reuse it, since a long list's height is held on it for a moment (`rowWindow.ts`).
           key="table"
           ref={body}
-          className="scroll-x-edges @container relative overflow-x-auto overflow-y-hidden [--panel-pad:0px]"
+          className="scroll-x-edges @container relative overflow-x-auto overflow-y-hidden [--panel-pad:0px] @min-[46rem]/card:overflow-clip"
           tabIndex={0}
           role="group"
           aria-label="Pickups scroll area"
         >
-          <Table label="Pickups" columns={COLUMNS} rowCount={windowed ? lines.length + 1 : undefined} className={NARROW_TABLE}>
-            <TableHead>
+          <Table label="Pickups" columns={COLUMNS} rowCount={windowed ? lines.length + 1 : undefined} className={`${NARROW_TABLE} ${STUCK_ROWS}`}>
+            <TableHead className={STUCK_HEADINGS}>
               <TableRow>
                 <TableHeader hiddenLabel="Include in the session" />
                 <TableHeader>Time</TableHeader>
                 <TableHeader>Type</TableHeader>
-                <TableHeader>Line to re-record</TableHeader>
+                <TableHeader
+                  custom={
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span>Line to re-record</span>
+                      <PickupPlace card={region} order={order} selected={closed ? null : selected} />
+                    </span>
+                  }
+                />
                 <TableHeader>Status</TableHeader>
                 <TableHeader hiddenLabel="Actions" />
               </TableRow>
@@ -527,6 +796,7 @@ export function PickupsTable({
                       canFine={Boolean(onFine)}
                       onFine={() => fine(pickup)}
                       onGoToNote={() => onGoToProof(pickup.findingId)}
+                      onLineKey={(step) => moveBy(pickup, step)}
                     />
                   );
                 }
@@ -538,21 +808,23 @@ export function PickupsTable({
                     data-window-key={line.key}
                     aria-rowindex={rowIndex}
                     tabIndex={pickup.id === tabbable ? 0 : -1}
-                    aria-selected={pickup.id === selected}
+                    aria-current={(pickup.id === selected && !closed) || undefined}
                     onClick={(event) => {
                       if ((event.target as Element).closest(OWN_KEYS)) return;
-                      setSelected(pickup.id);
+                      // The second press closes the line; the second click of a double click is not one, nor is the end of a drag that selected text.
+                      if (pickup.id !== selected) {
+                        setSelected(pickup.id);
+                        setClosed(false);
+                      } else if (event.detail <= 1 && (window.getSelection()?.isCollapsed ?? true)) setClosed((now) => !now);
                       event.currentTarget.focus();
                     }}
                     onKeyDown={(event) => rowKey(event, pickup)}
                     data-left-out={leftOut(pickup) || undefined}
-                    className={`${ROW_HEIGHT} ${NARROW_ROW} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${pickup.id === selected ? 'bg-[var(--row-selected)]' : ''}`}
+                    className={`${ROW_HEIGHT} ${NARROW_ROW} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${pickup.id === selected && !closed ? 'bg-[var(--row-selected)]' : ''}`}
                   >
                     <TableCell valign="top" className={CELL_TOP}>
                       <span className={LINE_BOX}>
-                        <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} onChange={(checked) => setIncluded(pickup.id, checked)}>
-                          <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
-                        </Checkbox>
+                        <IncludeBox pickup={pickup} onChange={(checked) => setIncluded(pickup.id, checked)} />
                       </span>
                     </TableCell>
                     <TableCell numeric align="left" valign="top" className={`${CELL_TOP} leading-9 ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`}>
@@ -584,7 +856,8 @@ export function PickupsTable({
                         {/* The reason a line cannot be played is read with the button, not only shown on focus as a hint. */}
                         <IconButton
                           action={original?.playingId === pickup.id ? 'stop' : 'play'}
-                          label={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
+                          label={named(original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context', pickup)}
+                          hint={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
                           pending={original?.pendingId === pickup.id}
                           disabledReason={original ? original.unavailable(pickup) : PLAY_OFF}
                           aria-describedby={(original ? original.unavailable(pickup) : PLAY_OFF) ? `${playOffId}-${pickup.id}` : undefined}
@@ -595,17 +868,29 @@ export function PickupsTable({
                             {original ? original.unavailable(pickup) : PLAY_OFF}
                           </span>
                         )}
-                        <IconButton action="openInBooth" label="Open in Booth at this line" onClick={() => onOpenInBooth([pickup])} />
+                        <IconButton
+                          action="openInBooth"
+                          label={named('Open in Booth at this line', pickup)}
+                          hint="Open in Booth at this line"
+                          onClick={() => onOpenInBooth([pickup])}
+                        />
                         {/* The one Show in {DAW} every page mounts (#2826), over the note the line came from. */}
-                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} />
+                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} line={lineOf(pickup)} />
                         <IconButton
                           action={pickup.done ? 'markedDone' : 'markDone'}
-                          label={pickup.done ? 'Mark open again' : 'Mark recorded'}
+                          label={named(pickup.done ? 'Mark open again' : 'Mark recorded', pickup)}
+                          hint={pickup.done ? 'Mark open again' : 'Mark recorded'}
                           onClick={() => setDone(pickup.id, !pickup.done)}
                         />
                         {/* Remove, the one action that takes a line away, is set apart from the three beside it by a rule (XPK-16). */}
                         <span aria-hidden className="mx-1 h-6 w-px flex-none bg-[var(--border)]" />
-                        <IconButton action="remove" label="Remove from pickups" variant="danger" onClick={(event) => remove(pickup, event)} />
+                        <IconButton
+                          action="remove"
+                          label={named('Remove from pickups', pickup)}
+                          hint="Remove from pickups"
+                          variant="danger"
+                          onClick={(event) => pressRemove(pickup, event)}
+                        />
                       </div>
                     </TableCell>
                   </tr>
@@ -644,6 +929,7 @@ function ShowWhere({
   canFine,
   onFine,
   onGoToNote,
+  onLineKey,
 }: {
   windowKey: string;
   rowIndex?: number;
@@ -652,23 +938,34 @@ function ShowWhere({
   canFine: boolean;
   onFine: () => void;
   onGoToNote: () => void;
+  /** A line key pressed on one of its buttons: they move as from the line above, and no longer scroll the page (#4395). */
+  onLineKey: (step: number | 'page-up' | 'page-down') => void;
 }) {
   const noNote = !pickup.findingId;
   return (
     <TableRow data={{ 'data-show-where': pickup.id, 'data-window-key': windowKey }} rowIndex={rowIndex} className={NARROW_SPAN_ROW}>
       <TableCell colSpan={COLUMNS.length} className="bg-[var(--surface-2)]">
-        <section aria-label={`Where ${pickupTime(pickup.time)} is`} className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1">
+        <section
+          onKeyDown={(event) => {
+            const step = lineStep(event);
+            if (step === null || !(event.target as Element).closest(OWN_KEYS)) return;
+            event.preventDefault();
+            onLineKey(step);
+          }}
+          aria-label={`Where ${pickupTime(pickup.time)} is`}
+          className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1"
+        >
           {where?.(pickup)}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* In a narrow card the two would wrap to ragged lines: stacked, at one width. */}
+          <div className="flex flex-wrap items-center gap-2 @max-[30rem]:flex-col @max-[30rem]:items-stretch @max-[30rem]:self-start">
             {canFine && (
-              <Button variant="secondary" size="sm" aria-disabled={noNote || undefined} onClick={noNote ? undefined : onFine}>
+              <Button variant="secondary" size="sm" disabledReason={noNote ? NO_NOTE : ''} onClick={onFine}>
                 {FINE_LABEL}
               </Button>
             )}
-            <Button variant="secondary" size="sm" aria-disabled={noNote || undefined} onClick={noNote ? undefined : onGoToNote}>
+            <Button variant="secondary" size="sm" disabledReason={noNote ? NO_NOTE : ''} onClick={onGoToNote}>
               Go to the note in Proof
             </Button>
-            {noNote && <span className="text-sm text-[var(--text-muted)]">{NO_NOTE}</span>}
           </div>
         </section>
       </TableCell>

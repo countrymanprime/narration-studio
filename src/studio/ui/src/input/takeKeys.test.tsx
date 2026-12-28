@@ -404,13 +404,15 @@ function Harness({
   closing,
   inQuestion,
   onHeld,
+  takeRunning,
 }: {
   act: () => unknown;
   closing?: () => void | (() => void);
   inQuestion?: () => unknown;
   onHeld?: () => void;
+  takeRunning?: () => boolean;
 }) {
-  const key = takeKeys.useTakeKey(act, closing, inQuestion, onHeld);
+  const key = takeKeys.useTakeKey(act, closing, inQuestion, onHeld, undefined, takeRunning);
   return (
     <>
       <button type="button" onClick={key.run}>
@@ -460,6 +462,16 @@ describe('useTakeKey', () => {
       (holder.querySelector(focus) as HTMLElement).focus();
       return pressed;
     };
+
+    it('does nothing when the take has ended and the question is still up: no Escape, and no take started (#4770)', () => {
+      const act = vi.fn();
+      const seen = escapes();
+      const { getByText } = render(<Harness act={act} takeRunning={() => false} />);
+      open(question(), '#panel');
+      getByText('run').click();
+      expect(act).not.toHaveBeenCalled();
+      expect(seen).toEqual([]);
+    });
 
     it('stops the take with focus on the question itself (where it opens) or on nothing', () => {
       const act = vi.fn();

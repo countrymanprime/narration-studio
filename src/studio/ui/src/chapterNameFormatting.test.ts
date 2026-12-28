@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
+import { mayHold } from './test/firstLook';
 
 // docs/design/design-system.md: one formatter (chapterName.ts) and one component (primitives/TitleSubtitle)
 // draw a chapter's name everywhere. This ratchet (in the style of rawNatives.test.ts) counts every other read
@@ -51,6 +52,7 @@ function sourceFiles(dir: string): string[] {
 // span - where the read reaches the screen as text - counts. A plain `.subtitle` read elsewhere (a ternary condition
 // that only decides which case to take, an object literal field) does not.
 export function countSubtitleReads(source: string, fileName = 'probe.tsx'): number {
+  if (!mayHold(source, /\bsubtitle\b/)) return 0;
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let count = 0;
   const visit = (node: ts.Node, insideDisplay: boolean): void => {
@@ -86,6 +88,9 @@ describe('a chapter name is drawn through chapterName()/TitleSubtitle, not a raw
   test('the scan finds a .subtitle read inside JSX and inside a template literal, and ignores one outside both', () => {
     expect(countSubtitleReads('const a = <p>{chapter.subtitle}</p>;')).toBe(1);
     expect(countSubtitleReads('const a = <p title={chapter.subtitle} />;')).toBe(1);
+    expect(countSubtitleReads('const a = <p>{chapter./* a */subtitle}</p>;')).toBe(1);
+    expect(countSubtitleReads('const a = <p>{chapter. // a\nsubtitle}</p>;')).toBe(1);
+    expect(countSubtitleReads(String.raw`const a = <p>{chapter.sub\u0074itle}</p>;`)).toBe(1);
     expect(countSubtitleReads('const a = `${chapter.subtitle}`;')).toBe(1);
     expect(countSubtitleReads('const a = chapter.subtitle ? chapter.subtitle : "";')).toBe(0);
     expect(countSubtitleReads('const a = { subtitle: chapter.subtitle };')).toBe(0);
@@ -95,5 +100,45 @@ describe('a chapter name is drawn through chapterName()/TitleSubtitle, not a raw
 describe('the allow-list still holds', () => {
   test.each([...ALLOW_LIST])('%s exists', (file) => {
     expect(() => readFileSync(join(uiRoot, file), 'utf8')).not.toThrow();
+  });
+});
+
+// #4361: a page shows a chapter's name as `headingName` does (colon, a numbered heading's own separator). The dash form `chapterName` joins is what
+// `chapterHeading` reads the parts from and what the sidecars share, so no component asks for it: only the short and plain forms.
+export function countDashNames(source: string, fileName = 'probe.tsx'): number {
+  if (!mayHold(source, /\bchapterName\b/)) return 0;
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  // The names the formatter is imported as: a component's own helper of the same name is not it.
+  const imported = new Set<string>();
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportSpecifier(node) && (node.propertyName ?? node.name).text === 'chapterName') imported.add(node.name.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imported.has(node.expression.text)) {
+      const form = node.arguments[1];
+      if (!form || !ts.isStringLiteral(form) || form.text === 'full') count += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return count;
+}
+
+describe('no page shows the dash-joined chapter name', () => {
+  test('nothing asks chapterName() for a form that joins with a dash', () => {
+    // The two modules that make the names read the dash form's parts.
+    const formatters = [join(uiRoot, 'src', 'chapterHeading.ts'), join(uiRoot, 'src', 'chapterName.ts')];
+    const dashed = sourceFiles(join(uiRoot, 'src'))
+      .filter((file) => !formatters.includes(file))
+      .filter((file) => countDashNames(readFileSync(file, 'utf8'), file) > 0)
+      .map((file) => relative(uiRoot, file));
+    expect(dashed, 'show the name through headingName() (chapterHeading.ts)').toEqual([]);
+  });
+
+  test('the guard sees the default, the full and the context forms, and passes the short and plain ones', () => {
+    const from = "import { chapterName, context } from '../chapterName';\n";
+    expect(countDashNames(`${from}chapterName(c); chapterName(c, 'full'); chapterName(c, context('A'));`)).toBe(3);
+    expect(countDashNames(`${from}chapterName(c, 'short'); chapterName(c, 'plain');`)).toBe(0);
+    expect(countDashNames("import { chapterName as named } from '../chapterName'; named(c);")).toBe(1);
+    expect(countDashNames('const chapterName = (id: string) => id; chapterName(x);')).toBe(0);
   });
 });

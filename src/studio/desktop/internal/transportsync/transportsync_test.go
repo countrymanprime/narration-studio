@@ -24,6 +24,8 @@ type fakeSyncer struct {
 	tracks  []string
 	err     error
 	handler func(dawport.TransportPosition)
+	// ownStopped is what StopOwn answers: whether the app's play was still running.
+	ownStopped bool
 }
 
 func (f *fakeSyncer) OnPosition(handler func(dawport.TransportPosition)) { f.handler = handler }
@@ -44,6 +46,10 @@ func (f *fakeSyncer) PlayRange(_ context.Context, from, to float64, trackGUID st
 func (f *fakeSyncer) Stop(context.Context) (float64, error) {
 	f.calls = append(f.calls, "stop")
 	return 0, f.err
+}
+func (f *fakeSyncer) StopOwn(context.Context) (bool, error) {
+	f.calls = append(f.calls, "stopOwn")
+	return f.ownStopped, f.err
 }
 func (f *fakeSyncer) Watch(_ context.Context, lease time.Duration) (time.Duration, error) {
 	f.calls = append(f.calls, "watch")
@@ -235,6 +241,17 @@ func TestTransportSyncHandsTheTrackToThePlay(t *testing.T) {
 		got := Do(t.Context(), "REAPER", available(), role, func() bool { return true }, action, 1, 2, "{TRACK-1}")
 		if !got.OK || len(role.tracks) != 1 || role.tracks[0] != "{TRACK-1}" {
 			t.Errorf("%s: %+v, tracks = %v, want the chapter's track handed on", action, got, role.tracks)
+		}
+	}
+}
+
+// #4655: stopping the app's own play says whether it did, and is taken whatever project is open, as a stop is.
+func TestStopOwnSaysWhetherItStoppedTheAppsPlay(t *testing.T) {
+	for _, stopped := range []bool{true, false} {
+		syncer := &fakeSyncer{ownStopped: stopped}
+		got := run(t, syncer, dawport.Support{Available: true}, false, ActionStopOwn, 0)
+		if !got.OK || got.Changed != stopped || len(syncer.calls) != 1 || syncer.calls[0] != "stopOwn" {
+			t.Errorf("stopped %v: %+v, calls %v", stopped, got, syncer.calls)
 		}
 	}
 }

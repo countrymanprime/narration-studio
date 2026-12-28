@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Kbd } from './Kbd';
+import { OVERDUE_LINE, OVERDUE_MS } from './overdue';
+import { useSaidLate } from '../../hooks/useSaidLate';
 
 // A third action (Discard & continue) needs both its label and its handler: a button without a name is unusable to a
 // screen reader, so the type refuses one without the other.
@@ -28,7 +30,15 @@ type ConfirmDialogProps = {
   escapeCancels?: boolean;
   // The confirmed action is running: the confirm button says so and ignores a press, and nothing else in the dialog can be pressed,
   // so the action cannot be confirmed twice or walked away from half done. The caller closes the dialog when the action ends.
+  // With no answer after `OVERDUE_MS` the question can be left (#4913): Cancel reads Close, and it, the header's Close and Escape call `cancel`, which
+  // must undo nothing then; the confirm stays busy. The request goes on, so the caller says its end whether or not the question is still up, and a late
+  // answer closes only the question that asked (`useSameQuestion`).
   pending?: boolean;
+  // Why the confirm cannot be pressed: another action of the same kind is still out, left there by a question that was closed (#4913). `pending` is
+  // only for this question's own request, so that one never asked for does not open busy and then say it may still finish.
+  blocked?: string;
+  // The caller gives up on its own request within a limit and turns the buttons back on (Unsaved changes, after 15 s), so this question offers no way out of its own.
+  endsItself?: boolean;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
   // See `Dialog`'s `takeKey`.
@@ -39,6 +49,8 @@ type ConfirmDialogProps = {
   stayOnBody?: boolean;
   // Enter and Space are not taken (see `Dialog`'s `holdEnter`): for the first moments of a question a double press may have raised.
   holdEnter?: boolean;
+  // No button takes a click (see `Dialog`'s `holdClicks`).
+  holdClicks?: boolean;
   // Where focus goes on close when the button that opened the dialog is gone (the confirmed action removed it): see `Dialog`.
   returnFocus?: () => HTMLElement | null;
   children?: ReactNode;
@@ -61,17 +73,22 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   escapeCancels = true,
   pending = false,
+  blocked,
+  endsItself = false,
   focusCancel = false,
   takeKey,
   cancelKey,
   stayOnBody = false,
   holdEnter = false,
+  holdClicks = false,
   returnFocus,
   children,
 }: ConfirmDialogProps) {
+  const overdue = useSaidLate(pending && !endsItself, title, OVERDUE_MS);
+  const held = pending && !overdue;
   const declineButton = (
-    <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
-      {cancelLabel}
+    <Button variant="secondary" disabled={held} onClick={cancel} autoFocus={focusCancel} data-stay-button>
+      {overdue ? 'Close' : cancelLabel}
     </Button>
   );
   return (
@@ -79,10 +96,11 @@ export function ConfirmDialog({
       title={title}
       variant="alert"
       dismissOnOutsidePress={false}
-      onClose={pending ? undefined : cancel}
-      escapeCloses={escapeCancels && !pending}
+      onClose={held ? undefined : cancel}
+      escapeCloses={overdue || (escapeCancels && !pending)}
       stayOnBody={stayOnBody}
       holdEnter={holdEnter}
+      holdClicks={holdClicks}
       takeKey={takeKey}
       bodyLabel="Question"
       returnFocus={returnFocus}
@@ -109,7 +127,7 @@ export function ConfirmDialog({
               </Button>
             )}
             {/* A confirm that destroys data is the filled red, heavier than Cancel's outline (alignment audit R4SB-4, R3SB1-14). */}
-            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} onClick={confirm}>
+            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} disabledReason={blocked} onClick={confirm}>
               {confirmLabel}
             </Button>
           </div>
@@ -117,6 +135,10 @@ export function ConfirmDialog({
       }
     >
       {children}
+      {/* Always there, so that it is announced when the words arrive; it takes no room until then. */}
+      <p role="status" className={overdue || blocked ? 'mt-3 text-sm text-[var(--text-muted)]' : 'sr-only'}>
+        {overdue ? OVERDUE_LINE : blocked}
+      </p>
     </Dialog>
   );
 }

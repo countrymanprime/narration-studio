@@ -61,7 +61,7 @@ for (const [via, open] of [
     const unsaved = page.getByRole('alertdialog', { name: 'Unsaved changes' });
     await expect(unsaved).toBeVisible();
     await expect(picker(page)).toHaveCount(0);
-    await unsaved.getByRole('button', { name: 'Cancel' }).click();
+    await unsaved.getByRole('button', { name: 'Keep editing' }).click();
     await expect(unsaved).toHaveCount(0);
     await expect(picker(page)).toHaveCount(0);
     await expect(page.getByLabel('Share of each paragraph that must be read', { exact: false }).first()).toHaveValue('0.7');

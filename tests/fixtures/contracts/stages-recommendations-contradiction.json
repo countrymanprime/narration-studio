@@ -48,7 +48,7 @@
               {
                 "kind": "analysis",
                 "label": "How it was checked",
-                "value": "Whisper model small, language detected; misread run up to 8, anchor run at least 3; each paragraph at least 80% read, missing run up to 3 words (Proposed, uncalibrated)"
+                "value": "Transcription model small, language detected; misread run up to 8, anchor run at least 3; each paragraph at least 80% read, missing run up to 3 words (Proposed, uncalibrated)"
               }
             ],
             "id": "recording.text_present",

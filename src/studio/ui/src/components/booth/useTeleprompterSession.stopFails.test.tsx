@@ -293,38 +293,34 @@ describe('a stop the host refuses', () => {
     const leaveRefused = async (answers: Answer[]) => {
       const rig = setup(answers);
       await rig.state(RUNNING);
-      const onFailed = vi.fn();
-      act(() => rig.hook.result.current.stopForLeave(onFailed));
+      act(() => rig.hook.result.current.stopForLeave());
       await rig.elapse(100);
       rig.hook.unmount();
-      return { ...rig, onFailed };
+      return rig;
     };
 
-    it('is sent again after the page is gone, and said (once) when refused twice', async () => {
-      const { teleprompterStop, elapse, onFailed, listenerCount } = await leaveRefused(['refuse', 'refuse']);
+    it('is sent again after the page is gone, and leaves no listener when refused twice', async () => {
+      const { teleprompterStop, elapse, listenerCount } = await leaveRefused(['refuse', 'refuse']);
       await elapse(3000);
       expect(teleprompterStop).toHaveBeenCalledTimes(2);
-      expect(onFailed).toHaveBeenCalledTimes(1);
       expect(listenerCount()).toBe(0);
     });
 
     it('is not sent again once a press joined the session after the leave (it would stop the take under its listening)', async () => {
-      const { teleprompterStop, elapse, another, onFailed } = await leaveRefused(['refuse', 'ok']);
+      const { teleprompterStop, elapse, another } = await leaveRefused(['refuse', 'ok']);
       // The narrator is back in a new Booth, and a take there joins the running session (no claim, no start).
       const next = another();
       act(() => next.result.current.sessionJoined());
       await elapse(3000);
       expect(teleprompterStop).toHaveBeenCalledTimes(1);
-      expect(onFailed).not.toHaveBeenCalled();
     });
 
     it('is not sent again when the host ended the session between the two stops and another one runs now (it would stop that one)', async () => {
-      const { teleprompterStop, elapse, state, onFailed } = await leaveRefused(['refuse', 'ok']);
+      const { teleprompterStop, elapse, state } = await leaveRefused(['refuse', 'ok']);
       await state({ ...IDLE, phase: 'stopped' });
       await state(RUNNING);
       await elapse(3000);
       expect(teleprompterStop).toHaveBeenCalledTimes(1);
-      expect(onFailed).not.toHaveBeenCalled();
     });
   });
 });

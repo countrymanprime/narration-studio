@@ -5,7 +5,7 @@ import { confirmDiscard } from './confirmDiscard';
 export type ExitGuard = MutableRefObject<(() => boolean | Promise<boolean>) | null>;
 
 /** Long enough for the closed question to have given focus back (it does so a tick after it is gone). */
-const HANDS_BACK_MS = 50;
+export const HANDS_BACK_MS = 50;
 
 /**
  * For a dialog the overlay host closes: every way out asks while something is typed (#3400, #3495). `what` completes "Discard ...?". The answer also serves the

@@ -18,6 +18,7 @@ import { OnWords } from '../components/editing/effects/OnWords';
 import { PropertiesSection } from '../components/storybible/PropertiesSection';
 import type { DraftProperty } from '../components/storybible/propertyDraft';
 import { forgetEchoClicks } from '../components/primitives/echoGuard';
+import { useRowRemoval } from './useRowRemoval';
 
 afterEach(() => {
   cleanup();
@@ -197,5 +198,45 @@ describe('every remove button of a list uses the one rule', () => {
       .map((path) => path.slice(root.length + 1).replaceAll('\\', '/'))
       .sort();
     expect(without).toEqual(Object.keys(NOT_A_ROW).sort());
+  });
+});
+
+// #4961: a list may say where a mouse press ends, apart from where a key does.
+describe('useRowRemoval, with its own place for a mouse press', () => {
+  function Rows() {
+    const [names, setNames] = useState(['One', 'Two', 'Three']);
+    const removal = useRowRemoval<HTMLDivElement>(undefined, 'true', undefined, undefined, (next) => next?.closest('li') ?? null);
+    return (
+      <div ref={removal.ref}>
+        <ul>
+          {names.map((name) => (
+            <li key={name} tabIndex={-1} aria-label={name}>
+              <button type="button" data-row-remove="true" onClick={(event) => removal.remove(event, () => setNames((now) => now.filter((n) => n !== name)))}>
+                Remove {name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  it('goes to the row that took the place, then the one above, then nowhere', async () => {
+    const user = userEvent.setup();
+    render(<Rows />);
+    await user.click(screen.getByRole('button', { name: 'Remove Two' }));
+    expect(document.activeElement).toBe(screen.getByRole('listitem', { name: 'Three' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Three' }));
+    expect(document.activeElement).toBe(screen.getByRole('listitem', { name: 'One' }));
+    await user.click(screen.getByRole('button', { name: 'Remove One' }));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('goes to the next button after a key, as before', async () => {
+    const user = userEvent.setup();
+    render(<Rows />);
+    screen.getByRole('button', { name: 'Remove One' }).focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Two' }));
   });
 });

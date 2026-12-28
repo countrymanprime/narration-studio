@@ -2,7 +2,7 @@
 // The second press of a double Enter on a dialog's button lands on the button focus returned to, and must not ask the question again (#4468).
 import { fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { markDialogClosed } from './dialogClosed';
+import { answeredFromBox, markDialogClosed } from './dialogClosed';
 import { ECHO_WINDOW_MS } from './echoGuard';
 
 describe('the key that answered a dialog, pressed again', () => {
@@ -59,5 +59,14 @@ describe('the key that answered a dialog, pressed again', () => {
     expect(taken(' ')).toBe(true);
     markDialogClosed();
     expect(taken('Enter')).toBe(true);
+  });
+
+  it('an Enter that saved from a box is an answer too: pressed again as the dialog closes, it is not taken (#3495)', () => {
+    const box = document.createElement('input');
+    inside.after(box);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    answeredFromBox();
+    markDialogClosed();
+    expect(taken('Enter')).toBe(false);
   });
 });

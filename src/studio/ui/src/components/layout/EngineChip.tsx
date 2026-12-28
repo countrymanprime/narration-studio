@@ -102,7 +102,7 @@ export function EngineChip({
   // The host is starting the DAW: say that, not "Not running" (#3668).
   const startingNow = starting && status === 'not_running';
   if (startingNow) tooltip = STARTING_TIP;
-  const tone = statusTone(status) as HeaderChipTone;
+  const tone = statusTone(status) as Exclude<HeaderChipTone, 'rec' | 'listening'>;
   const word = startingNow ? STARTING_WORD : STATE_WORD[status];
   // The words drawn come first in the name: axe fails a name that does not contain the text the button draws.
   const drawn = [label, word].filter(Boolean).join(': ');

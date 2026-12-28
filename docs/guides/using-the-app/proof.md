@@ -45,6 +45,7 @@ hurried".
 
    Add an optional note in the box first if the reason helps later ("tense changed; author wants past").
    The decision buttons stay at the bottom of the Inspector while you scroll. In a short window, or with large text, where they would fill more than 40% of the window, they scroll with the panel instead, so they never hide a control you tabbed to.
+
 4. **The next note is selected** and a message says what was saved ("00:00:12.400 · Needs pickup") with **Undo**. Ctrl+Z,
    or **Undo the last change** in the jump menu, takes the decision back too.
 
@@ -53,12 +54,12 @@ If the check runs again while you look and the evidence changes, the decision is
 
 ## All chapters or one chapter
 
-The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Choose a chapter from it, or step with its
+The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. While another chapter's notes are read, the list and the decisions wait: no note of the chapter you left is shown or decided, and after a moment the list says "Reading the notes…". If they cannot be read, the list says so with the reason and a **Retry** button. Opening a chapter leaves the page where it is, so the arrows stay under the pointer; moving between notes brings the selected one into view. If neither the selected note nor its panel is on screen, the first press of **P**, **E**, **W** or **D** only brings the note into view; the next press marks it. If a chip or **Find in notes** hides the selected note, the first listed one is selected (none when nothing is listed), and clearing them goes back to it unless you chose or decided a note meanwhile. The selection stays when the note panel holds typed text, the note is being heard, **Undo** has just returned to it, or only **In view** hides it; a decision key on a note that is not listed then selects the first listed one and marks it on the next press. A double click on one of its arrows moves one chapter. A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choose a chapter from it, or step with its
 arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter with text until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
-back to All chapters. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
+back to All chapters from any control, once anything that control has open (a tip, a list, a question) is closed; over a half-typed vocabulary term the first press adds it; with a reply or an edit of a note typed it asks first, and a note typed for a decision is kept with its finding. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
 
-Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. A project with no chapter chosen yet shows All chapters.
+Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. The note you chose there is still selected (until you close the app), however you chose it, the keyboard is on the page, so **Space** and the note keys work at once, and the note is brought into view. **Back** instead returns the page exactly as you left it. A project with no chapter chosen yet shows All chapters.
 
 - **All chapters holds.** If you chose All chapters, it opens on All chapters until you close the app, or until another page of the project has you pick or step to a chapter, or follow a link into a chapter page. Picking the chapter that is already kept counts. Merely opening a page, a typed or reloaded address, a Back or a Forward does not, and a link that names only a note is not a choice of All.
 - **Your choice of All chapters lasts while the app runs.** A reload or a relaunch opens on the last chapter.
@@ -84,11 +85,13 @@ size and the strip scrolls sideways, with a shadow on the side that has more; **
 A chapter shows its **Recording check** card and its recording:
 
 - The card says whether the chapter's check is current, stale (and what changed since), running or not done yet; how much
-  is recorded against the script's estimate; and what the check counted, against the script and in the audio. **Check
-  recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. It is off, with the reason, when the chapter has no recording or
+  is recorded against the script's estimate (worked out at the same pace as [Production](production.md): the standard rate, or your own once you choose it there); and what the check counted, against the script and in the audio. **Check
+  recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. While the chapter's check is still being read, the card says **Reading…** and shows no counts. It is off, with the reason, when the chapter has no recording or
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
-  for track), with the audio engine panel where it can be fixed. **Show the findings** lists what the check found, each with the suggested
+  for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
+  [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. A track REAPER has that
+  the saved project does not yet (one just created) is not missing: the card says to save the project in REAPER, and offers no link. **Show the findings** lists what the check found, each with the suggested
   decision: **Accept** turns one into a note with that decision, and **Ignore** keeps it out of your notes and is
   remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice**, with the
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on
@@ -102,10 +105,15 @@ A chapter shows its **Recording check** card and its recording:
   the recording is in doubt (breath, click, noise, plosive) and blue for a pronunciation. The word on the chip says which.
   A decision keeps its own tone: **Needs pickup** copper, **Fix in edit** blue, **Fine as read** green, **Defer** grey.
 - The waveform window draws the chapter's recording with a pin at each note that has a time. Press a pin to select its
-  note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. The
-  window follows the selected note.
+  note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
+  window follows the selected note. A press or drag anywhere on the overview, on the window or beside it, moves the window there and gives it the keyboard. With the window or one of its edges focused, the arrows move it (Shift for a large step), **Page Up** and **Page Down** take a large step, and **Home** and **End** go to the start and the end; every other key, **Space** and the decision keys too, works as anywhere else on the page. The keys at the foot of the page then read **← → Window** (**Edge** on an edge) where they read **Chapter**, and **K J** for **Notes**. While the window is moved off that note, a button after the times shows its time and an
+  arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
+  Pins that would lie over each other are one pin with a count; its tooltip names the times and which is selected, and each
+  press selects the next note in it. In a window narrower than 1180 px the line above the waveform also names the selected
+  note: its time, type and first words.
 - When the selected note's spot has more than one take, the take that plays is a see-through band on the waveform, named
-  with whether it is kept, and the others sit in lanes under it, each named.
+  with whether it is kept, and the others are lanes along the bottom of the waveform. One or two other takes show their
+  names; with more, the lanes are thinner and a lane's tooltip names it.
 
 A chapter with no recording yet says **No recording for this chapter yet** where the waveform goes.
 
@@ -185,7 +193,7 @@ The Inspector shows:
 
 - its time and its type. The type is a list: if the check named the wrong kind of problem, choose the right one, and your
   choice is kept with the note;
-- the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them);
+- the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them; from a note with no time, which the waveform window cannot place, In view is not counted);
 - **Hear it** (Space), which plays the note with 3 s either side (see [Hearing a note](#hearing-a-note)), **Show in** and
   **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
   misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this
@@ -211,13 +219,20 @@ The Inspector shows:
   misread stays a pickup until you press **Fix in edit** again;
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
-A decision is saved at once and the next note is selected. If focus was on a note, it moves to that next note too, so the focused row, the panel and a screen reader agree; a decision made with focus elsewhere leaves focus where it is. A message says what was saved, with **Undo** to put the
-note back as it was. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
+A decision is saved at once and the next note is selected. After a mouse press (a decision, **Reopen**, **Undo**, **Previous** or **Next note**, a chapter from the list) the keyboard goes to the selected note's row, so **Space** plays that note; a press made with the keyboard leaves focus where it is, and from a note row it moves with the selection. When the keyboard is not on a row, a screen reader is told which note is current now ("Next note: misread, 00:00:31.900."), or that it was the last one or that none are left. For a note key that is when the key comes up, so a held key says only the note it stops on. After **Reopen** with the keyboard it goes to **Hear it**. **Previous note** and **Next note** stay in place at the ends, off with the reason. A decision picked in the jump menu, with the mouse or **Enter**, leaves the keyboard on the selected note's row. A decision or **Reopen** that is not saved says why in a message that floats over the page. A message says what was saved, with **Undo** to put the
+note back as it was; a note with no time is named by the words it marks, or its type ("White Rabbit · Defer"), and there is one such message at a time, so its **Undo** is for the newest decision. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away, and after it focus is back on the button you came from. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
 [undo history](navigation.md) take it back too, as "Decision “Fine as read” at 00:00:12.400"; from another chapter, the undo opens the note's own chapter and selects the note. **Fine as read** says you heard it and the line stays as it was read: the note is cleared, and it is no longer a pickup. **Reopen** puts a decided note back
-to review.
+to review, and you stay on that note while the list still shows it (with the **Decided** chip on, it leaves the list and another note is selected).
 
 Leaving Proof for Booth, Script or Editing and coming Back opens the note you had selected, with the note you had typed for
 it and not yet saved.
+
+A note typed for a decision and not saved is kept only while the app is running, so closing the window or switching project first
+asks, once for all of them: “Your note on 1 finding was not saved. Discard it before leaving?” **Keep editing** goes to the first
+such note and puts you at the end of your text in its box, and **Discard & continue** drops the text and goes on. A reload of the page asks too, with
+the browser's own question. Moving inside the app never asks about it.
+
+![Proof - switching project with a note typed for a decision and not saved asks Unsaved changes, with Keep editing and Discard & continue](../../images/ui/proof-decision-note-leave-confirm.webp)
 
 A decision is always made on the evidence you are looking at. If the check ran again after the note was shown and the
 evidence changed, the decision is not saved: **The evidence changed** shows what you saw (**Before**) and what the check
@@ -247,12 +262,12 @@ word in another case.
 
 Under the decision, **Notes on this finding** keeps a thread of notes on the spot: questions for yourself, or a
 proofer's replies. Choose **Proofer replied** to paste in what the proofer wrote, or **My note** for your own, type it
-and press **Add note**, which sits beside the box. Each note has a line with who wrote it, when (the date and time as
+and press **Add note**, which sits beside the box. A screen reader is told it was added. Each note has a line with who wrote it, when (the date and time as
 the rest of the app writes them) and the pencil and bin, and the note under it at the full width; edit it with the pencil, or delete it, with **Undo** to
 bring it back where it was. The notes are kept with the project beside your decisions, are not a decision themselves,
-and stay with the note when a check runs again. A note typed and not yet added, or an edit of one not yet saved, is asked about when you leave Proof, and also when you pick another note or chapter, or step to the next note after a decision, which would replace the note box (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Cancel**). **Undo** of a decision asks too when it would return to another note or chapter than the one you are on. The X beside an edit being typed is **Discard edit**: it drops the edit at once, without asking. An edit of a note that you cleared to nothing cannot be saved, so its question reads "Your note edit can't be saved yet. Discard it before leaving?" and offers only **Keep editing** and **Discard & continue**.
+and stay with the note when a check runs again. A note typed and not yet added, or an edit of one not yet saved, is asked about when you leave Proof, and also when you pick another note or chapter, or step to the next note after a decision, which would replace the note box (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Keep editing**). **Undo** of a decision asks too when it would return to another note or chapter than the one you are on. The X beside an edit being typed is **Discard edit**: it drops the edit at once, without asking. An edit of a note that you cleared to nothing cannot be saved, so its question reads "Your note edit can't be saved yet. Discard it before leaving?" and offers only **Keep editing** and **Discard & continue**.
 
-![Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Cancel](../../images/ui/proof-note-leave-confirm.webp)
+![Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/proof-note-leave-confirm.webp)
 
 ![Proof - Notes on this finding: a note of your own and a proofer's reply, with Proofer replied chosen for the next](../../images/ui/proof-note-thread.webp)
 
@@ -300,17 +315,17 @@ why.
 
 ## Keys
 
-| Key | Does |
-| --- | --- |
-| Up and Down, or K and J | Previous and next note |
-| Left and Right | Previous and next chapter (from All chapters, the project's last chapter) |
-| Space | Hear the selected note, 3 s either side; again to stop |
-| P, E, W, D | Needs pickup, Fix in edit, Fine as read, Defer on the selected note |
-| Esc | Back to All chapters |
-| Ctrl+F | Search this page in the jump menu, the notes included |
-| Ctrl+Z | Undo the last change, a decision included |
+| Key                     | Does                                                                      |
+| ----------------------- | ------------------------------------------------------------------------- |
+| Up and Down, or K and J | Previous and next note                                                    |
+| Left and Right          | Previous and next chapter (from All chapters, the project's last chapter) |
+| Space                   | Hear the selected note, 3 s either side; again to stop                    |
+| P, E, W, D              | Needs pickup, Fix in edit, Fine as read, Defer on the selected note       |
+| Esc                     | Back to All chapters                                                      |
+| Ctrl+F                  | Search this page in the jump menu, the notes included                     |
+| Ctrl+Z                  | Undo the last change, a decision included                                 |
 
-The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md).
+The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The notes list moves by your keys too (hold one to walk on), and a pair with one key taken away still shows the other. The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
 
 Choosing between takes is on [Editing](editing.md), not here.
 
@@ -342,7 +357,9 @@ While the chapter is being read, the view shows the breadcrumb, the page title a
 
 If the chapter hasn't been checked yet, the title row says **Not checked yet**. **Check recordings** beside it opens
 [Check recordings](production.md#checking-a-chapters-recording), the same dialog every page opens, with this chapter ticked. When REAPER's tracks could not be read at all, the line under the check card says **The tracks could not be read** and why, the same sentence Editing and Pickups give, instead of leaving the waveform's place empty. When the tracks are the saved project's, not REAPER's now, a **Saved project** mark in the title row says so (hold the pointer on it for why). A chapter with no linked REAPER track says so in a line
-under the title, with the way to the audio engine panel.
+under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then. A linked track the
+saved project does not have, while REAPER's tracks could not be checked, says **Can't tell** with why there instead of
+**Track missing** (see [the audio engine panel](navigation.md#the-audio-engine-panel)).
 
 ![Proof chapter view - a linked chapter that hasn't been checked yet](../../images/ui/proof-chapter-never.webp)
 
@@ -357,24 +374,24 @@ the DAW right now. **Check recordings** checks it again; when the dialog closes 
 ## Comparing the recording with the script
 
 **Compare the recording with the script**, on the chapter view and in Proof's Compare panel, transcribes the chapter's recording and
-compares it against this chapter's text. The Setup step picks the transcription model, chunk length,
-and number of parallel workers before starting a comparison.
+compares it against this chapter's text. The Setup step picks the transcription model, piece length,
+and number of transcriptions at once before starting a comparison.
 
 ![Proof chapter view - the compare run's setup before starting a comparison](../../images/ui/proof-chapter-compare-setup.webp)
 
-Model, chunk length, and worker count are independent selections — picking a slower, more
-accurate model can force other settings to adjust (here, workers dropped to 1 because the
+Model, piece length, and transcriptions at once are independent selections — picking a slower, more
+accurate model can force other settings to adjust (here, transcriptions at once dropped to 1 because the
 Large model doesn't support Auto).
 
-![Proof chapter view - a different model, chunk length, and worker count selected](../../images/ui/proof-chapter-compare-setup-alt.webp)
+![Proof chapter view - a different model, piece length, and number at once selected](../../images/ui/proof-chapter-compare-setup-alt.webp)
 
-**Jump to or run** (Ctrl+K) has **Open Compare options**, a dialog with this project's defaults for a run: the **chunk length** a run starts
+**Jump to or run** (Ctrl+K) has **Open Compare options**, a dialog with this project's defaults for a run: the **piece length** a run starts
 with and the colours of the three kinds of marker a comparison exports to REAPER (**misread**, **skipped** and **extra**,
 each a colour picker and a box of six hex digits). A colour you type is saved when you press Enter or leave the box, and text
 that is not six hex digits stays in the box with a red edge and is not saved; a hint on the box says what it takes. A change is saved at once for this project; a reset button (the undo icon, named **Reset** and the setting) appears on one this project
 changes and hands it back to the computer-wide value or the built-in default. Settings, **Compare marker colours** under Speech to text, has the same
-colours with a **Global** / **This project** switch, and **Compare chunk length** under Speech to text in Settings sets the
-computer-wide value. The setup starts on that chunk length, or on the longest the chosen model can take when it cannot take it. A stored length that is not one of the choices (30 s, 60 s, 300 s, 600 s) is not used: the setup starts on 60 s and a notice names the stored length as Settings does, "abc (invalid)" for one that is not a whole number. The transcription model is not here: it is the
+colours with a **Global** / **This project** switch, and **Compare piece length** under Speech to text in Settings sets the
+computer-wide value. The setup starts on that piece length, or on the longest the chosen model can take when it cannot take it. A stored length that is not one of the choices (30 s, 60 s, 300 s, 600 s) is not used: the setup starts on 60 s and a notice names the stored length as Settings does, "abc (invalid)" for one that is not a whole number. The transcription model is not here: it is the
 one default in Settings under Speech to text.
 
 ![Proof chapter view - the Compare options dialog opened from Jump to or run](../../images/ui/proof-chapter-options.webp)
@@ -401,7 +418,8 @@ with **Cancel** to stop it.
 When it finishes, a summary reads "N discrepancies in \<chapter>", with how many more are in other chapters.
 **Export N markers** adds a take marker in REAPER for each discrepancy not already marked, the same
 marker [Add marker in the DAW](#going-to-a-note-in-the-daw) adds for one accepted note, so the two never
-mark a spot twice; when it is off, the reason is beside it. **New comparison** starts over. **Review last run**, at the
+mark a spot twice; when it is off, the reason is beside it. While a comparison is being started, or the markers are being exported, the button you pressed spins and a second press does
+nothing. **New comparison** starts over. **Review last run**, at the
 bottom of the setup beside the take's name, audio items and time, reopens the last completed comparison; Export markers is
 off while you review it. The steps across the card's header (Setup, Running, Results) show where the run is; they are not
 buttons.
@@ -418,7 +436,7 @@ Leaving the chapter view while a run is under way or showing results resets the 
 
 Below the compare run, the Preview panel suggests up to three five-minute excerpts from the manuscript
 — one per chapter — so you don't have to scan the whole book to find a stretch worth listening to or
-sharing. Each candidate lists its chapter, paragraph range, estimated length and word count, alongside
+sharing. Each candidate lists its chapter, paragraph range, estimated length (at the same pace as [Production](production.md)) and word count, alongside
 the reasons it was chosen (a mix of narration and dialogue, the Story Bible characters it touches, hard
 words, starting and ending on a paragraph boundary); a reason every candidate shares is said once under the table.
 A candidate that falls short of the target length even using the whole chapter says so on its own line under it, in

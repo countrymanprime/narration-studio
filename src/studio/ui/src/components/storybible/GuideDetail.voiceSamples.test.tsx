@@ -12,7 +12,7 @@
 //   reference clips    'sits above Reference clips, and a reference clip has no Play stub any more'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -30,6 +30,11 @@ function open(id: string) {
       </MemoryRouter>
     </ApiProvider>,
   );
+}
+
+function Where() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="where">{pathname + search}</output>;
 }
 
 const section = () => screen.findByRole('region', { name: 'Voice samples' });
@@ -93,5 +98,33 @@ describe('the Voice samples section of an entry', () => {
     // A sample that is not the primary offers Make primary; none offers Move or Delete.
     expect(await menuItems(user, screen.getByRole('button', { name: 'More about Sulking' }))).toEqual(['Rename…', 'Make primary']);
     expect(screen.getAllByRole('button', { name: /^Play voice sample: / }).length).toBeGreaterThan(0);
+  });
+
+  // Editing opens where it was left, which says nothing about this character, so the link names the chapter they first appear in (#4144).
+  it('opens Editing on the first chapter the character appears in when there is no sample', async () => {
+    const user = userEvent.setup();
+    const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
+    const chapters = [
+      { id: 'front-matter', title: 'Before the story' },
+      { id: alice.appearances![0]!.chapterId, title: 'Down the Rabbit-Hole' },
+    ];
+    render(
+      <ApiProvider api={createMockApi({}, { voiceSamples: 'bible' })}>
+        <MemoryRouter>
+          <GuideDetail
+            entity={alice}
+            entities={WIRE_ENTITIES}
+            chapters={chapters}
+            reload={vi.fn().mockResolvedValue(undefined)}
+            notify={vi.fn()}
+            goToManuscript={vi.fn()}
+          />
+          <Where />
+        </MemoryRouter>
+      </ApiProvider>,
+    );
+    await within(await section()).findByText(/No voice samples yet/);
+    await user.click(screen.getByRole('button', { name: 'Open Editing' }));
+    expect(screen.getByTestId('where').textContent).toContain(encodeURIComponent(chapters[1]!.id));
   });
 });

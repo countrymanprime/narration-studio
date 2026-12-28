@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLayoutEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { CommandScope } from '../../../input/router';
-import { createOverlayService } from '../../../overlay/overlayService';
+import { createOverlayService, overlay as appOverlay } from '../../../overlay/overlayService';
 import { announcePickupListChanged, onPickupListChanged } from '../../pickups/pickupListChanged';
 import { boothSections } from '../side/sections';
 import { BoothSidePanel } from '../side/BoothSidePanel';
@@ -13,6 +14,8 @@ import { BoothHost, dawFor, newJournal, pageApi } from '../page/testPage';
 import { boothUnits } from '../reading/boothUnits';
 import { createJournal } from '../../../studio/journal/createJournal';
 import { PickupSession, PickupSessionProvider, registerPickupSession } from './PickupSession';
+import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
+import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
 import { usePickupSession, type PickupSessionModel, type StoppedTake } from './usePickupSession';
 
 afterEach(cleanup);
@@ -79,15 +82,33 @@ function Session({
   recording = false,
   whileRecording,
   jumps,
+  reading = 'p1',
+  onDrawn,
 }: {
   ids: string[];
+  /** Runs once, as the lines are first drawn: before any effect that follows the draw. */
+  onDrawn?: () => void;
+  /** The paragraph the reading is on: the page puts it on the session's first line. */
+  reading?: string;
   recording?: boolean;
   whileRecording?: string;
   jumps: (line: PickupItem) => void;
 }) {
-  const session = usePickupSession({ ids, chapterId: 'c3', units: UNITS, recording, whileRecording, onJump: jumps });
+  const session = usePickupSession({ ids, chapterId: 'c3', units: UNITS, recording, whileRecording, onJump: jumps, reading });
   model = session;
-  stop = session.takeStopped;
+  const drawn = useRef(false);
+  useLayoutEffect(() => {
+    if (drawn.current || session.lines.length === 0) return;
+    drawn.current = true;
+    onDrawn?.();
+  });
+  // As the page stops a take: the marks, then the suspected lines' step, which raises the take's one message.
+  const suspected = useSuspectedPickups({ chapterId: 'c3', flags: [] });
+  stop = async (take) => {
+    const marks = await session.takeStopped(take);
+    await suspected.takeStopped({ ...take, paragraphIds: new Set(), before: marks });
+    return marks?.count ?? 0;
+  };
   return (
     <>
       {PARAGRAPHS.map((paragraph) => {
@@ -103,10 +124,14 @@ function Session({
   );
 }
 
-function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: boolean; whileRecording?: string }, journal = newJournal()) {
+function mount(
+  h: ReturnType<typeof host>,
+  props: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string; onDrawn?: () => void },
+  journal = newJournal(),
+) {
   const jumps = vi.fn();
   const api = pageApi(h.api as never);
-  const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string }) => (
+  const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string; onDrawn?: () => void }) => (
     <BoothHost api={api} daw={dawFor('reaper')} journal={journal} overlay={overlay}>
       <CommandScope kind="booth">
         <Session {...next} jumps={jumps} />
@@ -117,7 +142,7 @@ function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: b
   return {
     jumps,
     journal,
-    rerender: (next: { ids: string[]; recording?: boolean; whileRecording?: string }) => view.rerender(tree(next)),
+    rerender: (next: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string }) => view.rerender(tree(next)),
     unmount: view.unmount,
   };
 }
@@ -136,7 +161,7 @@ beforeEach(() => {
 describe('a pickup session in the Booth', () => {
   it('lines-are-marked-listed-and-counted: a bar in the text, a row in the panel, the open ones counted', async () => {
     mount(host(LIST()), { ids: ['a', 'b', 'c'] });
-    expect(await screen.findByText('Pickups · 3 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 3 of 3 left')).toBeTruthy();
     expect(bars()).toEqual(['Text of p1.:open', 'Text of p2.:open', 'Text of p4.:open']);
     expect(document.querySelectorAll('[data-pj]')).toHaveLength(3);
     // The first line is the current one.
@@ -149,7 +174,7 @@ describe('a pickup session in the Booth', () => {
   // #3380: the script of a pickup row is clamped to three lines, so the whole line is its title.
   it('gives a clamped pickup line its whole script as a title', async () => {
     mount(host(LIST()), { ids: ['a', 'b', 'c'] });
-    await screen.findByText('Pickups · 3 open');
+    await screen.findByText('Pickups · 3 of 3 left');
     const card = (document.querySelector('[data-pj="a"]') as HTMLElement).closest('li') as HTMLElement;
     const clamped = card.querySelector('.line-clamp-3') as HTMLElement;
     expect(clamped.getAttribute('title')).toBe(clamped.textContent);
@@ -158,7 +183,7 @@ describe('a pickup session in the Booth', () => {
 
   it('n-goes-to-the-next-pickup-even-in-another-chapter: Shift+N back, wrapping', async () => {
     const { jumps } = mount(host(LIST()), { ids: ['a', 'c', 'd'] });
-    await screen.findByText('Pickups · 3 open');
+    await screen.findByText('Pickups · 3 of 3 left');
     press('n');
     expect(model.at).toBe('c');
     press('n');
@@ -168,6 +193,55 @@ describe('a pickup session in the Booth', () => {
     expect(model.at).toBe('a');
     press('N', { shiftKey: true });
     expect(model.at).toBe('d');
+  });
+
+  it.each([
+    ['p1', 'b', 'c'],
+    ['p2', 'c', 'd'],
+  ])('N pressed as the list is drawn, with the reading on %s, goes on from that line and the next press on', async (reading, first, second) => {
+    const { jumps } = mount(host(LIST()), {
+      ids: ['a', 'b', 'c', 'd'],
+      reading,
+      // Sent as the browser sends it: `act` inside a commit would hold the draw back.
+      onDrawn: () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', bubbles: true })),
+    });
+    await screen.findByText('Pickups · 4 of 4 left');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: first }));
+    expect(model.at).toBe(first);
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: second }));
+  });
+
+  it('until the reading comes on a line, N goes to the marked one and Shift+N to the last', async () => {
+    const { jumps } = mount(host(LIST()), { ids: ['b', 'c', 'd'], reading: 'p1' });
+    await screen.findByText('Pickups · 3 of 3 left');
+    expect(model.at).toBe('b');
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'b' }));
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c' }));
+    cleanup();
+    const back = mount(host(LIST()), { ids: ['b', 'c', 'd'], reading: 'p1' });
+    await screen.findByText('Pickups · 3 of 3 left');
+    press('N', { shiftKey: true });
+    expect(back.jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'd' }));
+  });
+
+  it('the line the reading comes on by itself is the one the session is on, and N goes on from it', async () => {
+    const { jumps, rerender } = mount(host(LIST()), { ids: ['a', 'b', 'c'], reading: 'p3' });
+    await screen.findByText('Pickups · 3 of 3 left');
+    rerender({ ids: ['a', 'b', 'c'], reading: 'p2' });
+    await waitFor(() => expect(model.at).toBe('b'));
+    rerender({ ids: ['a', 'b', 'c'], reading: 'p3' });
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c' }));
+  });
+
+  it('a first line with no place in the text does not hold N', async () => {
+    const { jumps } = mount(host([{ ...line('u', 'c3', ''), paragraphId: null }, ...LIST()]), { ids: ['u', 'b'], reading: 'p1' });
+    await screen.findByText('Pickups · 2 of 2 left');
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'b' }));
   });
 
   it('n-goes-to-the-next-pickup: N and Shift+N do nothing outside a session', async () => {
@@ -205,7 +279,7 @@ describe('a pickup session in the Booth', () => {
   it('the marks a take makes are one journal entry, and Ctrl+Z opens the lines again', async () => {
     const h = host(LIST());
     const { journal } = mount(h, { ids: ['a', 'b', 'c'] });
-    await screen.findByText('Pickups · 3 open');
+    await screen.findByText('Pickups · 3 of 3 left');
     await act(async () => {
       await stop({ began: 0, stopped: 2 });
     });
@@ -215,13 +289,13 @@ describe('a pickup session in the Booth', () => {
       await journal.undoLast();
     });
     expect(h.api.pickupsSetDone).toHaveBeenLastCalledWith('b', false);
-    expect(await screen.findByText('Pickups · 3 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 3 of 3 left')).toBeTruthy();
   });
 
   it('a-take-that-ran-over-a-line-marks-it-recorded-and-the-toast-can-undo', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a', 'b', 'c'] });
-    await screen.findByText('Pickups · 3 open');
+    await screen.findByText('Pickups · 3 of 3 left');
     // Began on the first sentence, stopped on the third paragraph: the lines on p1 and p2 are read over, p4 is not.
     await act(async () => {
       await stop({ began: 0, stopped: 2 });
@@ -230,7 +304,7 @@ describe('a pickup session in the Booth', () => {
       ['a', true],
       ['b', true],
     ]);
-    expect(await screen.findByText('Pickups · 1 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 1 of 3 left')).toBeTruthy();
     expect(bars()).toEqual(['Text of p1.:ok', 'Text of p2.:ok', 'Text of p4.:open']);
     expect(toasts()).toContain('Take saved · 2 pickups marked recorded');
     const toast = overlay.getSnapshot().toasts.find((item) => item.text.startsWith('Take saved'));
@@ -238,13 +312,13 @@ describe('a pickup session in the Booth', () => {
       toast?.action?.onAction();
     });
     await waitFor(() => expect(h.items().filter((item) => item.done)).toEqual([]));
-    expect(await screen.findByText('Pickups · 3 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 3 of 3 left')).toBeTruthy();
   });
 
   it('a take the DAW started is not said to be saved: the toast says it ended', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a', 'c'] });
-    await screen.findByText('Pickups · 2 open');
+    await screen.findByText('Pickups · 2 of 2 left');
     await act(async () => {
       expect(await stop({ began: 0, stopped: 0, byDaw: true })).toBe(1);
     });
@@ -257,7 +331,7 @@ describe('a pickup session in the Booth', () => {
     const h = host(LIST());
     const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => answer });
     mount(h, { ids: ['a', 'b', 'c'] }, journal);
-    await screen.findByText('Pickups · 3 open');
+    await screen.findByText('Pickups · 3 of 3 left');
     const removeTake = vi.fn(async () => ({ ok: true as const, value: null }));
     const taken = await journal.act({
       label: 'Recorded a take',
@@ -288,7 +362,7 @@ describe('a pickup session in the Booth', () => {
     await pressUndo();
     await waitFor(() => expect(removeTake).toHaveBeenCalledTimes(1));
     expect(h.items().filter((item) => item.done)).toEqual([]);
-    expect(await screen.findByText('Pickups · 3 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 3 of 3 left')).toBeTruthy();
     expect(await journal.entries()).toEqual([]);
     expect(toasts()).toContain('Removed the take. 2 pickups are open again.');
   });
@@ -349,16 +423,16 @@ describe('a pickup session in the Booth', () => {
   it('reads the list again when another Booth session changes it (the Undo after "Stop and open")', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 open');
+    await screen.findByText('Pickups · 1 left');
     h.inDaw('a', true);
     act(() => announcePickupListChanged());
-    expect(await screen.findByText('Pickups · 0 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 1 done')).toBeTruthy();
   });
 
   it('a-take-that-ran-over-a-line: one line reads as singular, and a take that stopped before the line leaves it open', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a', 'c'] });
-    await screen.findByText('Pickups · 2 open');
+    await screen.findByText('Pickups · 2 of 2 left');
     await act(async () => {
       expect(await stop({ began: 0, stopped: 0 })).toBe(1);
     });
@@ -372,7 +446,7 @@ describe('a pickup session in the Booth', () => {
   it('a-take-that-ran-over-a-line: leaving mid-take marks recorded lines quietly', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 open');
+    await screen.findByText('Pickups · 1 left');
     await act(async () => {
       await stop({ began: 0, stopped: 1, quiet: true });
     });
@@ -394,7 +468,7 @@ describe('a pickup session in the Booth', () => {
   it('a-take-that-leaves-by-stop-and-leave-raises-its-sentence-when-the-move-calls-for-it', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 open');
+    await screen.findByText('Pickups · 1 left');
     const held: (() => void)[] = [];
     await act(async () => {
       await stop({ began: 0, stopped: 1, quiet: true, survivesMoves: 1, later: (raise) => void held.push(raise) });
@@ -409,14 +483,14 @@ describe('a pickup session in the Booth', () => {
   it('done-writes-through-to-the-marker: both ways, and a refusal leaves the line open and says why', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 open');
+    await screen.findByText('Pickups · 1 left');
     h.refuse('REAPER has no marker there.');
     await act(async () => {
       expect(await stop({ began: 0, stopped: 1 })).toBe(0);
     });
     expect(toasts()).toHaveLength(1);
     expect(toasts()[0]).toContain('REAPER has no marker there.');
-    expect(screen.getByText('Pickups · 1 open')).toBeTruthy();
+    expect(screen.getByText('Pickups · 1 left')).toBeTruthy();
     h.refuse(null);
     await act(async () => {
       await stop({ began: 0, stopped: 1 });
@@ -433,31 +507,88 @@ describe('a pickup session in the Booth', () => {
     const h = host(LIST());
     h.inDaw('a', true);
     const first = mount(h, { ids: ['a', 'b'] });
-    expect(await screen.findByText('Pickups · 1 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 1 of 2 left')).toBeTruthy();
     expect(bars()[0]).toBe('Text of p1.:ok');
     expect(within((document.querySelector('[data-pj="a"]') as HTMLElement).closest('li') as HTMLElement).getByText('Recorded')).toBeTruthy();
     first.unmount();
     cleanup();
     h.inDaw('a', false);
     mount(h, { ids: ['a', 'b'] });
-    expect(await screen.findByText('Pickups · 2 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 2 of 2 left')).toBeTruthy();
     expect(h.api.pickupsList).toHaveBeenCalledTimes(2);
   });
 
   // Issue #2919: reading the list changes nothing, so the failed read's toast carries Retry, which reads it again.
   it('a failed read of the pickup list is an error toast with Retry, which reads the list again', async () => {
     const h = host(LIST());
-    const real = h.api.pickupsList.getMockImplementation()!;
     h.api.pickupsList.mockRejectedValueOnce(new Error('the pickups file is locked'));
-    const toast = vi.spyOn(overlay, 'toast');
     mount(h, { ids: ['a', 'b'] });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('locked'), expect.objectContaining({ tone: 'error' })));
-    const options = toast.mock.calls.find((call) => String(call[0]).includes('locked'))![1] as { action: { label: string; onAction: () => void } };
-    expect(options.action.label).toBe('Retry');
-    h.api.pickupsList.mockImplementation(real);
-    act(() => options.action.onAction());
-    expect(await screen.findByText('Pickups · 2 open')).toBeTruthy();
+    expect(screen.getByText('Reading the pickups…')).toBeTruthy();
+    expect(await screen.findByText('The pickups could not be read.')).toBeTruthy();
+    expect(screen.queryByText('Nothing left in this session.')).toBeNull();
+    const said = () => appOverlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read: '));
+    await waitFor(() => expect(said()).toMatchObject([{ text: expect.stringContaining('locked'), tone: 'error', action: { label: 'Retry' } }]));
+    act(() => said()[0].action!.onAction());
+    expect(await screen.findByText('Pickups · 2 of 2 left')).toBeTruthy();
     expect(h.api.pickupsList).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(said()).toHaveLength(0));
+    expect(model.again.shown).toBe(false);
+  });
+
+  it('a Retry of a host that never answers ends', async () => {
+    const h = host(LIST());
+    h.api.pickupsList.mockRejectedValueOnce(new Error('locked'));
+    mount(h, { ids: ['a'] });
+    await screen.findByText('The pickups could not be read.');
+    h.api.pickupsList.mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => model.again.run());
+      expect(model.again.busy).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 500));
+      expect(model.again).toMatchObject({ busy: false, shown: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a dismissal, whose answer is the whole list, settles a list that was not read again', async () => {
+    const h = host([line('s', 'c3', 'p3', { source: 'speech', script: 'down the hole' }), ...LIST()]);
+    mount(h, { ids: ['s', 'a'] });
+    await screen.findByText('Automatic');
+    h.api.pickupsList.mockRejectedValueOnce(new Error('locked'));
+    act(() => announcePickupListChanged());
+    await waitFor(() => expect(model.again.shown).toBe(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss: down the hole' }));
+    await waitFor(() => expect(model.again.shown).toBe(false));
+  });
+
+  it('a take marks the lines it ran over though their list was read while it ran', async () => {
+    const h = host(LIST());
+    let answer = () => {};
+    h.api.pickupsList.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ pickups: h.items(), leftOut: [] }))));
+    mount(h, { ids: ['a', 'b'], recording: true });
+    await act(async () => answer());
+    expect(document.querySelectorAll('[data-pj]')).toHaveLength(0);
+    await act(async () => void (await stop({ began: 0, stopped: 2 })));
+    expect(h.api.pickupsSetDone.mock.calls).toEqual([
+      ['a', true],
+      ['b', true],
+    ]);
+  });
+
+  it('a list that began to be read before a line was dismissed does not bring the line back', async () => {
+    const h = host([line('s', 'c3', 'p3', { source: 'speech', script: 'down the hole' }), ...LIST()]);
+    mount(h, { ids: ['s', 'a'] });
+    await screen.findByText('Automatic');
+    const old = { pickups: h.items(), leftOut: [] };
+    let answer = () => {};
+    h.api.pickupsList.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(old))));
+    act(() => announcePickupListChanged());
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss: down the hole' }));
+    await waitFor(() => expect(screen.queryByText('Automatic')).toBeNull());
+    await act(async () => answer());
+    expect(screen.queryByText('Automatic')).toBeNull();
   });
 
   it('the pickup list is empty outside a session', async () => {
@@ -475,7 +606,7 @@ describe('a pickup session in the Booth', () => {
     expect(screen.getAllByRole('button', { name: /^Dismiss:/ })).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss: down the hole' }));
     expect(h.api.pickupsRemove).toHaveBeenCalledWith('s');
-    expect(await screen.findByText('Pickups · 1 open')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 1 left')).toBeTruthy();
     expect(screen.queryByText('Automatic')).toBeNull();
     expect(toasts()).toContain('Dismissed.');
   });
@@ -487,7 +618,7 @@ describe('the side panel section', () => {
     expect(boothSections()[0].id).toBe('pickups');
     const h = host(LIST());
     function Panel() {
-      const session = usePickupSession({ ids: ['a', 'b'], chapterId: 'c3', units: UNITS, recording: false, onJump: () => undefined });
+      const session = usePickupSession({ ids: ['a', 'b'], chapterId: 'c3', units: UNITS, recording: false, reading: undefined, onJump: () => undefined });
       return (
         <PickupSessionProvider value={{ session }}>
           <BoothSidePanel data={sideData()} open drawer={false} onOpenChange={() => undefined} />
@@ -500,7 +631,7 @@ describe('the side panel section', () => {
       </BoothHost>,
     );
     const text = (await screen.findByRole('complementary', { name: 'Side panel' })).textContent ?? '';
-    expect(text).toContain('Pickups · 2 open');
+    expect(text).toContain('Pickups · 2 of 2 left');
     expect(text.indexOf('Pickups')).toBeLessThan(text.indexOf('In this chapter'));
   });
 });

@@ -43,7 +43,7 @@ async function checkHeld(page: Page, seed: 'hold' | 'hold-recheck' | 'hold-none'
   await dialog.getByText(/^Checking with /).waitFor();
   await dialog
     .getByRole('region', { name: 'Check activity' })
-    .getByLabel(/^Chunks: 8 of 8/)
+    .getByLabel(/^Pieces: 8 of 8/)
     .waitFor();
   await page.getByText('Checking the recording against the script…').waitFor({ state: 'attached' });
 }
@@ -132,7 +132,7 @@ export const proofDrivers: Record<string, Driver> = {
       .getByRole('region', { name: 'Notes on this finding' })
       .getByRole('textbox', { name: 'Add a note' })
       .fill('Is this the room or a misread?');
-    // Leaving by the keyboard (Alt+Left, Back), so the question is photographed with the focus ring on Cancel, which is where the focus is.
+    // Leaving by the keyboard (Alt+Left, Back), so the question is photographed with the focus ring on Keep editing, which is where the focus is.
     await page.keyboard.press('Alt+ArrowLeft');
     await confirmDialog(page, 'Unsaved changes').waitFor();
   },
@@ -254,7 +254,15 @@ export const proofDrivers: Record<string, Driver> = {
     await openProof(page, 'mockChapterLink=confirmed');
     await openChapter(page, 'Chapter 1');
     await page.getByRole('button', { name: 'Check recordings', exact: true }).click();
-    await page.getByRole('dialog').getByRole('combobox', { name: 'Chapters at once' }).waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Advanced' }).waitFor();
+  },
+  'check-recordings-advanced': async (page) => {
+    await openProof(page, 'mockChapterLink=confirmed');
+    await openChapter(page, 'Chapter 1');
+    await page.getByRole('button', { name: 'Check recordings', exact: true }).click();
+    const advanced = page.getByRole('dialog').getByRole('button', { name: 'Advanced' });
+    await advanced.click();
+    await page.getByRole('dialog').getByRole('combobox', { name: 'Chapters at once' }).scrollIntoViewIfNeeded();
   },
   'check-checking': async (page) => checkHeld(page, 'hold-recheck'),
   // The mock's check runs on its own to the end: the dialog then shows that chapter's result under the stopped activity box.
@@ -290,6 +298,14 @@ export const proofDrivers: Record<string, Driver> = {
     await page.getByRole('combobox', { name: 'Jump menu' }).fill('rabbit');
     await page.getByText('Notes', { exact: true }).waitFor();
     await page.getByRole('listbox', { name: 'Jump menu results' }).getByRole('option').first().waitFor();
+  },
+  'decision-note-leave-confirm': async (page) => {
+    await openProof(page);
+    await inspector(page)
+      .getByRole('textbox', { name: /^Note with the decision/ })
+      .fill('Say it slower.');
+    await page.getByRole('button', { name: /, switch project$/ }).click();
+    await confirmDialog(page, 'Unsaved changes').waitFor();
   },
   'evidence-changed': async (page) => {
     // The seed's analyzer runs again once the page has read the notes, so opening the note's chapter reads it with new evidence: the

@@ -1,8 +1,12 @@
-import { EDITABLE } from './input/targets';
+import { EDITABLE, takesTypedText } from './input/targets';
+import { chapterNameLookup } from './components/chapterTracks/useChapterNameOf';
+import { OWN_STEP } from './components/editing/ownStep';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
+import { useGiveBackUnclickedPress } from './hooks/useGiveBackUnclickedPress';
 import { useWindowClose } from './hooks/useWindowClose';
+import { askFocus } from './hooks/focusIsLost';
 import { focusPageMain } from './components/primitives/focusReturn';
 import {
   BrowserRouter,
@@ -21,6 +25,7 @@ import {
 import type { Bootstrap } from './types';
 import { useApi } from './api/ApiContext';
 import { AppShell, isActivePath, shellPages } from './components/layout/AppShell';
+import { RunningMark, stopLeftTakeAndSave } from './components/layout/RunningMark';
 import { openJumpMenu } from './components/layout/JumpMenu';
 import { HISTORY_TITLE, openHistoryPanel } from './components/layout/HistoryPanel';
 import { useGoToCommands } from './components/layout/useGoToCommands';
@@ -29,7 +34,7 @@ import { useJournalEntries } from './components/layout/useJournalEntries';
 import { OverlayProvider, useOverlay } from './overlay/OverlayProvider';
 import { dawShortName, StudioProvider, useJournal, useStoreHandle, useStudio } from './studio/StudioProvider';
 import { UnsavedDraftsProvider, useUnsavedDrafts, withinSaveLimit, SaveTimeout, type AskOptions } from './studio/drafts/unsavedDrafts';
-import { discardVerdict, draftQuestion, saveVerdict, SETTINGS_HELD } from './studio/drafts/draftSentence';
+import { discardVerdict, draftQuestion, keptSentence, saveVerdict, SETTINGS_HELD } from './studio/drafts/draftSentence';
 import { useUndoToastLifetime } from './studio/useUndoToastLifetime';
 import type { Journal } from './studio/journal/createJournal';
 import { MANUSCRIPT_CHANGED } from './studio/slots';
@@ -44,6 +49,8 @@ import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
 import { focusPreviousToast, focusToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
 import { gestureAriaShortcut, gestureKeys } from './input/hints';
+import { commandKey, menuKey } from './input/commandKey';
+import { KeymapProvider } from './input/KeymapProvider';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -57,6 +64,8 @@ import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
 import type { ChapterSyncPreview } from './api/contracts/chapterSync';
 import { useAppHistory } from './hooks/useAppHistory';
+import { backToPickups } from './components/pickups/pickupReturn';
+import { usePort } from './ports/usePort';
 import { useSettingsOrigin } from './hooks/useSettingsOrigin';
 import { useZoom } from './hooks/useZoom';
 import { useRetryOwedSoloRestore } from './hooks/useDawSoloesChapter';
@@ -64,10 +73,12 @@ import { notificationForJobEnd, shouldNotifyForJobEnd, shouldQueueJobEndAnnounce
 import { useBoothRecording } from './components/booth/useBoothRecording';
 import { ConfirmDialog } from './components/primitives/ConfirmDialog';
 import { ShortcutSheet } from './components/help/ShortcutSheet';
+import { CreditsSetupReopened, CreditsSetupSavesProvider } from './components/credits/CreditsSetupSaves';
 import { ScriptPage } from './components/script/page/ScriptPage';
 import { creditsKindOfId } from './components/credits/creditsEntries';
 import { NeedManuscript } from './components/layout/NeedManuscript';
 import { NeedManuscriptImport } from './components/layout/NeedManuscriptImport';
+import { endImport } from './components/production/leftImport';
 import { registerCommandProvider } from './input/commandProviders';
 import { ProjectPicker } from './components/project/ProjectPicker';
 import { Guide } from './components/storybible/Guide';
@@ -107,11 +118,20 @@ import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
-import { TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
+import { TO_CLOSE, TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
+import { recorderName } from './studio/dawNames';
+import { askTakeBeforeClose, uncheckedTakeSpec } from './components/booth/leave/askTakeBeforeClose';
+import { sayStillStopping } from './components/booth/leave/useBoothLeaveGuard';
+import { closeLayerForBack, closeSoftLayers } from './input/takeKeys';
+import { keyLayerOpen } from './input/targets';
+import type { CommandClaims } from './input/router';
+import { forgetSteps, layerStepped, tooSoon } from './input/stepGap';
+import { appTakeClaimed, claimHostTake, dawIdle, leftTakeChapter, noteHostTake, useAppTakeClaimed } from './components/booth/record/useRecordControl';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
 import { isWireError } from './api/wire/WireError';
+import { shortened } from './visibleText';
 import { apiErrorMessage, describeApiError } from './api/errorMessage';
 import { useCommand } from './input/useCommand';
 import { useSaveShortcut } from './components/editing/page/useSaveInDaw';
@@ -126,9 +146,9 @@ const DAW_FACTS_FOCUS_MS = 2_000;
 
 const LIVE_UPDATES_DEGRADED = 'Some live updates from the desktop host could not be read, so what you see may be out of date. Reopen the page to refresh it.';
 
-// `nav.back`/`nav.forward`'s dialog check: only the shortcut sheet wraps its content in
+// The page-wide keys' dialog check (zoom, Settings, the jump menu): only the shortcut sheet wraps its content in
 // `<CommandScope kind="dialog">` (ShortcutSheet.tsx), so for every other dialog the `dialog` scope never goes active and
-// the router's own scope resolution would let Back/Forward fire over an open dialog. Kept as a direct check until
+// the router's own scope resolution would let them fire over an open dialog. Kept as a direct check until
 // dialogs claim the scope generically.
 const isModalOpen = () => Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
 
@@ -154,6 +174,8 @@ const popGuard = {
   route: '',
   /** The path alone, for a dialog that is not left by a Back that changes the page (a change of Settings category by the hash does not count). */
   routePath: '',
+  /** The path the router showed at each history entry, by `idx`: whether a Back or Forward stays on the page (a Settings category by the hash) or leaves it. */
+  paths: {} as Record<number, string>,
   idx: 0,
   /** Where the restore after a stopped pop has to land (the router's own `idx`), and how many corrections it was given. */
   want: 0,
@@ -172,11 +194,21 @@ const popGuard = {
   /** Moves the app made while history was away (`swallow`), waiting for it to be back. */
   held: [] as (() => void)[],
 };
+/** Back and Forward take their key ahead of a popup that would keep it (#4771), never one a text field types. */
+const claimOverLayer: CommandClaims = (event) => (keyLayerOpen() && !(event.types && !event.modified) ? 'take' : null);
+/** A Back or Forward press while something is over the page closes the top layer (`closeLayerForBack`); false when nothing is, so the move goes on. */
+const layerTakesStep = (): boolean => {
+  if (!closeLayerForBack()) return false;
+  layerStepped();
+  return true;
+};
 /**
  * A field that saves when it loses focus (a Settings row, a due date, a limit) keeps what was typed as a draft until then, and a page that goes away under the
  * caret never sends the blur (#3400). An exit therefore takes the focus off a text field first, which commits it the way Tab would.
  */
 const settleFocusedField = (forClose = false): boolean => {
+  // What an earlier exit that asked nothing took the focus from is not this exit's.
+  settledField = undefined;
   const field = document.activeElement;
   // A box inside a dialog (the jump menu the exit was typed in) holds no page text, and blurring it would lose the focus the dialog gives back. A window close
   // takes the page away whatever has the focus, so it settles every editable field, a panel's too (a dialog-role slide-over holds text boxes of its own).
@@ -188,8 +220,44 @@ const settleFocusedField = (forClose = false): boolean => {
 };
 /** The field the last exit took the focus from, so Cancel can give it back with the caret. */
 let settledField: HTMLElement | undefined;
+/** The text field last typed in, so Keep editing can put the narrator back in it, cursor and all (#3495). */
+let typedField: HTMLElement | undefined;
+/** Not a search or jump-menu box, and nothing in the question itself. */
+const noteTyping = ({ target }: Event) => {
+  if (target instanceof HTMLElement && takesTypedText(target) && !target.closest('[role="combobox"], [data-search-field], [role="alertdialog"]'))
+    typedField = target;
+};
 /** How long a blur's commit takes to reach the shell's dirty flags (a state update, then the effects that report it) before the exit is decided. */
 const SETTLE_MS = 40;
+/** Long enough for the closed question to have handed focus back. */
+const FOCUS_FAULT_MS = 100;
+const typesText = (event: KeyboardEvent) => event.key.length === 1 && !event.metaKey && (!event.ctrlKey || event.getModifierState('AltGraph'));
+/**
+ * Moves the focus once the closed question has handed it back, unless the narrator has gone on: a press or a key. A character typed with the focus in no text box
+ * makes the move at once, so that it lands in the box. A held key, a modifier, a second Escape and the second click of a double click are the answer to the
+ * question still arriving, not a move on.
+ */
+const afterHandBack = (target: () => HTMLElement | null | undefined, then: (at: HTMLElement) => void, preventScroll = false) => {
+  const move = (at: HTMLElement | null) => at && then(at);
+  const ask = askFocus({
+    press: 'mousedown',
+    anyKeyEnds: true,
+    echo: (event) => (event instanceof KeyboardEvent ? event.key === 'Escape' : (event as MouseEvent).detail > 1),
+    onMovedOn: (event) => {
+      clearTimeout(wait);
+      // The narrator is already typing what they meant for the box: move during the keydown, and the browser puts the character there.
+      if (!(event instanceof KeyboardEvent) || !typesText(event) || takesTypedText(document.activeElement)) return;
+      const at = target();
+      at?.focus({ preventScroll });
+      move(at ?? null);
+    },
+  });
+  const wait = setTimeout(() => {
+    // Nothing from the narrator since the question closed: wherever it handed the keyboard back, the move is made.
+    move(ask.give(target, { scroll: !preventScroll, also: () => true }));
+    ask.cancel();
+  }, FOCUS_FAULT_MS);
+};
 /** A key press on the way to stay inside this window of the question opening is the echo of the press that asked, not an answer. */
 const ECHO_MS = 300;
 /** The topic of the "saving is taking too long" message, taken away when the text it speaks of is discarded. */
@@ -198,7 +266,7 @@ const SAVE_SLOW_TOPIC = 'save-slow';
 const notSaved = (error: unknown): string => {
   const why = isWireError(error) || error instanceof Error ? apiErrorMessage(error).trim() : typeof error === 'string' ? error.trim() : '';
   // A long reason would push the toast over the question's buttons and cut off the sentence after it: it is cut here, and the sentence that follows is always kept.
-  const short = why.length > MAX_REASON ? `${why.slice(0, MAX_REASON - 1).trimEnd()}…` : why;
+  const short = shortened(why, MAX_REASON);
   // A message that already ends in punctuation is not given a full stop as well.
   return short ? `Not saved: ${short}${/[.!?…]$/.test(short) ? '' : '.'}` : 'Not saved.';
 };
@@ -218,6 +286,7 @@ const notePageRoute = (): void => {
   if (popGuard.swallow) return;
   popGuard.route = routeKey();
   popGuard.routePath = routePath();
+  popGuard.paths[historyIdx()] = popGuard.routePath;
 };
 if (typeof window !== 'undefined') {
   window.addEventListener(
@@ -287,16 +356,18 @@ if (typeof window !== 'undefined') {
       window.history.replaceState({ ...state, idx: popGuard.idx + 1 }, '');
     }
     const next = historyIdx();
-    // A dialog open (the shortcut sheet, a question, a form) is not left by a browser Back that holds nothing: the page stays and so does its text.
-    const modalHolds = !popGuard.isOwnPop() && isModalOpen() && routePath() !== popGuard.routePath;
-    const settled = !modalHolds && popGuard.askLeave !== null && settleFocusedField();
-    const settingsHolds = !settled && popGuard.dirty() && routeKey() !== popGuard.route;
+    // With something over the page, a browser Back closes it as the app's own Back does, and the page stays; so does one right behind the press that closed it (#4771).
+    // A fragment typed by hand is no Back: it is held only where it would leave the page itself.
+    const leaves = state?.idx === undefined ? routePath() !== popGuard.routePath : routeKey() !== popGuard.route;
+    const layerHolds = !popGuard.isOwnPop() && leaves && (keyLayerOpen() || tooSoon());
+    const settled = !layerHolds && popGuard.askLeave !== null && settleFocusedField();
+    const settingsHolds = !layerHolds && !settled && popGuard.dirty() && routeKey() !== popGuard.route;
     // A field just taken off the focus may be about to report an edit: the exit is decided again once it has (the same Back, asked of the shell).
-    const leaveHolds = !settingsHolds && routeKey() !== popGuard.route && (settled || modalHolds || popGuard.leaveHeld());
+    const leaveHolds = !settingsHolds && routeKey() !== popGuard.route && (settled || layerHolds || popGuard.leaveHeld());
     const ask = settingsHolds
       ? popGuard.ask
-      : modalHolds
-        ? () => {}
+      : layerHolds
+        ? () => void (tooSoon() || layerTakesStep())
         : settled
           ? (direction: 1 | -1) => void setTimeout(() => popGuard.askLeave?.(direction, true), SETTLE_MS)
           : popGuard.askLeave;
@@ -309,10 +380,22 @@ if (typeof window !== 'undefined') {
     popGuard.want = popGuard.idx;
     popGuard.fixes = 0;
     popGuard.swallow = true;
+    // The address already reads where this pop lands, which the router may never have shown (a typed hash, an entry from before a reload).
+    popGuard.paths[next] = routePath();
     window.history.go(-delta);
     ask(delta < 0 ? -1 : 1);
   });
 }
+
+/** How many Backs lead to the page before Settings, when that page is at `address`; 0 when it is not, or is not known (a reload). */
+const stepsBackTo = (address: string): number => {
+  const path = address.split(/[?#]/)[0];
+  for (let at = historyIdx() - 1; at >= 0; at -= 1) {
+    const before = popGuard.paths[at];
+    if (before !== '/settings') return before === path ? historyIdx() - at : 0;
+  }
+  return 0;
+};
 
 /** The project folder as the window already holds it when the host names the same folder in another spelling, so nothing keyed or compared by the folder sees a change (#4099). */
 function keepFolderSpelling(current: Bootstrap | undefined, next: Bootstrap): Bootstrap {
@@ -334,9 +417,13 @@ export function App({ journal }: { journal?: Journal } = {}) {
         <div className="relative h-full">
           {/* The registry sits above the overlay host, which draws after its children: a dialog's own links (Check recordings) reach the guarded move too. */}
           <UnsavedDraftsProvider>
-            <OverlayProvider>
-              <AppRoutes />
-            </OverlayProvider>
+            <KeymapProvider>
+              <OverlayProvider>
+                <CreditsSetupSavesProvider>
+                  <AppRoutes />
+                </CreditsSetupSavesProvider>
+              </OverlayProvider>
+            </KeymapProvider>
           </UnsavedDraftsProvider>
         </div>
       </StudioProvider>
@@ -352,17 +439,19 @@ type MoveOptions = { write: boolean; state?: unknown; after?: () => void; settle
 
 type PendingMove =
   // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
-  | ({ kind: 'path' } & PathMove)
+  | ({ kind: 'path'; before?: string } & PathMove)
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
-  | { kind: 'action'; run: () => void; before?: string; onCancel?: () => void };
+  | { kind: 'action'; run: () => void; before?: string; onCancel?: () => void; forClose?: boolean };
 
 function AppRoutes() {
   const api = useApi();
   const dawSession = useDawSession();
   // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
   useDawAwayTracker();
+  // A press dragged off any button gives the keyboard back (#4891).
+  useGiveBackUnclickedPress();
   useStopAppAudioOnRecording();
   const navigate = useNavigate();
   const location = useLocation();
@@ -441,8 +530,11 @@ function AppRoutes() {
   const [retryKey, setRetryKey] = useState(0);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const drafts = useUnsavedDrafts();
+  drafts.setProject(data?.projectFolder ?? '');
   // The answer being waited for: Cancel (or a new question) moves the token on, so a Save & continue that finishes after it does not leave.
   const moveToken = useRef(0);
+  /** The question (`moveToken`) whose save outlasted the limit: if the text is saved later, that answer no longer takes the exit. */
+  const timedOut = useRef<number | undefined>(undefined);
   const settingsSaving = useRef<Promise<boolean> | null>(null);
   const [resolving, setResolving] = useState(false);
   const [pendingMove, setPendingMove] = useState<PendingMove>();
@@ -454,6 +546,8 @@ function AppRoutes() {
   projectNow.current = data?.projectFolder;
   openMoveRef.current = pendingMove;
   const openMove = (next: PendingMove) => {
+    // Every question, and every new answer to one, starts with no save it gave up on (#3479).
+    timedOut.current = undefined;
     const replaced = openMoveRef.current;
     // Not by another in-page change (more letters typed into the search while it is open): that one carries the box's text on.
     if (replaced?.kind === 'action' && next.kind !== 'action') replaced.onCancel?.();
@@ -466,11 +560,54 @@ function AppRoutes() {
     moveUnder.current = projectNow.current;
     setPendingMove(next);
   };
+  // Text kept from a save that failed late (#4540) is in memory only, so a close, a reload and a project switch ask before losing it. Text on screen is asked
+  // about first, by its own question; this one has no Save, since the save has just failed.
+  const askingKept = useRef<{ forClose: boolean; end: AbortController; onCancel?: () => void }>(undefined);
+  const askKept = (run: () => void, onCancel?: () => void, forClose = false) => {
+    const held = drafts.keptAll();
+    if (held.length === 0) return run();
+    const open = askingKept.current;
+    if (open) {
+      // A window close takes the place of another move's question, as it does of the others (#4769 ruling 5). A second press of the same move does nothing.
+      if (open.forClose) return;
+      if (!forClose) return onCancel?.();
+      open.end.abort();
+      open.onCancel?.();
+    }
+    const end = new AbortController();
+    askingKept.current = { forClose, end, onCancel };
+    void overlay
+      .confirm(
+        {
+          title: 'Unsaved changes',
+          body: keptSentence(held),
+          confirmLabel: 'Discard & continue',
+          confirmVariant: 'danger',
+          cancelLabel: 'Keep editing',
+          safeDefault: true,
+        },
+        end.signal,
+      )
+      .then((discard) => {
+        // Replaced: the newer question has the answer.
+        if (end.signal.aborted) return;
+        askingKept.current = undefined;
+        if (discard) {
+          drafts.dropKept(held);
+          // Text kept while the question was open was not named in it, so it is asked about on its own.
+          askKept(run, onCancel, forClose);
+        } else {
+          onCancel?.();
+          held[0]!.open();
+        }
+      });
+  };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // The engine panel: one panel for the app, opened from the header's
   // engine chip and from every pointer to the retired Tracks page.
   // The engine chip's state: the project's recording engine, REAPER by default.
   const engine = useRecordingEngine();
+  const [checkChip, setCheckChip] = useState<HTMLElement | null>(null);
   const [enginePanelOpen, setEnginePanelOpen] = useState(false);
   const openEnginePanel = useCallback(() => setEnginePanelOpen(true), []);
   // A link inside the panel ("Open workspace" in Chapter links) moves to another page: the panel closes behind it. The one move
@@ -633,6 +770,12 @@ function AppRoutes() {
     else if (outcome.kind === 'linked') setNotice(outcome.note ? `REAPER project linked. ${outcome.note}` : 'REAPER project linked.');
   }, [linkDawFileOutcome, setNotice]);
 
+  // Read through a ref: `navigate` changes with the address, and the startup read runs once.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  const daw = usePort('daw');
+  const dawRef = useRef(daw);
+  dawRef.current = daw;
   // Startup verifies the host and then loads its bootstrap payload.
   useEffect(() => {
     let active = true;
@@ -646,6 +789,16 @@ function AppRoutes() {
         const next = await api.bootstrap();
         if (active) {
           loaded = true;
+          // A take of this app's still running when the page loads (the page was reloaded): it is taken back, and its chapter opened in the Booth (#4769).
+          // Only while the DAW may still record it: the host can hold the chapter of a take whose end it never heard.
+          const chapter = next.takeChapterId;
+          if (chapter) noteHostTake();
+          if (chapter)
+            void dawIdle(dawRef.current).then((idle) => {
+              if (idle || !active) return;
+              claimHostTake(chapter, next.projectFolder, dawRef.current);
+              if (routePath() !== '/companion') navigateRef.current(addressPath({ page: 'booth', target: { chapter } }), { replace: true });
+            });
           setDiagnosticId(next.diagnosticId);
           setData((current) => keepFolderSpelling(current, next));
           setDataReadAt(Date.now());
@@ -723,7 +876,13 @@ function AppRoutes() {
   useEffect(() => {
     if (!hasBootstrap) return;
     return api.subscribeJobEnded((event) => {
-      const announcement = toastForJobEnd(event, pathnameRef.current);
+      // An import the narrator closed before it answered (#4940): its end is said here, once, and the pages read the new manuscript.
+      const left = event.kind === 'manuscript_import' ? endImport(event) : undefined;
+      if (left) {
+        if (event.outcome === 'success') left.onImported();
+        void refreshBootstrap();
+      }
+      const announcement = toastForJobEnd(event, pathnameRef.current, Boolean(left));
       if (announcement) {
         if (shouldQueueJobEndAnnouncement(announcement, boothRecordingRef.current)) queuedAnnouncements.current.push(announcement);
         else announce(announcement);
@@ -733,7 +892,7 @@ function AppRoutes() {
         void api.systemNotify(event.kind, title, body);
       }
     });
-  }, [api, hasBootstrap, setNotice, announce]);
+  }, [api, hasBootstrap, setNotice, announce, refreshBootstrap]);
   useEffect(() => {
     if (boothRecording || queuedAnnouncements.current.length === 0) return;
     const queued = queuedAnnouncements.current;
@@ -794,6 +953,8 @@ function AppRoutes() {
   // The router's `location.state` does not follow a stamp written afterwards, so the entry on screen keeps the project it was first rendered under here.
   const shownUnder = useRef<{ key: string; project: string; idx: unknown } | undefined>(undefined);
   const navigationType = useNavigationType();
+  // Read as the address changes, when history stands on its entry: a render while a stopped pop is being put back must not see another.
+  const entryKey = useMemo(() => `${historyIdx()}:${location.key}`, [location]);
   const owner = shownUnder.current?.key === location.key ? shownUnder.current.project : (location.state as { project?: unknown } | null)?.project;
   const bareAddress = addressWithoutProject(location);
   const addressStale =
@@ -844,6 +1005,10 @@ function AppRoutes() {
   // A page can move (the Booth writing its chapter) between a held Back and its restore, while history is still on the entry behind: written then, it replaces that
   // entry and the page's own never gets it. The move waits for the restore (#4317).
   const { navigator } = useContext(UNSAFE_NavigationContext);
+  const drawnKey = useRef(location.key);
+  useLayoutEffect(() => {
+    drawnKey.current = location.key;
+  }, [location.key]);
   useEffect(() => {
     const own = { push: navigator.push, replace: navigator.replace };
     const whenBack =
@@ -852,7 +1017,15 @@ function AppRoutes() {
         if (popGuard.swallow) popGuard.held.push(() => move(...args));
         else move(...args);
       };
-    navigator.push = whenBack(own.push);
+    // A push to the address history is already on adds nothing to go back to (#3799). While that entry is not drawn yet it is the second click of a double click, on a button
+    // still on screen, and it is dropped: a replace would be all React sees of the two, and Forward would be offered with nothing ahead. Drawn, it replaces the entry.
+    const push: typeof own.push = (to, state, options) => {
+      if (new URL(navigator.createHref(to), window.location.href).href !== window.location.href) return own.push(to, state, options);
+      const key = (window.history.state as { key?: string } | null)?.key;
+      if (key !== undefined && key !== drawnKey.current) return;
+      own.replace(to, state, options);
+    };
+    navigator.push = whenBack(push);
     navigator.replace = whenBack(own.replace);
     return () => {
       navigator.push = own.push;
@@ -922,32 +1095,48 @@ function AppRoutes() {
 
   // The mouse's back and forward buttons: `mousedown` also calls `preventDefault` to stop WebView2 acting on the press
   // itself (unverified on Windows), `mouseup` is where the app actually moves, like a browser's own button-4/5
-  // handling. Nothing fires while a modal dialog or drawer is open (the page is inert behind it).
+  // handling. With something over the page they close it instead (#4771).
   useEffect(() => {
     const onMouseButton = (event: MouseEvent) => {
       if (event.button !== 3 && event.button !== 4) return;
       event.preventDefault();
-      if (event.type !== 'mouseup' || isModalOpen()) return;
+      // The press is Back's alone: a popup must not also take it for a press outside and close before the release is heard.
+      event.stopPropagation();
+      if (event.type !== 'mouseup' || tooSoon() || layerTakesStep()) return;
       if (event.button === 3) guardedBackRef.current();
       else guardedForwardRef.current();
     };
-    document.addEventListener('mousedown', onMouseButton);
-    document.addEventListener('mouseup', onMouseButton);
+    const onPointer = (event: PointerEvent) => {
+      if (event.button === 3 || event.button === 4) event.stopPropagation();
+    };
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('mousedown', onMouseButton, true);
+    window.addEventListener('mouseup', onMouseButton, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseButton);
-      document.removeEventListener('mouseup', onMouseButton);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('mousedown', onMouseButton, true);
+      window.removeEventListener('mouseup', onMouseButton, true);
     };
   }, []);
 
   // Alt+Left/Right, the keyboard's Browser Back/Forward keys and Cmd+[ / Cmd+] on macOS are `nav.back` and
-  // `nav.forward`, `global` commands in the registry. The registry applies the target guard and resolves
-  // scopes on its own; `isModalOpen()` above covers the open dialog (see its comment).
-  useCommand('nav.back', () => {
-    if (!isModalOpen()) guardedBackRef.current();
-  });
-  useCommand('nav.forward', () => {
-    if (!isModalOpen()) guardedForwardRef.current();
-  });
+  // `nav.forward`, `global` commands in the registry. They run from a popup too (`throughLayers`), and close it.
+  useCommand(
+    'nav.back',
+    () => {
+      if (!tooSoon() && !layerTakesStep()) guardedBackRef.current();
+    },
+    true,
+    claimOverLayer,
+  );
+  useCommand(
+    'nav.forward',
+    () => {
+      if (!tooSoon() && !layerTakesStep()) guardedForwardRef.current();
+    },
+    true,
+    claimOverLayer,
+  );
   // Zoom: Ctrl+=/-/0 (and the numpad equivalents) run the same steps as the jump menu's zoom commands, and do nothing while a modal is open, like Back/Forward.
   useCommand('zoom.in', () => {
     if (!isModalOpen()) void zoom.zoomIn();
@@ -994,7 +1183,18 @@ function AppRoutes() {
     guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
+  /**
+   * The page asked for is the one on screen: asking for it only closes what was asked from, so what it shows and the history stay (#4642). The address itself is
+   * compared: a chapter's Proof is a page of its own, and an address that is not found is none. Only Editing carries its chapter in the address.
+   */
+  const alreadyOpen = (page: string): boolean => {
+    const here = location.pathname;
+    if (here !== page && !(page === '/editing' && /^\/editing\/[^/]+$/.test(here))) return false;
+    setProjectPickerOpen(false);
+    return true;
+  };
   const openSettings = () => {
+    if (alreadyOpen('/settings')) return;
     settingsOrigin.markLink();
     jumpTo(addressPagePath('settings'));
   };
@@ -1008,8 +1208,9 @@ function AppRoutes() {
     pages: shellPages({ hasManuscript, dawFileLinked: data?.dawFileLinked ?? false }).filter((page) => !noProject || page.id === '/settings'),
     chapters,
     go: (target) => {
-      if (target.kind === 'page') jumpTo(target.id);
-      else {
+      if (target.kind === 'page') {
+        if (!alreadyOpen(target.id)) jumpTo(target.id);
+      } else {
         if (location.pathname === '/script') setProjectPickerOpen(false);
         goToScriptRef.current(target.id);
       }
@@ -1028,7 +1229,10 @@ function AppRoutes() {
   // A move to another page (a "Go to" row, Ctrl+,) while the picker covers the project would land out of sight, so it closes the picker.
   useEffect(() => setProjectPickerOpen(false), [location.pathname, setProjectPickerOpen]);
   const dawName = () => (dawKind ? dawShortName(dawKind) : 'the DAW');
-  const openHistory = () => void openHistoryPanel(overlay, journal, dawName);
+  const openHistory = () => {
+    const press = location.pathname === '/booth' ? keymap['booth.focused.press']?.[0] : undefined;
+    openHistoryPanel(overlay, journal, dawName, press && gestureKeys(press));
+  };
   const undoLast = async () => {
     // Named at the press: a change made while the DAW answers must not become the one undone (#3752).
     const newest = journal.newest();
@@ -1040,8 +1244,9 @@ function AppRoutes() {
   // What the jump menu's catalogue rows run: the same actions as the keys and the header's buttons. A page's own command stays its own.
   const shellCommands = useRef<Record<string, () => void>>({});
   shellCommands.current = {
-    'nav.back': () => guardedBackRef.current(),
-    'nav.forward': () => guardedForwardRef.current(),
+    // The jump menu closes itself first, so there is no layer to close here.
+    'nav.back': () => void (tooSoon() || guardedBackRef.current()),
+    'nav.forward': () => void (tooSoon() || guardedForwardRef.current()),
     'nav.settings': openSettings,
     'zoom.in': () => void zoom.zoomIn(),
     'zoom.out': () => void zoom.zoomOut(),
@@ -1096,7 +1301,9 @@ function AppRoutes() {
     return dialogs.length > 0 && dialogs.every((entry) => entry.kind === 'slideOver' && entry.spec.kind === 'slideOver' && entry.spec.title === HISTORY_TITLE);
   };
   useCommand('undo.last', () => {
-    if (!isModalOpen() || onlyHistoryOpen()) void undoLast();
+    // A popover is no question: the bookmark's editor, say, leaves the key working from a box nothing was typed in (#4695).
+    const held = document.querySelector('[role="dialog"]:not([data-popover-popup]), [role="alertdialog"]');
+    if (!held || onlyHistoryOpen()) void undoLast();
   });
   // The jump menu's own commands: Settings categories, Import and Replace manuscript, the theme, fixed zoom steps and a labelled Undo.
   useShellCommands({
@@ -1113,12 +1320,13 @@ function AppRoutes() {
     zoomPercent: zoom.percent,
     setZoom: (factor) => void zoom.setLevel(factor),
     undoLabel: journalRows?.[0]?.label,
+    undoKey: commandKey(keymap, 'undo.last').keys.join(' '),
     undo: () => void undoLast(),
   });
   // The menu on empty space in <main> (the mock's page menu, `app/context.ts`): Go to with the current page checked, the jump menu, Search this page, and View.
   const contextTail = [
-    { key: 'jump', label: 'Jump menu…', shortcut: ['Ctrl', 'K'], onSelect: () => openJump() },
-    { key: 'search', label: 'Search this page', shortcut: ['Ctrl', 'F'], onSelect: () => openJump(undefined, undefined, 'page') },
+    { key: 'jump', label: 'Jump menu…', ...menuKey(keymap, 'jump.open'), onSelect: () => openJump() },
+    { key: 'search', label: 'Search this page', ...menuKey(keymap, 'jump.page'), onSelect: () => openJump(undefined, undefined, 'page') },
   ] satisfies ContextMenuItem[];
   const contextMenu = {
     fallback: (): ContextMenuItem[] => [
@@ -1143,21 +1351,21 @@ function AppRoutes() {
           {
             key: 'zoom-in',
             label: 'Zoom in',
-            shortcut: ['Ctrl', '='],
+            ...menuKey(keymap, 'zoom.in'),
             unavailable: zoom.canZoomIn ? undefined : 'Already at the largest size',
             onSelect: () => void zoom.zoomIn(),
           },
           {
             key: 'zoom-out',
             label: 'Zoom out',
-            shortcut: ['Ctrl', '-'],
+            ...menuKey(keymap, 'zoom.out'),
             unavailable: zoom.canZoomOut ? undefined : 'Already at the smallest size',
             onSelect: () => void zoom.zoomOut(),
           },
           {
             key: 'zoom-reset',
             label: 'Reset zoom',
-            shortcut: ['Ctrl', '0'],
+            ...menuKey(keymap, 'zoom.reset'),
             unavailable: zoom.percent === 100 ? 'Already 100%' : undefined,
             onSelect: () => void zoom.reset(),
           },
@@ -1174,19 +1382,34 @@ function AppRoutes() {
   // must still find it (#3404).
   const pageHolds = () => settingsHeld || drafts.heldNow().length > 0;
   popGuard.dirty = pageHolds;
+  const journalRef = useRef(journal);
+  journalRef.current = journal;
   // A window close or a reload leaves the page, not just the route, so no in-app question can ask: the engine's own prompt is the only one, and it asks only while the
   // page holds what the in-app question would ask about (Settings' edited fields or an editor's draft), read when the event comes (#3455).
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
-      if (!popGuard.dirty()) return;
+      // A take of this app's running or starting is asked about too (#4769).
+      if (
+        !popGuard.dirty() &&
+        drafts.keptAll().length === 0 &&
+        !appTakeClaimed() &&
+        leftTakeChapter() === undefined &&
+        journalRef.current.peekLeave(TO_CLOSE) === 'allow'
+      )
+        return;
       event.preventDefault();
       // Older engines show the prompt only when a string is assigned; the text is the engine's own, never this one.
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `keptAll` reads a ref and never changes.
   }, []);
   popGuard.isOwnPop = history.isOwnPop;
+  useEffect(() => {
+    document.addEventListener('input', noteTyping, true);
+    return () => document.removeEventListener('input', noteTyping, true);
+  }, []);
   useEffect(() => {
     popGuard.ask = (direction) => openMove({ kind: 'delta', direction });
     popGuard.leaveHeld = () => journal.checkLeave('') !== 'allow';
@@ -1197,6 +1420,7 @@ function AppRoutes() {
       popGuard.askLeave = null;
       popGuard.leaveHeld = () => false;
       popGuard.dirty = () => false;
+      forgetSteps();
     };
   }, [journal]);
   // The registry's two hooks into the shell: a change inside a page that would drop a draft asks first, and a link that leaves the page takes the guarded move.
@@ -1208,13 +1432,39 @@ function AppRoutes() {
       setTimeout(() => askRef.current(run, { ...options, settled: true }), SETTLE_MS);
       return;
     }
-    if (pageHolds()) openMove({ kind: 'action', run, before: options?.before, onCancel: options?.onCancel });
-    else run();
+    // A change inside the page is not leaving it (council, #4529): the question says "before you continue?", or names the change. A window close is leaving.
+    const before = options?.before ?? (options?.forClose ? undefined : 'you continue');
+    const go = options?.forClose ? () => askKept(run, options.onCancel, true) : run;
+    if (pageHolds()) openMove({ kind: 'action', run: go, before, onCancel: options?.onCancel, forClose: options?.forClose });
+    else go();
   };
-  // Closing the window while a draft is held (#3526): the host cancels the close and asks the page to put the question; see useWindowClose.
-  useWindowClose(api, pageHolds(), (run, options) => askRef.current(run, options));
+  // Closing the window while a draft is held (#3526) or a take runs (#4769): the host cancels the close and asks the page to put the question; see
+  // useWindowClose. Open popovers, menus and lists close first, as their Escape would, so none lies over a question. The take is asked about first, then
+  // the unsaved text, never both at once; a second close meanwhile asks nothing new.
+  const takeClaimed = useAppTakeClaimed();
+  const askingTake = useRef(false);
+  useWindowClose(api, pageHolds() || drafts.keptAll().length > 0 || takeClaimed, (run, options) => {
+    if (askingTake.current) return sayStillStopping();
+    // The close's own question about the text is already up: this press does nothing more. Any other question goes as Keep editing does,
+    // so the take's is never over it (#4769 ruling 5).
+    const open = openMoveRef.current;
+    if (open?.kind === 'action' && open.forClose) return;
+    if (open) cancelPendingMove();
+    askingTake.current = true;
+    void closeSoftLayers()
+      .then(() => askTakeBeforeClose({ journal, overlay, daw, dawKind, taking: options.taking, starting: options.starting, stop: stopLeftTakeAndSave }))
+      .catch((error: unknown) => {
+        // Not knowing about a take, the narrator is asked; a window must never be impossible to close.
+        logUi('ui.close', `The window close could not be asked about: ${error instanceof Error ? error.name : 'unknown'}.`);
+        return overlay.confirm(uncheckedTakeSpec(recorderName(dawKind)));
+      })
+      // That question could not be shown either: the window closes.
+      .catch(() => true)
+      .then((go) => (go ? askRef.current(run, options) : options.onCancel()))
+      .finally(() => (askingTake.current = false));
+  });
   // A navigation drawer that was open closes a moment later and hands the focus back to its opener, outside the question, so the focus is put back inside it a
-  // few times over the first moments, on Keep editing when that is the way to stay and on Cancel otherwise (#3404, and #3446 B2 for every variant).
+  // few times over the first moments, on the way to stay (#3404, and #3446 B2 for every variant).
   const questionOpen = pendingMove !== undefined;
   // An editor drawn above dialogs gets out of the question's way, keeping what it holds, and may come back once it has closed (#3464).
   useEffect(() => {
@@ -1231,8 +1481,12 @@ function AppRoutes() {
   }, [data?.projectFolder]);
   useEffect(() => {
     if (!nothingLeftToAsk || !pendingMove || moveUnder.current !== data?.projectFolder) return;
-    resolvePendingMove(pendingMove);
-    setPendingMove(undefined);
+    // A save that landed after the question stopped waiting for it is no fresh decision to go: the text is saved and the narrator stays (#3479).
+    if (timedOut.current === moveToken.current) cancelPendingMove();
+    else {
+      resolvePendingMove(pendingMove);
+      setPendingMove(undefined);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the move is read when the question has just emptied.
   }, [nothingLeftToAsk]);
   useEffect(() => {
@@ -1425,7 +1679,7 @@ function AppRoutes() {
   // The picker takes Settings down like a move to another page, so unsaved edits are asked about first (the same "Unsaved changes" question).
   const openPickerPastSettings = () => {
     if (pageHolds()) openMove({ kind: 'picker' });
-    else setProjectPickerOpen(true);
+    else askKept(() => setProjectPickerOpen(true));
   };
   goToScriptRef.current = (chapter) => goToScript(chapter);
 
@@ -1435,7 +1689,7 @@ function AppRoutes() {
     const switchesSettingsCategory =
       nextPath === location.pathname && nextPath === '/settings' && next.includes('#') && `#${next.split('#')[1]}` !== location.hash;
     if ((nextPath !== location.pathname || switchesSettingsCategory) && pageHolds()) {
-      openMove({ kind: 'path', path: next, state, after, write });
+      openMove({ kind: 'path', path: next, state, after, write, before: switchesSettingsCategory ? 'you continue' : undefined });
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
@@ -1501,14 +1755,19 @@ function AppRoutes() {
     registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => {
       settingsActions.current = actions;
     },
-    onProjectDataCleared: async () => {
+    onProjectDataCleared: async (stay?: boolean) => {
       await refreshBootstrap();
-      guardedNavigate('/');
+      if (!stay) guardedNavigate('/');
     },
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
     // "Back to <page>" returns to where the narrator came from: it is not a choice of that page's chapter, so it writes none.
-    goBack: (next: string) => guardedMove(next, { write: false }),
+    goBack: (next: string) => {
+      // The entry Settings was opened from is gone back to, so its page is as the browser's Back leaves it (#4273). A held edit asks first, by the move below.
+      const steps = pageHolds() ? 0 : stepsBackTo(next);
+      if (steps > 0) window.history.go(-steps);
+      else guardedMove(next, { write: false });
+    },
     refreshBootstrap,
     initialCategory: SETTINGS_HASHES[routedLocation.location.hash],
   };
@@ -1517,10 +1776,17 @@ function AppRoutes() {
   // held instead (a credits template, a pasted key) is named, on Settings as anywhere else, so the narrator can tell what they are about to lose (#3400 D4).
   // With a draft that cannot be saved held, Save & continue would save nothing (all or nothing), so the question is Discard-only and names Settings' fields too.
   const looseHeld = drafts.heldNow().some((draft) => !draft.saveable);
+  // A Back or Forward is judged by where it lands: an entry of the same page is a change inside it, one not seen yet counts as leaving.
+  const before =
+    pendingMove?.kind === 'delta'
+      ? popGuard.paths[popGuard.idx + pendingMove.direction] === popGuard.routePath
+        ? 'you continue'
+        : undefined
+      : pendingMove && 'before' in pendingMove
+        ? pendingMove.before
+        : undefined;
   const question =
-    pendingMove && (!settingsHeld || looseHeld)
-      ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()], pendingMove.kind === 'action' ? pendingMove.before : undefined)
-      : undefined;
+    pendingMove && (!settingsHeld || looseHeld) ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()], before) : undefined;
   // Save is offered unless something held cannot be saved; Settings' fields alone always save.
   const canSave = question?.canSave ?? true;
   // Settings' own save has no shared request of its own: a second Save & continue after the limit would send it again while the first never answered.
@@ -1533,6 +1799,7 @@ function AppRoutes() {
     return settingsSaving.current;
   };
   const discardMove = (move: PendingMove) => {
+    timedOut.current = undefined;
     const token = moveToken.current;
     setResolving(true);
     void (async () => {
@@ -1562,25 +1829,39 @@ function AppRoutes() {
   const unsavedSettings = pendingMove && (
     <ConfirmDialog
       title="Unsaved changes"
-      body={question?.body ?? `Save or discard changes before leaving${pendingMove.kind === 'action' ? '' : ' Settings'}?`}
+      body={question?.body ?? `Save or discard changes before ${before ?? (pendingMove.kind === 'action' ? 'leaving' : 'leaving Settings')}?`}
       confirmLabel={canSave ? 'Save & continue' : 'Discard & continue'}
       confirmVariant={canSave ? 'primary' : 'danger'}
-      // The way to stay is Cancel, or Keep editing when nothing can be saved.
-      cancelLabel={canSave ? 'Cancel' : 'Keep editing'}
-      // The way to stay (Cancel, or Keep editing) always takes the focus first: Enter never discards or saves by default.
+      // The way to stay is always Keep editing (council, #4529).
+      cancelLabel="Keep editing"
+      // The way to stay always takes the focus first: Enter never discards or saves by default.
       focusCancel
       pending={resolving}
+      // Each wait here has its own limit (`withinSaveLimit`), after which the question can be answered again.
+      endsItself
       {...(canSave ? { danger: () => discardMove(pendingMove), dangerLabel: 'Discard & continue' } : { danger: undefined, dangerLabel: undefined })}
       confirm={() => {
         // Nothing here can be saved: the only way on is to discard.
         if (!canSave) return discardMove(pendingMove);
         const token = moveToken.current;
+        timedOut.current = undefined;
         setResolving(true);
         void (async () => {
           try {
             // Settings' fields first, then the drafts; the first that does not save keeps the narrator where they are (each says why in its own words).
             // The question offers no Save while a draft that cannot be saved is held (all or nothing), so Settings' fields are only saved here when nothing blocks.
-            const settingsSaved = !settingsHeld || (await withinSaveLimit(saveSettingsOnce()));
+            const saving = settingsHeld ? saveSettingsOnce() : undefined;
+            const settingsSaved =
+              !saving ||
+              (await withinSaveLimit(saving).catch((error: unknown) => {
+                // Saved after all, and nothing else is held: "What you typed is still here" would now be false (#3491).
+                if (error instanceof SaveTimeout)
+                  void saving.then(
+                    (saved) => saved && drafts.heldNow().length === 0 && overlay.dismissTopic(SAVE_SLOW_TOPIC),
+                    () => {},
+                  );
+                throw error;
+              }));
             const outcome = settingsSaved ? await drafts.save() : undefined;
             // Cancel, or another question, came while this was saving: the move is no longer the one that was asked for.
             if (token !== moveToken.current) return;
@@ -1588,7 +1869,15 @@ function AppRoutes() {
             const verdict = saveVerdict(outcome);
             if (!verdict.proceed) {
               if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
-              return cancelPendingMove();
+              cancelPendingMove();
+              // The field at fault is brought into view, marked as its own Save marked it (#4634).
+              // It takes the focus too; with no field at fault, the entry's own Save does. After the closing question has handed focus back.
+              afterHandBack(
+                () => document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('[data-entry-save]'),
+                (at) => at.scrollIntoView?.({ block: 'center' }),
+                true,
+              );
+              return;
             }
             setSettingsDirty(false);
             resolvePendingMove(pendingMove);
@@ -1596,6 +1885,7 @@ function AppRoutes() {
           } catch (error) {
             // A save that threw, or never answered within its limit: the text is where it was typed, and the question can be answered again.
             // The text is where it was typed either way. A save that is only slow may still land, so that is not called a failure.
+            if (error instanceof SaveTimeout) timedOut.current = token;
             if (token === moveToken.current)
               overlay.toast(error instanceof SaveTimeout ? 'Saving is taking too long. What you typed is still here.' : keptNote(notSaved(error)), {
                 tone: 'error',
@@ -1635,6 +1925,8 @@ function AppRoutes() {
   if (!data.projectFolder || projectPickerOpen)
     return (
       <>
+        {/* The failure notice can be answered from the picker too (#4497). */}
+        <CreditsSetupReopened folder={data.projectFolder} name={data.projectName} notify={setNotice} go={guardedNavigate} />
         <ProjectPicker
           notify={setNotice}
           onCreated={() => navigate('/script')}
@@ -1651,6 +1943,7 @@ function AppRoutes() {
 
   return (
     <div className="relative h-full overflow-hidden" style={{ background: 'var(--bg)' }}>
+      <CreditsSetupReopened folder={data.projectFolder} name={data.projectName} notify={setNotice} go={guardedNavigate} />
       <DawFileLinkedContext.Provider value={data.dawFileLinked}>
         <SharedAudacityLinkContext.Provider value={audacityLink}>
           <LinkDawFileContext.Provider value={linkDawFileOutcome}>
@@ -1665,6 +1958,7 @@ function AppRoutes() {
                 <VoiceLayoutContext.Provider value={dawKind === 'Audacity' ? 'flat' : null}>
                   <TooltipProvider>
                     <AppShell
+                      historyEntry={{ key: entryKey, popped: navigationType === 'POP' }}
                       pathname={location.pathname}
                       navigate={guardedNavigate}
                       projectName={data.projectName}
@@ -1681,6 +1975,19 @@ function AppRoutes() {
                       onOpenJump={() => openJump()}
                       onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
                       onSwitchProject={openProjectPicker}
+                      runningMark={
+                        <>
+                          {/* Where a recording check's chip goes (BackgroundChecks, mounted once below, so moving page keeps what it knows). */}
+                          <span ref={setCheckChip} className="contents" />
+                          <RunningMark
+                            pathname={location.pathname}
+                            daw={chipDaw}
+                            projectFolder={data.projectFolder}
+                            chapterTitle={(id) => chapterNameLookup(chapters)(id ?? '') ?? 'the chapter'}
+                            onOpenBooth={() => guardedNavigate('/booth')}
+                          />
+                        </>
+                      }
                       theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
                       contextMenu={contextMenu}
                       zoom={{ percent: zoom.percent, announcement: zoom.announcement }}
@@ -1783,19 +2090,9 @@ function AppRoutes() {
                               />
                               {/* Editing (the research mock's Editing page): the chapter's script is the editor. `/editing` opens the chapter you were last on, or the first chapter with text when none is remembered;
                   with no manuscript the page asks for one. */}
+                              {/* One route for both addresses: two would draw the page anew at the first step from `/editing`, and drop the narrator's focus (#4643). */}
                               <Route
-                                path="/editing"
-                                element={gated(
-                                  'editing',
-                                  <EditingRoute
-                                    hasManuscript={Boolean(data.manuscript)}
-                                    projectFolder={data.projectFolder}
-                                    onImport={() => guardedNavigate('/')}
-                                  />,
-                                )}
-                              />
-                              <Route
-                                path="/editing/:chapterId"
+                                path="/editing/:chapterId?"
                                 element={
                                   <EditingGate gated={gated}>
                                     <EditingRoute
@@ -1813,10 +2110,15 @@ function AppRoutes() {
                                   <BoothNextPage
                                     hasManuscript={Boolean(data.manuscript)}
                                     // The Booth asks its own leave question (`useBoothLeaveGuard`) before it calls this, so it does not ask again after "Leave anyway".
-                                    navigate={(next) => moveTo(next, { write: true })}
+                                    // Opened from Pickups, it is left for Pickups by the app's own Back, which the leave guard lets through (#4386).
+                                    navigate={(next) => {
+                                      if (next === '/pickups' && history.canGoBack && backToPickups(history.back, data.projectFolder)) return;
+                                      moveTo(next, { write: true });
+                                    }}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                     projectName={data.projectName}
+                                    checkSlot={setCheckChip}
                                   />,
                                 )}
                               />
@@ -1827,7 +2129,7 @@ function AppRoutes() {
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
                                       projectName={data.projectName}
-                                      onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
+                                      onFixCredits={(anchor) => guardedNavigate(addressPath({ page: 'settings', anchor }))}
                                     />
                                   ) : (
                                     <Navigate to="/" replace />
@@ -1926,7 +2228,7 @@ function AppRoutes() {
                           linkingDawFile: dawLink.isBusy,
                         }}
                       />
-                      <BackgroundChecks chapterSync={chapterSync} folded={location.pathname === '/booth'} />
+                      <BackgroundChecks chapterSync={chapterSync} chipInto={checkChip} />
                       {chapterSync?.ask && (
                         <ChapterSyncConsentDialog
                           projectFile={chapterSync.projectFile}
@@ -1961,15 +2263,29 @@ function AppRoutes() {
     moveToken.current += 1;
     setResolving(false);
     setPendingMove(undefined);
-    // The caret goes back to the box the exit took it from: its text is still there.
-    const field = settledField;
+    // The caret goes back to the box the exit took it from, or the one last typed in: its text is still there.
+    const field = settledField ?? typedField;
+    // A box the exit did not take the focus from waits for the closed question to hand focus to what was pressed first.
+    const taken = settledField !== undefined;
     settledField = undefined;
-    if (field?.isConnected) setTimeout(() => field.focus(), 0);
+    if (!field?.isConnected) return;
+    if (taken) {
+      const ask = askFocus();
+      setTimeout(() => {
+        ask.give(() => field, { scroll: true, also: () => true });
+        ask.cancel();
+      }, 0);
+    } else
+      afterHandBack(
+        () => (document.activeElement !== field && takesTypedText(document.activeElement) ? null : field),
+        // A jump to another part of the page may have scrolled it away while it kept, or got back, the focus.
+        (at) => at.scrollIntoView?.({ block: 'nearest' }),
+      );
   }
 
   function resolvePendingMove(move: PendingMove) {
     settledField = undefined;
-    if (move.kind === 'picker') setProjectPickerOpen(true);
+    if (move.kind === 'picker') askKept(() => setProjectPickerOpen(true));
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
       carryOutPathMove(move, {
@@ -2017,7 +2333,7 @@ function EditingRoute({ hasManuscript, projectFolder, onImport }: { hasManuscrip
       passageId={params.get('passage') ?? undefined}
       drawer={DRAWER_TABS.includes(drawer as DrawerTab) ? (drawer as DrawerTab) : undefined}
       t={seconds !== undefined && Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined}
-      onChapter={(id) => navigate(`/editing/${encodeURIComponent(id)}`, { replace: true })}
+      onChapter={(id) => navigate(`/editing/${encodeURIComponent(id)}`, { replace: true, state: OWN_STEP })}
       onImport={onImport}
       onOpenStoryBible={(entityId) => navigate(addressPath({ page: 'story-bible', entity: entityId }))}
     />

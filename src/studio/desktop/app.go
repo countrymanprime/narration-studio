@@ -81,7 +81,7 @@ import (
 // Keep this in lockstep with src/studio/ui/src/hostApi.ts.  The frontend rejects
 // an older host before bootstrapping so a partial update cannot run against a
 // binding contract it does not understand.
-const hostAPIVersion = 177
+const hostAPIVersion = 179
 
 // Host is the Wails binding boundary. The frontend invokes only this bound
 // object; it never receives a loopback port or an HTTP capability.
@@ -309,7 +309,9 @@ type Host struct {
 	// MasterPlayQuietest, MasterOpenInDaw, WorkspacePreviewTake and DawStopFilePreview ask them to play a stretch of a file on
 	// disk, to show one, and to stop the preview. Nil with no bridge client or no such role.
 	filePreviewer dawport.FilePreviewer
-	fileRevealer  dawport.FileRevealer
+	// takePreview is the take preview last asked for, so its streamed positions can name the take (bindings_daw_preview.go).
+	takePreview  takePreview
+	fileRevealer dawport.FileRevealer
 	// rangeGain is the DAW port's range_gain role over the same adapter as takeSelector: DawReduceRangeGain
 	// (bindings_daw_reduce_range_gain.go) asks it to lower stretches of a take. Nil with no bridge client or no such role.
 	rangeGain dawport.RangeGainReducer
@@ -783,6 +785,8 @@ func (h *Host) configureLocked(next config) {
 	h.guide.SetWiktextractIndex(h.wiktextractIndexPath)
 	// Asked at each run, so the narrator's setting as it stands then decides whether a model is asked at all.
 	h.guide.SetSpeakerFallbackProvider(speakerFallbackProvider(h.settings, h.speakerModel))
+	// A narrator name an older version kept with the credits moves to the Narrator name setting (narrator_migrate.go).
+	migrateNarratorNameOnOpen(h.config.projectFolder, h.settings, h.persist, h.log)
 	// An older project's Script page words move to their Story Bible names before anything reads either file (scriptwords_migrate.go).
 	migrateScriptWordsOnOpen(h.config.projectFolder, h.manuscript, h.guide, h.persist, h.log)
 	// The session directory is REAPER's file bridge (the launcher script makes it). An Audacity launch never opens it,
@@ -931,6 +935,9 @@ func (h *Host) configureLocked(next config) {
 		h.rangeFX, _ = dawAdapter.Role(dawport.CapFXRange).(dawport.RangeFXApplier)
 		h.takeStacker, _ = dawAdapter.Role(dawport.CapStackTakes).(dawport.TakeStacker)
 		h.filePreviewer, _ = dawAdapter.Role(dawport.CapFilePreview).(dawport.FilePreviewer)
+		if h.filePreviewer != nil {
+			h.filePreviewer.OnPreview(h.emitDawPreview)
+		}
 		h.fileRevealer, _ = dawAdapter.Role(dawport.CapFileReveal).(dawport.FileRevealer)
 		h.rangeGain, _ = dawAdapter.Role(dawport.CapRangeGain).(dawport.RangeGainReducer)
 		h.clickRepairer, _ = dawAdapter.Role(dawport.CapClickRepair).(dawport.ClickRepairer)
@@ -1783,7 +1790,7 @@ func (h *Host) Bootstrap() map[string]any {
 		dawFileLinked, dawReachable, dawProjectMatches = linked, reachable, matches
 	}
 	h.traceDawLink(config.projectFolder, concreteReachability(svc.reachability), dawFileLinked, dawReachable, dawProjectMatches)
-	return map[string]any{
+	answer := map[string]any{
 		"apiVersion": hostAPIVersion, "diagnosticId": h.diagnostic, "version": h.version,
 		"projectFolder": config.projectFolder, "projectName": config.projectName, "daw": config.daw,
 		// dawFileLinked/dawReachable/dawProjectMatches are three separate facts,
@@ -1797,6 +1804,13 @@ func (h *Host) Bootstrap() map[string]any {
 		},
 		"transcript": transcriptState,
 	}
+	// The chapter of the DAW take this app started and has not stopped, so a page that was reloaded knows the take is its own (#4769).
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.readAloudRecordingChapter != "" {
+		answer["takeChapterId"] = h.readAloudRecordingChapter
+	}
+	return answer
 }
 
 func narratableManuscriptStats(data map[string]any) (int, int) {
@@ -1883,8 +1897,8 @@ type fieldSchema struct {
 }
 
 var fieldSchemas = map[string][]fieldSchema{
-	// narrator_name is the global default for the [Narrator] credits token (a flat text setting); a project's own credits values may
-	// override it (project.Manifest.Credits.Narrator, credits.Values.Resolve). credits_room_tone_seconds is the room tone
+	// narrator_name is the global default for the [Narrator] credits token (a flat text setting); a project may
+	// override it here (narrator_migrate.go moves the older per-credits value into this setting). credits_room_tone_seconds is the room tone
 	// the estimate adds to each opening and closing credits file: the narrator's own figure,
 	// defaulting to 0, since published room-tone guidance disagrees.
 	// debug_logging turns on the run log's debug-level decision records: global only (saveSettings refuses it at project scope), a machine switch like NARRATION_DEBUG=1, not a
@@ -1928,7 +1942,7 @@ var fieldSchemas = map[string][]fieldSchema{
 	},
 	"Piper":             {{"tts_provider", "TTS provider", "choice", []string{ttsport.Piper}}, {"tts_voice_id", "Preview voice", "choice", []string{"en_US-ljspeech-high"}}},
 	"Updates":           {{"check_on_startup", "Check for updates on startup", "bool", nil}, {"channel", "Update channel", "choice", []string{"candidates", "stable"}}},
-	"TranscriptCompare": {{"model_size", "Default Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}}, {"chunk_seconds", "Default chunk length", "choice", []string{"30", "60", "300", "600"}}, {"color_misread", "Misread marker color", "color", nil}, {"color_skipped", "Skipped marker color", "color", nil}, {"color_extra", "Extra marker color", "color", nil}},
+	"TranscriptCompare": {{"model_size", "Transcription model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}}, {"chunk_seconds", "Default chunk length", "choice", []string{"30", "60", "300", "600"}}, {"color_misread", "Misread marker color", "color", nil}, {"color_skipped", "Skipped marker color", "color", nil}, {"color_extra", "Extra marker color", "color", nil}},
 	// Global scope only: the device, engine and model are machine facts (hardware and CPU wired to this computer),
 	// not a per-project preference. The chosen capture device is validated only as free text - the sidecar's own open
 	// call is what proves a device name is real; the "text" kind already accepts any string, including empty (unset).
@@ -1983,19 +1997,19 @@ var fieldSchemas = map[string][]fieldSchema{
 		{"max_misread_run", "Longest misread still counted as read", "number", nil},
 		{"min_anchor_run", "Shortest match that counts as read", "number", nil},
 		{"background_checks", "Check changed chapters in the background", "bool", nil},
-		{"cascade_enabled", "Two-pass check (fast first pass, then re-check what's missing)", "bool", nil},
-		{"cascade_first_pass_model", "First-pass Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
-		{"cascade_recheck_model", "Re-check Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
+		{"cascade_enabled", "Look again with a larger model (a fast first model, then a larger one)", "bool", nil},
+		{"cascade_first_pass_model", "First model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
+		{"cascade_recheck_model", "Larger model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
 		// Also re-check passages whose words Whisper scored under this; 0 re-checks only what is missing.
-		{"cascade_unsure_below", "Also re-check passages Whisper is unsure of (word score under; 0 = off)", "number", nil},
+		{"cascade_unsure_below", "Also look again at words less certain than (0 = off)", "number", nil},
 		// With a score line set, the larger model re-checks each item's doubtful passages while the first pass is still on the next
 		// items, in one process. Off runs the first pass over every item before the larger model starts.
-		{"cascade_pipeline", "Run the larger model alongside the first pass", "bool", nil},
+		{"cascade_pipeline", "Run the larger model alongside the first model", "bool", nil},
 		// How a long item is cut up and how many Whisper processes work on the pieces. They change how fast
 		// the same words are made, not which ones count, so changing one never makes a result stale.
 		{"parallel_workers", "Transcriptions at once (0 = Automatic: from the processors, the free memory and the model)", "number", nil},
-		{"chunk_seconds", "Chunk length in seconds (0 = each item whole)", "choice", []string{"0", "60", "120", "300", "600", "900"}},
-		{"chunk_overlap_seconds", "Crossover between neighbouring chunks", "number", nil},
+		{"chunk_seconds", "Piece length in seconds (0 = each item whole)", "choice", []string{"0", "60", "120", "300", "600", "900"}},
+		{"chunk_overlap_seconds", "Overlap between pieces", "number", nil},
 		// Chapters a Check recordings run checks at once; they share the processors.
 		{"parallel_chapters", "Chapters checked at once", "number", nil},
 		// The background check's own settings (coverage_background.go): the first-time notice's answer, its model pair and
@@ -2232,6 +2246,9 @@ func (h *Host) saveSettings(tool, scope string, values map[string]*string) error
 	if err := h.services().settings.Save(tool, scope, values); err != nil {
 		return err
 	}
+	if _, ok := values["narrator_name"]; ok && tool == "General" && scope == "project" {
+		h.dropOldNarratorName()
+	}
 	if _, ok := values[backupRetentionKey]; ok && tool == "DAW" {
 		h.pruneBackupsOnRetentionChange(h.services(), retentionBefore)
 	}
@@ -2347,10 +2364,10 @@ func (h *Host) cancelTtsInstall(id string) (map[string]any, error) {
 func (h *Host) startWhisperInstall(modelID string) (map[string]any, error) {
 	registry := h.registry()
 	if registry.whisper == nil {
-		return nil, registry.catalogUnavailable("Whisper")
+		return nil, registry.catalogUnavailable("transcription model")
 	}
 	if _, ok := registry.whisper.Model(modelID); !ok {
-		return nil, fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return nil, fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	snapshot, err := h.startAssetInstall(installKindWhisper, modelID)
 	if err != nil {
@@ -2359,14 +2376,14 @@ func (h *Host) startWhisperInstall(modelID string) (map[string]any, error) {
 	return legacyInstall(snapshot), nil
 }
 func (h *Host) whisperInstallState(id string) (map[string]any, error) {
-	job, err := h.installJobByID(id, "Whisper")
+	job, err := h.installJobByID(id, "transcription model")
 	if err != nil {
 		return nil, err
 	}
 	return legacyInstall(snapshotInstall(job)), nil
 }
 func (h *Host) cancelWhisperInstall(id string) (map[string]any, error) {
-	job, err := h.installJobByID(id, "Whisper")
+	job, err := h.installJobByID(id, "transcription model")
 	if err != nil {
 		return nil, err
 	}

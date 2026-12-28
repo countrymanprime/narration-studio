@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { DeliveryProfile } from '../../../types';
 import { Button } from '../../primitives/Button';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { IconButton } from '../../primitives/IconButton';
 import { ChapterTagsDialog } from '../../engine/ChapterTagsDialog';
 import { Panel } from '../../primitives/Panel';
@@ -72,7 +73,7 @@ export function OutputPanel({
   // attempt's failure, and the folder that would not open. `why` and the build row stay put whichever of them is told.
   // No age in the sentence: a toast that read "asked 3 s ago" would be a new message at every tick of the clock.
   const quietText = build.quiet === undefined ? undefined : `Can't tell how the build is going: ${build.quiet}`;
-  useErrorToast(quietText, build.checkAgain);
+  const sayQuiet = useErrorToast(quietText, build.checkAgain);
   useErrorToast(lastFailed ? sentence(build.problem ?? build.failed?.error ?? build.failed?.message ?? '') : undefined);
   useErrorToast(build.openProblem);
   // Once a build starts, the pre-build verdict ("Every chapter passes.") gives way to what the build is doing (R3DL-2, R4DL-5).
@@ -141,6 +142,19 @@ export function OutputPanel({
           <span id={WHY_ID} className="text-sm" style={MUTED}>
             {why}
           </span>
+          {/* The message goes after a while; the way to ask again stays beside what is not known (#3850). */}
+          {quietText && (
+            <IconButton
+              ref={keepFocusOnRemoval}
+              action="retry"
+              size="sm"
+              label="Ask how the build is going again"
+              onClick={() => {
+                build.checkAgain();
+                sayQuiet();
+              }}
+            />
+          )}
           {/* Why Build is off: the first failing or unready chapter, or that nothing is measured at all, with the way to Master & QC (R4DL-2).
               It is said in the row that already holds `why` and the button, not as a block that opens under it and pushes the profile's rules
               down (#2632). */}

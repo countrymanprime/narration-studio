@@ -78,8 +78,8 @@ for (const [width, height] of [
         reached.add(seen.name);
       }
     }
-    for (const name of ['Cancel', 'Discard & continue', 'Save & continue']) expect(reached.has(name), `${name} is reachable by Tab`).toBe(true);
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    for (const name of ['Keep editing', 'Discard & continue', 'Save & continue']) expect(reached.has(name), `${name} is reachable by Tab`).toBe(true);
+    await dialog.getByRole('button', { name: 'Keep editing' }).click();
     await expect(dialog).toHaveCount(0);
   });
 }

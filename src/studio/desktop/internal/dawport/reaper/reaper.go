@@ -66,7 +66,7 @@ var declares = map[dawport.Capability]dawport.Level{
 	dawport.CapRegions:       dawport.Experimental,
 	dawport.CapTakes:         dawport.Experimental,
 	dawport.CapFXChains:      dawport.Experimental,
-	// Level matching (bindings_cleanup.go, apply_item_gain).
+	// Level matching (bindings_cleanup.go, read_item_gain, set_item_gain).
 	dawport.CapItemGain: dawport.Experimental,
 	// The mastering port's DAW row (masterrender.go): Experimental until the owner's
 	// REAPER pass. master_chain_read is one of bridge.Actions' gated commands; render_with_fx answers through the fan-out, and each
@@ -271,6 +271,8 @@ func New(client *bridge.Client, allowed func(dawport.Capability) error) (*Adapte
 	commands := events{client: client}
 	positions := daw.NewPositionFeed()
 	client.Subscribe(bridge.Subscription{Tags: []string{"TRANSPORT"}, Handle: positions.Record})
+	previews := &daw.PreviewFeed{}
+	client.Subscribe(bridge.Subscription{Tags: []string{"FILE_PREVIEW_HEAD"}, Handle: previews.Record})
 	return &Adapter{
 		heartbeat: heartbeat,
 		roles: map[dawport.Capability]any{
@@ -302,7 +304,7 @@ func New(client *bridge.Client, allowed func(dawport.Capability) error) (*Adapte
 			dawport.CapCutRange:          rangeCutter{actions, allowed},
 			dawport.CapFXRange:           rangeFXApplier{actions, allowed, &appliedPieces{}},
 			dawport.CapStackTakes:        takeStacker{actions, allowed},
-			dawport.CapFilePreview:       actions,
+			dawport.CapFilePreview:       filePreviewer{actions, previews},
 			dawport.CapFileReveal:        actions,
 			dawport.CapRangeGain:         rangeGainReducer{actions, allowed},
 			dawport.CapClickRepair:       clickRepairer{actions, allowed},

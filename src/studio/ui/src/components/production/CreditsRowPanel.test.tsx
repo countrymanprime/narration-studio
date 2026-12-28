@@ -19,7 +19,7 @@ function panel(row: CreditsRow = ROW) {
       <PortOverrides clients={{ daw: createMockDawClient(DAW_SETUPS.reaper, { chapterIds: [], candidateIds: [], findingIds: [] }) }}>
         <TooltipProvider>
           <MemoryRouter>
-            <CreditsRowPanel open row={row} label="Opening credits" onStatus={vi.fn()} onClose={vi.fn()} />
+            <CreditsRowPanel open row={row} failed={false} retry={vi.fn()} label="Opening credits" onStatus={vi.fn()} onClose={vi.fn()} />
           </MemoryRouter>
         </TooltipProvider>
       </PortOverrides>

@@ -89,16 +89,16 @@ test('row 6: the listening microphone is named in Record options, with the DAW c
 test('row 7: with the speech model missing, a take asks before anything downloads', async ({ page }) => {
   await open(page, `?mockAssets=missing`);
   await record(page).click();
-  await expect(page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ })).toBeVisible({ timeout: 10_000 });
 });
 
 test('row 7: declining the model download leaves a footer line saying the text is not following', async ({ page }) => {
   await open(page, `?mockAssets=missing`);
   await record(page).click();
-  const ask = page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ });
+  const ask = page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ });
   await ask.waitFor({ timeout: 10_000 });
   await ask.getByRole('button', { name: /^Cancel$/ }).click();
-  await expect(page.locator('#blisten-why')).toContainText('the speech model is not downloaded');
+  await expect(page.locator('#blisten-why')).toContainText('the live model is not downloaded');
 });
 
 test('row 8: with no microphone listed, the Booth says the text cannot follow and why', async ({ page }) => {
@@ -396,7 +396,7 @@ test('row 34: a pickup session from Pickups marks the line and lists the pickups
   await settlePage(page);
   await goToPage(page, 'Pickups');
   await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
-  await expect(page.getByText(/^Pickups · \d+ open$/).first()).toBeVisible();
+  await expect(page.getByText(/^Pickups · (\d+ of \d+ left|all \d+ done|1 left|1 done)$/).first()).toBeVisible();
   await expect(page.locator('[data-booth-text] [data-pickup]').first()).toBeVisible();
   await expect(page.getByRole('note', { name: 'Keyboard shortcuts' })).toContainText(/Next pickup/);
 });

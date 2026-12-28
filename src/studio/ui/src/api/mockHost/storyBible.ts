@@ -3,6 +3,7 @@ import { suggestUnknownSpeakers, type SpeakerFallbackSetting } from './speakerFa
 import type { MergeEvents } from './mergeEvents';
 import { parseWireJson } from '../wire/parseWire';
 import { guidePropertiesSchema } from '../schemas/storyBible';
+import { NARRATION_PICK } from '../contracts/storyBible';
 import type { CueSpeaker, GuideEntity, GuidePronunciation, GuideProperty, GuideType, NarrationApi } from '../../types';
 import { GUIDE_TYPE_COLOURS } from '../contracts/storyBible';
 import { wireClone } from '../mockFixtures';
@@ -106,6 +107,9 @@ export function createStoryBibleMock(
   };
   let mergeCount = 0;
   let mergeUndo: Array<{ undoId: string; sourceId: string; targetId: string; before: GuideEntity[]; after: GuideEntity[] }> = [];
+  // Like the host (`guide.Service.RemoveAlias`): each removed name is kept with its place until it is put back.
+  const removedNames = new Map<string, { id: string; index: number; alias: GuideEntity['aliases'][number] }>();
+  let removedCount = 0;
   const updateEntity = (id: string, change: (entity: GuideEntity) => GuideEntity) => {
     s.entities = s.entities.map((entity) => (entity.id === id ? change(entity) : entity));
   };
@@ -166,6 +170,31 @@ export function createStoryBibleMock(
                     },
                 ),
       }));
+    },
+    guideAliasRemove: async (id, text) => {
+      const entity = s.entities.find((row) => row.id === id);
+      const index = entity?.aliases.findIndex((alias) => alias.text.toLowerCase() === text.toLowerCase()) ?? -1;
+      if (!entity || index < 0) throw new Error('Alias not found.');
+      if (entity.locked) throw new Error('the entry is locked. Unlock it and try again.');
+      const undoId = (++removedCount).toString(16).padStart(16, '0');
+      removedNames.set(undoId, { id, index, alias: entity.aliases[index]! });
+      updateEntity(id, (row) => ({ ...row, aliases: row.aliases.filter((_, at) => at !== index) }));
+      return { undoId };
+    },
+    guideAliasRestore: async (id, undoId) => {
+      const kept = removedNames.get(undoId);
+      const entity = s.entities.find((row) => row.id === id);
+      if (!kept) throw new Error('that removal is not kept any more');
+      if (!entity) throw new Error('the entry is no longer in the Story Bible.');
+      if (entity.locked) throw new Error('the entry is locked. Unlock it and undo again.');
+      const wanted = kept.alias.text.toLowerCase();
+      const is = (text: string) => text.toLowerCase() === wanted;
+      if (entity.aliases.some((alias) => is(alias.text))) throw new Error('it is already in the list');
+      if (is(entity.canonical_name)) throw new Error("it is this entry's own name now");
+      const holder = s.entities.find((other) => other.id !== id && (is(other.canonical_name) || other.aliases.some((alias) => is(alias.text))));
+      if (holder) throw new Error(`“${holder.canonical_name}” has that name now.`);
+      updateEntity(id, (row) => ({ ...row, aliases: [...row.aliases.slice(0, kept.index), kept.alias, ...row.aliases.slice(kept.index)] }));
+      removedNames.delete(undoId);
     },
     guideSetLocked: async (id, locked) => updateEntity(id, (entity) => ({ ...entity, locked })),
     guideRescan: async (id) =>
@@ -276,6 +305,7 @@ export function createStoryBibleMock(
     },
     // The Story Bible half of Delete Story Bible data; mockApi.ts adds the suggestions. The voice samples and references stay, as on the host.
     guideDeleteAll: async () => {
+      if (initial.holdEdits) await new Promise<void>(() => {});
       const entries = s.entities.length;
       s.entities = [];
       s.dialogueCues = [];
@@ -448,13 +478,24 @@ export function createStoryBibleMock(
       const cue = s.dialogueCues.find((row) => row.id === cueId);
       if (!cue) throw new Error('Cue not found.');
       const value = speakerEntityId.trim();
-      const speaker = value === '' || value.toLowerCase() === 'unknown' ? null : value;
+      const narration = value === NARRATION_PICK;
+      const speaker = narration || value === '' || value.toLowerCase() === 'unknown' ? null : value;
       s.dialogueCues = s.dialogueCues.map((row) => {
         if (row.id !== cueId) return row;
         // As the host: a model's reason was for its own suggestion, not for the narrator's choice.
         const evidence = { ...row.evidence };
         delete evidence.reason;
-        return { ...row, evidence, speaker_entity_id: speaker, speaker_source: 'correction', corrected: true };
+        return { ...row, evidence, speaker_entity_id: speaker, speaker_source: narration ? 'narration' : 'correction', corrected: true };
+      });
+    },
+    guideRestoreCue: async (cueId, state) => {
+      if (!s.dialogueCues.some((row) => row.id === cueId)) throw new Error('Cue not found.');
+      s.dialogueCues = s.dialogueCues.map((row) => {
+        if (row.id !== cueId) return row;
+        const evidence = { ...row.evidence };
+        if (state.reason) evidence.reason = state.reason;
+        else delete evidence.reason;
+        return { ...row, evidence, speaker_entity_id: state.speakerEntityId, speaker_source: state.speakerSource, corrected: state.corrected };
       });
     },
     guideTypes: async () => wireClone(types),

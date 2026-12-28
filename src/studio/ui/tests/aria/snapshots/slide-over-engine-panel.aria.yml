@@ -24,14 +24,15 @@
     - heading "Chapter sync" [level=2]
     - button "Turn off chapter sync"
     # Chapter sync's facts are a description list, one term per fact, the tracks that are not chapters among them.
-    - term: Status
-    - definition: "On"
-    - term: Last synced
-    - definition: /, from the saved Alice\.rpp$/
-    - term: Links
-    - definition: /chapters? linked/
-    - term: Not chapters (1)
-    - definition: Click Track
+    - group "What chapter sync found":
+      - term: Status
+      - definition: "On"
+      - term: Last synced
+      - definition: /, from the saved Alice\.rpp$/
+      - term: Links
+      - definition: /chapters? linked/
+      - term: Not chapters (1)
+      - definition: Click Track
   - region "Chapter links":
     - heading "Chapter links" [level=2]
     - table "Chapter links"

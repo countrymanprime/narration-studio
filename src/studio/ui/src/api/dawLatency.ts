@@ -211,6 +211,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   ),
   readAloudRecordStart: RECORD_START,
   readAloudRecordStartAt: RECORD_START,
+  readAloudRecordStartAtEnd: RECORD_START,
   readAloudRecordStop: one(outcome('timeout', TOOK_NOT_CONFIRMED), LONG_MS),
   boothVoiceSet: laneCommand((args) => ({
     outcome: 'selected',
@@ -224,14 +225,9 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   dawPlace: one(answer({ ok: false, message: WITHIN_3S, chapterId: '', selected: 0, cursor: 0 })),
   dawGoToChapter: LATE_REFUSAL,
   dawSoloChapter: LATE_REFUSAL,
-  // A play, a stop or a cursor move is waited for; the watch is a lease renewed every few seconds and keeps the 3 s.
+  // Every call of the transport is waited for, the watch renewal too (#3752): one taken back would read as a refused lease and end a play.
   dawTransportSync: {
-    steps: [
-      {
-        limit: (args) => (args[0] === 'watch' ? ANSWER_MS : LONG_MS),
-        fail: (args) => refused(args[0] === 'watch' ? WITHIN_3S : TOOK_NOT_CONFIRMED),
-      },
-    ],
+    steps: [{ limit: LONG_MS, fail: (args) => refused(args[0] === 'watch' ? NOT_ANSWERING : TOOK_NOT_CONFIRMED) }],
   },
   workspaceWordTimes: afterTracks(answer({ available: false, version: '', changeCount: 0, items: [], words: [] }), 5_000),
   dawMeters: one(
@@ -329,6 +325,7 @@ export const DAW_EVENTS: ReadonlySet<string> = new Set([
   'subscribeDawCapabilities',
   'subscribeDawTransport',
   'subscribeDawPosition',
+  'subscribeDawPreview',
   'subscribeDawProjectEdited',
   'subscribeTracksChanged',
   'subscribeDawRecordEnded',

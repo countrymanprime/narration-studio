@@ -77,6 +77,11 @@ export function DeliveryProfileEditor({
     if (typed && !(await confirmDiscard('your profile edit'))) return;
     onCancel();
   };
+  // A refused save says why at the bottom of the scrolling dialog, so it is brought into view.
+  const refusal = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error && !pending) refusal.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error, pending]);
   const fileRules = profile.rules.filter((rule) => rule.scope === 'file');
   const baseRule = (id: string) => base?.rules.find((rule) => rule.id === id);
   const platform = base?.platform ?? 'Base';
@@ -97,7 +102,7 @@ export function DeliveryProfileEditor({
 
   const update = (id: string, change: Partial<Draft>) => setDrafts((current) => ({ ...current, [id]: { ...current[id], ...change } }));
   const save = () => {
-    if (invalid) return;
+    if (invalid || pending) return;
     const snapshot = { name, drafts: JSON.stringify(drafts) };
     // Recorded only when the save really went: a Save the panel refused sent nothing, and the late answer of the one before is not about this text (#3461 round 10 P1).
     const accepted = onSave({
@@ -139,7 +144,7 @@ export function DeliveryProfileEditor({
     >
       <div className="flex flex-col gap-3">
         <div className="max-w-md">
-          <Field label="Name" value={name} onChange={setName} error={nameProblem} />
+          <Field label="Name" value={name} onChange={setName} onEnter={save} error={nameProblem} />
         </div>
         {/* tabIndex: the table scrolls sideways in a narrow window, and a scrolling region must be reachable by keyboard. */}
         <div
@@ -197,6 +202,7 @@ export function DeliveryProfileEditor({
                                 label={`${rule.label}, ${side === 'min' ? 'lowest' : 'highest'} (${shownUnit(rule)})`}
                                 value={draft[side]}
                                 onChange={(value) => update(rule.id, { [side]: value })}
+                                onEnter={save}
                                 disabled={draft.off}
                                 inputMode="decimal"
                                 mono
@@ -228,7 +234,7 @@ export function DeliveryProfileEditor({
           {base ? base.name : 'the profile'}. A copy cannot add a kind of rule the app does not check.
         </p>
         {error && (
-          <p role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
+          <p ref={refusal} role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
             {error}
           </p>
         )}

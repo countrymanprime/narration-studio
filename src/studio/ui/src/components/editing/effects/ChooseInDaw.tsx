@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { ChooseState } from '../range/fx/useChooseInDaw';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
-import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 /** How long without an answer before the panel says it cannot tell what is chosen, in milliseconds. */
 export const CHOOSE_QUIET_MS = 6000;
@@ -25,7 +25,7 @@ export function ChooseInDaw({
   dawName: string;
   onKeep: () => void;
   onCancel: () => void;
-  onCheck: () => void;
+  onCheck: () => unknown;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -36,7 +36,6 @@ export function ChooseInDaw({
   // The pressed button stays focusable while the DAW is asked, so a failure leaves focus on it (#4513).
   const [pressed, setPressed] = useState<'keep' | 'cancel' | 'check'>();
   const step = (which: 'keep' | 'cancel' | 'check', act: () => void) => ({
-    onKeyDown: ignoreKeyRepeat,
     pending: busy && pressed === which,
     disabled: busy && pressed !== which,
     onClick: () => {
@@ -44,6 +43,7 @@ export function ChooseInDaw({
       act();
     },
   });
+  const sayAgain = useErrorToast(problem);
   const quiet = heardAt === null ? false : now - heardAt > CHOOSE_QUIET_MS;
   const chosen = choice?.fx ?? [];
   return (
@@ -80,11 +80,6 @@ export function ChooseInDaw({
           ))}
         </ul>
       ) : null}
-      {problem ? (
-        <p role="alert" className="m-0 [overflow-wrap:anywhere] text-[var(--danger-text)]">
-          {problem}
-        </p>
-      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" {...step('keep', onKeep)} disabled={(busy && pressed !== 'keep') || !chosen.length}>
           Keep it
@@ -92,7 +87,7 @@ export function ChooseInDaw({
         <Button size="sm" variant="secondary" {...step('cancel', onCancel)}>
           Cancel
         </Button>
-        <Button size="sm" variant="secondary" {...step('check', onCheck)}>
+        <Button size="sm" variant="secondary" {...step('check', () => void Promise.resolve(onCheck()).then(sayAgain))}>
           Check again
         </Button>
       </div>

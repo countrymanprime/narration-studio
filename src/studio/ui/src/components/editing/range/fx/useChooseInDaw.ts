@@ -27,6 +27,8 @@ export type ChooseState =
       heardAt: number | null;
       /** Why the last read or step failed, in the DAW's words, or ''. */
       problem: string;
+      /** The problem is a Keep it or Cancel's: it stays until the next one, a read that answers does not take it away. */
+      stepFailed?: boolean;
       /** A Keep it or a Cancel is on its way. */
       busy: boolean;
     };
@@ -43,7 +45,7 @@ export interface FxChooser {
   /** Takes whatever was chosen off and joins the words back in the DAW, recording nothing. */
   cancel: () => void;
   /** Asks the DAW again now. */
-  check: () => void;
+  check: () => unknown;
 }
 
 export interface ChooseInDawOptions {
@@ -59,6 +61,7 @@ export interface ChooseInDawOptions {
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const unreadChoice = (reason: string): string => `What is chosen in the DAW could not be read: ${reason}`;
 export const NOTHING_CHOSEN = 'Nothing is chosen in the DAW yet. Choose an effect in its FX window, or press Cancel.';
 
 /**
@@ -86,11 +89,11 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
               ...s,
               choice: choice.result.ok ? choice : s.choice,
               heardAt: Date.now(),
-              problem: choice.result.ok ? '' : (choice.result.refused ?? choice.result.message),
+              problem: s.stepFailed ? s.problem : choice.result.ok ? '' : unreadChoice(choice.result.refused ?? choice.result.message),
             },
       );
     } catch (e) {
-      if (target.current === at) setState((s) => (s.phase === 'choosing' ? { ...s, problem: why(e) } : s));
+      if (target.current === at) setState((s) => (s.phase === 'choosing' ? { ...s, problem: unreadChoice(why(e)) } : s));
     }
   }, [daw, chapterId]);
 
@@ -107,7 +110,7 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
         .then((res) => {
           if (!res.ok) {
             setState({ phase: 'idle' });
-            return overlay.toast(res.refused ?? res.message, { tone: 'error' });
+            return overlay.toast(`The DAW’s FX window was not opened: ${res.refused ?? res.message}`, { tone: 'error' });
           }
           target.current = { range, ...tokens };
           setState({ phase: 'choosing', text: range.text, choice: null, heardAt: null, problem: '', busy: false });
@@ -131,11 +134,14 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
     if (state.phase !== 'choosing' || state.busy || !at || !acting) return;
     const label = state.choice?.label ?? '';
     if (!state.choice?.fx.length || !label) return setState({ ...state, problem: NOTHING_CHOSEN });
-    setState({ ...state, busy: true });
+    setState({ ...state, busy: true, problem: '', stepFailed: false });
     void journal
       .act(keepChosenCommand({ daw, log, onEffects }, acting, { chapterId, range: at.range, label, source: `Chosen in ${acting.dawName}`, locator }))
       .then((result) => {
-        if (!result.ok) return setState((s) => (s.phase === 'choosing' ? { ...s, busy: false, problem: result.refusal.reason } : s));
+        if (!result.ok)
+          return setState((s) =>
+            s.phase === 'choosing' ? { ...s, busy: false, problem: `The effect was not kept: ${result.refusal.reason}`, stepFailed: true } : s,
+          );
         finish();
         const { id, value } = result.value;
         overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
@@ -145,15 +151,18 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
   const cancel = useCallback(() => {
     const at = target.current;
     if (state.phase !== 'choosing' || state.busy || !at) return;
-    setState({ ...state, busy: true });
+    setState({ ...state, busy: true, problem: '', stepFailed: false });
     daw
       .removeFxFromRange({ chapterId, firstToken: at.firstToken, lastToken: at.lastToken, chainName: DAW_CHOSEN_CHAIN })
       .then((res) => {
-        if (!res.ok) return setState((s) => (s.phase === 'choosing' ? { ...s, busy: false, problem: res.refused ?? res.message } : s));
+        if (!res.ok)
+          return setState((s) =>
+            s.phase === 'choosing' ? { ...s, busy: false, problem: `The effect was not taken off: ${res.refused ?? res.message}`, stepFailed: true } : s,
+          );
         finish();
         overlay.toast(res.message);
       })
-      .catch((e: unknown) => setState((s) => (s.phase === 'choosing' ? { ...s, busy: false, problem: notAskedSentence('the DAW', e) } : s)));
+      .catch((e: unknown) => setState((s) => (s.phase === 'choosing' ? { ...s, busy: false, problem: notAskedSentence('the DAW', e), stepFailed: true } : s)));
   }, [state, daw, chapterId, finish]);
 
   // Follow the DAW while its window is open: on a timer, and when this window gets focus back from the DAW's.
@@ -176,5 +185,5 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
     if (ready) keep();
   }, [ready, keep]);
 
-  return { state, refusalOf, start, keep, cancel, check: () => void read() };
+  return { state, refusalOf, start, keep, cancel, check: read };
 }

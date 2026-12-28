@@ -212,14 +212,14 @@ func (h *Host) coverageUnavailable(comparePython string, store *settings.Store) 
 		}
 		models := h.registry().whisper
 		if models == nil {
-			return "the Whisper model catalog is not available"
+			return "the transcription model catalog is not available"
 		}
 		model, known := models.Model(resolveWhisperModelID(store, nil))
 		if !known {
-			return "the selected Whisper model is not in the approved catalog"
+			return "the selected transcription model is not in the approved catalog"
 		}
 		if _, err := models.Dir(model.ID); err != nil {
-			return fmt.Sprintf("the Whisper model %s is not installed", model.DisplayName)
+			return fmt.Sprintf("the %s transcription model is not installed", model.DisplayName)
 		}
 		return ""
 	}

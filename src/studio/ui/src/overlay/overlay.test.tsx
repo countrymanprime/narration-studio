@@ -5,10 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../components/primitives/Dialog';
-import { TOAST_ERROR_MS, TOAST_INFO_MS } from '../components/primitives/Toast';
+import { ACTION_FOCUS_MS, TOAST_ERROR_MS, TOAST_INFO_MS } from '../components/primitives/Toast';
 import { OverlayHost } from './OverlayHost';
 import { OverlayProvider, useOverlay } from './OverlayProvider';
-import { createOverlayService, SAID_MS, UNDO_FAILED, type OverlayService } from './overlayService';
+import { createOverlayService, UNDO_FAILED, type OverlayService } from './overlayService';
 import { outwaitEcho } from '../components/primitives/outwaitEcho';
 import { installTestClock } from '../test/fakeClock';
 
@@ -187,6 +187,41 @@ describe('the take-key line of "Stop recording?" is drawn from the keymap, never
 });
 
 describe('a question that arms its confirm after a moment', () => {
+  it('takes no click on either button until holdPressesMs has passed, and focus opens on the question (#4770)', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = createOverlayService();
+      render(<OverlayHost service={service} />);
+      const answered = vi.fn();
+      act(
+        () =>
+          void service
+            .confirm({
+              title: 'Leave the Booth?',
+              body: 'The take is saved.',
+              confirmLabel: 'Leave',
+              cancelLabel: 'Stay',
+              safeDefault: true,
+              focusQuestion: true,
+              holdPressesMs: 400,
+              reserve: { body: 'REAPER is recording.' },
+            })
+            .then(answered),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
+      for (const name of ['Leave', 'Stay']) fireEvent.click(screen.getByRole('button', { name }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(answered).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(answered).toHaveBeenCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ignores the confirm press until armAfterMs has passed (#3325)', async () => {
     installTestClock();
     mount();
@@ -587,6 +622,17 @@ describe('an Undo toast goes when its change is no longer there to undo', () => 
 });
 
 describe('overlay.announce', () => {
+  it('says the same sentence again, and leaves a cleared region empty (#4867)', () => {
+    const service = createOverlayService();
+    const said = () => service.getSnapshot().announcement;
+    service.announce('Last note.');
+    service.announce('Last note.');
+    expect(said()).toBe('Last note.\u00a0');
+    service.announce('');
+    service.announce('');
+    expect(said()).toBe('');
+  });
+
   it('writes to one polite region outside any dialog, and a second announcement replaces the first', async () => {
     mount();
     const region = () => document.querySelectorAll('[data-overlay-announcer]');
@@ -770,12 +816,13 @@ describe('toast queue', () => {
     act(() => service.toast('Check this recording against the script?', { topic: 'check', action: { label: 'Check recordings', onAction: () => undefined } }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     // What was undone, not the toast's own sentence ("Take saved" read as if the take were saved).
-    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toBe('Removed the take.'));
+    expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
     expect(screen.queryByText('Check this recording against the script?')).toBeNull();
     // Undone from anywhere else (the keys, History): the offer goes with the Undo toast.
     act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, clears: ['check'] }));
     act(() => service.toast('Check this recording against the script?', { topic: 'check' }));
     act(() => service.settleUndo(() => false));
+    // The answer went when the newer change showed its message (#4817).
     expect(service.getSnapshot().toasts).toEqual([]);
   });
 
@@ -805,26 +852,26 @@ describe('toast queue', () => {
   });
 
   // Screen-reader walkthrough of #4253 (C): the toast's Undo said "Undone: Deleted 3 words…" and Ctrl+Z said the journal's label. One sentence per change, whichever way.
-  it("the keys and History say the sentence the change's Undo toast says, even after the toast has gone", () => {
+  it("the keys and History show the change under History's name, or under its own sentence where it has one (#4694)", () => {
     mount();
-    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent?.replace(/\u200B$/, '');
+    const said = () => service.getSnapshot().toasts.map((toast) => toast.text);
     act(() => service.toastUndo('Deleted 3 words and their audio in REAPER.', async () => ({ ok: true }), { entry: 7 }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 9, undone: 'Removed the take.' }));
     act(() => service.settleUndo(() => false));
     act(() => service.sayUndone('Delete 3 words at 00:00:01.687', 7));
-    expect(announcer()).toBe('Undone: Deleted 3 words and their audio in REAPER.');
-    // A change with no Undo toast says its label.
-    act(() => service.sayUndone('Rename the chapter', 8));
-    expect(announcer()).toBe('Undone: Rename the chapter');
+    expect(said()).toEqual(['Undone: Delete 3 words at 00:00:01.687']);
+    act(() => service.sayUndone('Saved a take', 9));
+    expect(said()).toEqual(['Removed the take.']);
   });
 
   // Keyboard walkthrough of #4253 (5): the Booth's take went with nothing on screen saying so. Its undo is shown as a toast too, from the toast's Undo and from the keys.
-  it('an undo the change asks to show is a toast, from its Undo and from the keys alike', async () => {
+  it('an undo is shown, from its Undo and from the keys alike', async () => {
     mount();
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.', showUndone: true }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
     act(() => service.dismissToast(service.getSnapshot().toasts[0]!.id));
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.', showUndone: true }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.' }));
     act(() => service.sayUndone('Recorded a take of Chapter 1', 2));
     expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
   });
@@ -839,19 +886,17 @@ describe('toast queue', () => {
     expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
   });
 
-  it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {
-    installTestClock();
+  it('says the same Undo twice: the second answer is a new message, so it is read again (#4246)', async () => {
     mount();
-    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent;
+    const ids: number[] = [];
     for (const entry of [1, 2]) {
       act(() => service.toastUndo('Deleted 1 word.', async () => ({ ok: true }), { entry }));
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-      await act(async () => void (await Promise.resolve()));
+      await screen.findByText('Undone: Deleted 1 word.', { selector: '[data-toast-text]' });
+      ids.push(service.getSnapshot().toasts.find((t) => t.answer)!.id);
     }
-    // The second is a different string (a trailing zero-width space), so a screen reader reads it again.
-    expect(announcer()).toBe('Undone: Deleted 1 word.\u200B');
-    act(() => void vi.advanceTimersByTime(SAID_MS));
-    expect(announcer()).toBe('');
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(service.getSnapshot().toasts.filter((t) => t.answer)).toHaveLength(1);
   });
 
   it.each(['\u200B', '\u200D', '\u2800', '\u3164', '\uFEFF', '\u00A0', ' \u200B\u2800 ', '\u034F', '\uFE0F', '\u17B4', '\u0301\u0301'])(
@@ -878,6 +923,90 @@ describe('toast queue', () => {
     service.toast('REAPER is not answering.');
     // It keeps its place in the queue: the toast on screen is the one replaced, not skipped.
     expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['REAPER is not answering.', 'Something else.']);
+  });
+
+  it('an identical message said again keeps its toast and button, with its time started over; a new action runs (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      const first = vi.fn();
+      const second = vi.fn();
+      const say = (onAction: () => void) => act(() => service.toast('Milestone added.', { action: { label: 'Undo', onAction } }));
+      say(first);
+      const button = screen.getByRole('button', { name: 'Undo' });
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 100));
+      say(second);
+      expect(screen.getByRole('button', { name: 'Undo' })).toBe(button);
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 100));
+      fireEvent.click(button);
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(service.getSnapshot().toasts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an identical message said while its toast fades out keeps the toast, whole, for its full time (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      const say = () => act(() => service.toast('Milestone added.'));
+      say();
+      const toast = () => document.querySelector('[data-toast-region] [data-tone]');
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 100));
+      expect(toast()?.className).toContain('opacity-0');
+      say();
+      expect(toast()?.className).not.toContain('opacity-0');
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 200));
+      expect(toast()?.className).not.toContain('opacity-0');
+      expect(service.getSnapshot().toasts).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a Retry pressed from the keyboard that says its message again hands focus back, so the toast is not held (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <>
+          <button>Page</button>
+          <OverlayHost service={service} />
+        </>,
+      );
+      const fail = () => service.toast('Could not read.', { tone: 'error', action: { label: 'Retry', onAction: fail } });
+      act(fail);
+      const page = screen.getByRole('button', { name: 'Page' });
+      act(() => page.focus());
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      act(() => retry.focus());
+      fireEvent.click(retry);
+      act(() => void vi.advanceTimersByTime(ACTION_FOCUS_MS));
+      expect(service.getSnapshot().toasts).toHaveLength(1);
+      expect(document.activeElement).toBe(page);
+      act(() => void vi.advanceTimersByTime(TOAST_ERROR_MS));
+      expect(service.getSnapshot().toasts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a Retry pressed with the mouse that says its message again keeps no focus, so the toast goes in its time (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      const fail = () => service.toast('Could not read.', { tone: 'error', action: { label: 'Retry', onAction: fail } });
+      act(fail);
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      act(() => retry.focus());
+      fireEvent.click(retry, { detail: 1 });
+      expect(document.activeElement).not.toBe(retry);
+      act(() => void vi.advanceTimersByTime(TOAST_ERROR_MS));
+      expect(service.getSnapshot().toasts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the same words as an error and as information are two messages, and so are the same words with and without an action', () => {

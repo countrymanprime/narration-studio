@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterSyncPreview } from '../../api/contracts/chapterSync';
+import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { ChapterSyncPanel } from './ChapterSyncPanel';
@@ -80,6 +82,18 @@ describe('ChapterSyncPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn on chapter sync' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     await screen.findByText('Last synced');
+  });
+
+  it('keeps the keyboard on the on/off button when it is turned off and on', async () => {
+    render(<ApiProvider api={createMockApi({}, {})}>{<ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={() => {}} onChanged={() => {}} />}</ApiProvider>);
+    const button = await screen.findByRole('button', { name: 'Turn off chapter sync' });
+    button.focus();
+    for (const name of ['Turn on chapter sync', 'Turn off chapter sync']) {
+      await userEvent.keyboard('{Enter}');
+      expect(await screen.findByRole('button', { name })).toBe(button);
+      expect(document.activeElement).toBe(button);
+      await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+    }
   });
 
   it('shows the on summary and calls Turn off', async () => {
@@ -259,7 +273,7 @@ describe('ChapterSyncPanel', () => {
   });
 
   // The card header is the row that holds the card's heading.
-  const inHeader = (button: HTMLElement) => Boolean(button.parentElement?.parentElement?.parentElement?.querySelector('h2'));
+  const inHeader = (button: HTMLElement) => Boolean(button.closest('section')?.firstElementChild?.contains(button));
 
   // Alignment audit ENX-8 and R3EN2-3: the toggle moved between the header and the body, and the status was one grey run-on line.
   it('keeps the toggle in the header and shows each fact as a labelled row', async () => {
@@ -309,18 +323,131 @@ describe('ChapterSyncPanel', () => {
   });
 });
 
-// Issue #2919: reading the preview changes nothing, so a failed read is an error toast with Retry, which reads it again.
+// Issue #3850: a failed read is said in a message, and the card keeps a Retry until it works.
 describe('a failed read of the sync preview', () => {
-  it('offers Retry, which reads the preview again', async () => {
-    const chapterSyncPreview = vi.fn().mockRejectedValueOnce(new Error('the DAW did not answer')).mockResolvedValue(needsYouPreview());
+  const RETRY = 'Read what chapter sync found again';
+  const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+  const draw = (chapterSyncPreview: () => Promise<ChapterSyncPreview>) => {
     const api = createMockApi({ chapterSyncPreview }, {});
-    const notify = vi.fn();
-    render(<ApiProvider api={api}>{<ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={notify} onChanged={() => {}} />}</ApiProvider>);
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('did not answer'), 'error', expect.objectContaining({ label: 'Retry' })));
-    const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
-    retry.onAction();
-    await screen.findByText('Needs you (1)');
+    render(
+      <ApiProvider api={api}>
+        <main tabIndex={-1}>
+          <ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={() => {}} onChanged={() => {}} />
+        </main>
+      </ApiProvider>,
+    );
+    return api;
+  };
+
+  it('never says nobody is needed: it says the list was not read and keeps a Retry, with the keyboard, until it is', async () => {
+    let answer!: { resolve: (preview: ChapterSyncPreview) => void; reject: (reason: Error) => void };
+    const chapterSyncPreview = vi.fn(() => new Promise<ChapterSyncPreview>((resolve, reject) => (answer = { resolve, reject })));
+    draw(chapterSyncPreview);
+    await waitFor(() => expect(chapterSyncPreview).toHaveBeenCalledTimes(1));
+    act(() => answer.reject(new Error('the DAW did not answer')));
+    const retry = await screen.findByRole('button', { name: RETRY });
+    expect(screen.getByText('Needs you').nextSibling?.textContent).toBe('Could not be read');
+    expect(said()).toEqual([expect.stringMatching(/^What chapter sync found could not be read: the DAW did not answer/)]);
+    // The message goes; the Retry stays.
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0].id));
+    retry.focus();
+    fireEvent.click(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(retry);
     expect(chapterSyncPreview).toHaveBeenCalledTimes(2);
+    await act(async () => answer.reject(new Error('the DAW did not answer')));
+    expect(document.activeElement).toBe(retry);
+    expect(retry.getAttribute('aria-busy')).not.toBe('true');
+    await waitFor(() => expect(said()).toHaveLength(1));
+    // The message's Retry is the card's: one run, and the card's button is busy with it.
+    act(() => overlay.getSnapshot().toasts[0].action!.onAction());
+    expect(chapterSyncPreview).toHaveBeenCalledTimes(3);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    await act(async () => answer.resolve(needsYouPreview()));
+    await screen.findByText('Needs you (1)');
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+    expect(said()).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Track for Chapter 5')));
+  });
+
+  it.each([
+    ['nothing needs the narrator', []],
+    ['no track is suggested', [{ ...needsYouPreview().needsYou[0], candidates: [] }]],
+  ])('gives the keyboard to the card, not to a button a second Enter would press, when %s', async (_, needsYou) => {
+    const chapterSyncPreview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('no'))
+      .mockResolvedValue({ ...needsYouPreview(), needsYou });
+    const api = draw(chapterSyncPreview);
+    const set = vi.spyOn(api, 'chapterSyncSetEnabled');
+    const retry = await screen.findByRole('button', { name: RETRY });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name: 'What chapter sync found' })));
+    await userEvent.keyboard('{Enter}');
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('keeps the keyboard on the card when its layout row comes in later', async () => {
+    const chapterSyncPreview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('no'))
+      .mockResolvedValue({ ...needsYouPreview(), needsYou: [] });
+    const api = createMockApi({ chapterSyncPreview }, {});
+    const at = (layout?: string) => (
+      <ApiProvider api={api}>
+        <ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={() => {}} onChanged={() => {}} layout={layout && <button type="button">{layout}</button>} />
+      </ApiProvider>
+    );
+    const view = render(at());
+    const retry = await screen.findByRole('button', { name: RETRY });
+    retry.focus();
+    fireEvent.click(retry);
+    const card = screen.getByRole('group', { name: 'What chapter sync found' });
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    view.rerender(at('Flat'));
+    expect(screen.getByRole('button', { name: 'Flat' })).toBeTruthy();
+    expect(card.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(card);
+  });
+
+  it('a failure from before chapter sync was turned off is not told again when it is turned on, while the new read is out', async () => {
+    const chapterSyncPreview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('old'))
+      .mockReturnValue(new Promise(() => {}));
+    draw(chapterSyncPreview);
+    await screen.findByRole('button', { name: RETRY });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off chapter sync' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on chapter sync' }));
+    await screen.findByRole('button', { name: 'Turn off chapter sync' });
+    await waitFor(() => expect(chapterSyncPreview).toHaveBeenCalledTimes(2));
+    expect(said()).toEqual([]);
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+  });
+
+  it('keeps the list and the pick of the last read when a later one fails', async () => {
+    const chapterSyncPreview = vi.fn().mockResolvedValueOnce(needsYouPreview()).mockRejectedValue(new Error('no'));
+    const chapterTrackSet = vi.fn().mockResolvedValue({ documentId: 'doc', link: {}, displaced: null, mappings: [] });
+    const api = draw(chapterSyncPreview);
+    api.chapterTrackSet = chapterTrackSet;
+    const select = (await screen.findByLabelText('Track for Chapter 5')) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'g5b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+    await screen.findByRole('button', { name: RETRY });
+    expect(screen.getByText('Needs you (1)')).toBeTruthy();
+    expect((screen.getByLabelText('Track for Chapter 5') as HTMLSelectElement).value).toBe('g5b');
+    expect(screen.queryByText('Could not be read')).toBeNull();
+  });
+
+  it('says nothing once the panel has gone', async () => {
+    let fail!: (reason: Error) => void;
+    const chapterSyncPreview = vi.fn(() => new Promise<ChapterSyncPreview>((_, reject) => (fail = reject)));
+    draw(chapterSyncPreview);
+    await waitFor(() => expect(chapterSyncPreview).toHaveBeenCalled());
+    cleanup();
+    await act(async () => fail(new Error('late')));
+    expect(said()).toEqual([]);
   });
 });
 

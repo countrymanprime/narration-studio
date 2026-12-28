@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { brand } from '../../../brand.gen';
 import { renderHook, act, render, screen, waitFor } from '@testing-library/react';
 import { OverlayHost } from '../../../overlay/OverlayHost';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { createOverlayService } from '../../../overlay/overlayService';
 import type { DawResult } from '../../../api/contracts/daw';
+import { TO_CLOSE } from '../../../studio/journal/leaveGuard';
 import { IGNORE_ENTER_MS } from './stopRecordingSpec';
 import { LEAVE_STOP_WAIT_MS, LEAVE_WAIT_MS, useBoothLeaveGuard, type BoothLeaveSession } from './useBoothLeaveGuard';
 
@@ -382,8 +384,8 @@ describe('useBoothLeaveGuard', () => {
       act(() => dialog()!.answer(false));
     });
 
-    // Every end is unconfirmed until the DAW has been read once: a take that ends with the DAW answering keeps "Stop recording?", it is not rewritten to "may still be recording".
-    it('keeps the running question when the take ends and the DAW answers the read that follows', async () => {
+    // Every end is unconfirmed until the DAW has been read once: a take that ends with the DAW answering is never said to "may still be recording".
+    it('is asked again as over, not as quiet, when the take ends and the DAW answers the read that follows (#4770)', async () => {
       let unconfirmed = true;
       const { go, hook, dialog, session } = setup({});
       act(() => void hook.result.current.leave('/script', go));
@@ -394,17 +396,81 @@ describe('useBoothLeaveGuard', () => {
       hook.rerender({ ...session, recording: false, endUnconfirmed: () => unconfirmed, endConfirmed: async () => true });
       await flush();
       await flush();
-      expect(dialog()?.spec).toMatchObject({ title: 'Stop recording?', cancelLabel: 'Keep recording' });
+      expect(dialog()?.spec).toMatchObject({ title: 'Leave the Booth for Script?', body: 'The take has ended.', cancelLabel: 'Stay' });
       act(() => dialog()!.answer(false));
     });
 
-    it('is not asked again when the take merely ends with the DAW answering: Stop and leave then leaves (#3342)', async () => {
-      const { go, hook, dialog, session } = setup({});
-      act(() => void hook.result.current.leave('/script', go));
-      hook.rerender({ ...session, recording: false });
-      await flush();
-      expect(dialog()?.spec.title).toBe('Stop recording?');
-      act(() => dialog()!.answer(false));
+    it.each([
+      ['/script', 'Leave the Booth for Script?', 'Leave'],
+      ['/booth?chapter=chapter-3', 'Open another chapter?', 'Open'],
+      ['project-picker', 'Switch project?', 'Switch'],
+      [TO_CLOSE, `Close ${brand.name}?`, 'Close the app'],
+      ['', 'Leave the Booth?', 'Leave'],
+    ])('the take ends with the question for %s open: it says the take is saved, and its yes stops nothing (#4770)', async (next, title, confirmLabel) => {
+      const flushRun = vi.fn(async () => {});
+      const t = setup({ takeKept: () => true, flush: flushRun, takeKeys: [['Space']] });
+      let done: Promise<unknown> = Promise.resolve();
+      act(() => {
+        done = t.hook.result.current.leave(next, t.go);
+      });
+      const before = t.dialog()!.spec as { body: string };
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.title).toBe(title));
+      expect(t.dialog()?.spec).toMatchObject({
+        body: 'The take is saved.',
+        confirmLabel,
+        cancelLabel: 'Stay',
+        focusQuestion: true,
+        holdPressesMs: 400,
+        reserve: { body: before.body, keyHint: { keys: ['Space'] } },
+      });
+      expect((t.dialog()!.spec as { keyHint?: unknown; stopsTake?: boolean }).keyHint).toBeUndefined();
+      expect((t.dialog()!.spec as { stopsTake?: boolean }).stopsTake).toBeFalsy();
+      act(() => t.dialog()!.answer(true));
+      await act(() => done);
+      expect(t.go).toHaveBeenCalledWith(next);
+      expect(flushRun).toHaveBeenCalledTimes(1);
+      expect(t.stopRecording).not.toHaveBeenCalled();
+    });
+
+    it('the question about a take that is over stays when nothing else happens, and Stay keeps the narrator (#4770)', async () => {
+      const t = setup();
+      let done: Promise<unknown> = Promise.resolve();
+      act(() => {
+        done = t.hook.result.current.leave('/script', t.go);
+      });
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.body).toBe('The take has ended.'));
+      act(() => t.dialog()!.answer(false));
+      await act(() => done);
+      expect(t.go).not.toHaveBeenCalled();
+      expect(t.dialog()).toBeUndefined();
+    });
+
+    it('a take known to be saved only after the question said it had ended is asked again saying so (#4770)', async () => {
+      let kept = false;
+      const t = setup({ takeKept: () => kept });
+      act(() => void t.hook.result.current.leave('/script', t.go));
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.body).toBe('The take has ended.'));
+      kept = true;
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.body).toBe('The take is saved.'));
+      expect(t.go).not.toHaveBeenCalled();
+      act(() => t.dialog()!.answer(false));
+    });
+
+    it('a take recording again when the narrator says Leave to a saved one is asked about, not left (#4770)', async () => {
+      let inDaw = false;
+      const t = setup({ takeKept: () => true, dawRecordingNow: async () => inDaw });
+      act(() => void t.hook.result.current.leave('/script', t.go));
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.body).toBe('The take is saved.'));
+      inDaw = true;
+      act(() => t.dialog()!.answer(true));
+      await waitFor(() => expect(t.dialog()?.spec.title).toBe('Stop recording?'));
+      expect(t.go).not.toHaveBeenCalled();
+      act(() => t.dialog()!.answer(false));
     });
 
     it('a refusal after the DAW went quiet offers Stay, not Keep recording', async () => {
@@ -1107,29 +1173,29 @@ describe('useBoothLeaveGuard', () => {
       expect(go).not.toHaveBeenCalled();
     });
 
-    it('a question about a real take stays when that take ends by itself: Stop and leave still leaves', async () => {
+    it('a question about a real take stays open when that take ends by itself, saying so (#4770)', async () => {
       const { overlay, go, hook, session, dialog } = setup({ recording: true });
       let done: Promise<unknown> = Promise.resolve();
       act(() => {
         done = hook.result.current.leave('/proof', go);
       });
       hook.rerender({ ...session, recording: false });
+      await waitFor(() => expect(dialog()?.spec.title).toBe('Leave the Booth for Proof?'));
       expect(overlay.getSnapshot().dialogs).toHaveLength(1);
       act(() => dialog()!.answer(true));
       await act(() => done);
       expect(go).toHaveBeenCalledWith('/proof');
     });
 
-    it('a question re-asked after the start landed stays open when the take then ends by itself', async () => {
+    it('a question re-asked after the start landed is asked again when the take then ends by itself', async () => {
       const { overlay, go, hook, session, dialog } = setup({ startPending: true });
       act(() => void hook.result.current.leave('/proof', go));
       hook.rerender({ ...session, recording: true, startPending: false });
       await waitFor(() => expect(dialog()?.spec.title).toBe('Stop recording?'));
-      // The DAW ends the take on its own: an ordinary question about a real take stays (#3342).
+      // The DAW ends the take on its own: the question stays, and says so (#4770).
       hook.rerender({ ...session, recording: false, startPending: false });
-      await act(async () => {});
+      await waitFor(() => expect(dialog()?.spec.title).toBe('Leave the Booth for Proof?'));
       expect(overlay.getSnapshot().dialogs).toHaveLength(1);
-      expect(dialog()?.spec.title).toBe('Stop recording?');
     });
 
     it('the question stays when the start lands as a take: Stop and leave still stops it', async () => {
@@ -1187,5 +1253,47 @@ describe('a take the DAW started (#3666)', () => {
     await act(() => done);
     expect(overlay.getSnapshot().dialogs).toHaveLength(0);
     expect(go).not.toHaveBeenCalled();
+  });
+});
+
+// #4769: closing the window is the leave question with "close" as one more destination.
+describe('closing the window from the Booth', () => {
+  it.each([
+    [{}, 'Stop recording?', `REAPER is recording. Closing ${brand.name} stops it and saves the take.`, 'Keep recording'],
+    [{ startPending: true }, 'Close while a take is starting?', `REAPER is starting a take. Closing ${brand.name} stops it once it has started.`, 'Stay'],
+    [
+      { recording: false, endUnconfirmed: () => true },
+      `Close ${brand.name}?`,
+      `REAPER may still be recording. Closing ${brand.name} tries to stop the take.`,
+      'Stay',
+    ],
+  ] as const)('asks in the words of the state %#', (over, title, body, cancelLabel) => {
+    const { store } = setup(over);
+    expect(store.checkLeave(TO_CLOSE)).toMatchObject({ ask: { title, body, cancelLabel, confirmLabel: 'Stop and close' } });
+  });
+
+  it('asks nothing for a take started in REAPER, or with no take', () => {
+    expect(setup({ startedByApp: false }).store.checkLeave(TO_CLOSE)).toBe('allow');
+    expect(setup({ recording: false }).store.checkLeave(TO_CLOSE)).toBe('allow');
+  });
+
+  it('a stop that does not answer says so, with Close anyway', async () => {
+    const t = setup({}, async () => ({ ok: false, changed: false, message: 'No answer.', undoSteps: 0, refused: 'No answer.' }));
+    const verdict = t.store.checkLeave(TO_CLOSE);
+    if (verdict === 'allow') throw new Error('not asked');
+    let closing: Promise<boolean> | undefined;
+    act(() => void (closing = verdict.decide!()));
+    act(() => t.dialog()!.answer(true));
+    await flush();
+    await flush();
+    expect(t.dialog()?.spec).toMatchObject({
+      title: 'Could not stop the take',
+      body: 'No answer. You can close anyway, but it may keep recording.',
+      confirmLabel: 'Close anyway',
+    });
+    act(() => t.dialog()!.answer(true));
+    await expect(closing).resolves.toBe(true);
+    // A window kept open after all (unsaved text) is a Booth that was not left.
+    expect(t.hook.result.current.leaving()).toBe(false);
   });
 });

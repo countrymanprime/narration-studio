@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useCallback, useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ApiProvider, useApi } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { CommandDescriptor } from '../../input/commands.catalog';
@@ -61,6 +61,9 @@ async function openRecorderFor(label: string) {
   fireEvent.click(within(headerRow).getByRole('button', { name: /^Change the shortcut/ }));
   return within(await screen.findByRole('group', { name: `Change "${label}"` }));
 }
+
+/** Rows listed with no default key (Make a range of the selected words). */
+const KEYLESS_ROWS = 1;
 
 describe('KeyboardPanel', () => {
   it('settings-list-is-the-settings-surface: lists exactly commandsFor("settings"), and a new settings row appears with no other edit', async () => {
@@ -188,6 +191,8 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
     expect(group.getByRole('status').textContent).toContain('Move it here takes it from "Next word"');
+    // The press is the decision: the line has said what it takes, and no question follows.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(group.getByRole('status').textContent).toContain('left with no key.');
     expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Remove all keys' })).toBeNull();
@@ -502,10 +507,10 @@ describe('KeyboardPanel', () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
-    await screen.findByText('No key');
+    await waitFor(() => expect(screen.getAllByText('No key')).toHaveLength(KEYLESS_ROWS + 1));
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset Record or stop' }));
-    await waitFor(() => expect(screen.queryByText('No key')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText('No key')).toHaveLength(KEYLESS_ROWS));
     expect(screen.queryByText('Changed')).toBeNull();
   });
 
@@ -517,11 +522,11 @@ describe('KeyboardPanel', () => {
 
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
-    await screen.findByText('No key');
+    await waitFor(() => expect(screen.getAllByText('No key')).toHaveLength(KEYLESS_ROWS + 1));
 
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
-    await waitFor(() => expect(screen.queryByText('No key')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText('No key')).toHaveLength(KEYLESS_ROWS));
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBe('true');
   });
 
@@ -542,10 +547,23 @@ describe('KeyboardPanel', () => {
         expect.objectContaining({ label: 'Retry' }),
         undefined,
         undefined,
-        'shortcuts',
+        'shortcuts-error',
       ),
     );
     expect(screen.getByRole('group', { name: /Change/ })).toBeTruthy();
+  });
+
+  it('takes a failed save’s toast, Retry and all, away with the panel', async () => {
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    const { notify } = renderPanel({ saveSettings: async () => Promise.reject(new Error('the host refused it')) });
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyJ' });
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
+    const said = 'The shortcut was not saved: the host refused it';
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(said, 'error', expect.anything(), undefined, undefined, 'shortcuts-error'));
+    dismiss.mockClear();
+    cleanup();
+    expect(dismiss).toHaveBeenCalledWith('shortcuts-error');
   });
 
   it('offers Retry on a failed save, and Retry saves the same shortcut again (a save sets the same values, so it is safe to repeat)', async () => {
@@ -560,7 +578,7 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' }), undefined, undefined, 'shortcuts'),
+      expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' }), undefined, undefined, 'shortcuts-error'),
     );
     refuse = false;
     const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
@@ -588,6 +606,7 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyR' });
     fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'Enter', 'NumpadEnter', 'KeyR'], 'booth.roll': [] });
     expect(notify).toHaveBeenCalledWith(
@@ -636,6 +655,9 @@ describe('KeyboardPanel', () => {
   it('removing the last key closes the recorder and puts focus on Change', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
+    // The clock stands still, so the second press below is the double press's however long a loaded machine took to draw the close.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     for (const [index, key] of ['Enter', 'Space', 'Num Enter'].entries()) {
       const remove = group.getByRole('button', { name: `Remove ${key}` });
       remove.focus();

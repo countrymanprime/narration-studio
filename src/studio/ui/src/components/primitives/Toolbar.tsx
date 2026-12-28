@@ -1,5 +1,5 @@
 import { Toolbar as BaseToolbar } from '@base-ui/react/toolbar';
-import type { KeyboardEvent, ReactElement, ReactNode } from 'react';
+import { cloneElement, type ComponentPropsWithRef, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { ignoreChordPress } from './chordKeys';
 
 // Elements a roving-tabindex item can land on. A genuinely disabled one (native `disabled`) is never a Home/End target,
@@ -22,7 +22,9 @@ export function Toolbar({
   className = '',
   gapClassName = 'gap-1',
   children,
-}: {
+  onKeyDown,
+  ...rest
+}: Omit<ComponentPropsWithRef<'div'>, 'className' | 'children'> & {
   label: string;
   orientation?: 'horizontal' | 'vertical';
   className?: string;
@@ -33,10 +35,12 @@ export function Toolbar({
 }) {
   return (
     <BaseToolbar.Root
+      {...rest}
       aria-label={label}
       orientation={orientation}
       className={`flex ${gapClassName} ${orientation === 'vertical' ? 'flex-col' : 'items-center'} ${className}`}
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+        onKeyDown?.(event);
         if (event.key !== 'Home' && event.key !== 'End') return;
         const items = rovingItems(event.currentTarget);
         if (items.length === 0) return;
@@ -59,14 +63,24 @@ export function ToolbarButton({
   disabled = false,
   focusableWhenDisabled = true,
   children,
-}: {
+  onKeyDown,
+  ...rest
+}: Omit<ComponentPropsWithRef<'button'>, 'children' | 'disabled'> & {
   render: ReactElement;
   disabled?: boolean;
   focusableWhenDisabled?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <BaseToolbar.Button render={render} disabled={disabled} focusableWhenDisabled={focusableWhenDisabled} onKeyDown={ignoreChordPress}>
+    // What a trigger composed around this one passes down (a `Menu`'s ref, ARIA and keys) reaches the same button.
+    <BaseToolbar.Button
+      {...rest}
+      // A handler of the trigger's own goes on the element, which the library chains with this one.
+      render={onKeyDown ? cloneElement(render as ReactElement<ComponentPropsWithRef<'button'>>, { onKeyDown }) : render}
+      disabled={disabled}
+      focusableWhenDisabled={focusableWhenDisabled}
+      onKeyDown={ignoreChordPress}
+    >
       {children}
     </BaseToolbar.Button>
   );

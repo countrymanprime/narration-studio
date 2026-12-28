@@ -3,6 +3,7 @@ import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
+import { named } from '../../../studio/commands/named';
 import { putBack } from '../../../studio/commands/reviewFinding';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import { IconButton } from '../../primitives/IconButton';
@@ -11,6 +12,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { KIND_LABELS, keptLines, suspectedCount, suspectedKey, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useRowRemoval } from '../../../hooks/useRowRemoval';
+import { SECTION_LABEL_CLASS } from '../../primitives/SectionLabel';
 
 /**
  * The Booth side panel's "Suspected" section (research mock `pages/booth/SidePanel.tsx`). The host's live check lists lines it
@@ -79,7 +81,8 @@ export function SuspectedLines({ chapterId, flags: given }: { chapterId: string;
     const refuse = (reason: unknown) => ({ ok: false as const, refusal: { code: 'host_refused', reason: apiErrorMessage(reason) } });
     // The dismissal is one journal entry, so Ctrl+Z and History take it back as the toast's Undo does.
     const done = await journal.act<null>({
-      label: 'Dismissed a suspected line',
+      // The row says which line, so two dismissals are told apart (#4790).
+      ...named(flag.script, (quoted) => `Dismissed the suspected line ${quoted}`, 'Dismissed a suspected line'),
       touches: [`proof/finding/${versions.get(key)?.id ?? key}`],
       run: async () => {
         try {
@@ -133,7 +136,7 @@ export function SuspectedLines({ chapterId, flags: given }: { chapterId: string;
   if (flags.length === 0) return null;
   return (
     <section ref={rows.ref} className="flex flex-col gap-1.5" aria-labelledby="suspected-heading">
-      <h3 ref={heading} tabIndex={-1} id="suspected-heading" className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+      <h3 ref={heading} tabIndex={-1} id="suspected-heading" className={SECTION_LABEL_CLASS}>
         Suspected · {open}
       </h3>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">

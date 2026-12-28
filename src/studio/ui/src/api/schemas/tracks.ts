@@ -26,6 +26,7 @@ const trackSchema = z.object({
   items: listFromNull(trackItemSchema),
   depth: z.number().int().nonnegative(),
   isFolder: z.boolean(),
+  notSaved: z.boolean().optional(),
 }) satisfies z.ZodType<Track>;
 
 export const tracksProjectSchema = z.object({ path: z.string(), tracks: listFromNull(trackSchema) }) satisfies z.ZodType<TracksProject>;

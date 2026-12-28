@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { hasMeasureProgress, MeasureControls, MeasureProgress, type MeasureRun } from '../../masterqc/page/MeasureRun';
 import { Button } from '../../primitives/Button';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
@@ -54,10 +55,29 @@ export function Preflight({
   // A start the host refused and a measurement that ended in error are told here, as Master tells them; a read that failed is the toast above.
   useErrorToast(run.problem);
   useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
-  useErrorToast(problem && `Can't tell which chapters pass: ${problem}${known ? ' The list below may be out of date.' : ''}`, onCheckAgain);
+  const sayUnread = useErrorToast(problem && `Can't tell which chapters pass: ${problem}${known ? ' The list below may be out of date.' : ''}`, onCheckAgain);
   const shown = all ? states : states.slice(0, FIRST_ROWS);
   return (
-    <Panel title="Before you build" actions={onOpenMaster && <IconButton action="goTo" label="Open in Master & QC" onClick={onOpenMaster} />}>
+    <Panel
+      title="Before you build"
+      actions={
+        <>
+          {/* The message goes after a while; the way to read again stays (#3850). */}
+          {problem && (
+            <IconButton
+              ref={keepFocusOnRemoval}
+              action="retry"
+              label="Read the chapters and the measurement again"
+              onClick={() => {
+                onCheckAgain();
+                sayUnread();
+              }}
+            />
+          )}
+          {onOpenMaster && <IconButton action="goTo" label="Open in Master & QC" onClick={onOpenMaster} />}
+        </>
+      }
+    >
       <div className="flex flex-col gap-1">
         {/* Their own row under the title, as the mock draws it and Master keeps them: the buttons never wrap the header or change its height between states. */}
         <div className="pb-1">

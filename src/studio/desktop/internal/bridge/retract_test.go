@@ -77,12 +77,12 @@ func TestANavigationTheHostGaveUpOnIsTakenBack(t *testing.T) {
 func TestALevelMatchApplyTheHostGaveUpOnIsTakenBack(t *testing.T) {
 	levels, _, dir := newLevelMatchSession(t)
 	levels.SetTimeout(30 * time.Millisecond)
-	_, err := levels.Apply(context.Background(), []GainCandidate{{ItemGUID: testItem, DeltaDB: -3, FindingID: "f1"}})
+	_, err := levels.Apply(context.Background(), []GainCandidate{{ItemGUID: testItem, GainDB: -3, FindingID: "f1"}})
 	if !errors.Is(err, ErrNoAnswer) {
 		t.Fatalf("Apply: %v, want ErrNoAnswer", err)
 	}
 	if left := pendingCommands(t, dir); len(left) != 0 {
-		t.Fatalf("an unanswered apply_item_gain is still in the session folder: %v", left)
+		t.Fatalf("an unanswered set_item_gain is still in the session folder: %v", left)
 	}
 }
 

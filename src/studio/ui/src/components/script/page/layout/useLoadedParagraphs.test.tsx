@@ -2,11 +2,11 @@
 // The reader's text waits for its chapter's dialogue cues: a speaker chip drawn after the text would wrap it again.
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../api/ApiContext';
 import type { GuideDialogueCue } from '../../../../api/contracts/storyBible';
 import { createMockApi } from '../../../../api/mockApi';
-import { StudioProvider } from '../../../../studio/StudioProvider';
+import { StudioProvider, useStoreHandle } from '../../../../studio/StudioProvider';
 import type { NarrationApi } from '../../../../types';
 import { useLoadedParagraphs, type LoadedParagraphs } from './useLoadedParagraphs';
 
@@ -62,4 +62,36 @@ describe('useLoadedParagraphs', () => {
     await act(async () => settle.refuse(new Error('The Story Bible could not be read.')));
     await waitFor(() => expect(paragraphsOf()?.length).toBeGreaterThan(0));
   });
+});
+
+it('lets a chapter’s text go when the read at the host’s answer fails, so another book’s text is never left standing (#4220)', async () => {
+  const api = createMockApi();
+  const chapter = (await api.manuscriptChapters()).chapters[1]!;
+  let store!: ReturnType<typeof useStoreHandle>;
+  function Page() {
+    store = useStoreHandle();
+    const { paragraphsOf, want, readers } = useLoadedParagraphs([chapter.id]);
+    useEffect(() => want(chapter.id), [want]);
+    return (
+      <>
+        {readers}
+        <output>{paragraphsOf(chapter.id)?.length ? 'text' : 'none'}</output>
+      </>
+    );
+  }
+  const view = render(
+    <ApiProvider api={api}>
+      <StudioProvider>
+        <Page />
+      </StudioProvider>
+    </ApiProvider>,
+  );
+  await waitFor(() => expect(view.container.textContent).toBe('text'));
+  act(() => store.reset());
+  await waitFor(() => expect(view.container.textContent).toBe('text'));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  const read = vi.spyOn(api, 'manuscriptParagraphs').mockRejectedValue(new Error('the book is locked'));
+  act(() => store.setProject('/a'));
+  await waitFor(() => expect(view.container.textContent).toBe('none'));
+  expect(read).toHaveBeenCalled();
 });

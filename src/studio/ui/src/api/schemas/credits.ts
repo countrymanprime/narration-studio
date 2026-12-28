@@ -57,7 +57,6 @@ const detectedCandidateSchema = z.object({
 
 export const creditsProjectValuesResultSchema = z.object({
   values: creditValuesSchema,
-  narratorGlobal: z.string(),
   suggestions: z.record(z.string(), z.string()),
   detected: listFromNull(detectedCandidateSchema),
 }) satisfies z.ZodType<CreditsProjectValuesResult>;

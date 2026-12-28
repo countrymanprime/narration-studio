@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { KeyHints } from './KeyHints';
 
 const meta = {
@@ -40,5 +40,23 @@ export const IsANoteRegion: Story = {
   play: async ({ canvasElement }) => {
     const foot = within(canvasElement).getByRole('note', { name: 'Keyboard shortcuts' });
     await expect(within(foot).getByText('Notes')).toBeVisible();
+  },
+};
+
+// While a control that takes some of the page's keys has the keyboard, what it does stands in their place (the waveform's window and range handles).
+export const ControlHasTheKeyboard: Story = {
+  args: { hints: [{ keys: ['←', '→'], label: 'Chapter', held: { window: { keys: ['←', '→'], label: 'Window' } } }] },
+  render: (args) => (
+    <>
+      <div tabIndex={0} data-key-strip="window" role="group" aria-label="Window">
+        Window
+      </div>
+      <KeyHints {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    canvas.getByRole('group', { name: 'Window' }).focus();
+    await waitFor(() => expect(within(canvas.getByRole('note')).getByText('Window')).toBeVisible());
   },
 };

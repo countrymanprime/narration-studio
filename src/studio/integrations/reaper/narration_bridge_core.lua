@@ -413,6 +413,17 @@ function M.cursor_moved()
     listener()
   end
 end
+-- Another feature of the bridge is about to start playback (a finding's loop, a Compare pass): a play the transport commands started
+-- is over, though REAPER may never read as stopped in between.
+local playback_listeners = {}
+function M.on_playback_taken(listener)
+  playback_listeners[#playback_listeners + 1] = listener
+end
+function M.playback_taken()
+  for _, listener in ipairs(playback_listeners) do
+    listener()
+  end
+end
 
 M.SEP = SEP
 M.join = join
@@ -478,6 +489,75 @@ end
 function M.project_place()
   local front, path = reaper.EnumProjects(-1, '')
   return tostring(front) .. '|' .. (path or '')
+end
+
+-- Identity by GUID, one copy for every module (#3291). Items, takes and tracks are told apart by the normalized form.
+
+-- An item's GUID, normalized.
+function M.item_guid(item)
+  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
+  return M.normalize_guid(guid)
+end
+
+-- A take's GUID, normalized.
+function M.take_guid(take)
+  local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, 'GUID', '', false)
+  return M.normalize_guid(guid)
+end
+
+-- A track's GUID, normalized.
+function M.track_guid(track)
+  return M.normalize_guid(reaper.GetTrackGUID(track))
+end
+
+-- The item of the project in front that has guid, or nil. The caller normalizes guid.
+function M.find_item(guid)
+  for index = 0, reaper.CountMediaItems(0) - 1 do
+    local item = reaper.GetMediaItem(0, index)
+    if M.item_guid(item) == guid then
+      return item
+    end
+  end
+  return nil
+end
+
+-- The muted Cuts track the app moves cut audio to (narration_range.lua, narration_replace.lua, narration_takes.lua).
+M.CUTS_KEY = 'P_EXT:' .. M.brand.identity.reaperExtPrefix .. 'cuts'
+M.CUTS_NAME = 'Cuts'
+
+-- The Cuts track and whether it carries the app's key, or a track only named for it (false), or nil.
+function M.find_cuts()
+  local named
+  for index = 0, reaper.CountTracks(0) - 1 do
+    local track = reaper.GetTrack(0, index)
+    local has_key, value = reaper.GetSetMediaTrackInfo_String(track, M.CUTS_KEY, '', false)
+    if has_key and value ~= '' then
+      return track, true
+    end
+    if not named then
+      local _, name = reaper.GetTrackName(track)
+      if name == M.CUTS_NAME then
+        named = track
+      end
+    end
+  end
+  return named, false
+end
+
+-- Makes track (nil: a new one) the Cuts track: keyed and muted.
+function M.ensure_cuts(track, keyed)
+  if not track then
+    -- At the top level, never inside a folder left open at the end of the project (M.append_track).
+    track = M.append_track()
+    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)
+  end
+  if not keyed then
+    reaper.GetSetMediaTrackInfo_String(track, M.CUTS_KEY, '1', true)
+  end
+  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then
+    reaper.SetMediaTrackInfo_Value(track, 'B_MUTE', 1)
+  end
+  return track
 end
 
 local MAX_ROWS = 64

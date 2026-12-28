@@ -56,6 +56,29 @@ describe('BookmarkRibbon', () => {
     expect(onUpdate).toHaveBeenLastCalledWith('b1', 'Roses', 'Painting scene');
   });
 
+  it('an undo while the editor is open shows the undone text and does not save it again (#4694)', async () => {
+    const { user, onUpdate, rerender } = setup();
+    const draw = (label: string) =>
+      rerender(
+        <TooltipProvider>
+          <button type="button">before</button>
+          <div className="relative">
+            <BookmarkRibbon bookmark={{ ...bookmark(), label }} lineText={lineText} top={12} onUpdate={onUpdate} onRemove={vi.fn()} />
+          </div>
+        </TooltipProvider>,
+      );
+    await user.click(ribbon(/^Bookmark:/));
+    const pop = within(await editor());
+    await user.type(pop.getByRole('textbox', { name: 'Label' }), 'Seam');
+    await user.click(pop.getByRole('textbox', { name: 'Note' }));
+    draw('Seam');
+    draw('');
+    expect((pop.getByRole('textbox', { name: 'Label' }) as HTMLInputElement).value).toBe('');
+    await user.type(pop.getByRole('textbox', { name: 'Note' }), 'a note');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(onUpdate).toHaveBeenLastCalledWith('b1', '', 'a note'));
+  });
+
   it('saves a change once when a blur is followed by a close', async () => {
     const { user, onUpdate } = setup();
     await user.click(ribbon(/^Bookmark:/));
@@ -100,7 +123,7 @@ describe('BookmarkRibbon', () => {
     expect(pop.getByText('50/60')).toBeTruthy();
   });
 
-  it('editor-deletes: the trash closes the editor and removes the bookmark without saving the draft', async () => {
+  it('editor-deletes: the trash closes the editor, keeps what was typed and then removes the bookmark', async () => {
     const { user, onUpdate, onRemove } = setup();
     await user.click(ribbon(/^Bookmark:/));
     const pop = within(await editor());
@@ -108,8 +131,10 @@ describe('BookmarkRibbon', () => {
     await user.click(pop.getByRole('button', { name: 'Delete bookmark' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onRemove).toHaveBeenCalledOnce();
-    expect(onRemove).toHaveBeenCalledWith('b1');
-    expect(onUpdate).not.toHaveBeenCalled();
+    expect(onRemove).toHaveBeenCalledWith('b1', expect.anything());
+    // Saved first, so the delete's Undo brings the typing back (#4677).
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith('b1', expect.any(String), expect.stringContaining('gone soon'));
+    expect(onUpdate.mock.invocationCallOrder[0]!).toBeLessThan(onRemove.mock.invocationCallOrder[0]!);
   });
 
   it('keyboard-and-focus: reachable by Tab, Tab stays in the editor, Escape returns focus to the ribbon', async () => {

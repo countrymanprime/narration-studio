@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
-import { ECHO_WINDOW_MS, pressIsClickThrough } from '../components/primitives/echoGuard';
+import { ECHO_WINDOW_MS, handFocusAfterPress, pressIsClickThrough } from '../components/primitives/echoGuard';
 
 /**
  * The one rule for a remove button on each row of a list (#4466): the rows move up, so the second click of a double click lands on the next
@@ -9,6 +9,7 @@ import { ECHO_WINDOW_MS, pressIsClickThrough } from '../components/primitives/ec
  *
  * Put `ref` on an element that holds the rows and the Add button, `data-row-remove` on each row's remove button (its confirm too),
  * `data-row-add` on Add (or a wrapper of it), and pass the press through `remove`. Leave `ref` off where the page places focus itself after a removal.
+ * A removal pressed with the mouse can end somewhere else (`byMouse`): where Space plays, a button must not be left holding the keyboard (#4961).
  * Nothing is drawn differently while a press is ignored. A list inside a row of another list names its own `group`, marked
  * `data-row-remove={group}`, so focus never crosses from one to the other.
  */
@@ -19,13 +20,15 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
   take: (target: HTMLElement) => void = (target) => target.focus(),
   /** Where focus goes when the last row went and the list has no Add: asked with the list. */
   fallback?: (list: HTMLElement) => HTMLElement | null,
+  /** Where focus goes after a mouse press instead, given the button that took the pressed one's place (the row above's for the last row): `null` leaves it on the page. */
+  byMouse?: (next: HTMLElement | undefined) => HTMLElement | null,
 ) {
   // JSX writes a bare `data-row-remove` as "true".
   const buttons = `[data-row-remove="${group}"]`;
   const own = useRef<T>(null);
   const ref = list ?? own;
   const removedAt = useRef(0);
-  const pressed = useRef<{ button: Element; index: number } | null>(null);
+  const pressed = useRef<{ button: Element; index: number; mouse: boolean } | null>(null);
 
   // Looked at after every draw: a removal the host does is drawn when it answers.
   useLayoutEffect(() => {
@@ -39,17 +42,24 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
       return;
     }
     const rows = list.querySelectorAll<HTMLElement>(buttons);
+    if (press.mouse && byMouse) {
+      pressed.current = null;
+      byMouse(rows[press.index] ?? rows[press.index - 1])?.focus();
+      return;
+    }
     // Add may be marked on a wrapper, where the control itself takes no attribute of ours.
     const add = list.querySelector<HTMLElement>('[data-row-add]');
-    const target =
+    const inList =
       rows[press.index] ??
       rows[press.index - 1] ??
-      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea')) ??
-      fallback?.(list);
+      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea'));
+    const target = inList ?? fallback?.(list);
     // A row's button that is off while the removal is saved cannot take focus yet: keep the press for the draw that switches it on.
     if (target?.matches(':disabled')) return;
     pressed.current = null;
-    if (target) take(target);
+    // A control outside the rows is one the narrator was not pressing: it does not take the second press of the same key.
+    if (target && !inList) handFocusAfterPress(target);
+    else if (target) take(target);
   });
 
   const remove = useCallback(
@@ -58,7 +68,7 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
       if (pressIsClickThrough() || (event.detail > 1 && pressed.current?.button === event.currentTarget)) return;
       if (event.detail === 0 && Date.now() - removedAt.current < ECHO_WINDOW_MS) return;
       const rows = [...(ref.current?.querySelectorAll(buttons) ?? [])];
-      pressed.current = { button: event.currentTarget, index: rows.indexOf(event.currentTarget) };
+      pressed.current = { button: event.currentTarget, index: rows.indexOf(event.currentTarget), mouse: event.detail > 0 };
       removedAt.current = Date.now();
       act();
     },

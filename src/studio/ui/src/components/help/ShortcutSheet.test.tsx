@@ -91,7 +91,7 @@ describe('ShortcutSheet', () => {
   const SHARED = ['Back from the project picker'];
 
   it("shows each page's own rows only on that page, for every page path the app has, and never hides a row that runs on more than one page", () => {
-    const paths = ['/', '/script', '/story-bible', '/booth', '/proof', '/editing', '/master', '/settings'];
+    const paths = ['/', '/script', '/story-bible', '/booth', '/proof', '/editing', '/master', '/pickups', '/settings'];
     for (const path of paths) {
       cleanup();
       renderSheet(vi.fn(), vi.fn(), { onPage: path });
@@ -99,6 +99,47 @@ describe('ShortcutSheet', () => {
       for (const label of SHARED) expect(screen.queryAllByText(label).length > 0, `${label} on ${path}`).toBe(path === '/');
     }
   }, 60000);
+
+  // Every page with a chapter stepper runs Alt+Up and Alt+Down, so each lists them (#4395).
+  it('lists the chapter keys on every page that runs them, and on no other', () => {
+    const chapter = commandsFor('help').filter((row) => row.id.startsWith('editing.chapter.'));
+    expect(chapter).toHaveLength(2);
+    for (const path of ['/editing', '/master', '/pickups', '/script'])
+      expect(
+        chapter.every((row) => rowShowsOn(row, path)),
+        path,
+      ).toBe(true);
+    for (const path of ['/', '/booth', '/proof', '/story-bible', '/settings'])
+      expect(
+        chapter.some((row) => rowShowsOn(row, path)),
+        path,
+      ).toBe(false);
+  });
+
+  // The Pickups list's own keys are not commands, so the sheet lists them itself (#4395).
+  it('lists the Pickups line keys on Pickups only', () => {
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/pickups' });
+    expect(screen.getByRole('heading', { name: 'On a line of the list' })).toBeTruthy();
+    const section = screen.getByRole('heading', { name: 'On a line of the list' }).parentElement!;
+    const rows = within(section)
+      .getAllByRole('listitem')
+      .map((item) => [
+        item.querySelector('span')!.textContent,
+        // Each way's own name, not the caps drawn inside it.
+        ...[...item.querySelectorAll(':scope > span:last-child > span > [role="img"]')].map((keys) => keys.getAttribute('aria-label')),
+      ]);
+    expect(rows).toEqual([
+      ['Previous or next line', '↑', '↓'],
+      ['A page of lines up or down', 'Page Up', 'Page Down'],
+      ['First or last line', 'Home', 'End'],
+      ['Include the line in the session, or leave it out', 'Space'],
+      ['Open the line in the Booth', 'Enter'],
+      ['Close what is open under the line', 'Esc'],
+    ]);
+    cleanup();
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/proof' });
+    expect(screen.queryByText('Open the line in the Booth')).toBeNull();
+  });
 
   it('shows the Booth rows only on the Booth and its companion', () => {
     for (const path of ['/', '/script', '/story-bible', '/editing', '/proof', '/master', '/delivery', '/schedule']) {
@@ -171,6 +212,11 @@ describe('ShortcutSheet', () => {
     expect(within(plain).getAllByRole('img', { name: 'Browser Back' }).length).toBeGreaterThan(0);
   });
 
+  it('says No key for a command whose key was taken away', async () => {
+    renderSheet(vi.fn(), vi.fn(), { api: overridesApi({ 'nav.back': [] }) });
+    await waitFor(() => expect(screen.getByText('Back').closest('li')!.textContent).toContain('No key'));
+  });
+
   it('sheet-draws-caps: arrows, Space and Esc are glyph caps that keep their names for a screen reader', () => {
     renderSheet();
     const wordRow = screen.getByText('Previous word').closest('li')!;
@@ -234,7 +280,7 @@ describe('ShortcutSheet', () => {
     expect(onShowAll).toHaveBeenCalledOnce();
   });
 
-  it("claims the router's dialog scope while open, so nav.back (global) no longer matches until it closes (docs/architecture/studio-shell-and-registries.md)", () => {
+  it("claims the router's dialog scope while open, and nav.back still reaches the app, which closes the sheet with it (#4771)", () => {
     function Harness({ backHandler }: { backHandler: () => void }) {
       const [open, setOpen] = useState(true);
       useCommand('nav.back', backHandler);
@@ -248,10 +294,6 @@ describe('ShortcutSheet', () => {
         </CommandRouter>
       </ApiProvider>,
     );
-    fireEvent.keyDown(document, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
-    expect(backHandler).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.keyDown(document, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
     expect(backHandler).toHaveBeenCalledOnce();
   });

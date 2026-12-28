@@ -750,3 +750,69 @@ describe('TooltipTarget mounts the library lazily', () => {
     expect(after.tagName).toBe(before.tagName);
   });
 });
+
+describe('a keyboard-only hint (TooltipTarget keyboardOnly)', () => {
+  const draw = () =>
+    render(
+      <TooltipTarget text={TEXT} keyboardOnly>
+        <button type="button">Speaker</button>
+      </TooltipTarget>,
+    );
+
+  it('opens when keyboard focus reaches the control', async () => {
+    draw();
+    await userEvent.tab();
+    expect(await screen.findByRole('tooltip')).toBeTruthy();
+  });
+
+  it('never opens under the pointer, before keyboard focus or after', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    draw();
+    const button = screen.getByRole('button', { name: 'Speaker' });
+    await user.hover(button);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await user.unhover(button);
+    await user.tab();
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    await user.hover(button);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows the keyboard words for keyboard focus, and the plain ones under the pointer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipTarget text="Flag" keyboardText="Flag (Shift+Enter)">
+        <button type="button">Ribbon</button>
+      </TooltipTarget>,
+    );
+    await user.tab();
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Flag (Shift+Enter)');
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    await user.hover(screen.getByRole('button', { name: 'Ribbon' }));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Flag');
+  });
+});
+
+describe('a context menu opening on a hinted control', () => {
+  it('closes the hint, so Escape has only the menu to close (#4797)', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <TooltipTarget text="Read to here">
+          <button type="button">flag</button>
+        </TooltipTarget>
+      </TooltipProvider>,
+    );
+    await user.tab();
+    await screen.findByRole('tooltip');
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'flag' }));
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  });
+});

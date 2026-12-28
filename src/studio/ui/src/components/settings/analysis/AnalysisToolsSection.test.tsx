@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { clearToasts, findToast, pressToastAction } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
@@ -233,8 +234,8 @@ describe('AnalysisToolsSection', () => {
     await waitFor(() => expect(gliner.getAttribute('data-status')).toBe('installed'), SLOW);
   });
 
-  // The owner's report (#2251): the sentence alone did not say which file or why. The host's step, file and cause sit behind Details,
-  // closed until asked for; a failure without one (a host that did not answer) draws no empty Details, and Dismiss clears both.
+  // The owner's report (#2251): the sentence alone did not say which file or why. The host's step, file and cause sit behind a "?",
+  // closed until asked for; a failure without one (a host that did not answer) draws none, and Dismiss clears both.
   it('a-failure-after-the-download-shows-its-step-and-file-behind-details', async () => {
     const sentence = 'The downloaded analysis tool matched the approved file but could not be unpacked or prepared, so it was not installed.';
     const detail = 'Unpacking torch-2.14.1-cp312-cp312-win_amd64.whl: it holds 12990 entries, and an archive may hold from 1 to 10000';
@@ -244,16 +245,17 @@ describe('AnalysisToolsSection', () => {
     await waitFor(() => expect(booknlp.getAttribute('data-status')).toBe('failed'), SLOW);
     await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error' })));
     expect(booknlp.querySelector('[role=alert]'), 'nothing in the row').toBeNull();
-    const details = booknlp.querySelector<HTMLDetailsElement>('[data-comp-error-detail]')!;
-    expect(details.open).toBe(false);
-    expect(within(details).getByText('Details').tagName).toBe('SUMMARY');
-    expect(details.textContent).toContain(detail);
+    const why = () => within(booknlp).queryByRole('button', { name: 'What went wrong with BookNLP (small)' });
+    expect(screen.queryByText(detail)).toBeNull();
+    fireEvent.click(why()!);
+    expect(await screen.findByText(detail)).toBeTruthy();
+    fireEvent.click(why()!);
     await download('gliner', 'GLiNER');
     const gliner = await row('gliner');
     await waitFor(() => expect(gliner.getAttribute('data-status')).toBe('failed'), SLOW);
-    expect(gliner.querySelector('[data-comp-error-detail]')).toBeNull();
+    expect(within(gliner).queryByRole('button', { name: /What went wrong/ })).toBeNull();
     fireEvent.click(within(booknlp).getByRole('button', { name: 'Dismiss' }));
-    await waitFor(() => expect(booknlp.querySelector('[data-comp-error-detail]')).toBeNull());
+    await waitFor(() => expect(why()).toBeNull());
   });
 
   it('Try again pressed the moment a failure is drawn still starts the download', async () => {
@@ -330,9 +332,20 @@ describe('AnalysisToolsSection', () => {
     const fake = createFakeTools();
     list.mockImplementation(fake.port.assetsList);
     mount({ overrides: { assetsList: list } });
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/The analysis tools could not be listed: .*registry could not be read/);
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    const toast = await findToast(/The analysis tools could not be listed: .*registry could not be read/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => pressToastAction(toast));
     expect(await row('gliner')).toBeTruthy();
+  });
+});
+
+describe('a list that cannot be read', () => {
+  it('says a Retry that fails the same way again', async () => {
+    const list = vi.fn().mockRejectedValue(new Error('The registry could not be read.'));
+    mount({ overrides: { assetsList: list } });
+    await findToast('The analysis tools could not be listed');
+    clearToasts();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await findToast('The analysis tools could not be listed');
   });
 });
