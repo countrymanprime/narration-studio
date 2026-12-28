@@ -66,7 +66,7 @@ The scratch project has three tracks ("Chapter 1", "Chapter 2", "Pickups"), `mak
 | A9c | `punch_to` | Send 42.5 with pre-roll 3; then 1.25 with pre-roll 3; then 42 while recording (Part B, B9); then a pre-roll of 11. | The edit cursor is at 39.5 and in view, playback not started; then at 0; the recording and the bad pre-roll are refused with their `ERROR` messages and the cursor does not move. No undo point. |
 | A10 | Nothing else changed | Diff the project's state chunks (every track and the master) and its markers and regions before and after each row, leaving out only what the row is meant to change: arms for A4 and A5, the selection for A11, the markers and regions for A9, "Chapter 1" for A14, and the markers for A4 (its Undo removes A1's marker). | No other track, item, marker or project setting changed. |
 | A11 | `select_track` | Select "Chapter 2" and "Pickups" by hand; send `select_track` for "Chapter 1"; then for an unknown GUID; then with no GUID. | `TRACK_SELECTED` names "Chapter 1" and only "Chapter 1" is selected; no undo point. The unknown GUID and the empty one answer `TRACK_STALE` only, and "Chapter 1" stays the only selected track. |
-| A14 | `apply_item_gain` | Send `-6` dB for the play-rate-1.5 item; then `+6` dB for it; press Undo; then `-3` dB for an unknown item. | `GAIN_ITEM` from 1.000000 to 0.501187 and `GAIN_APPLIED` 1; `D_VOL` reads back 0.501187; one undo point `<app name>: apply level-match gain`; no other item's volume changed. The `+6` multiplies back to about 1.0 (a narrator's own trim is kept, not overwritten); Undo puts back 0.501187. The unknown item answers `GAIN_STALE` `item` and `GAIN_APPLIED` 0 with no undo point. |
+| A14 | `set_item_gain` | Send `-6` dB for the play-rate-1.5 item; send the same again; press Undo; then `-3` dB for an unknown item. | `GAIN_ITEM` from 1.000000 to 0.501187 and `GAIN_APPLIED` 1; `D_VOL` reads back 0.501187; one undo point `<app name>: apply level-match gain`; no other item's volume changed. The second `-6` leaves 0.501187 (the volume is set, not added to) and makes no undo point; one Undo puts back 1.000000. The unknown item answers `GAIN_STALE` `item` and `GAIN_APPLIED` 0 with no undo point. |
 
 ## Part B: with the owner and an audio device
 
@@ -127,7 +127,7 @@ Run on 2026-10-19, REAPER 7.82/linux-x86_64, Lua 5.4, `NARRATION_CI_AUDIO_MODE=j
 | --- | --- | --- | --- | --- |
 | `regions` | `create_regions` | bounds, titles, colour and numbers; one Undo removes them; kept across save and reload; update keeps number and colour; a doubled title is left alone | 3 of 3 passed | A9 |
 | `fx_chains` | `list_fx_chains`, `apply_fx_chain` | listing, track and master, one undo step each; unlisted names, `../`, a drive path and a stale track refused | 2 of 2 passed, after a fix: REAPER 7.82/Linux answers -1 for a chain's full path, so the bridge now loads it by the listed name | A7, A8 |
-| `item_gain` | `apply_item_gain` | `D_VOL` -6 dB then +6 dB, one undo step, stale item, the level measured in a render (-6.00 dB) | 1 of 1 passed | A14 |
+| `item_gain` | `apply_item_gain` (before #4988; `set_item_gain` not yet run) | `D_VOL` -6 dB then +6 dB, one undo step, stale item, the level measured in a render (-6.00 dB) | 1 of 1 passed | A14 |
 | `render_with_fx` | `master_chain_read`, `render_with_fx` | the master's -12 dB chain listed and heard in two rendered region files (-12.04 dB); an approval works once; four refusals write no file | 2 of 2 passed | none listed; see the capability's own section |
 | `track_state` | `chapter_track_state`, `project_state` | transport, saved path, items and sources, change count; a never-saved project | 2 of 2 passed | A1, A2 (A3 is in the playback group) |
 | `track_select` | `select_track` | only the named track selected, no undo point, a stale GUID | 1 of 1 passed | A11 |
@@ -193,7 +193,7 @@ A command passes when every row that names it passes and the report is recorded.
 | `regions` | `create_regions` | A9 |
 | `takes` | `set_active_take`, `hide_takes`, `split_take` | A6, C1, C12 |
 | `fx_chains` | `list_fx_chains`, `apply_fx_chain` | A7, A8 |
-| `item_gain` | `apply_item_gain` | A14 |
+| `item_gain` | `set_item_gain` | A14 |
 | `cut_range` | `delete_range` | C3 |
 | `fx_range` | `apply_fx_range`, `remove_fx_range`, `choose_range_fx`, `range_fx_chosen` | C4, C5, C16b |
 | `stack_takes` | `stack_takes`, `unstack_takes` | C6, C7 |

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CleanupAction } from './CleanupAction';
@@ -73,6 +73,48 @@ describe('CleanupAction', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
+  it('says the levels could not be read, with a Retry that reads again', async () => {
+    const user = userEvent.setup();
+    const { api, notify } = renderAction({ daw: {} });
+    const preview = vi.spyOn(api, 'levelMatchPreview').mockRejectedValueOnce(new Error('REAPER did not answer.'));
+    const match = await screen.findByRole('button', { name: 'Match levels…' });
+    await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
+    await user.click(match);
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    const [text, tone, retry] = notify.mock.calls[0]!;
+    expect(text).toBe('The levels could not be read: REAPER did not answer.');
+    expect(tone).toBe('error');
+    act(() => retry.onAction());
+    expect(await screen.findByRole('alertdialog', { name: 'Match levels' })).toBeTruthy();
+    expect(preview).toHaveBeenCalledTimes(2);
+  });
+
+  // #4988: what could not be judged is said as information, never as an error and never as "already level".
+  it.each([
+    [{ unchecked: 2 }, 'No level was changed: 2 items could not be checked. Save the project in REAPER and try again.'],
+    [{ unchecked: 1, silent: 1 }, 'No level was changed: 2 items could not be checked. Save the project in REAPER and try again.'],
+    [{ silent: 1 }, 'No level was changed. 1 item is turned all the way down and was left as it is.'],
+    [{ silent: 2 }, 'No level was changed. 2 items are turned all the way down and were left as they are.'],
+  ])('with nothing to change and %o not judged, says so', async (counts, sentence) => {
+    const user = userEvent.setup();
+    const { api, notify } = renderAction({ daw: {} });
+    vi.spyOn(api, 'levelMatchPreview').mockResolvedValue({ candidates: [], ...counts });
+    const match = await screen.findByRole('button', { name: 'Match levels…' });
+    await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
+    await user.click(match);
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(sentence, 'info'));
+  });
+
+  it('says in the question how many more items are left as they are', async () => {
+    const user = userEvent.setup();
+    const { api } = renderAction({ daw: {} });
+    vi.spyOn(api, 'levelMatchPreview').mockResolvedValue({ candidates: [{ itemGuid: 'a', deltaDb: 1 }], unchecked: 1, silent: 1 });
+    const match = await screen.findByRole('button', { name: 'Match levels…' });
+    await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
+    await user.click(match);
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('2 more items could not be checked and are left as they are.');
+  });
+
   it('previews then matches the linked track’s item levels', async () => {
     const user = userEvent.setup();
     const { notify } = renderAction({ daw: {} });
@@ -83,6 +125,7 @@ describe('CleanupAction', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Match levels' });
     // R3PR1-22, XPR1-29: one item "differs", and no unit is left alone on a line.
     expect(dialog.textContent).toMatch(/1 item on this chapter's linked track differs from -20\u00a0dBFS RMS by more than 2\u00a0dB\./);
+    expect(dialog.textContent).toContain('A volume you set on it by hand is replaced.');
 
     await user.click(screen.getByRole('button', { name: 'Match' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Matched levels on 1 item\./), 'info'));

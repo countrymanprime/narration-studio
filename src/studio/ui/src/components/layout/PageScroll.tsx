@@ -36,35 +36,37 @@ function holdAt(scroller: HTMLElement, place: number): () => void {
 /**
  * Where the shell's scroller stands after a move (#4273): a page reached by navigation or a link opens at its top, Back and Forward return to
  * where the narrator was, and a move within a page (a chapter, a section of Settings) leaves it alone. Placed first in the scroller, so it runs
- * before anything on the new page scrolls to a line, a section or a chapter of its own.
+ * before anything on the new page scrolls to a line, a section or a chapter of its own. `places` is kept by the caller, above the Booth, which
+ * draws without this scroller (#4946).
  */
-export function PageScroll({ page, entry }: { page: string; entry?: HistoryEntry }) {
+export function PageScroll({ page, entry, places }: { page: string; entry?: HistoryEntry; places: Map<string, number> }) {
   const mark = useRef<HTMLSpanElement>(null);
-  const places = useRef(new Map<string, number>());
   const key = entry?.key ?? page;
-  const shown = useRef({ page, key });
+  // Null until the first effect: a scroller drawn anew (the shell back after the Booth) has a place to put back too.
+  const shown = useRef<{ page: string; key: string } | null>(null);
 
   useLayoutEffect(() => {
     const scroller = mark.current?.parentElement;
     if (!scroller) return;
-    const note = () => places.current.set(shown.current.key, scroller.scrollTop);
-    note();
+    const note = () => {
+      if (shown.current) places.set(shown.current.key, scroller.scrollTop);
+    };
     scroller.addEventListener('scroll', note, { passive: true });
     return () => scroller.removeEventListener('scroll', note);
-  }, []);
+  }, [places]);
 
   useLayoutEffect(() => {
     const before = shown.current;
-    if (before.page === page && before.key === key) return;
+    if (before?.page === page && before.key === key) return;
     shown.current = { page, key };
     const scroller = mark.current?.parentElement;
     if (!scroller) return;
-    const place = entry?.popped ? places.current.get(key) : undefined;
+    const place = entry?.popped ? places.get(key) : undefined;
     if (place !== undefined) return holdAt(scroller, place);
-    if (before.page !== page) scroller.scrollTop = 0;
+    if (before && before.page !== page) scroller.scrollTop = 0;
     // Where an entry stands before anything scrolls: a chapter stepped to is left at the place carried into it.
-    places.current.set(key, scroller.scrollTop);
-  }, [page, key, entry?.popped]);
+    places.set(key, scroller.scrollTop);
+  }, [page, key, entry?.popped, places]);
 
   return <span ref={mark} hidden />;
 }
