@@ -1,3 +1,6 @@
+import { nameFor, tooltipWithKey } from '../../icons.catalog';
+import { commandKey } from '../../input/commandKey';
+import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -179,6 +182,8 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   useCommand('reading.toggle', () => {
     if (!playOff) onPlayPause();
   });
+  const playKey = commandKey(useUserKeymap(), 'reading.toggle');
+  const playKeys = playKey.keys;
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -224,8 +229,18 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           <Toolbar label="Companion commands">
             <ToolbarButton
               disabled={Boolean(playOff)}
-              // An icon with a tooltip that names the action and its key (rule 1); the catalogue's Play and Pause carry Space.
-              render={<IconButton action={listening ? 'pause' : 'play'} aria-pressed={listening} onClick={onPlayPause} disabledReason={playOff} size="sm" />}
+              // An icon with a tooltip that names the action and its key (rule 1). The key is this window's own, Record or stop, not Editing's Play.
+              render={
+                <IconButton
+                  action={listening ? 'pause' : 'play'}
+                  hint={tooltipWithKey(nameFor(listening ? 'pause' : 'play'), playKey.label)}
+                  aria-keyshortcuts={playKey.aria}
+                  aria-pressed={listening}
+                  onClick={onPlayPause}
+                  disabledReason={playOff}
+                  size="sm"
+                />
+              }
             />
             <ToolbarButton
               render={
@@ -281,10 +296,14 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           {/* Mock 07's two columns of key cap and action, one key per row with the caps right-aligned (XBO-17). Only the keys this window
               really answers: the mock's F9-F12 work from inside REAPER, which needs a global hotkey the app does not have, so they are not listed. */}
           <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-1.5">
-            <dt className="flex justify-end">
-              <Kbd keys={['Space']} />
-            </dt>
-            <dd>Play or pause</dd>
+            {playKeys.length > 0 && (
+              <>
+                <dt className="flex justify-end">
+                  <Kbd keys={playKeys} />
+                </dt>
+                <dd>Play or pause</dd>
+              </>
+            )}
             <dt className="flex justify-end gap-1">
               <Kbd keys={['Esc']} />
               <Kbd keys={['Esc']} />

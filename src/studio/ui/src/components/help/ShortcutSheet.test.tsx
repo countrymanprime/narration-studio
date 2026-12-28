@@ -212,6 +212,11 @@ describe('ShortcutSheet', () => {
     expect(within(plain).getAllByRole('img', { name: 'Browser Back' }).length).toBeGreaterThan(0);
   });
 
+  it('says No key for a command whose key was taken away', async () => {
+    renderSheet(vi.fn(), vi.fn(), { api: overridesApi({ 'nav.back': [] }) });
+    await waitFor(() => expect(screen.getByText('Back').closest('li')!.textContent).toContain('No key'));
+  });
+
   it('sheet-draws-caps: arrows, Space and Esc are glyph caps that keep their names for a screen reader', () => {
     renderSheet();
     const wordRow = screen.getByText('Previous word').closest('li')!;

@@ -6,6 +6,7 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
+import { commandKey } from '../../../input/commandKey';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
@@ -372,8 +373,8 @@ export function EditingBody(props: EditingBodyProps) {
   // The word menu: play and copy, marks, takes.
   useEditingWordMenu(playback.playFrom);
   useMarkMenuSections(chapterId);
-  const latest = useRef({ lines, gate, keep, setLineOpen });
-  latest.current = { lines, gate, keep, setLineOpen };
+  const latest = useRef({ lines, gate, keep, setLineOpen, keymap });
+  latest.current = { lines, gate, keep, setLineOpen, keymap };
   useEffect(
     () =>
       registerTakesMenuSection({
@@ -381,6 +382,7 @@ export function EditingBody(props: EditingBodyProps) {
         show: (line) => latest.current.setLineOpen(line.id, true),
         keep: (line, take) => void latest.current.keep.keep(line, take),
         gate: () => latest.current.gate,
+        keymap: () => latest.current.keymap,
       }),
     [],
   );
@@ -412,7 +414,7 @@ export function EditingBody(props: EditingBodyProps) {
             <SelectionActionButton
               icon="showTakes"
               label="Takes of this line"
-              hint="Takes of this line (T)"
+              command="editing.takes.next"
               onClick={() => latest.current.setLineOpen(line.id, true)}
             />
           );
@@ -543,11 +545,13 @@ export function EditingBody(props: EditingBodyProps) {
   };
   const cursorItem = state.cursor ? doc.items[doc.index.get(state.cursor) ?? -1] : undefined;
   const cursorOnFlag = cursorItem !== undefined && flagged(doc).some((x) => x.key === cursorItem.key);
+  // The takes key the Enter hint names: the next take's, or the previous take's while that is all there is.
+  const takesKey = commandKey(keymap, 'editing.takes.next').label || commandKey(keymap, 'editing.takes.prev').label;
   const hints = editingKeyHints(
     keymap,
     editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused' ? cut.plan.reason : null).map((h) => {
       if (h.id === 'editing.strip' && !stripFits) return { ...h, label: 'Timeline drawer' };
-      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag }) };
+      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag, takesKey }) };
       return h;
     }),
   );

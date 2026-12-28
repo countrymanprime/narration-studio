@@ -1,7 +1,8 @@
 import { PendingSpinner } from './PendingSpinner';
 import { ignoreKeyRepeat } from './keyRepeat';
 import type { ComponentPropsWithRef } from 'react';
-import { nameFor, tooltipFor, CATALOG, type CatalogRow, type IconName } from '../../icons.catalog';
+import { nameFor, tooltipWithKey, CATALOG, type CatalogRow, type IconName } from '../../icons.catalog';
+import { useCommandKey } from '../../input/commandKey';
 import { Icon } from './Icon';
 import { TooltipTarget } from './Tooltip';
 import { useEchoGuard } from './echoGuard';
@@ -90,13 +91,15 @@ export function IconButton({
   ...rest
 }: Props) {
   const echo = useEchoGuard(replacesPressed);
+  // The key of the action's own command, as it is now; a button with its own `label` names none.
+  const key = useCommandKey(label === undefined && action !== undefined ? (CATALOG[action] as CatalogRow).command : undefined);
   const gated = pending || Boolean(disabledReason);
   const name = label ?? (action === undefined ? undefined : nameFor(action));
   const button = (
     <button
       type={type}
       aria-label={name}
-      aria-keyshortcuts={label === undefined && action !== undefined ? CATALOG[action].shortcut : undefined}
+      aria-keyshortcuts={key.aria}
       aria-busy={pending || undefined}
       aria-disabled={gated || undefined}
       // The reason a button is off is its description for assistive technology, as the hint is for the pointer.
@@ -140,7 +143,10 @@ export function IconButton({
   return action === undefined ? (
     button
   ) : (
-    <TooltipTarget text={disabledReason || (hint ?? label ?? tooltipFor(action))} keyboardText={disabledReason ? undefined : keyboardHint}>
+    <TooltipTarget
+      text={disabledReason || (hint ?? label ?? tooltipWithKey(nameFor(action), key.label))}
+      keyboardText={disabledReason ? undefined : keyboardHint}
+    >
       {button}
     </TooltipTarget>
   );

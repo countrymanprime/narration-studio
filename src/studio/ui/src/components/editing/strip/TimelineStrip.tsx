@@ -1,7 +1,8 @@
+import { useCommandKey } from '../../../input/commandKey';
+import { tooltipWithKey } from '../../../icons.catalog';
 import { useMemo } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { IconButton } from '../../primitives/IconButton';
-import { TooltipTarget } from '../../primitives/Tooltip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useEditingPage } from '../script/EditingPageState';
 import { activePid } from '../ribbon/ribbonLayout';
@@ -13,18 +14,18 @@ const mono = "font-['IBM_Plex_Mono',ui-monospace,monospace]";
 const pct = (t: number, t0: number, t1: number): string => `${(((t - t0) / (t1 - t0)) * 100).toFixed(2)}%`;
 /** The header button that shows and hides the strip. The page offers it from a 1360 px window (`useStripFits`), as the mock does. */
 export function StripToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const stripKey = useCommandKey('editing.strip');
   return (
-    <TooltipTarget text="Timeline strip (S)">
-      <IconButton
-        action="timelineStrip"
-        label="Timeline"
-        id="striptoggle"
-        aria-pressed={open}
-        aria-keyshortcuts="S"
-        onClick={onToggle}
-        className={open ? 'border-[var(--accent)] text-[var(--accent)]' : ''}
-      />
-    </TooltipTarget>
+    <IconButton
+      action="timelineStrip"
+      label="Timeline"
+      id="striptoggle"
+      aria-pressed={open}
+      hint={tooltipWithKey('Timeline strip', stripKey.label)}
+      aria-keyshortcuts={stripKey.aria}
+      onClick={onToggle}
+      className={open ? 'border-[var(--accent)] text-[var(--accent)]' : ''}
+    />
   );
 }
 

@@ -1,10 +1,14 @@
 import { askFocus } from '../../hooks/focusIsLost';
 
 const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
+/** A part of a card whose controls all act (a second Enter would): it takes the keyboard itself. */
+const RESTS = '[data-after-retry][tabindex]';
 const usable = (scope: ParentNode): HTMLElement[] =>
-  [...scope.querySelectorAll<HTMLElement>(CONTROLS)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(':disabled, [aria-disabled="true"]') && !el.closest('[inert]'),
-  );
+  scope instanceof HTMLElement && scope.matches(RESTS)
+    ? [scope]
+    : [...scope.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+        (el) => el.tabIndex >= 0 && !el.matches(':disabled, [aria-disabled="true"]') && !el.closest('[inert]'),
+      );
 
 /**
  * A `ref` for a Retry that goes once its read answers. If it still has focus then, focus moves to the first control that came in beside its

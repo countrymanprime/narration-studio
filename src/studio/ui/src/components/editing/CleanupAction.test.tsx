@@ -46,6 +46,33 @@ describe('CleanupAction', () => {
     expect(screen.queryByRole('button', { name: /Trim silence/ })).toBeNull();
   });
 
+  // #4972: the panel is drawn anew when it is opened again, and must still know the first match has not answered.
+  it('does not send a second match from a panel drawn while the first is still out', async () => {
+    const user = userEvent.setup();
+    const api = createMockApi({}, {});
+    let answer: () => void = () => {};
+    const apply = vi.spyOn(api, 'levelMatchApply').mockImplementation(() => new Promise((resolve) => (answer = () => resolve({ changed: [], stale: [] }))));
+    const action = (
+      <ApiProvider api={api}>
+        <CleanupAction chapterId={chapterId} notify={vi.fn()} />
+      </ApiProvider>
+    );
+    render(action);
+    await user.click(await screen.findByRole('button', { name: 'Match levels…' }));
+    await user.click(await screen.findByRole('button', { name: 'Match' }));
+    cleanup();
+    render(action);
+    await user.click(await screen.findByRole('button', { name: 'Match levels…' }));
+    const again = await screen.findByRole('button', { name: 'Match' });
+    expect(again.getAttribute('aria-disabled')).toBe('true');
+    await user.click(again);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status').textContent).toBe('This chapter’s levels are still being matched.');
+    answer();
+    // Its figures were read before that run, so it is asked afresh.
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
   it('says the levels could not be read, with a Retry that reads again', async () => {
     const user = userEvent.setup();
     const { api, notify } = renderAction({ daw: {} });

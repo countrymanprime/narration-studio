@@ -1,3 +1,4 @@
+import { useUserKeymap } from '../../../input/useUserKeymap';
 import {
   type RefObject,
   useEffect,
@@ -321,6 +322,7 @@ export function PickupsTable({
   /** Set to answer the chapter of the line the narrator is on, for a step from every chapter (#4395). */
   chapterInSight?: RefObject<(() => string | undefined) | null>;
 }) {
+  const keymap = useUserKeymap();
   const overlay = useOverlay();
   const body = useRef<HTMLDivElement>(null);
   const region = useRef<HTMLElement>(null);
@@ -628,7 +630,14 @@ export function PickupsTable({
       <div data-pickup-title="" className={`${PANEL_HEADER_CLASS} ${STUCK_TITLE}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <Heading title="Pickups" />
-          <ChapterStepper chapters={[...chapters]} value={scope} allowAll stepKeys={['Alt+↑', 'Alt+↓']} onChange={onScope} onStep={onStep} />
+          <ChapterStepper
+            chapters={[...chapters]}
+            value={scope}
+            allowAll
+            stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
+            onChange={onScope}
+            onStep={onStep}
+          />
         </div>
         {/* One group at the right edge: in a narrow card it wraps under the title as a whole, at the right, not under the title's start (XPK-8). */}
         <div className="ml-auto flex items-center gap-2">

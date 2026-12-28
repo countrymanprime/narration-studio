@@ -540,7 +540,7 @@ describe('Delete words and audio', () => {
     await flush();
     await select('p-1:0', 'p-1:1');
     const sentence = DAW_SETUPS['reaper-off'].capabilities.cut_range!.message!;
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${sentence}`);
+    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${sentence}`);
     act(() => cut.remove());
     expect(toast).toHaveBeenLastCalledWith(sentence, { tone: 'error' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -563,7 +563,7 @@ describe('Delete words and audio', () => {
     mount();
     await flush();
     await select('p-1:2', 'p-1:2');
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${NO_AUDIO}`);
+    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${NO_AUDIO}`);
     await select('p-1:3', 'p-1:4');
     act(() => cut.remove());
     await waitFor(() => expect(dialogText('data-cut-low')).toBe('Includes 1 low-confidence word: “tired”.'));
@@ -624,7 +624,7 @@ describe('Delete words and audio', () => {
     await flush();
     const um = doc.items.find((i) => i.kind === 'x')!.key;
     await select(um, um);
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${ONLY_SAID}`);
+    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${ONLY_SAID}`);
   });
 
   // Issue 2074: a word only said, at the edge of a selection, has no token, so the DAW cut the script words alone while the dialog promised

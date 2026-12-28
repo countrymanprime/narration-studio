@@ -1,3 +1,4 @@
+import { useCommandKey } from '../../input/commandKey';
 import { useEffect, useId, useRef } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
@@ -37,6 +38,7 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
   const overlay = useOverlay();
   const rows = useJournalEntries(journal);
   const listId = useId();
+  const { keys: undoKeys } = useCommandKey('undo.last');
 
   // When the last row was removed. The next row then slides under the pointer and takes the focus, so the second half of a double press
   // would act on a change nobody aimed at: for a moment the rows' buttons take no press.
@@ -133,11 +135,15 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
         {pressFocused ? (
           <>
             <KeyChord keys={pressFocused} />
-            presses the focused button ·
+            {undoKeys.length > 0 ? 'presses the focused button ·' : 'presses the focused button'}
           </>
         ) : null}
-        <KeyChord keys={['Ctrl', 'Z']} />
-        undoes the newest change
+        {undoKeys.length > 0 ? (
+          <>
+            <KeyChord keys={undoKeys} />
+            undoes the newest change
+          </>
+        ) : null}
       </p>
     </div>
   );

@@ -191,7 +191,6 @@ const APP_DEFINED: Record<string, string> = {
   'components/proof/ProofPage.tsx: noteRow(next).resolution.label': 'the label of a resolution kind the app defines ("Fine as read")',
   'components/proof/CompareRun.tsx: modelLabel(value)': 'the name of a model the app ships',
   'components/master/MasteringChain.tsx: row.label': 'the label of a mastering step the app defines',
-  'components/editing/bar/SelectionActionButton.tsx: hint ?? label': 'the label of a button, in a tooltip',
   'components/storybible/usePreviewAudio.ts: error.name': 'the name of a browser error kind (AbortError)',
   'components/settings/models/AssetsStore.tsx: name': 'the name of a model the app ships',
   'components/storybible/GuideDetail.tsx: capitalize(stuck.label)':

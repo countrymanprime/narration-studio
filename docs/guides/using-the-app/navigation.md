@@ -81,7 +81,9 @@ recent project there switches to it. While the app is still writing to the open 
 A question that asks before it acts (a delete, a clear, a reset) is busy while the app does it. If the app has not answered after
 10 seconds, **Cancel** reads **Close** and works again, as do the close button and Escape, and the question says "This is taking
 longer than it should. You can close this; it may still finish." Closing it stops nothing: what the app then answers is still shown or said. The **Unsaved changes** question is the
-exception: it has its own 15-second limit, described above. A manuscript offered by the app that you close this way is not imported.
+exception: it has its own 15-second limit, described above. A manuscript offered by the app that you close this way is not imported. If you ask again for an entry or
+delivery profile delete, a clear of the project's data or a level match that has not answered yet, even after leaving its page, the
+question says it is still running and will not send it twice.
 
 Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
 the chapter of a running reading session first. Otherwise every chapter page reopens on that project's last chapter, the one you last chose
@@ -256,6 +258,9 @@ first and its folder under it, and pressing the row reads that file. Backup copi
 project.
 
 ![The audio engine panel asking which of two REAPER project files to use](../../images/ui/engine-panel-rpp-picker.webp)
+
+If the project folder cannot be read, the card says "The project file was not read.", a message says why, and **Read the project again** stays beside the
+heading until the read works. An Audacity project's card says "Tracks not read" and keeps the same button until they are.
 
 If the folder has no `.rpp` file at all, the panel says so. Save the REAPER project into the project folder
 and open the panel again.
@@ -441,7 +446,7 @@ With Voice folders, Chapter links' last column is **Folder**: a chapter links to
 
 ![A chapter's folder picker: the Chapter 1 folder can be chosen, its voice tracks can't](../../images/ui/engine-panel-voices-folder-picker.webp)
 
-![Chapter links after Create a folder for this chapter: the chapter linked to its new folder with its Narrator and Extras voices, and a message naming the folder and its Narrator track](../../images/ui/engine-panel-chapter-folder-created.webp)
+![Chapter links after Create a folder for this chapter: the chapter linked to its new folder with its Narrator and Extras voices, and a message saying the folder was made](../../images/ui/engine-panel-chapter-folder-created.webp)
 
 The **Voices** card, below Chapter links, lists the folder's tracks for the chapter picked in its header, in REAPER's order. The first
 track named **Narrator** gets number-pad key 0 and the others 1 to 9; a track past the ninth gets no key. Each row shows the characters
@@ -462,6 +467,10 @@ first button adds a track in REAPER for each (and a **Narrator** track if the fo
 was. Its second button puts all of them on a track the folder already has: pick the track from the list. To move only one character, use the
 pencil on a voice's row. A message says what was done, and both buttons are off, with the reason on hover, during a take or when REAPER is
 not answering. Save the project in REAPER to keep new tracks.
+
+If the chapter's speakers or the Story Bible's characters cannot be read, a message says why and that last row reads **No track**, "Could not be read", with
+**Read again what could not be read** beside it until they are read. The same row holds that button when the project's saved voice setup cannot be read. While the characters or the setup are unread, a track that needs them says "Not read" and
+its edit button is off (with the setup unread, so is its **Voice** switch).
 
 ![The Voices card for a Voice folders project: Chapter 1's tracks with their keys and characters](../../images/ui/engine-panel-voices.webp)
 
@@ -535,7 +544,8 @@ saved project file: "10:42, from the saved Alice.rpp"; for an Audacity project, 
 Book One.aup3 in Audacity", or "from the open Audacity project" when none is linked), **Links** (how many chapters it linked on its own and
 how many you linked: "8 chapters linked automatically, 1 by you"), **Background checks** while they are waiting
 ("Waiting: REAPER is recording.", or Audacity for an Audacity project), and **Not chapters** (below). The toggle icon (**Turn off**), beside the heading, stops it (chapter
-links you already made are kept); while it is off the same place has **Turn on**, drawn as the switch's other position, which asks again. Its own Needs you list
+links you already made are kept); while it is off the same place has **Turn on**, drawn as the switch's other position, which asks again. If what sync found cannot be read, a message says why, **Read what chapter sync found again**
+stays beside the toggle until it is read, and **Needs you** says "Could not be read" (or the last list stays). Its own Needs you list
 says why each chapter wasn't linked ("Two tracks match: … A chapter is checked from one track.", or
 "Closest track … is not a confident match, so it was not linked on its own.") and lets you pick the
 right track from every track of the project (the sync's own suggestion first, and a track another chapter holds says so, “Click Track (linked to Chapter 2: The Pool of Tears)”) and press **Link**, the same link Chapter links below records; if another chapter held that track, the message names it and says it is now unlinked. A track sync doesn't
