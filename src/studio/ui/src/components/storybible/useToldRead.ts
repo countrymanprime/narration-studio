@@ -21,15 +21,17 @@ let failures = 0;
 
 /**
  * A read of the host that stays `unread` from a failure until it works, so the page keeps a Retry once the message has gone (#3850). `what` begins the
- * message (`useReadsMessage`), `ask` reads, `show` takes the newest answer.
+ * message (`useReadsMessage`), `ask` reads, `show` takes the newest answer. `of` is what the read is about, on a page that outlives it (a project switch):
+ * once it changes, what was read or failed for the old one is neither shown nor said.
  */
-export function useToldRead<T>({ what, ask, show }: { what: string; ask: () => Promise<T>; show: (answer: T) => void }): {
+export function useToldRead<T>({ what, ask, show, of = '' }: { what: string; ask: () => Promise<T>; show: (answer: T) => void; of?: string }): {
   read: () => Promise<void>;
   again: ReadAgain;
 } {
-  const latest = useRef({ ask, show });
-  latest.current = { ask, show };
-  const [failure, setFailure] = useState<ReadAgain['failure']>();
+  const latest = useRef({ ask, show, of });
+  latest.current = { ask, show, of };
+  const [failed, setFailed] = useState<{ of: string } & NonNullable<ReadAgain['failure']>>();
+  const failure = failed?.of === of ? failed : undefined;
   const [order] = useState(answerOrder);
   const alive = useRef(true);
   useEffect(() => {
@@ -42,18 +44,23 @@ export function useToldRead<T>({ what, ask, show }: { what: string; ask: () => P
   const read = useCallback(async () => {
     const mine = ++started.current;
     const answer = order();
+    const asked = latest.current.of;
     let take: () => void;
     try {
       const value = await latest.current.ask();
       take = () => {
         latest.current.show(value);
-        setFailure(undefined);
+        setFailed(undefined);
       };
     } catch (error) {
       const why = readableFailure(error, 'The host gave no reason.');
-      take = () => setFailure((was) => (was?.why === why ? was : { why, at: was?.at ?? ++failures }));
+      take = () =>
+        setFailed((last) => {
+          const was = last?.of === asked ? last : undefined;
+          return was?.why === why ? was : { of: asked, why, at: was?.at ?? ++failures };
+        });
     }
-    if (!alive.current || !answer.show()) return;
+    if (!alive.current || asked !== latest.current.of || !answer.show()) return;
     take();
     const done = waiting.current.filter((retry) => retry.read <= mine);
     waiting.current = waiting.current.filter((retry) => retry.read > mine);
