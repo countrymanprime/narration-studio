@@ -1,12 +1,11 @@
-import { faChevronDown } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useId, useState } from 'react';
 import { NARRATION_PICK } from '../../api/contracts/storyBible';
-import { useApi } from '../../api/ApiContext';
+import { usePort } from '../../ports/usePort';
 import type { GuideDialogueCue, GuideEntity, GuideType, ManuscriptParagraph } from '../../types';
 import { cueValueOf, SpeakerPickList, type SpeakerChoice } from '../booth/reading/SpeakerPickList';
 import { cueIsConfirmed, cueSuggestionReason, suggestionReasonLine } from '../manuscript/dialogueCues.selectors';
 import { Button } from '../primitives/Button';
+import { Icon } from '../primitives/Icon';
 import { Popover } from '../primitives/Popover';
 import { scriptSpeakers } from '../script/page/tools/speaker/scriptSpeakers';
 
@@ -35,7 +34,7 @@ export function CueSpeakerPicker({
   busy: boolean;
   onPick: (value: string) => void;
 }) {
-  const api = useApi();
+  const manuscript = usePort('manuscript');
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [paragraphs, setParagraphs] = useState<ManuscriptParagraph[]>([]);
@@ -43,14 +42,14 @@ export function CueSpeakerPicker({
   useEffect(() => {
     if (!open) return;
     let current = true;
-    api.manuscriptParagraphs(cue.chapterId).then(
+    manuscript.manuscriptParagraphs(cue.chapterId).then(
       (next) => current && setParagraphs(next),
       () => undefined,
     );
     return () => {
       current = false;
     };
-  }, [api, cue.chapterId, open]);
+  }, [manuscript, cue.chapterId, open]);
 
   const speakers = scriptSpeakers(entities, types, cues, paragraphs, cue.chapterId);
   const entry = entities.find((row) => row.id === value);
@@ -75,7 +74,7 @@ export function CueSpeakerPicker({
       trigger={
         <Button size="sm" variant="secondary" disabled={busy} aria-label={`Speaker for “${cue.quote_text}”: ${name}`}>
           {name}
-          <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
+          <Icon name="openMenu" />
         </Button>
       }
     >
