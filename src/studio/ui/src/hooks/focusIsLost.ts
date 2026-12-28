@@ -51,7 +51,8 @@ const CLOSING_LAYERS = '[data-popover-popup], [role="menu"], [data-toast-region]
 /** An ask nothing cancels ends by itself: longer than any host answer is waited for. */
 const ASK_ENDS_MS = 60_000;
 
-const onNothing = (): boolean => focusIsLost() || document.activeElement?.tagName === 'MAIN';
+/** Whether the keyboard is on nothing in particular: the page, or its main area. */
+export const onNothing = (): boolean => focusIsLost() || document.activeElement?.tagName === 'MAIN';
 
 /**
  * Asks for a focus to be given later (#4685). The narrator moving on ends it: a pointer press, or a key pressed on something. The repeats of a held

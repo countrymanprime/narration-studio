@@ -50,7 +50,7 @@ keep going while held, and take every quick click (the chapter arrows move one c
 menu, or the button went away or now says something else (**Mark recorded** turning into **Mark open again**). The second click
 then does nothing, and a separate click a moment later works as usual.
 
-A mouse press on a button, link, tab, switch or tick box that you drag off before letting go does nothing, and the keyboard goes back to where it was, a text box with its cursor included. A waveform arrow, which scrolls while held, keeps it.
+A mouse press on a button, link, tab, switch or tick box that you drag off before letting go does nothing, and the keyboard goes back to where it was, a text box with its cursor included. On **Editing** and **Proof**, where **Space** plays, a click with the mouse on one of the page's buttons does the same: the keyboard goes back to the text, waveform, list or box it was in, and otherwise to the page, so **Space** plays instead of pressing the button again. A button that opens a menu, a dialog or the drawer keeps it, and so does one you press with **Enter**. **Tab** goes on from the button you clicked. One exception on Proof: a click that ends your typing in a note, **Save the note** or **Discard edit**, leaves the keyboard beside that note, on **Edit this note**.
 
 ## Skipping the sidebar and changing page
 
