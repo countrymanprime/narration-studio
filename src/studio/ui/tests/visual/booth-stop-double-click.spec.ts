@@ -1,6 +1,6 @@
 // A stopped take never restarts by a double click on Stop (#3633): Stop and Record are one button, so the second click lands on the Record that takes Stop's
 // place. Judged by the host calls and the DAW's state, with the exact sequence the owner's report gave (`?mockCallLog=1` records every host call).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { pastStartGuard, slowPageClock } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
@@ -13,6 +13,35 @@ const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const takeCalls = (page: Page) =>
   page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name).filter((name) => /^readAloudRecord(Start|Stop)$/.test(name)));
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
+
+// A double press is told by when its presses were made (#5027). A test that waits after the first press counts from when the page had handled it, which on a slow
+// runner is over the double-press interval (#5031): a finger or a pedal does not wait for the page. So each press carries its own time.
+type Press = (cdp: CDPSession, at: number) => Promise<void>;
+const key =
+  (name: 'Space' | 'Enter'): Press =>
+  async (cdp, at) => {
+    const shared = { code: name, key: name === 'Space' ? ' ' : 'Enter', windowsVirtualKeyCode: name === 'Space' ? 32 : 13 };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...shared, text: name === 'Space' ? ' ' : '\r', timestamp: at / 1000 });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...shared, timestamp: (at + 10) / 1000 });
+  };
+const tap =
+  (x: number, y: number): Press =>
+  async (cdp, at) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp: at / 1000 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: (at + 10) / 1000 });
+  };
+/** Makes `count` presses `gap` ms apart by their own event times, however long the page takes over each. */
+async function pressedApart(page: Page, press: Press, gap: number, count = 2): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const first = Date.now();
+  for (let i = 0; i < count; i += 1) {
+    const at = first + i * gap;
+    // Never sent before the time it says it was made.
+    await new Promise((done) => setTimeout(done, Math.max(0, at + 20 - Date.now())));
+    await press(cdp, at);
+  }
+  await cdp.detach();
+}
 
 async function takeRunning(page: Page): Promise<void> {
   await page.goto('/?mockCallLog=1');
@@ -38,9 +67,7 @@ test('a double click on Stop stops the take once and does not start another', as
 test('Enter pressed three times on Stop stops the take once and does not start another', async ({ page }) => {
   await takeRunning(page);
   await stop(page).focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
+  await pressedApart(page, key('Enter'), 100, 3);
   await page.waitForTimeout(1500);
   expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
   expect(await dawRecording(page)).toBe(false);
@@ -82,9 +109,7 @@ test("Space twice with focus on Take saved's Undo stops the take once and undoes
   await expect(stop(page)).toBeVisible();
   await pastStartGuard(page);
   await page.getByRole('button', { name: /^Undo/ }).focus();
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(150);
-  await page.keyboard.press('Space');
+  await pressedApart(page, key('Space'), 150);
   await page.waitForTimeout(1200);
   const calls = await page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name));
   expect(calls.filter((name) => name === 'dawUndoLast')).toEqual([]);
@@ -94,14 +119,18 @@ test("Space twice with focus on Take saved's Undo stops the take once and undoes
 // #4265: the release of a Space held through the stop window must not press the focused Record button.
 test('a Space held through the stop window on a focused Record starts no take when released', async ({ page }) => {
   await takeRunning(page);
-  // Stopped with the key: a Space after a mouse stop is a new press, and starts a take (#5027).
-  await page.keyboard.press('Space');
+  // Stopped with the key: a Space after a mouse stop is a new press, and starts a take (#5027). The key goes down again 300 ms after it, by its own time.
+  const cdp = await page.context().newCDPSession(page);
+  const stopped = Date.now();
+  await key('Space')(cdp, stopped);
   await expect(record(page)).toBeVisible();
   await record(page).focus();
-  await page.waitForTimeout(100);
+  const space = { code: 'Space', key: ' ', windowsVirtualKeyCode: 32 };
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...space, text: ' ', timestamp: (stopped + 300) / 1000 });
   for (let i = 0; i < 3; i += 1) {
-    await page.keyboard.down('Space');
     await page.waitForTimeout(500);
+    // The same key still down: marked as repeating, as the system sends it.
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...space, text: ' ', autoRepeat: true });
   }
   await page.keyboard.up('Space');
   await page.waitForTimeout(1200);
@@ -266,14 +295,7 @@ for (const engine of ['REAPER', 'the built-in recorder'] as const) {
     for (const [name, restop] of [
       ['a double click', async (page: Page) => stop(page).dblclick()],
       ['a triple click', async (page: Page) => stop(page).click({ clickCount: 3 })],
-      [
-        'two fast take keys',
-        async (page: Page) => {
-          await page.keyboard.press('Space');
-          await page.waitForTimeout(150);
-          await page.keyboard.press('Space');
-        },
-      ],
+      ['two fast take keys', async (page: Page) => pressedApart(page, key('Space'), 150)],
       [
         'a held take key',
         async (page: Page) => {
@@ -318,14 +340,21 @@ for (const [name, away, said] of [
 // #5027: a tap reaches the page as a first click every time, so a double tap is told by its time, as two key presses are.
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
-  for (const gap of [150, 350]) {
+  // Chromium folds taps closer than about 420 ms into its own double tap and sends no second click, so these are the gaps at which the app's rule is what holds.
+  for (const gap of [440, 480]) {
     test(`a double tap ${gap} ms apart on Stop stops once and starts nothing`, async ({ page }) => {
       await takeRunning(page);
+      await page.evaluate(() => {
+        const taps = ((window as unknown as { __taps: number[] }).__taps = [] as number[]);
+        window.addEventListener('click', (event) => taps.push(event.timeStamp), true);
+      });
       const box = (await stop(page).boundingBox())!;
-      await page.touchscreen.tap(box.x + 10, box.y + box.height / 2);
-      await page.waitForTimeout(gap);
-      await page.touchscreen.tap(box.x + 10, box.y + box.height / 2);
+      await pressedApart(page, tap(box.x + 10, box.y + box.height / 2), gap);
       await page.waitForTimeout(1500);
+      // Both taps reached the page as clicks, as far apart as they were made: without that the test proves nothing.
+      const taps = await page.evaluate(() => (window as unknown as { __taps: number[] }).__taps);
+      expect(taps).toHaveLength(2);
+      expect(Math.round(taps[1]! - taps[0]!)).toBeLessThan(500);
       expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
       expect(await dawRecording(page)).toBe(false);
     });
