@@ -147,6 +147,33 @@ for (const width of [960, 1440]) {
     await expect(dialog.getByRole('button', { name: /^Check (again|recording)$/ })).not.toBeFocused();
   });
 
+  test(`Check recordings / in a short window the unread result is not under the footer / ${width}`, async ({ page }) => {
+    const set = await host(page, ['coverageResult'], 'ok');
+    await open(page, width);
+    await page.setViewportSize({ width, height: 400 });
+    await goToPage(page, 'Editing');
+    await page
+      .getByRole('button', { name: /Check recording/ })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Check recordings' });
+    const check = dialog.getByRole('button', { name: /^Check \d+ chapter/ });
+    await expect(check).toBeVisible();
+    await set('coverageResult', 'fail');
+    await check.click();
+    const retry = dialog.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    // The button itself is what is drawn at its middle.
+    await expect
+      .poll(() =>
+        retry.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }),
+      )
+      .toBe(true);
+  });
+
   test(`This page could not be loaded / Retry keeps the keyboard through failures and leaves it with the page / ${width}`, async ({ page }) => {
     const set = await host(page, ['productionPlan'], 'fail');
     await open(page, width);
@@ -187,6 +214,52 @@ for (const width of [960, 1440]) {
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('H2');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test(`Script / Retry on the second chapter's card brings that chapter's heading into view / ${width}`, async ({ page }) => {
+    const set = await host(page, ['manuscriptParagraphs'], 'fail');
+    await open(page, width);
+    await page.setViewportSize({ width, height: 400 });
+    await clickNav(page, 'Script');
+    const reader = page.getByRole('region', { name: /^Script reader/ });
+    await expect(reader.getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+    const retry = reader.getByRole('button', { name: 'Retry' }).nth(1);
+    await retry.focus();
+    await set('manuscriptParagraphs', 'ok');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('p[data-pid]').first()).toBeAttached();
+    const heading = page.locator('[data-bound][data-ch] h2:focus');
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toBeInViewport({ ratio: 1 });
+  });
+
+  test(`Editing / T while a failed read is asked again says only that it is being read / ${width}`, async ({ page }) => {
+    const set = await host(page, ['workspaceTakes'], 'fail');
+    await open(page, width);
+    await goToPage(page, 'Editing');
+    const script = page.getByRole('textbox', { name: 'Script with what was heard' });
+    const unread = toasts(page).filter({ hasText: 'The takes could not be read' });
+    const reading = toasts(page).filter({ hasText: 'The takes are still being read.' });
+    await expect(unread).toBeVisible();
+    await set('workspaceTakes', 'hold');
+    await unread.getByRole('button', { name: 'Retry' }).click();
+    await script.focus();
+    await page.keyboard.press('t');
+    await expect(reading).toBeVisible();
+    await expect(unread).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(1);
+
+    await set('workspaceTakes', 'fail');
+    await expect(unread).toBeVisible();
+    await expect(toasts(page)).toHaveCount(1);
+
+    await set('workspaceTakes', 'hold');
+    await unread.getByRole('button', { name: 'Retry' }).click();
+    await script.focus();
+    await page.keyboard.press('t');
+    await expect(reading).toBeVisible();
+    await goToPage(page, 'Schedule');
+    await expect(reading).toHaveCount(0);
   });
 
   test(`Editing / T says what is known of the line's takes / ${width}`, async ({ page }) => {

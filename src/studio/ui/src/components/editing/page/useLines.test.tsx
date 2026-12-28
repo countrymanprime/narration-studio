@@ -191,3 +191,40 @@ describe('useLines and a read that fails', () => {
     toast.mockRestore();
   });
 });
+
+describe('useLines while a failed read is asked again (#4963)', () => {
+  it('takes a hushed failure down until the read answers, then says it once more if it still fails', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    let held: (() => void)[] = [];
+    let hold = false;
+    const api = createMockApi({
+      workspaceTakes: async () => {
+        if (hold) await new Promise<void>((done) => held.push(done));
+        throw new Error('the file is locked');
+      },
+      passageMapList: async () => ROLLED_BACK,
+    });
+    const ws = unheard();
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+    const { result } = renderHook(() => useLines('c1', ws), { wrapper });
+    const said = () => toast.mock.calls.filter((call) => call[0] === 'The takes could not be read: the file is locked');
+    await waitFor(() => expect(said()).toHaveLength(1));
+    const topic = (said()[0]![1] as { topic: string }).topic;
+    hold = true;
+    act(() => (said()[0]![1] as { action: { onAction: () => void } }).action.onAction());
+    await waitFor(() => expect(held).toHaveLength(1));
+    toast.mockClear();
+    dismiss.mockClear();
+
+    act(() => result.current.hushUnread());
+    expect(dismiss).toHaveBeenCalledWith(topic);
+    expect(said()).toHaveLength(0);
+
+    await act(async () => held.splice(0).forEach((done) => done()));
+    await waitFor(() => expect(said()).toHaveLength(1));
+    held = [];
+    toast.mockRestore();
+    dismiss.mockRestore();
+  });
+});

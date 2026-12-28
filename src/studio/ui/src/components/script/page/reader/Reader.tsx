@@ -183,6 +183,8 @@ type SectionProps = {
   renderGutter?: ReaderProps['renderGutter'];
   renderChapterCard?: ReaderProps['renderChapterCard'];
   onPickSpeaker?: ReaderProps['onPickSpeaker'];
+  /** A failed chapter is being read again. */
+  onRetry: (chapterId: string) => void;
 };
 
 /**
@@ -238,6 +240,8 @@ const Section = memo(function Section(props: SectionProps) {
             retry={() => {
               // The panel goes with the read: the keyboard waits at this chapter's heading, where the text comes in; a failure takes it back to Retry.
               document.querySelector<HTMLElement>(`[data-bound][data-ch="${chapter.id}"] h2`)?.focus({ preventScroll: true });
+              // Text of the chapters above can arrive with it, so this chapter is held at the top as a jump's is (#4963).
+              props.onRetry(chapter.id);
               failure.retry();
             }}
           />
@@ -487,6 +491,9 @@ export function Reader(props: ReaderProps) {
     scrollToChapter(chapterId);
     held.current = { chapterId, offset: -8 };
   };
+  const latestJump = useRef(jumpTo);
+  latestJump.current = jumpTo;
+  const holdRetried = useCallback((chapterId: string) => latestJump.current(chapterId), []);
   /** Where the first draw, a jump, End or a change of text size put the reader, held until the narrator scrolls or a request scrolls it. */
   const held = useRef<{ chapterId: string; offset: number } | LineHold | 'end' | null>(null);
   /**
@@ -898,6 +905,7 @@ export function Reader(props: ReaderProps) {
               renderGutter={renderGutter}
               renderChapterCard={renderChapterCard}
               onPickSpeaker={onPickSpeaker}
+              onRetry={holdRetried}
             />
           ))}
           {after}

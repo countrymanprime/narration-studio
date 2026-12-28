@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PassageMark } from '../../../api/contracts/passageMap';
 import type { PassageTake, WorkspaceAlignmentResult } from '../../../api/contracts/workspace';
 import { mapPassages } from '../../../api/passageMapSpans';
@@ -66,6 +66,8 @@ export interface Lines {
   takesOf: (id: string | null) => 'reading' | 'unread' | 'read';
   /** Says again why the takes were not read, with its Retry. */
   sayUnread: () => void;
+  /** Takes the failure's toast down until the read that is out answers. */
+  hushUnread: () => void;
   /** Asks for the evidence of a line's takes (when they are opened). */
   measure: (id: string) => void;
 }
@@ -100,6 +102,8 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
   const [takesError, setTakesError] = useState('');
   const [measureError, setMeasureError] = useState<{ id: string; why: string } | null>(null);
   const [version, setVersion] = useState(0);
+  const [hushed, setHushed] = useState(false);
+  const answered = useRef<() => void>(() => {});
   const ranges = useMemo(() => (ws ? paragraphTokens(ws) : []), [ws]);
 
   useEffect(() => {
@@ -140,12 +144,20 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
         setLines({ chapterId, byId, passageIds, failed: new Set(all.flatMap((one) => ('failed' in one ? [one.r.id] : []))), version });
         setEvidence({});
         setTakesError(all.map((one) => ('failed' in one ? one.failed : '')).find(Boolean) ?? '');
+        answered.current();
       });
     return () => {
       live = false;
     };
   }, [workspace, passageMap, chapterId, ranges, ws, version]);
-  const sayUnread = useErrorToast(takesError && `The takes could not be read: ${takesError}`, () => setVersion((v) => v + 1));
+  const sayUnread = useErrorToast(takesError && `The takes could not be read: ${takesError}`, () => setVersion((v) => v + 1), { held: hushed });
+  // A hushed failure that is still one comes back once, in the same words or new ones.
+  answered.current = () => {
+    if (!hushed) return;
+    setHushed(false);
+    sayUnread();
+  };
+  const hushUnread = useCallback(() => setHushed(true), []);
   // A line with takes is read. One without is not known before the first answer, nor while a failed one is asked again.
   const takesOf = useCallback(
     (id: string | null) => {
@@ -182,5 +194,5 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     return out;
   }, [lines, evidence]);
 
-  return { byId, passageIds: lines.passageIds, takesOf, sayUnread, measure };
+  return { byId, passageIds: lines.passageIds, takesOf, sayUnread, hushUnread, measure };
 }

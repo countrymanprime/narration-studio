@@ -242,6 +242,10 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     const scroller = mine?.querySelector('[data-dialog-content]')?.parentElement;
     if (scroller) scroller.scrollTop = 0;
   }, [view]);
+  // In a short window a long result view starts with its unread line under the sticky footer (#4963).
+  useEffect(() => {
+    if (viewError) document.querySelector('[role=dialog] [data-unread-line] button')?.scrollIntoView?.({ block: 'nearest' });
+  }, [view, viewError]);
 
   // Not read yet, or not read: the line stands where the result or the list would, with its Retry once a read failed.
   if (loadError || !loaded || !choices) return <UnreadLine failed={!!loadError} reading="Loading…" unread={loadError} retry={load} />;

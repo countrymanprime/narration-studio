@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import type { EditingKeyHandlers } from '../keys/useEditingKeys';
 import type { LinePassage, LineTake } from './types';
@@ -14,14 +15,14 @@ export interface LineTakesState {
 }
 
 const noTakes = 'This line has no takes.';
-const READING_TOPIC = 'takes-reading';
 
-/** What the page knows of a line's takes: `read` unless they are still being read or could not be (`say` then says so, with its Retry). */
+/** What the page knows of a line's takes: `read` unless they are still being read or could not be (`say` then says so, with its Retry; `hush` takes that down while a new read is out). */
 export interface TakesRead {
   state: 'reading' | 'unread' | 'read';
   say: () => void;
+  hush: () => void;
 }
-const READ: TakesRead = { state: 'read', say: () => {} };
+const READ: TakesRead = { state: 'read', say: () => {}, hush: () => {} };
 
 /**
  * The open/closed state of a line's takes and the take the keys are on. T opens the takes and puts the keys on the active take; each T after moves
@@ -30,18 +31,23 @@ const READ: TakesRead = { state: 'read', say: () => {} };
 export function useLineTakes(
   passage: LinePassage | null,
   keep: (passage: LinePassage, take: LineTake) => Promise<void>,
-  { state, say }: TakesRead = READ,
+  { state, say, hush }: TakesRead = READ,
 ): LineTakesState {
   const [open, setOpen] = useState(false);
   const [onTake, setOnTake] = useState<string | null>(null);
   const takes = useMemo(() => passage?.takes ?? [], [passage]);
+  // Goes with the page (#4963).
+  const { topic: readingTopic } = useOwnToasts();
 
   const walk = useCallback(
     (d: 1 | -1) => {
       if (takes.length < 1) {
         // "None" only once they were read and there are none (#4963).
-        if (state === 'reading') overlay.toast('The takes are still being read.', { topic: READING_TOPIC });
-        else if (state === 'unread') say();
+        if (state === 'reading') {
+          // The last read's failure would stay over this and contradict it.
+          hush();
+          overlay.toast('The takes are still being read.', { topic: readingTopic });
+        } else if (state === 'unread') say();
         else overlay.toast(noTakes);
         return;
       }
@@ -58,12 +64,12 @@ export function useLineTakes(
       const at = takes.findIndex((t) => t.id === onTake);
       setOnTake(takes[(at + d + takes.length) % takes.length].id);
     },
-    [takes, open, onTake, state, say],
+    [takes, open, onTake, state, say, hush, readingTopic],
   );
   // Read, or failed: "still being read" is no longer true.
   useEffect(() => {
-    if (state !== 'reading') overlay.dismissTopic(READING_TOPIC);
-  }, [state]);
+    if (state !== 'reading') overlay.dismissTopic(readingTopic);
+  }, [state, readingTopic]);
   const keepOnKeys = useCallback(() => {
     if (!passage) return;
     const take = takes.find((t) => t.id === onTake) ?? takes.find((t) => t.active) ?? takes[0];
