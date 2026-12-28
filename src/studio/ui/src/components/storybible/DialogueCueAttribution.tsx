@@ -6,8 +6,7 @@ import { cueSuggestionReason, suggestionReasonLine } from '../manuscript/dialogu
 import { UNKNOWN_SPEAKER, type CueToCorrect } from '../../studio/commands/attributeCue';
 import { answerOrder } from '../../studio/answerOrder';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
-import { usePort } from '../../ports/usePort';
-import type { GuideDialogueCue, GuideEntity, GuideType, ManuscriptParagraph } from '../../types';
+import type { GuideDialogueCue, GuideEntity, GuideType } from '../../types';
 import { InsetCard } from '../primitives/InsetCard';
 import { CueSpeakerPicker } from './CueSpeakerPicker';
 import type { ChapterRef } from './appearsInModel';
@@ -49,9 +48,6 @@ export function DialogueCueAttribution({
 }) {
   const api = useApi();
   const journal = useJournalOrOwn();
-  const manuscript = usePort('manuscript');
-  // Each chapter's text, for who it names: read as the editor shows its lines, so a speaker list has it when it opens (#4258).
-  const [texts, setTexts] = useState<Record<string, ManuscriptParagraph[]>>({});
   const [cues, setCues] = useState<GuideDialogueCue[]>();
   const [loadError, setLoadError] = useState<string>();
 
@@ -80,20 +76,6 @@ export function DialogueCueAttribution({
 
   // A line that is narration is nobody's.
   const relevant = (cues ?? []).filter((cue) => cue.speaker_source !== 'narration' && (cue.speaker_entity_id === entity.id || cue.speaker_entity_id === null));
-  const chapterIds = readOnly ? '' : [...new Set(relevant.map((cue) => cue.chapterId))].join('\n');
-  useEffect(() => {
-    let current = true;
-    // A failed read leaves that chapter's list with those given a line there under In this chapter.
-    for (const id of chapterIds.split('\n').filter(Boolean))
-      manuscript.manuscriptParagraphs(id).then(
-        (next) => current && setTexts((read) => ({ ...read, [id]: next })),
-        () => undefined,
-      );
-    return () => {
-      current = false;
-    };
-  }, [manuscript, chapterIds]);
-
   if (loadError)
     return (
       <p className="text-sm" style={{ color: 'var(--danger-text)' }}>
@@ -139,7 +121,6 @@ export function DialogueCueAttribution({
                     cue={cue}
                     value={held?.to ?? cue.speaker_entity_id ?? UNKNOWN_SPEAKER}
                     held={held !== undefined}
-                    paragraphs={texts[cue.chapterId]}
                     entities={entities}
                     types={types}
                     cues={cues ?? []}

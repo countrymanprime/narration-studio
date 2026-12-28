@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { NARRATION_PICK } from '../../api/contracts/storyBible';
-import type { GuideDialogueCue, GuideEntity, GuideType, ManuscriptParagraph } from '../../types';
+import { useChapterText } from '../../studio/useChapterText';
+import type { GuideDialogueCue, GuideEntity, GuideType } from '../../types';
 import { cueValueOf, SpeakerPickList, type SpeakerChoice } from '../booth/reading/SpeakerPickList';
 import { cueIsConfirmed, cueSuggestionReason, suggestionReasonLine } from '../manuscript/dialogueCues.selectors';
 import { Button } from '../primitives/Button';
@@ -19,7 +20,6 @@ export function CueSpeakerPicker({
   entities,
   types,
   cues,
-  paragraphs,
   own,
   heading,
   busy,
@@ -33,8 +33,6 @@ export function CueSpeakerPicker({
   entities: readonly GuideEntity[];
   types: readonly GuideType[];
   cues: readonly GuideDialogueCue[];
-  /** The cue's chapter's text, once read: who it names counts towards In this chapter. */
-  paragraphs?: readonly ManuscriptParagraph[];
   /** The entry whose page this is: a name it shares with another entry stands for it. */
   own: string;
   /** The cue's chapter's heading: a name in it counts towards In this chapter, as on the Script page. */
@@ -45,6 +43,10 @@ export function CueSpeakerPicker({
   const listId = useId();
   // The list as it stood when it opened: text that answers later never moves a row under the narrator. It stays drawn while the popup leaves.
   const [open, setOpen] = useState(false);
+  // The chapter's text, for who it names, is read once the narrator is at this button and only then: an editor lists lines from many chapters.
+  // A list opened before it answers, or after a failed read, has under In this chapter those given a line there.
+  const [near, setNear] = useState(false);
+  const { paragraphs } = useChapterText(near ? cue.chapterId : undefined);
   const [speakers, setSpeakers] = useState<ScriptSpeakers>();
   const entry = entities.find((row) => row.id === value);
   const narration = value === NARRATION_PICK;
@@ -72,7 +74,15 @@ export function CueSpeakerPicker({
       open={open}
       onOpenChange={onOpenChange}
       trigger={
-        <Button size="sm" variant="secondary" className="max-w-full min-w-0" disabled={busy} aria-label={`Speaker for “${cue.quote_text}”: ${name}`}>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="max-w-full min-w-0"
+          disabled={busy}
+          aria-label={`Speaker for “${cue.quote_text}”: ${name}`}
+          onPointerEnter={() => setNear(true)}
+          onFocus={() => setNear(true)}
+        >
           <span className="max-w-[14rem] min-w-0 truncate normal-case" title={name}>
             {name}
           </span>

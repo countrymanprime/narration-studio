@@ -2,6 +2,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
 import { WIRE_ENTITIES } from '../../api/mockFixtures';
 import { UNKNOWN_SPEAKER } from '../../studio/commands/attributeCue';
 import { GUIDE_TYPES } from '../script/page/reader/readerFixtures';
@@ -31,17 +33,19 @@ describe('CueSpeakerPicker, two entries of one name', () => {
     const onPick = vi.fn();
     const user = userEvent.setup();
     render(
-      <CueSpeakerPicker
-        cue={cue}
-        value={UNKNOWN_SPEAKER}
-        held={false}
-        entities={[alice, namesake]}
-        types={GUIDE_TYPES}
-        cues={[cue]}
-        own={own}
-        busy={false}
-        onPick={onPick}
-      />,
+      <ApiProvider api={createMockApi()}>
+        <CueSpeakerPicker
+          cue={cue}
+          value={UNKNOWN_SPEAKER}
+          held={false}
+          entities={[alice, namesake]}
+          types={GUIDE_TYPES}
+          cues={[cue]}
+          own={own}
+          busy={false}
+          onPick={onPick}
+        />
+      </ApiProvider>,
     );
     await user.click(screen.getByRole('button', { name: /^Speaker for/ }));
     const rows = within(await screen.findByRole('listbox', { name: 'Speakers' })).getAllByRole('option', { name: /^Alice/ });
@@ -57,20 +61,53 @@ describe('CueSpeakerPicker, typing a nickname', () => {
     const onPick = vi.fn();
     const user = userEvent.setup();
     render(
-      <CueSpeakerPicker
-        cue={cue}
-        value={UNKNOWN_SPEAKER}
-        held={false}
-        entities={[alice, { ...hatter, canonical_name: 'Hatter', aliases: [{ ...hatter.aliases[0]!, text: 'Milliner' }] }]}
-        types={GUIDE_TYPES}
-        cues={[cue]}
-        own="alice"
-        busy={false}
-        onPick={onPick}
-      />,
+      <ApiProvider api={createMockApi()}>
+        <CueSpeakerPicker
+          cue={cue}
+          value={UNKNOWN_SPEAKER}
+          held={false}
+          entities={[alice, { ...hatter, canonical_name: 'Hatter', aliases: [{ ...hatter.aliases[0]!, text: 'Milliner' }] }]}
+          types={GUIDE_TYPES}
+          cues={[cue]}
+          own="alice"
+          busy={false}
+          onPick={onPick}
+        />
+      </ApiProvider>,
     );
     await user.click(screen.getByRole('button', { name: /^Speaker for/ }));
     await user.type(screen.getByRole('combobox', { name: 'Search speakers' }), 'milli{Enter}');
     expect(onPick).toHaveBeenCalledWith('mad-hatter');
+  });
+});
+
+// An editor lists lines from many chapters: only the chapter of the list the narrator goes to is read.
+describe('CueSpeakerPicker, reading chapter text', () => {
+  it('reads nothing as the editor opens, and one chapter for the list opened', async () => {
+    const api = createMockApi();
+    const read = vi.spyOn(api, 'manuscriptParagraphs');
+    const user = userEvent.setup();
+    render(
+      <ApiProvider api={api}>
+        {['chapter-1', 'chapter-2', 'chapter-6'].map((chapterId, i) => (
+          <CueSpeakerPicker
+            key={chapterId}
+            cue={{ ...cue, id: chapterId, chapterId, quote_text: `Line ${i + 1}` }}
+            value={UNKNOWN_SPEAKER}
+            held={false}
+            entities={[alice]}
+            types={GUIDE_TYPES}
+            cues={[]}
+            own="alice"
+            busy={false}
+            onPick={vi.fn()}
+          />
+        ))}
+      </ApiProvider>,
+    );
+    expect(read).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /^Speaker for “Line 2”/ }));
+    await screen.findByRole('listbox', { name: 'Speakers' });
+    expect(read.mock.calls).toEqual([['chapter-2']]);
   });
 });
