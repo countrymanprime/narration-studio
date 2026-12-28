@@ -20,6 +20,8 @@ export type ShellCommandsInput = {
   /** The journal's newest entry label; absent when there is nothing to undo. */
   undoLabel?: string;
   undo: () => void;
+  /** The undo command's key as it is now ("Ctrl Z"); empty with none. */
+  undoKey: string;
 };
 
 /**
@@ -35,7 +37,8 @@ export function useShellCommands(input: ShellCommandsInput): void {
   useEffect(
     () =>
       registerCommandProvider(() => {
-        const { hasProject, hasManuscript, openSettings, importManuscript, darkTheme, toggleTheme, zoomPercent, setZoom, undoLabel, undo } = latest.current;
+        const { hasProject, hasManuscript, openSettings, importManuscript, darkTheme, toggleTheme, zoomPercent, setZoom, undoLabel, undo, undoKey } =
+          latest.current;
         const commands: ProvidedCommand[] = [
           ...CATEGORIES.map((category) => ({
             id: `settings.category.${category.id}`,
@@ -75,7 +78,7 @@ export function useShellCommands(input: ShellCommandsInput): void {
             id: 'undo.labelled',
             group: 'Edit',
             label: undoLabel ? `Undo: ${undoLabel}` : 'Undo',
-            hint: 'Ctrl Z',
+            ...(undoKey ? { hint: undoKey } : {}),
             disabledReason: undoLabel ? undefined : 'Nothing to undo',
             run: undo,
           },

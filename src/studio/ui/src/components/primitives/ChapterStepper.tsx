@@ -1,3 +1,5 @@
+import { gestureFromKeyboardEvent, serializeGesture, type Gesture } from '../../input/gestures';
+import { gestureKeys } from '../../input/hints';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
@@ -51,6 +53,8 @@ export function sayAfterChapter(sentence: string): void {
   const just = lastSaid && Date.now() - lastSaid.at < CHAPTER_STILL_SPEAKING_MS ? lastSaid.label : null;
   overlay.announce(just ? `${just}. ${rest}.` : sentence);
 }
+const keyName = (keys: readonly Gesture[] | undefined): string => (keys?.[0] ? gestureKeys(keys[0]).join('+') : '');
+
 /** The page in the address, under either router: another page's stepper takes nothing up. */
 const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
 
@@ -75,9 +79,9 @@ export function ChapterStepper({
   value: string;
   // Adds "All chapters" on top of the list.
   allowAll?: boolean;
-  // The keys the page binds to previous and next, named in the arrows' tips: `['←', '→']` on Proof, `['Alt+↑', 'Alt+↓']` elsewhere. A page
-  // that binds none (the Booth) leaves it out, and the tips name no key: a tip never promises a shortcut that does nothing.
-  stepKeys?: readonly [string, string];
+  // Every key of the commands the page binds to previous and next, as the narrator has them now. The arrows' tips name the first of each. A page
+  // that binds none (the Booth) leaves it out, and a command with no key has an empty list: a tip never promises a shortcut that does nothing.
+  stepKeys?: readonly [readonly Gesture[], readonly Gesture[]];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
   /** The page says this change itself (a table row that was chosen), so the chapter is not announced again. */
@@ -182,13 +186,12 @@ export function ChapterStepper({
           aria-label={`Chapter: ${label}. Change chapter`}
           // What a question about leaving the chapter hands focus back to when the narrator stays (`stopRecordingSpec`).
           data-chapter-picker=""
-          // Where the page steps with Alt and an arrow (`stepKeys` names it), the chord is its own and not a way into the list (#4703).
-          onKeyDown={(event) =>
-            stepKeys?.[0].startsWith('Alt+') === true &&
-            event.altKey &&
-            event.key.startsWith('Arrow') &&
-            (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler()
-          }
+          // A chord the page steps with (`stepKeys`) is its own and not a way into the list (#4703).
+          onKeyDown={(event) => {
+            const pressed = serializeGesture(gestureFromKeyboardEvent(event.nativeEvent));
+            if (stepKeys?.flat().some((key) => serializeGesture(key) === pressed))
+              (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler();
+          }}
           // The label ends in an ellipsis in a narrow picker; the title is how to read the rest (#3274).
           title={label}
           // The mock's fixed 340 px, whatever the chapters are called and while they load, so the arrows and the tools beside it never move (alignment
@@ -212,8 +215,8 @@ export function ChapterStepper({
 
   return (
     <div ref={group} role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
-      {arrow(-1, 'Previous chapter', 'previousChapter', stepKeys?.[0], !isAll && index <= 0)}
-      {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
+      {arrow(-1, 'Previous chapter', 'previousChapter', keyName(stepKeys?.[0]), !isAll && index <= 0)}
+      {arrow(1, 'Next chapter', 'nextChapter', keyName(stepKeys?.[1]), !isAll && index >= chapters.length - 1)}
       <BaseMenu.Root
         modal={false}
         disabled={disabled !== undefined}

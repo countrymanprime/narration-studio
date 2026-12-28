@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
-import { CATALOG, iconNamed, tooltipFor, type IconName } from '../../icons.catalog';
+import { CATALOG, iconNamed, type IconName } from '../../icons.catalog';
 import { Icon } from './Icon';
 
 const meta = {
@@ -27,7 +27,7 @@ export const Catalogue: Story = {
   render: () => (
     <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2 p-0 text-[var(--text-muted)]">
       {iconKeys.map((key) => (
-        <li key={key} className="flex items-center gap-2 text-[length:var(--font-size-sm,0.8125rem)]" title={tooltipFor(key)}>
+        <li key={key} className="flex items-center gap-2 text-[length:var(--font-size-sm,0.8125rem)]" title={CATALOG[key].tooltip}>
           <span className="text-[var(--text)]">
             <Icon name={key} />
           </span>

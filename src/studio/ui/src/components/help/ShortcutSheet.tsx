@@ -135,7 +135,7 @@ export function ShortcutSheet({
                     <li key={command.id} className={ROW_CLASS}>
                       <span>{command.label}</span>
                       <span className={KEYS_CLASS}>
-                        <KeyAlternatives chords={(keymap[command.id] ?? []).map(gestureKeys)} />
+                        {keymap[command.id]?.length ? <KeyAlternatives chords={keymap[command.id]!.map(gestureKeys)} /> : 'No key'}
                       </span>
                       {(extras.get(command.id) ?? []).map((extra) => (
                         <span key={extra.label} className="flex basis-full items-center justify-end gap-2 text-xs text-[var(--text-muted)]">

@@ -1,3 +1,4 @@
+import { useCommandKey } from '../../../input/commandKey';
 import { CheckedStamp, useCheckedAt } from '../../primitives/CheckedStamp';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
@@ -15,7 +16,8 @@ import { mebibytes, samplesOf } from './voiceSampleModel';
 import { useVoiceSampleActions } from './useVoiceSampleActions';
 
 export const NO_SAMPLES_YET = 'No voice samples yet.';
-const HOW_TO_MARK = 'Mark one in Editing: select words you voiced well and press V.';
+/** How a sample is marked, with the key that does it now. */
+const howToMark = (key: string) => `Mark one in Editing: select words you voiced well and ${key ? `press ${key}` : 'choose Mark a voice sample'}.`;
 
 /**
  * One character's (or Narration's) voice samples, self-fetching like the Story Bible's other sections (docs/prds/character-voice-samples.prd.md,
@@ -62,6 +64,7 @@ export function VoiceSamplesBody({
   /** Where Open Editing goes with no sample to go to; without one Editing opens where it was. */
   firstChapterId?: string;
 }) {
+  const markKey = useCommandKey('editing.voice-sample').label;
   const { read, refresh } = source;
   useErrorToast(
     read.status !== 'failed'
@@ -167,7 +170,7 @@ export function VoiceSamplesBody({
         <>
           <p className="m-0 mb-2 flex items-center gap-2 text-sm text-[var(--text-muted)]">
             {NO_SAMPLES_YET}
-            <HelpButton label="About marking a voice sample">{HOW_TO_MARK}</HelpButton>
+            <HelpButton label="About marking a voice sample">{howToMark(markKey)}</HelpButton>
           </p>
           {openEditing ? (
             <Button variant="secondary" size="sm" onClick={() => openEditing(firstChapterId)}>
