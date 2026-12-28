@@ -27,13 +27,13 @@ import { trackName } from '../tracks/trackName';
 import { chapterLink } from '../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../visibleText';
 
+import { useVoiceSetup } from './voiceLayout';
+import { LAYOUT_UNREAD, READING_TRACKS } from './destination';
+
 const LAYOUTS = [
   { value: 'flat', label: 'Flat' },
   { value: 'folders', label: 'Voice folders' },
 ] as const;
-import { useVoiceSetup } from './voiceLayout';
-import { LAYOUT_UNREAD, READING_TRACKS } from './destination';
-import { UnreadLine } from '../layout/UnreadLine';
 
 /** A marked child's name, muted (a token that holds contrast in both themes, not an opacity): the row is still there, and so are the badge and the switch that turns it back on, at full strength. */
 const DIMMED = 'text-[var(--text-muted)]';
@@ -134,7 +134,6 @@ export function VoicesCard({
         : folderLinks.filter((link) => folderChildren(tracks, link.folder).some((child) => !linkedTracks.has(child.guid))),
     [setup.layout, folderLinks, tracks, linkedTracks],
   );
-  const { unknown, refresh } = useVoiceSetup();
   const [picked, setPicked] = useState('');
   const current = links.find((link) => link.chapter.id === picked) ?? links[0];
   // A blank-named track is named by its place in the project, as Chapter links names it, not by its place in the folder.
@@ -194,9 +193,6 @@ export function VoicesCard({
       />
     </div>
   );
-  // A setup that could not be read names no layout: the card says so and reads again, and draws no switch it would have to guess (#3295).
-  const unread = unknown && <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={refresh} />;
-  if (unread) return bare ? <section aria-label="Voices">{unread}</section> : <Panel title="Voices">{unread}</Panel>;
   // The layout switch is Chapter sync's Layout row (the mock); while that card is not drawn, this card carries it so it is never lost.
   if (!layoutInCard && setup.layout === 'flat' && links.length === 0) return null;
 
@@ -340,9 +336,18 @@ export function LayoutToggle({
   /** False where the row carries its own ? popover (the Settings row). */
   help?: boolean;
 }) {
+  // Until this session has read the setup, neither layout is shown as chosen and neither can be picked (#3295).
+  const { reading, unknown } = useVoiceSetup();
+  const off = unknown ? `${LAYOUT_UNREAD}.` : reading ? READING_TRACKS : '';
   return (
     <div className="flex items-center gap-2">
-      <ToggleGroup label="Chapter layout" look="segmented" value={layout} onChange={(value) => onLayout(value as VoiceTracksLayout)} options={LAYOUTS} />
+      <ToggleGroup
+        label="Chapter layout"
+        look="segmented"
+        value={off ? '' : layout}
+        onChange={(value) => onLayout(value as VoiceTracksLayout)}
+        options={off ? LAYOUTS.map((option) => ({ ...option, disabled: true, disabledReason: off })) : LAYOUTS}
+      />
       {help && (
         <HelpButton label="What the layouts mean">
           Flat: a chapter is one track (a chapter linked to a folder that holds only tracks of its own, none another chapter is linked to, still records on one

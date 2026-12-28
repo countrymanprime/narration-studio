@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { projectStorageKey } from '../../projectFolder';
+import { LayoutToggle } from './VoicesCard';
 import { useVoiceLayout, useVoiceSetup, VOICE_LAYOUT_KEY, VoiceSetupProvider, type ShownLayout } from './voiceLayout';
 
 const FOLDER = 'C:/Projects/Alice';
@@ -66,5 +68,34 @@ describe('the layout before the host answers (#3295)', () => {
     await waitFor(() => expect(run.last()).toEqual({ layout: 'unknown', held: false }));
     expect(run.notify.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable.']);
     expect(run.notify.mock.calls[0]![2]).toMatchObject({ label: 'Retry' });
+  });
+});
+
+describe('the Layout switch before the host answers (#3295)', () => {
+  const draw = (api: ReturnType<typeof createMockApi>, onLayout = vi.fn()) => {
+    render(
+      <ApiProvider api={api}>
+        <VoiceSetupProvider projectFolder={FOLDER}>
+          <LayoutToggle layout="flat" onLayout={onLayout} help={false} />
+        </VoiceSetupProvider>
+      </ApiProvider>,
+    );
+    return onLayout;
+  };
+  const chosen = () => screen.queryAllByRole('button', { pressed: true });
+
+  it('shows neither layout as chosen and saves nothing, even with a remembered layout, until the read answers', async () => {
+    window.localStorage.setItem(KEY, 'folders');
+    const api = host();
+    api.voiceTracksGet = () => new Promise(() => {});
+    const onLayout = draw(api);
+    expect(chosen()).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Voice folders' }));
+    expect(onLayout).not.toHaveBeenCalled();
+  });
+
+  it('shows the layout once the read answered', async () => {
+    draw(host());
+    await waitFor(() => expect(chosen()).toHaveLength(1));
   });
 });

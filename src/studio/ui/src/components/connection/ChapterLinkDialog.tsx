@@ -171,7 +171,7 @@ export function ChapterLinkDialog({
   const dest = destinationFor(useVoiceLayout());
   // Create is off while the voice setup is not known: it could make the wrong kind (#3295). Linking stays possible.
   const voiceSetup = useVoiceSetup();
-  const layoutOff = voiceSetup.unknown ? CREATE_OFF_UNREAD : voiceSetup.held ? READING_TRACKS : '';
+  const layoutOff = voiceSetup.unknown ? CREATE_OFF_UNREAD : voiceSetup.reading ? READING_TRACKS : '';
   const folders = dest.folders;
   // A create pressed before this dialog was closed and opened again is still out: this one is busy until it ends.
   useEffect(() => {

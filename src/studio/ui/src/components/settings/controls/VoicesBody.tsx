@@ -18,13 +18,13 @@ const NO_CHAPTERS: readonly ManuscriptChapter[] = [];
  * linked to a folder of its own tracks, there are no voice tracks and the row's body is empty.
  */
 export function VoicesBody() {
-  const { setup, unknown } = useVoiceSetup();
+  const { setup } = useVoiceSetup();
   const trackState = useChapterTrackState({ items: false });
   // A Flat project with no chapter linked to a folder has no voice tracks, so the row draws nothing and reads neither the Story Bible nor the
   // chapters; the row's ? says what turns them on.
   const folders = new Set((trackState.outline?.tracks ?? NO_TRACKS).filter((track) => track.isFolder).map((track) => track.guid));
   const linkedFolder = trackState.mappings.some((mapping) => folders.has(mapping.trackGuid));
-  return setup.layout === 'flat' && !linkedFolder && !unknown ? null : <VoiceFolders />;
+  return setup.layout === 'flat' && !linkedFolder ? null : <VoiceFolders />;
 }
 
 /** The Voices card inside the row: Voice folders always, and Flat when a chapter is linked to a folder (its children are voices there too). */

@@ -32,6 +32,9 @@ type VoiceSetup = {
   held: boolean;
   /** A project's setup could not be read: the layout is not known. */
   unknown: boolean;
+  /** A project's setup is being read and has not answered yet. A remembered layout words the sentences meanwhile, but nothing is made or
+   * switched on its strength: it can be stale. */
+  reading: boolean;
   /** The layout this project last answered with, while it is being read; null once it is read or has failed, or if it never answered. */
   remembered: VoiceTracksLayout | null;
   /** Takes a state the host answered with, so every picker sees the new layout at once. */
@@ -59,6 +62,7 @@ const VoiceSetupContext = createContext<VoiceSetup>({
   readError: '',
   held: false,
   unknown: false,
+  reading: false,
   remembered: null,
   replace: () => {},
   show: () => {},
@@ -168,9 +172,10 @@ export function VoiceSetupProvider({ projectFolder, notify, children }: { projec
   const value = useMemo(() => {
     const loaded = setup !== FLAT;
     const open = Boolean(projectFolder) && !loaded;
-    const remembered = open && !readError ? rememberedLayout(projectFolder) : null;
-    const held = open && !readError && !remembered;
-    return { setup, loaded, readError, held, unknown: open && Boolean(readError), remembered, replace, show, restore, reload, refresh, beginSave };
+    const reading = open && !readError;
+    const remembered = reading ? rememberedLayout(projectFolder) : null;
+    const held = reading && !remembered;
+    return { setup, loaded, readError, held, unknown: open && Boolean(readError), reading, remembered, replace, show, restore, reload, refresh, beginSave };
   }, [projectFolder, setup, readError, replace, show, restore, reload, refresh, beginSave]);
   return <VoiceSetupContext.Provider value={value}>{children}</VoiceSetupContext.Provider>;
 }
