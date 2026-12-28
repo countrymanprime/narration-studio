@@ -1280,7 +1280,7 @@ export function useRecordControl({
     if (endedByItself(lastStop.by)) {
       const since = made - lastStop.answeredAt;
       const justEnded = since >= 0 && since < STOP_GUARD_MS;
-      if (justEnded) overlay.toast(TAKE_JUST_ENDED, { topic: PRESS_TOPIC });
+      if (justEnded) overlay.toast(TAKE_JUST_ENDED, { topic: PRESS_TOPIC, answer: true });
       return justEnded;
     }
     // The second of the double click whose first one was the Stop.

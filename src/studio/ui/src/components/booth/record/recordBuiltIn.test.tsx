@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { TAKE_JUST_ENDED } from '../toastSentences';
+import { OverlayProvider } from '../../../overlay/OverlayProvider';
+import { createOverlayService } from '../../../overlay/overlayService';
 import { act, fireEvent, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,12 +55,15 @@ function live(initial: DawCapabilities, overrides: Partial<DawClient> = {}) {
 function hook(initial: DawCapabilities, api: NarrationApi = createMockApi(), overrides: Partial<DawClient> = {}) {
   const port = live(initial, overrides);
   const notify = vi.fn();
+  const overlay = createOverlayService();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider api={api}>
-      <PortOverrides clients={{ daw: port.client }}>{children}</PortOverrides>
+      <PortOverrides clients={{ daw: port.client }}>
+        <OverlayProvider service={overlay}>{children}</OverlayProvider>
+      </PortOverrides>
     </ApiProvider>
   );
-  return { ...port, notify, ...renderHook(() => useRecordControl({ chapterId: 'c1', notify }), { wrapper }) };
+  return { ...port, notify, overlay, ...renderHook(() => useRecordControl({ chapterId: 'c1', notify }), { wrapper }) };
 }
 
 describe('Record with the built-in recorder', () => {
@@ -385,6 +391,8 @@ describe('which press after a stop is ignored (#5027, UI review of #5028)', () =
     const view = await stopped({ automatic: true });
     await after(400);
     expect(click(view)).toBe(true);
+    // Raised as the answer to the press, so it stands in front of "Check this recording…" at 960 (design review).
+    expect(view.overlay.getSnapshot().toasts.find((t) => t.text === TAKE_JUST_ENDED)).toMatchObject({ answer: true });
     await after(300);
     expect(key(view)).toBe(true);
     await after(STOP_GUARD_MS);
