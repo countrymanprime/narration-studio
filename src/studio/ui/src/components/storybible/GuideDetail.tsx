@@ -385,7 +385,9 @@ export function GuideDetail({
   const deleteKeys = entity ? [`entry-delete:${entity.id}`, 'entry-delete-bulk'] : [];
   const lockPending = entity !== undefined && entity !== null && requests.isOut(`entry-lock:${entity.id}`);
   const heldDelete = confirmation === 'delete' && !mutation.isPending('delete') ? deleteKeys.filter(requests.isOut) : [];
-  useCloseWhenEnded(requests, heldDelete, () => setConfirmation(undefined));
+  // Only this entry's own delete does what the question asks. A bulk delete may not have included it, or may have failed on it: that one only
+  // lifts the hold.
+  useCloseWhenEnded(requests, heldDelete.includes(deleteKeys[0]!) ? [deleteKeys[0]!] : [], () => setConfirmation(undefined));
   const pronunciationSources = usePronunciationSources();
   // This panel is one entry's (keyed by it): a late answer finds it gone when the narrator has opened another. A reload after an action never
   // names an entry, so the answer refreshes the list and leaves open what is open (#4522); what is said then names the entry it was for.

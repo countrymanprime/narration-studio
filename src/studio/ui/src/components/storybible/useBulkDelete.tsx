@@ -10,7 +10,7 @@ import type { Notify } from '../primitives/Toast';
 import { entryRowElement } from './entryRowElement';
 import type { EntrySelection } from './useEntrySelection';
 import { useSameQuestion } from '../../hooks/useSameQuestion';
-import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
+import { useRequestOut } from '../../hooks/useRequestOut';
 
 /**
  * Deleting the ticked entries of the Story Bible's list in one step (#3662), for when an import pulls in junk. Returns the bar that takes the table's header row while any entry is
@@ -95,9 +95,9 @@ export function useBulkDelete({
     else notify(`Deleted ${formatCount(done)} of ${plural(targets.length, 'entry', 'entries')}; ${formatCount(failed)} could not be deleted: ${why}`, 'error');
   };
 
-  // A delete sent before this question was asked, by an entry's own button or an earlier bulk delete, holds it.
+  // A delete sent before this question was asked, by an entry's own button or an earlier bulk delete, holds it. It only lifts when that ends: what
+  // was sent is not what this question asks, so the question stays to be answered (with nothing left ticked it goes, above).
   const held = asking && sentBy !== question ? [BULK, ...targets.map((entry) => `entry-delete:${entry.id}`)].filter(requests.isOut) : [];
-  useCloseWhenEnded(requests, held, () => setAsking(false));
 
   if (ticked.length === 0) return { bar: null, dialog: null };
   const bar = (
