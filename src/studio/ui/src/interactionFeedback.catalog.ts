@@ -67,6 +67,8 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/storybible/useToldRead.ts#1':
+    'Only the limit on the wait of a Retry ends here: a read that fails is said by the read itself, and at the limit the Retry is free again with what was not read still said.',
   'src/components/booth/leave/askTakeBeforeClose.ts#1':
     'Closing the window: a DAW read that fails says nothing about the take, so it is asked about as one that may still be recording.',
   'src/components/booth/leave/askTakeBeforeClose.ts#2':

@@ -132,8 +132,8 @@ export function pageApi(overrides: Partial<NarrationApi> = {}): NarrationApi {
   } as Partial<NarrationApi>);
 }
 
-export const dawFor = (setup: DawSetupId): DawClient =>
-  createMockDawClient(DAW_SETUPS[setup], { chapterIds: ['c1', 'c2', 'credits-opening', 'credits-closing'], candidateIds: [], findingIds: [] });
+export const dawFor = (setup: DawSetupId, chapterIds: readonly string[] = ['c1', 'c2', 'credits-opening', 'credits-closing']): DawClient =>
+  createMockDawClient(DAW_SETUPS[setup], { chapterIds, candidateIds: [], findingIds: [] });
 
 export const newJournal = (): Journal => createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
 

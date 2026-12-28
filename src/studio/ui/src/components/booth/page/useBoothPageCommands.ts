@@ -4,6 +4,8 @@ import type { Keymap } from '../../../input/keymap';
 import { usePageCommands, type PageItem } from '../../../input/pageCommands';
 
 import { RECORD_FROM_END } from '../roll/useRoll';
+import { PICKUPS_NOT_READ } from '../side/SideSection';
+import type { NotRead } from './useBoothStoryBible';
 import { NOT_WHILE_RECORDING as WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 
 export interface BoothCommands {
@@ -24,8 +26,8 @@ export interface BoothCommands {
   recordFromEnd?: () => void;
   movePhrase: (direction: 1 | -1) => void;
   exit: () => void;
-  /** A pickup session the address opened: its lines, and the step between them. */
-  pickups: { active: boolean; lines: number; step: (direction: 1 | -1) => void };
+  /** A pickup session the address opened: its lines, why there are none when they were not read, and the step between them. */
+  pickups: { active: boolean; lines: number; notRead?: NotRead; step: (direction: 1 | -1) => void };
   keymap: Keymap;
   /** The rows for the search showing (next, previous, clear); none when no search shows. */
   search?: () => PageItem[];
@@ -128,7 +130,8 @@ export function useBoothPageCommands(page: BoothCommands): void {
       });
     }
     if (pickups.active) {
-      const none = pickups.lines === 0 ? 'This pickup session has no lines.' : recording ? whileRecording : undefined;
+      const empty = pickups.lines === 0 ? 'This pickup session has no lines.' : undefined;
+      const none = recording ? whileRecording : pickups.notRead ? PICKUPS_NOT_READ[pickups.notRead] : empty;
       items.push(
         {
           id: 'pickups.next',

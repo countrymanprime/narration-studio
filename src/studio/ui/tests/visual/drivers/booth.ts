@@ -18,11 +18,12 @@ const SAMPLES = '?mockVoiceSamples=bible';
 // The manuscript whose chapter headings vary: a title alone, a long subtitle (api/mockHost/manuscript.ts).
 const HEADINGS = '?mockManuscript=mixed';
 
-/** Makes one read of the mock host fail from the page's first call. */
+/** Makes one read of the mock host fail from the page's first call; one more call, one more read. */
 const failRead = (page: Page, read: string, reason: string) =>
   page.addInitScript(
     ({ read, reason }) => {
-      (window as unknown as { __NARRATION_MOCK_OVERRIDES__: unknown }).__NARRATION_MOCK_OVERRIDES__ = { [read]: () => Promise.reject(new Error(reason)) };
+      const host = window as unknown as { __NARRATION_MOCK_OVERRIDES__?: Record<string, unknown> };
+      host.__NARRATION_MOCK_OVERRIDES__ = { ...host.__NARRATION_MOCK_OVERRIDES__, [read]: () => Promise.reject(new Error(reason)) };
     },
     { read, reason },
   );
@@ -745,6 +746,16 @@ export const boothDrivers: Record<string, Driver> = {
     await boothChapterReady(page);
     await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
     await page.locator('[data-toast-text]', { hasText: 'The Story Bible could not be read' }).waitFor();
+  },
+  'pickups-unread': async (page) => {
+    await failRead(page, 'pickupsList', 'The pickups file is in use by another program.');
+    await failRead(page, 'boothVoiceGet', 'REAPER did not answer.');
+    await page.goto(`/booth?mockVoiceFolders=1&pickups=k1`);
+    await settlePage(page);
+    await boothChapterReady(page);
+    await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
+    await page.getByRole('button', { name: /^Voice:\s*Voice not read$/ }).waitFor();
+    await page.locator('[data-toast-text]', { hasText: 'The pickups could not be read' }).waitFor();
   },
   // The Booth in the Dark theme, chosen the way a narrator chooses it (Settings' Appearance panel). If the Booth ever forced one
   // palette again, this would render the same as 'setup' and the suite's identical-states check would fail the run.

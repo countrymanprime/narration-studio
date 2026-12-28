@@ -38,7 +38,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/page/useBoothPage.ts`
 - `src/components/booth/passagemap/usePassageMapWriter.ts`
-- `src/components/booth/pickups/usePickupSession.ts`
 - `src/components/booth/suspected/SuspectedLines.tsx`
 - `src/components/booth/useHeldToast.ts`
 - `src/components/booth/voices/useBoothVoices.ts`

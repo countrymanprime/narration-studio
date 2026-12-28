@@ -477,6 +477,13 @@
   },
   {
     "page": "booth",
+    "state": "pickups-unread",
+    "viewport": "desktop",
+    "docName": "booth-pickups-unread",
+    "caption": "Booth - the pickups and the chapter's voice could not be read: the side panel and the voice control say so, and one button in the top bar reads both again"
+  },
+  {
+    "page": "booth",
     "state": "record-unlinked",
     "viewport": "desktop",
     "docName": "booth-record-unlinked",
