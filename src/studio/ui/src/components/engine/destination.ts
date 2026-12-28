@@ -1,4 +1,4 @@
-import { linkStateLabel, tracksUnreadable, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
+import { linkStateLabel, tracksUnreadable, UNREAD_LINK_LABEL, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
 import { trackName as readable } from '../tracks/trackName';
 import { nameList } from '../../plural';
 import { isolatedIfRtl } from '../../visibleText';
@@ -140,9 +140,9 @@ const UNKNOWN_DESTINATION: Partial<ReturnType<typeof knownDestination>> = {
   notLinkedTitle: (chapter) => `${chapter} is not linked yet`,
   severalTitle: (chapter) => `${chapter} is linked more than once`,
   missingTitle: (chapter) => `${chapter}’s link is not in the project`,
-  notLinkedChip: 'Not linked',
-  severalChip: 'Linked more than once',
-  missingChip: 'Link missing',
+  notLinkedChip: UNREAD_LINK_LABEL.unlinked,
+  severalChip: UNREAD_LINK_LABEL.several,
+  missingChip: UNREAD_LINK_LABEL.missing,
   linkButton: 'Link',
   noOriginal: {
     unlinked: 'This chapter is not linked yet, so the original cannot be played.',

@@ -106,6 +106,13 @@ export const uncheckedPhrase = (unchecked: Unchecked): string => (unchecked.why 
 export const uncheckedSpoken = (unchecked: Unchecked): string =>
   unchecked.why ? `${unchecked.label.toLowerCase()}, ${unchecked.why}` : unchecked.label.toLowerCase();
 
+/** The labels while the project's voice setup could not be read, which name neither a track nor a folder (#3295). */
+export const UNREAD_LINK_LABEL: Record<Exclude<ChapterLinkState, 'linked'>, string> = {
+  unlinked: 'Not linked',
+  missing: 'Link missing',
+  several: 'Linked more than once',
+};
+
 /** The state's name as a label, in the project's words: a Voice folders chapter is linked to folders, not tracks. Every surface words a state through this. */
 export function linkStateLabel(state: ChapterLinkState, folders: boolean): string {
   if (folders && state === 'several') return 'Several folders';

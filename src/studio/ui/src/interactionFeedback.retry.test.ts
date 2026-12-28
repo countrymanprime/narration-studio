@@ -76,6 +76,7 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/editing/EditingCheckPanel.tsx#1': 'A save that failed after its panel closed: the Retry is what outlives it, on purpose.',
   'src/components/editing/EditingCheckPanel.tsx#2': 'A check that did not start, not a read of the page.',
   'src/components/engine/useVoiceTracks.ts#1': SHELL_READ,
+  'src/components/engine/voiceLayout.tsx#1': SHELL_READ,
   'src/components/production/ManuscriptImport.tsx#1': A_WRITE,
   'src/components/production/ProductionPage.tsx#2': A_WRITE,
   'src/components/production/report/ReportDialog.tsx#1': 'A folder that did not open, not a read.',

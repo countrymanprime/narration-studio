@@ -1969,6 +1969,8 @@ describe('a late read of the host after a change made here (#3645)', () => {
   it('keeps a lane that was just added when a read that began before the add lands after it', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const held = holdNextVoiceRead(api);
+    const { hook } = await mount({ voiceFolders: true }, false, api);
+    // Only the reads after the first: a held first read would leave the voice setup unread, a state this test is not about.
     const readBack = api.voiceTracksGet.bind(api);
     let releaseReadBack: () => void = () => {};
     api.voiceTracksGet = async () => {
@@ -1977,7 +1979,6 @@ describe('a late read of the host after a change made here (#3645)', () => {
       });
       return readBack();
     };
-    const { hook } = await mount({ voiceFolders: true }, false, api);
     held.hold();
     act(() => {
       window.dispatchEvent(new Event('focus'));

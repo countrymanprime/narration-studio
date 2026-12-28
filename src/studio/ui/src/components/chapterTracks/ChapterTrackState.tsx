@@ -890,7 +890,7 @@ export function ProjectTrackProviders({
   children: ReactNode;
 }) {
   return (
-    <VoiceSetupProvider projectFolder={state.projectFolder}>
+    <VoiceSetupProvider projectFolder={state.projectFolder} notify={state.notify}>
       {/* Keyed by the project: another project starts with none of the last one's tracks or links. Not by the document: an import changes it while the screens above this stay mounted (a dialog open through it). */}
       <ChapterTrackStateProvider key={folderKey(state.projectFolder)} {...state}>
         {children}

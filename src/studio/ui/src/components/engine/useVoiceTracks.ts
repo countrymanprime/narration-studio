@@ -17,13 +17,13 @@ const VOICE_SWITCH_TOPIC = 'voice-switch';
 export function useVoiceTracks(notify: Notify, { characters: wantCharacters = true }: { characters?: boolean } = {}) {
   const voiceTracks = usePort('voiceTracks');
   const storyBible = usePort('storyBible');
-  const { setup, readError, replace, show, restore, reload, beginSave } = useVoiceSetup();
+  const { setup, loaded, readError, replace, show, restore, reload, beginSave } = useVoiceSetup();
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
 
   useEffect(() => {
-    // Reading the setup changes nothing, so Retry reads it again (issue #2919).
-    if (readError) notify(describeApiError(readError), 'error', retryAction(reload));
-  }, [readError, notify, reload]);
+    // Reading the setup changes nothing, so Retry reads it again (issue #2919). A setup never read is the provider's toast.
+    if (readError && loaded) notify(describeApiError(readError), 'error', retryAction(reload));
+  }, [readError, loaded, notify, reload]);
 
   // A failed read of the characters is an error toast with Retry, which reads them again (issue #2919).
   const [attempt, setAttempt] = useState(0);
