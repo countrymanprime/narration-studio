@@ -47,7 +47,7 @@ export function BoothSideToggle({ open, onToggle }: { open: boolean; onToggle: (
 
 /**
  * The Booth's side panel: its sections from the registry, in order. As a drawer, Esc closes it (taken in the capture phase and stopped, so the
- * page's own Esc, which exits the Booth, never acts on it) and a click outside closes it. It traps no focus and never moves it.
+ * page's own Esc, which exits the Booth, never sees it) and a click outside closes it. It traps no focus and never moves it.
  * Showing a reference opens it.
  */
 export function BoothSidePanel({
@@ -89,9 +89,10 @@ export function BoothSidePanel({
       // the Booth. One that shows only because the mouse rests there goes with the drawer, as with a dialog (#3502, #4941).
       if (hintOwnsEscape(ref.current)) return event.preventDefault();
       event.preventDefault();
-      // With such a hint showing, the key still reaches it, so it closes; the page reads it as spent.
+      // Stopped here whatever has focus: from the panel or from nothing the page's own Escape would run too and leave the Booth. A hint that went with
+      // the drawer leaves as its control is hidden.
+      event.stopPropagation();
       if (hintShowingIn(ref.current)) spendQuickEscapes();
-      else event.stopPropagation();
       onOpenChange(false);
     };
     const onDown = (event: MouseEvent) => {

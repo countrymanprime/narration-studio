@@ -67,7 +67,7 @@ test('a hint under a resting mouse goes with the drawer on the first Escape, and
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden({ timeout: 300 });
   await page.keyboard.press('Escape');
-  await expect(hint(page)).toBeHidden();
+  await expect(hint(page)).toHaveCount(0);
   await inBooth(page);
   // A press of the narrator's own, later, leaves the Booth as ever.
   await page.waitForTimeout(700);
@@ -86,6 +86,28 @@ test('a held Escape that closed the drawer and a hint stays in the Booth', async
   await expect(panel(page)).toBeHidden();
   await inBooth(page);
 });
+
+for (const where of ['the drawer itself', 'nothing'] as const) {
+  for (const take of [false, true]) {
+    test(`with the keyboard on ${where}${take ? ' during a take' : ''}, one Escape closes the drawer and its hint and no more`, async ({ page }) => {
+      await openDrawer(page);
+      if (take) {
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
+      }
+      await panel(page).focus();
+      if (where === 'nothing') await panel(page).evaluate((el) => (el as HTMLElement).blur());
+      await panel(page).locator('button').first().hover();
+      await expect(hint(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(panel(page)).toBeHidden();
+      await expect(hint(page)).toHaveCount(0);
+      await page.waitForTimeout(700);
+      await expect(page.getByRole('button', { name: take ? /^Stop/ : /^Record$/ })).toBeVisible();
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    });
+  }
+}
 
 test('Escape closes the hint of the button the keyboard is on first, then the drawer', async ({ page }) => {
   await openDrawer(page);

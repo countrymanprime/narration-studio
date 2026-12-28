@@ -27,7 +27,7 @@ export function hintOwnsEscape(dialog: Element | null): boolean {
   return hintShowing(dialog, (hint) => hint.note || hint.host.contains(document.activeElement));
 }
 
-/** Whether any hint on something inside `panel` is showing, however it was brought up: the Booth's side drawer lets the Escape that closes it reach such a hint (#4941). */
+/** Whether any hint on something inside `panel` is showing, however it was brought up: an Escape that closes the Booth's side drawer over one is often pressed twice (#4941). */
 export function hintShowingIn(panel: Element | null): boolean {
   return hintShowing(panel, () => true);
 }
