@@ -59,7 +59,8 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       if (active && active !== document.body) return;
       const gone = !held.el.isConnected;
       // A text box that went with what a click did had the keyboard only because the click gave it back (#4932): the page keeps it, so Space plays.
-      if (gone && held.el.matches('input, textarea') && clickGivesThePageTheKeyboard()) {
+      // So does a delete button that went with its row (#4961).
+      if (gone && held.el.matches('input, textarea, [data-row-remove]') && clickGivesThePageTheKeyboard()) {
         // Dropped, or the next change after a key would give the keyboard to a button of the panel after all.
         held = null;
         return;

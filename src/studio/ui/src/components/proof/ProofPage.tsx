@@ -599,7 +599,24 @@ export function ProofPage({
     },
     [guarded, choose],
   );
-  const pickStep = useCallback((direction: -1 | 1) => guarded(() => step(direction)), [guarded, step]);
+  const followRef = useRef<(next: string, pressed?: HTMLElement) => void>(() => {});
+  const pickStep = useCallback(
+    (direction: -1 | 1) => {
+      const byMouse = lastPressWasPointer();
+      const pressed = document.activeElement;
+      let atOnce = true;
+      guarded(() => {
+        step(direction);
+        // A question held the step up: it ends on the selected note's row, not back on the arrow, where Space would step again (#4961).
+        if (atOnce) return;
+        if (byMouse || lastPressWasPointer()) followRef.current(chosenScope.current);
+        // Pressed and answered with keys: back on the button that was pressed, not on the chapter list the new chapter may hand it to.
+        else if (pressed instanceof HTMLElement && pressed !== document.body) followRef.current(chosenScope.current, pressed);
+      });
+      atOnce = false;
+    },
+    [guarded, step],
+  );
 
   const replace = useCallback((next: Finding) => setInHand((now) => ({ ...now, findings: now.findings.map((f) => (f.id === next.id ? held(next) : f)) })), []);
   // A decision is one journal entry, so Ctrl+Z and History take it back as the toast's Undo does (mock `decideNote` over `act`). Undo puts the
@@ -826,6 +843,8 @@ export function ProofPage({
     from: (at: Element) => boolean = (at) => !!at.closest('[role="menu"], [data-chapter-picker]'),
     /** Brings the row into view, scrolled no further than needed. */
     reveal = false,
+    /** What takes the keyboard: the selected note's row, or the page where the chapter has no notes. */
+    target = () => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(),
   ) => {
     const ask = askFocus();
     let tries = 40;
@@ -840,7 +859,7 @@ export function ProofPage({
       if (scopeRef.current.scope === next && !readingRef.current)
       // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
       {
-        const given = ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(), { also: from });
+        const given = ask.give(target, { also: from });
         if (reveal) given?.scrollIntoView?.({ block: 'nearest' });
       }
       if (tries-- > 0) timer = window.setTimeout(give, 50);
@@ -849,6 +868,15 @@ export function ProofPage({
     timer = window.setTimeout(give, 50);
     return next;
   };
+  followRef.current = (next, pressed) =>
+    void (pressed
+      ? followToRow(
+          next,
+          (at) => at.matches('[data-chapter-picker]'),
+          false,
+          () => pressed,
+        )
+      : followToRow(next, () => true));
   toRowFromMenu.current = () => void followToRow(all ? ALL_CHAPTERS : scope, () => true, true);
   const chooseChapter = (next: string) => {
     const byPointer = lastPressWasPointer();
