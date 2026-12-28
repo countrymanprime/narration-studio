@@ -78,7 +78,7 @@ import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { holdLeftLines, takeLeftLines, useLeftLinesAfterTake } from '../suspected/leftTakeLines';
 import { keptLines, suspectedLines, type SuspectedFlag } from '../suspected/suspectedLinesModel';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
-import { boothDecorations, markAtWord } from '../side/decorations';
+import { boothDecorations, marksAtWord } from '../side/decorations';
 import { comingUpWords } from '../side/nearby';
 import { useBoothMarks } from '../side/useBoothMarks';
 import { referenceOf } from '../side/referenceOf';
@@ -1363,11 +1363,11 @@ function BoothSession({
                       // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
                       const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
                       const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
-                      const noteId = markAtWord(paragraphs, marks, paragraphId, word)?.id;
-                      if (entryId || noteId) referenced.show({ entryId, noteId });
+                      const noteIds = marksAtWord(paragraphs, marks, paragraphId, word).map((mark) => mark.id);
+                      if (entryId || noteIds.length) referenced.show({ entryId, noteIds });
                       else referenced.clear();
                     }}
-                    onNote={(noteId) => referenced.show({ noteId })}
+                    onNote={(noteId) => referenced.show({ noteIds: [noteId] })}
                     onBackground={referenced.clear}
                     speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
                     speakerColour={colourOf}

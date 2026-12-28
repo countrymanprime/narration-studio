@@ -106,7 +106,8 @@ the view without moving your place.
 ![Booth after a search for "the": every match in the text is tinted and the chosen one is ringed and being read](../../images/ui/booth-search.webp)
 
 Clicking a Story Bible name, a marked word or a note shows it in the side panel's **Reference**, read-only: the entry, or the
-mark with its note and its replies. A click on another word or on empty space clears it. The side panel also has the suspected
+mark with its note and its replies. A word that carries several marks lists every one of them; a note under a paragraph shows that
+one alone. A click on another word or on empty space clears it. The side panel also has the suspected
 lines of this take, **Last punch**, **In this chapter** (the characters the chapter names or gives lines to, the one with the most lines first, with their voice notes and their
 [voice samples](#voice-samples)), **Coming up** (the next names with a pronunciation) and **This session** (how long you have recorded and
 how many punches). The tinted names in the text, **In this chapter** and **Coming up** find a name by one rule: a whole word that is a Story Bible
