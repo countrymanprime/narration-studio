@@ -56,11 +56,12 @@ test('Settings: the keyboard goes back to the search box', async ({ page }) => {
   await expect(search).toBeFocused();
 });
 
-test('Editing: a waveform arrow held and then dragged off keeps the keyboard', async ({ page }) => {
+// Where Space plays, a scroll arrow gives the keyboard back once let go (#4932 point 5, which replaces the arrows' exception of #4891).
+test('Editing: a waveform arrow held and then dragged off leaves the page the keyboard', async ({ page }) => {
   await open(page, '/editing/chapter-1');
   const arrow = page.locator('#wavedock').getByRole('button', { name: 'Scroll the waveform forward' });
   await dragOff(page, arrow);
-  await expect(arrow).toBeFocused();
+  await expect.poll(() => onPage(page)).toBe(true);
 });
 
 /** Presses a menu button until its menu is open, then lets go well clear of it: a release on one of its rows picks it. */

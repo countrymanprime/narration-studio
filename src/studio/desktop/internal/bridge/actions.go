@@ -259,7 +259,7 @@ const LateAnswerWait = 20 * time.Second
 var keepsShortWait = map[string]bool{
 	"chapter_track_state": true, "read_place": true, "daw_meters": true, "play_position": true, "watch_transport": true,
 	"last_action": true, "list_fx_chains": true, "master_chain_read": true, "punch_preroll": true, "range_fx_chosen": true,
-	"fx_range_params": true, "read_voice_samples": true, "ping": true,
+	"fx_range_params": true, "read_voice_samples": true, "ping": true, "read_item_gain": true,
 }
 
 // waitsLate reports whether command, once REAPER has read it, is waited for past DefaultAnswerTimeout: every command that changes

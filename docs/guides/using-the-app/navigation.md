@@ -50,7 +50,7 @@ keep going while held, and take every quick click (the chapter arrows move one c
 menu, or the button went away or now says something else (**Mark recorded** turning into **Mark open again**). The second click
 then does nothing, and a separate click a moment later works as usual.
 
-A mouse press on a button, link, tab, switch or tick box that you drag off before letting go does nothing, and the keyboard goes back to where it was, a text box with its cursor included. A waveform arrow, which scrolls while held, keeps it.
+A mouse press on a button, link, tab, switch or tick box that you drag off before letting go does nothing, and the keyboard goes back to where it was, a text box with its cursor included. On **Editing** and **Proof**, where **Space** plays, a click with the mouse on one of the page's buttons does the same: the keyboard goes back to the text, waveform, list or box it was in, and otherwise to the page, so **Space** plays instead of pressing the button again. A button that opens a menu, a dialog or the drawer keeps it, and so does one you press with **Enter**. **Tab** goes on from the button you clicked. One exception on Proof: a click that ends your typing in a note, **Save the note** or **Discard edit**, leaves the keyboard beside that note, on **Edit this note**.
 
 ## Skipping the sidebar and changing page
 
@@ -77,6 +77,11 @@ The header is short, and the same on every page. Left to right: the **Project** 
 the engine chip, and **Jump to or run…** (`Ctrl+K`) at the right end. The zoom chip appears on the left of the engine chip, in the header's empty middle, so nothing else moves when it comes or goes; the engine chip is just left of the jump button, so its width changing with the DAW's state ("REAPER", "REAPER: Not running") moves only the chip and the controls to its right keep their place. Below 860 px a hamburger button at the far left opens the sidebar as a drawer.
 The project's name, with a down arrow after it, is a button (**Switch project**): it opens the project picker over the project you have open, with **Back** to return to it (Escape does the same), and opening a
 recent project there switches to it. While the app is still writing to the open project (an import and the Story Bible work after it, a Story Bible edit or build, a reading session starting, or other running work such as a download) the switch is refused with "The app is busy, so the current project was left unchanged.": wait for it to finish and open the project again. Like every other way out of a page, it asks first when the page holds something: unsaved changes in [Settings](settings.md) (**Unsaved changes**), text typed in an editor that has not been saved yet (**Unsaved changes**; each page's own guide says which of its editors do this), or a take recording in the Booth (**Stop recording?**, which names the page you are going to, by the name the rail gives it: "Leaving the Booth for Script stops it."; after **Stop and leave** stops the take, **Take saved** shows on that page, with its **Undo** unless the take marked pickups or added suspected lines to them, see [the Booth](booth.md)). **Save & continue** never drops anything: when a save fails it keeps you where you are, with what you typed, and says so (with the reason, when the form knows it, and the field at fault brought into view and focused; for a Story Bible entry with no one field at fault, its own Save is focused); when a save does not answer within 15 seconds it stops waiting and gives you **Keep editing** and **Discard & continue** back. If that save lands after all while the question is still open, the question closes and you stay on the page: what you typed is saved, and you choose again where to go. When something typed cannot be saved from the question at all, the question says so in one sentence ("... still needs ...") and offers only **Keep editing** and **Discard & continue**; a page's guide names which of its editors can be in that state. A way out that is not a button saying it discards (going to another page) asks; where an editor holds text, its own Escape and closing its panel ask the same way (each page's guide says which editors do); a button that says it discards or deletes (**Discard changes**, **Delete**, **Discard**) does not. Only **Discard & continue** drops what you typed. **Keep editing** puts you back in the text box you were last typing in, with the cursor where it was, when that box is still on screen (a form that closed for the question, such as **Add a pickup by hand**, stays closed). The question ends "before leaving?" when you are going to another page or closing the app, and "before you continue?" for a change inside the page (another category, entry or note), or names the change. Closing the app window asks the same question when unsaved changes or text in an editor are held (not for a take that is recording): **Keep editing** keeps the window open with what you typed, **Save & continue** saves and then closes it, and **Discard & continue** closes it and drops what you typed. Closing the app to install an update does not ask: save or discard before you accept it.
+
+A question that asks before it acts (a delete, a clear, a reset) is busy while the app does it. If the app has not answered after
+10 seconds, **Cancel** reads **Close** and works again, as do the close button and Escape, and the question says "This is taking
+longer than it should. You can close this; it may still finish." Closing it stops nothing: what the app then answers is still shown or said. The **Unsaved changes** question is the
+exception: it has its own 15-second limit, described above. A manuscript offered by the app that you close this way is not imported.
 
 Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
 the chapter of a running reading session first. Otherwise every chapter page reopens on that project's last chapter, the one you last chose
@@ -484,7 +489,11 @@ The panel never starts a check on its own: opening it only reads what the last c
 found. **Check editing** (**Check again** once one has run) runs the scan with real progress and
 **Cancel** on the same line as the progress; items already checked are cached, so re-checking after a small edit is
 fast. A cancelled check says how far it got ("Stopped after 1 of 3 items"), and while a check runs the results under it
-are headed **Previous result**. A line under the source choice says what the analysis includes: for items, "Analysis
+are headed **Previous result**. When the chapter has no linked track, or more than one, **Check editing** asks for the link in a dialog of its own over
+the panel; with the dialog closed, the reason stands where the results would be, and **Check editing** asks again. A source
+choice that cannot be saved or read, a refused check, a check's progress and a last result that cannot be read are
+messages; a result never read says so with **Retry**.
+A line under the source choice says what the analysis includes: for items, "Analysis
 of source audio; take FX, item gain and fades are not applied", since REAPER's own processing isn't part of what's
 analyzed.
 
@@ -512,7 +521,7 @@ Outside the Editing stage a class shows how many candidates the last check found
 themselves are heard and worked on the [Editing](editing.md#cleaning-up) page's Clean up tab: **Clean up in Editing**,
 in the Empty space row whenever it has candidates, opens the chapter there with the drawer on Clean up. **Match
 levels…** stays in the panel: it previews the linked track's items that are off the level target and, after you
-confirm, changes their volume in REAPER in one undo step. While it is off, the reason shows under the button.
+confirm, sets their volume in REAPER in one undo step, replacing a volume you set by hand. While it is off, the reason shows under the button.
 
 If the chapter isn't linked to a track yet, the panel shows only the same track picker the recording
 check does, right in place; the check and its results come back once the chapter is linked. A track another chapter holds is refused there, with that chapter's name, and nothing is linked.

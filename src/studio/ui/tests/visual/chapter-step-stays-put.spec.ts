@@ -136,7 +136,8 @@ test('Editing at 960x640: every click lands through the chapters with no track, 
   const next = await centre(page, 'Next chapter');
   expect(await stepThrough(page, 'Next chapter', next)).toBeGreaterThan(5);
   await expect(page.locator('#noaudio')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Next chapter' })).toBeFocused();
+  // The arrow was clicked, so the keyboard is the page's and Space plays (#4932); it kept it before.
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body || document.activeElement?.tagName === 'MAIN')).toBe(true);
   await expect(dialogs(page)).toHaveCount(0);
 });
 
@@ -159,7 +160,9 @@ for (const name of ['Proof', 'Pickups'] as const) {
       await expect(picker(page)).toHaveAttribute('aria-label', /All chapters/);
       await page.getByRole('button', { name: 'Next chapter' }).scrollIntoViewIfNeeded();
       const at = await centre(page, 'Next chapter');
-      for (const n of [1, 2, 3]) {
+      // Pickups steps from the chapter of the line on screen (#4395), and the mock's first line is in Chapter 3; Proof starts at the first chapter.
+      const first = name === 'Pickups' ? 4 : 1;
+      for (const n of [first, first + 1, first + 2]) {
         await page.mouse.click(at.x, at.y);
         await expect(picker(page)).toHaveAttribute('aria-label', new RegExp(`Chapter ${n}:`));
       }

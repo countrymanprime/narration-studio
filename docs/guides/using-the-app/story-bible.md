@@ -76,6 +76,11 @@ already has that name, the line beside it says so and offers **Merge into this e
 different spelling is merged into the entry it already belongs to instead of creating a duplicate. The merge can be undone from its toast. A name the
 entry already has is refused with a line saying so.
 
+An alias's **Remove** takes the name off at once. **Undo** in the message, Ctrl+Z or History puts it back where it was, with its
+pronunciation, its occurrences and its mark to review. If the entry has the name again, or was deleted, the app says so and takes the step out of History.
+A refusal names the name and why. If another entry has the name now, the entry is called by it, or the entry is locked, the step stays, so you can put that right and
+undo again. Removals are kept until you close the app or open another project.
+
 ![Story Bible - a typed name another entry already has, with Merge into this entry](../../images/ui/storybible-name-clash.webp)
 
 ## Relationships
@@ -237,6 +242,7 @@ any line left unattributed (three or more speakers active in a scene, or no spea
 left `unknown` rather than guessed). A line whose speaker a [local model suggested](script.md#a-local-model-for-unknown-speakers) shows **Suggested by the local model:** and the model's reason under it until you confirm or change it. In edit mode, pick a different speaker, or **Unknown**, from the dropdown
 beside a cue to correct it, then press **Save**. A correction survives the next scan - it is never
 silently overwritten by a fresh, possibly-wrong, extraction.
+The **Speaker** choices end with **Narration** (the quoted words are not speech; the line leaves every entry's list) and **Unknown**.
 
 **Voice data**, in **More actions**, opens a panel
 for what isn't about one character: **Narration voice samples** and a reference for **plain narration**

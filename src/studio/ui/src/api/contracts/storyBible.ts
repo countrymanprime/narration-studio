@@ -72,6 +72,16 @@ export type GuidePreview =
 /** What a merge answers: the id `guideUnmerge` takes it back by (16 lowercase hexadecimal characters). */
 export type GuideMergeResult = { undoId: string };
 
+/** What removing a name answers: the id `guideAliasRestore` puts it back by (16 lowercase hexadecimal characters). */
+export type GuideAliasRemoveResult = { undoId: string };
+
+/** The host's refusals of `guideAliasRestore` that no later try can get past (`guide.Service.RestoreAlias`). */
+export const NEVER_PUT_BACK: readonly string[] = [
+  'it is already in the list',
+  'the entry is no longer in the Story Bible.',
+  'that removal is not kept any more',
+];
+
 /** What `guideDeleteAll` deleted: the entries the Story Bible held and the suggestions the manuscript scan had stored, accepted and
  * rejected ones included. */
 export type GuideDeleted = { entries: number; suggestions: number };
@@ -80,7 +90,10 @@ export type GuideDeleted = { entries: number; suggestions: number };
  * its resolved (or unknown) speaker. A document-level list, a sibling of the entity list, not per-entity data. */
 /** `reason` is the sentence a local model gave for the speaker it suggested (`speaker_source` `local-model`); no other cue has one. */
 export type GuideDialogueCueEvidence = { chapterId: string; paragraphId: string; excerpt: string; tag: string; reason?: string };
-export type GuideDialogueCueSpeakerSource = 'tag' | 'continuation' | 'proximity' | 'unknown' | 'correction' | 'local-model';
+export type GuideDialogueCueSpeakerSource = 'tag' | 'continuation' | 'proximity' | 'unknown' | 'correction' | 'local-model' | 'narration';
+
+/** What `guideCorrectCue` takes for a quoted line that is not speech (`guide.NarrationSpeaker`). No entry's id has a "#". */
+export const NARRATION_PICK = '#narration';
 export type GuideDialogueCue = {
   id: string;
   chapterId: string;
@@ -133,6 +146,11 @@ export interface StoryBibleApi {
   /** Takes back one merge: both entries, every re-pointed relationship and the names the merge absorbed, as they were. Rejects with the
    * reason, changing nothing, when the target or a re-pointed entry changed since, or the merge is gone (undone, a rebuild, ten newer). */
   guideUnmerge(undoId: string): Promise<void>;
+  /** Takes one name off an entry, marking the entry reviewed. The host keeps what the name had until the app closes. */
+  guideAliasRemove(id: string, text: string): Promise<GuideAliasRemoveResult>;
+  /** Puts a removed name back where it was with everything it had. Rejects with the reason, changing nothing, when the entry is gone or
+   * locked, or the name has since become one of its names, its own name or another entry's. */
+  guideAliasRestore(id: string, undoId: string): Promise<void>;
   guideDelete(id: string): Promise<void>;
   /** Deletes the project's Story Bible data and nothing else: every entry with its names, pronunciations, notes, relationships, review
    * flags and speaker colour, the types, the dialogue cues, the preview audio, the scan's suggestions and the Story Bible's findings. The

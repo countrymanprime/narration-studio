@@ -192,7 +192,7 @@ describe('a failed read of the dialogue cues (#3824)', () => {
     expect(data.getState().cues.c3?.status).toBe('loading');
     expect(failedRead(data.getState())).toBe('');
     refuse(new Error(SENTENCE));
-    await vi.waitFor(() => expect(failedRead(data.getState())).toBe(SENTENCE));
+    await vi.waitFor(() => expect(failedRead(data.getState())).toBe(`The speakers could not be read: ${SENTENCE}`));
     expect(data.getState().cues.c1).toEqual({ status: 'ready', value: [{ id: 'cue-c1', chapterId: 'c1' }] });
 
     storyBible.guideDialogueCuesIn.mockClear();
@@ -206,7 +206,7 @@ describe('a failed read of the dialogue cues (#3824)', () => {
     const { data, storyBible } = ports();
     storyBible.guideDialogueCuesIn.mockRejectedValueOnce(new Error(SENTENCE));
     await data.loadCues(['c1']);
-    expect(failedRead(data.getState())).toBe(SENTENCE);
+    expect(failedRead(data.getState())).toBe(`The speakers could not be read: ${SENTENCE}`);
     // What a command that changes the cues does after its write (scriptCommands.ts).
     await data.loadCues();
     expect(failedRead(data.getState())).toBe('');
@@ -220,7 +220,7 @@ describe('a failed read of the dialogue cues (#3824)', () => {
     void data.load('entries');
     await data.loadCues(['c1']);
     expect(data.getState().entries?.status).toBe('loading');
-    expect(failedRead(data.getState())).toBe(SENTENCE);
+    expect(failedRead(data.getState())).toBe(`The speakers could not be read: ${SENTENCE}`);
 
     // A Retry that never answers hides its own read's sentence (it is being read), not another read's.
     storyBible.guideTypes.mockRejectedValueOnce(new Error('The types could not be read.'));
@@ -230,7 +230,7 @@ describe('a failed read of the dialogue cues (#3824)', () => {
     data.retryFailed();
     await vi.waitFor(() => expect(data.getState().types?.status).toBe('error'));
     expect(data.getState().cues.c1?.status).toBe('loading');
-    expect(failedRead(data.getState())).toBe('The types could not be read.');
+    expect(failedRead(data.getState())).toBe('The Story Bible’s kinds could not be read: The types could not be read.');
   });
 
   it("an older read's answer never replaces a newer one's", async () => {

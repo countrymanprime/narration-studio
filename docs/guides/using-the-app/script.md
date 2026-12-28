@@ -19,7 +19,7 @@ three parts side by side:
   is set. Speakers are the Story Bible's characters (the entries whose type speaks, and names still in Needs Review or Draft), and every speaker the app finds is
   a suggestion: a speech tag ("Ada said"), the other of two people taking turns, or a character's name within a few words
   of the line. It turns solid once you confirm it or pick someone in the chip's menu. The menu is the Booth's speaker list: the characters the chapter names or gives lines to first, under **In this chapter**, then **Everyone else**, a character the Story Bible has not filed yet (**Needs Review**, **Draft**) among them, one row per character (type a nickname to find its character); confirming adds nothing to the Story
-  Bible. Confirming who speaks a line is one history entry (**Confirmed a speaker**), the same one the Story Bible's cue list and the Booth's speaker chip make. The **Find who speaks each line** button in the header runs the search again whenever you like, the first time or
+  Bible. The same list sets a line to **Narration** or **Unknown** ([the Booth's speaker picker](booth.md)). Confirming who speaks a line is one history entry (**Confirmed a speaker**), the same one the Story Bible's cue list and the Booth's speaker chip make. The **Find who speaks each line** button in the header runs the search again whenever you like, the first time or
   after you add a character: it fills the lines nobody has confirmed, never changes one you confirmed or picked, and says
   how many lines it attributed, with **Undo**. Run again with nothing new, it says so and changes nothing. To also have a model on this computer suggest a speaker for the lines this search leaves unknown, see [A local model for unknown speakers](#a-local-model-for-unknown-speakers). A name still in Needs Review is never a speaker until you file it under a type that speaks. Search matches are lit in their own yellow-green, and the current match has a ring. The header names the chapter in view and the line you are on, and has the **text settings** (font, size, line spacing, 1.7 at first, and column width: **Narrow**, **Medium**, **Wide** or **Full**, each the width's characters a line or the whole text area, whichever is less, in a column centred in the text area, the same column the [Booth](booth.md) reads in; the column grows and shrinks with the window up to that width and fills a text area too narrow for it). There is no search button: `Ctrl+F` searches the page through the [jump menu](navigation.md#jump-to-or-run) (see [Searching the script](#searching-the-script)). The reader opens where you left it in this project; a project you have not read yet opens at its first chapter. Marks that draw a line each take their own step under or around the words, so none hides another. Where three highlights or names land on the same words, two keep their tint and the text stays readable: a Story
   Bible name gives up its tint first, a third highlight shows as an underline, and the line you have just gone to from a
@@ -148,6 +148,11 @@ own dictionary for this project, which then offers it as a candidate labelled **
 
 ![Script - Define how you mark up: each mark type with its name, colour and line](../../images/ui/script-define-marks.webp)
 
+Removing a mark type that the script uses asks first, then removes those marks too. **Undo** in the message, Ctrl+Z or History puts the
+type back where it was with every mark it had, even if you have made another type of the same name since. A refusal says the type was not
+put back and why, and changes nothing. If the text under a mark has changed, the step stays in History, so you can put the text right and
+undo again; if the type or one of its marks is already there, the step is taken out.
+
 Right-click the text for the same actions. The menu opens just under the words you clicked (above them when there is no room
 below), so it never hides them. **Mark as** (your marks and **Pronunciation (a word)**) and
 **Add to the Story Bible as** open their choices beside the menu (left out when the words are already an entry's name or alias, where the entry's own row finds them),
@@ -172,7 +177,8 @@ record it in the Booth or set its prep state (**My prep** opens the states besid
   value with **Hear** and **Use**) and **Look up elsewhere**, and a change made there is one step **Undo** takes back. The card also has the **Definition**, **Forvo** and **YouGlish** pages for
   it, and its definition from where **Definitions from** says: the web page (the default), the offline dictionary
   ([Settings, Models and downloads](settings.md#models-and-downloads)) or the online service on your own key. The choice is saved
-  for every project, and Settings' **Definitions and pronunciations** panel changes the same one.
+  for every project, and Settings' **Definitions and pronunciations** panel changes the same one. A look-up that fails, or a dictionary that
+  cannot be read, is a message; the card says so on one line with **Retry**.
 - **Story Bible** lists the entries met in the chapter, one row each with its type's swatch, its type, the chapter it first appears in (**Chapter 1**) and **Hear** where the entry has a pronunciation; a row opens the entry's summary. The entry's header is one row:
   its name, its type, **first:** and its chapter, then **Find in the manuscript**, **Add a note** and **Open in Story Bible**, which goes there.
   **Look up** on selected words with no entry shows them as a card instead, with their definition from where **Definitions from** says, **Create an entry**
@@ -240,10 +246,11 @@ credit template library (Settings, This Project, [Credits](settings.md#credits))
 closing template. The reader draws them as it draws a chapter: a dashed line ending what comes before, a
 **Credits** card with the word count, the finished audio and **My prep** (kept with the project like a
 chapter's), then the credits text with the project's values filled in. A token with no value yet stays in
-brackets, in the amber of an entry still to review, and the card lists the unresolved tokens with a **Fill in** that opens the same "Set up
+brackets, in the amber of an entry still to review, and a chip beside **Credits** counts the unresolved tokens (its hint names them); press it
+to open the same "Set up
 the credits" dialog Production offers — see [Production](production.md#importing-the-manuscript) for what it asks
 and when. If you close the dialog while its save is still running, the banner and the cards catch up when the save finishes. A banner above Opening credits does the same while any token stays unresolved and setup has not been
-dismissed for the project; while it shows, the Opening credits card leaves its own list out, so the values are asked for once. The credits are read-only and are not chapters: the search does not look in them. Record the
+dismissed for the project; while it shows, the Opening credits card leaves its own chip out, so the values are asked for once. The credits are read-only and are not chapters: the search does not look in them. Record the
 credits as their own files, as ACX expects, not inside a chapter file: a chapter's Proof view compares a
 chapter's recording with that chapter's text only, so credits recorded inside it are reported as extra
 words. Each credits card has a **Record in Booth** button once it has anything to read (see below).

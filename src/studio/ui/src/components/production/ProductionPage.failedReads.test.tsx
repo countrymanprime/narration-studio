@@ -11,7 +11,7 @@ import { OverlayHost } from '../../overlay/OverlayHost';
 import { overlay } from '../../overlay/overlayService';
 import { contextItemsFor } from '../../registries/context';
 import { StudioProvider } from '../../studio/StudioProvider';
-import type { NarrationApi } from '../../types';
+import type { ChapterStatus, NarrationApi } from '../../types';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { TooltipProvider } from '../primitives/Tooltip';
 import type { Notify } from '../primitives/Toast';
@@ -23,7 +23,9 @@ afterEach(() => {
 });
 
 /** One read of the host that a test answers by hand once it is held. */
-function heldRead<K extends 'pickupsList' | 'chapterTrackMapList' | 'chapterTrackLinks' | 'creditsStatuses'>(method: K) {
+function heldRead<
+  K extends 'pickupsList' | 'chapterTrackMapList' | 'chapterTrackLinks' | 'creditsStatuses' | 'findingsSummary' | 'measureState' | 'scriptPrepList',
+>(method: K) {
   const answer = createMockApi()[method] as () => Promise<unknown>;
   let held = false;
   const out: { resolve: () => void; reject: () => void }[] = [];
@@ -103,6 +105,11 @@ const READS = [
     method: 'chapterTrackLinks',
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   },
+  ...(['findingsSummary', 'measureState', 'scriptPrepList'] as const).map((method) => ({
+    what: `the cells' ${method}`,
+    method,
+    retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
+  })),
   {
     what: 'the credits',
     method: 'creditsStatuses',
@@ -241,3 +248,127 @@ it('a pickups Retry that hangs is not busy once a newer read has answered', asyn
   await act(async () => event());
   expect((await retry()).getAttribute('aria-busy')).not.toBe('true');
 });
+
+// #4906: the cells with a read of their own. Which cells each read fills, by the start of their name's end.
+const CELL_READS = [
+  { method: 'findingsSummary', what: 'The proof notes', columns: ['Proof'] },
+  { method: 'measureState', what: 'The delivery check', columns: ['Master', 'QC'] },
+  { method: 'scriptPrepList', what: 'The chapters’ prep', columns: ['Prep'] },
+] as const;
+const cellsOf = (column: string) => card('Chapter pipeline').getAllByRole('button', { name: new RegExp(`: ${column} `) });
+const unreadCells = (column: string) => cellsOf(column).filter((cell) => /not read$/.test(cell.getAttribute('aria-label')!));
+
+it.each(CELL_READS)('$method that fails says "Not read" on its cells alone, and one press fills them', async ({ method, what, columns }) => {
+  const host = heldRead(method);
+  const others = CELL_READS.filter((read) => read.method !== method);
+  const base = createMockApi();
+  const spies = others.map((read) => vi.fn(() => (base[read.method] as () => Promise<unknown>)()));
+  await page({ ...host.overrides, ...Object.fromEntries(others.map((read, at) => [read.method, spies[at]])) });
+  const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  expect(messages()).toEqual([`${what} could not be read: the file is locked`]);
+  for (const column of columns) expect(unreadCells(column)).toHaveLength(cellsOf(column).length);
+  for (const column of others.flatMap((read) => [...read.columns])) expect(unreadCells(column)).toEqual([]);
+  await userEvent.hover(unreadCells(columns[0])[0]!);
+  expect(await screen.findByText(/Not read$/, { selector: '[role="tooltip"], [role="tooltip"] *' })).toBeTruthy();
+
+  const before = spies.map((spy) => spy.mock.calls.length);
+  host.hold();
+  await userEvent.click(button);
+  // Still not read while the read is out.
+  expect(unreadCells(columns[0]).length).toBeGreaterThan(0);
+  await host.settle('resolve');
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  for (const column of columns) expect(unreadCells(column)).toEqual([]);
+  expect(spies.map((spy) => spy.mock.calls.length)).toEqual(before);
+});
+
+it('all three unread are one message and one Retry, which stays for the one that fails again and leaves the others alone', async () => {
+  const hosts = CELL_READS.map((read) => heldRead(read.method));
+  await page(Object.assign({}, ...hosts.map((host) => host.overrides)));
+  const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  await waitFor(() => expect(messages()).toEqual(['Parts of the chapter pipeline could not be read: the file is locked']));
+  hosts.forEach((host) => host.hold());
+  await userEvent.click(button);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  await hosts[0]!.settle('resolve');
+  await hosts[1]!.settle('reject');
+  // One is still out: a press reads the one that failed, and joins the other.
+  await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+  const calls = hosts.map((host) => host.read.mock.calls.length);
+  await userEvent.click(button);
+  expect(hosts.map((host) => host.read.mock.calls.length)).toEqual([calls[0], calls[1]! + 1, calls[2]]);
+  await hosts[1]!.settle('resolve');
+  await hosts[2]!.settle('resolve');
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  await waitFor(() => expect(messages()).toEqual([]));
+});
+
+it('an unread delivery check is not said to be unmeasured in the figures', async () => {
+  await page(heldRead('measureState').overrides);
+  await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  expect(screen.getByRole('button', { name: /Delivery check/ }).textContent).toBe('Delivery check—Not read');
+});
+
+it('the pickups cells of the recorded chapters say "Not read", and the pipeline\'s Retry and Next up\'s are one read of them (#4906)', async () => {
+  const host = heldRead('pickupsList');
+  const findingsSummary = vi.fn(createMockApi().findingsSummary);
+  await page({ ...host.overrides, findingsSummary });
+  const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  const nextUp = card('Next up').getByRole('button', { name: 'Read the pickups again' });
+  expect(unreadCells('Pickups').length).toBeGreaterThan(0);
+  host.hold();
+  const before = host.read.mock.calls.length;
+  const notesRead = findingsSummary.mock.calls.length;
+  await userEvent.click(button);
+  expect(nextUp.getAttribute('aria-busy')).toBe('true');
+  await userEvent.click(nextUp);
+  expect(host.read.mock.calls.length).toBe(before + 1);
+  await host.settle('resolve');
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  expect(nextUp.isConnected).toBe(false);
+  expect(unreadCells('Pickups')).toEqual([]);
+  expect(findingsSummary.mock.calls.length).toBe(notesRead);
+});
+
+/** The book with every chapter at one stage. */
+const allAt = (status: ChapterStatus): Partial<NarrationApi> => {
+  const base = createMockApi();
+  return {
+    manuscriptChapters: async () => {
+      const list = await base.manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, status })) };
+    },
+  };
+};
+
+it('unread pickups leave the pipeline without a Retry while no chapter is recorded: no cell of it misses them', async () => {
+  await page({ ...heldRead('pickupsList').overrides, ...allAt('not_started') });
+  await card('Next up').findByRole('button', { name: 'Read the pickups again' });
+  expect(card('Chapter pipeline').queryAllByLabelText(/: Pickups not read$/)).toEqual([]);
+  expect(card('Chapter pipeline').queryByRole('button', PIPELINE_RETRY)).toBeNull();
+});
+
+it('an empty Next up says the delivery check could not be read, not that nothing is left', async () => {
+  await page({ ...heldRead('measureState').overrides, ...allAt('not_started'), pickupsList: async () => ({ pickups: [], leftOut: [] }) });
+  expect(await card('Next up').findByText('The delivery check could not be read.')).toBeTruthy();
+});
+
+it.each(['chapterTrackLinks', 'creditsStatuses', 'pickupsList'] as const)(
+  'the Retry can be pressed for a cell read that failed while the read of %s is still out',
+  async (method) => {
+    const other = heldRead(method);
+    const notes = heldRead('findingsSummary');
+    await page({ ...other.overrides, ...notes.overrides });
+    const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+    await waitFor(() => expect(messages()).toHaveLength(2));
+    other.hold();
+    notes.hold();
+    await userEvent.click(button);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    await notes.settle('reject');
+    await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+    const before = [other.read.mock.calls.length, notes.read.mock.calls.length];
+    await userEvent.click(button);
+    expect([other.read.mock.calls.length, notes.read.mock.calls.length]).toEqual([before[0], before[1]! + 1]);
+  },
+);

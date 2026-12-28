@@ -94,7 +94,7 @@ describe('the reference', () => {
 
   it('shows the note on a marked word with its thread', () => {
     matchMedia(false);
-    render(<Harness reference={{ note: { name: 'Stress', quote: 'Garden', messages: [{ text: 'lean on it' }, { who: 'Author', text: 'yes' }] } }} />);
+    render(<Harness reference={{ notes: [{ name: 'Stress', quote: 'Garden', messages: [{ text: 'lean on it' }, { who: 'Author', text: 'yes' }] }] }} />);
     const ref = within(document.getElementById('booth-reference')!);
     expect(ref.getByText('Stress')).toBeTruthy();
     expect(ref.getByText(/Garden/)).toBeTruthy();
@@ -127,7 +127,7 @@ describe('the reference', () => {
     expect(hook.target).toEqual({ entryId: 'e-queen' });
     act(() => hook.clear());
     expect(hook.target).toBeNull();
-    act(() => hook.show({ noteId: 's1' }));
+    act(() => hook.show({ noteIds: ['s1'] }));
     rerender(<Probe chapterId="c2" />);
     expect(hook.target).toBeNull();
   });

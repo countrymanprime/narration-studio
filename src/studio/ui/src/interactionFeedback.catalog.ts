@@ -95,9 +95,7 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/studio/useParagraphIds.ts#1':
     "Retry of the paragraph ids from the Script page's toast: a failure is recorded on the key again, which raises the toast again.",
   'src/components/production/usePipelineSources.ts#1':
-    'The chapter list read for the pairing: unreadable, the Master cell and Next up\'s failing chapter stay absent and read "Not measured yet"; the store records the failure for the pages that show it.',
-  'src/components/production/usePipelineSources.ts#2':
-    "The delivery measurement read beside the list: unreadable, the Master cell and Next up's failing chapter stay absent, as before.",
+    'The chapter list read for the pairing: unreadable with none held, the page is its error card with Retry; the store records the failure for the pages that show it.',
   'src/studio/useChapters.ts#1':
     "A reader that mounts on a list whose read failed asks once more: the failure is recorded in the store's `errors` for the page that shows it.",
   'src/studio/useChapters.ts#2':
@@ -108,6 +106,8 @@ export const SILENT_CATCHES: Record<string, string> = {
     "The DAW's move to the chapter the page opened (Booth.follow_chapter_in_daw, Editing and Pickups): a failed call leaves the DAW where it was, which is where the narrator put it, and the page's own DAW notices say whether the DAW answers. A refusal (a chapter with no linked track) is the same: nothing moved, nothing lost.",
   'src/hooks/useDawSoloesChapter.ts#1':
     "The DAW's quiet around the chapter being recorded (dawSoloChapter and dawSoloRestore, Booth.follow_chapter_in_daw): a call that fails leaves the DAW as it was or leaves the chapter soloed, never anything else, and the DAW's own ledger puts a solo it could not be told to put back at the bridge's next start. The one rejection is swallowed so the next call in the order still runs; the page's own DAW notices say whether the DAW answers, and a narrator's action never waits on it.",
+  'src/inOrder.ts#1':
+    "The queue's own tail only, so a failed call does not stop the ones behind it: the caller still gets the failure from the promise it was given, and each caller words or swallows it (the mark saves toast it; the DAW solo queue has its own entry).",
   'src/projectFolder.ts#1':
     "Copying a place an earlier build kept under the raw folder to the normalised key, in localStorage, per project (the Booth's chapter places and the project's last chapter); with storage full or blocked the copy is skipped, the value is still read and used for this visit, and the next read tries the copy again.",
   'src/hooks/useDawPullBack.ts#1':
@@ -236,8 +236,6 @@ export const SILENT_CATCHES: Record<string, string> = {
     'Hydrates whatever run was already in flight, then refreshes the count; a failure here leaves the count at its last known value, and every narrator-triggered action still shows its own failure inline.',
   'src/components/proof/inspector/useShownEvidence.ts#1':
     'Re-reads a finding after the host refused a decision, only to tell changed evidence apart; when the re-read fails too, the inline alert still shows the host reason for the refusal, so nothing is hidden (the same reading the Proof Inspector makes).',
-  'src/components/editing/EditingCheckPanel.tsx#1':
-    "Reads the chapter's stored analysis-source choice on open; a failed read just leaves the default (items) selected, which is already correct for a chapter with no choice made yet, so there is nothing to guard or retry.",
   'src/components/engine/CleanupToolsDialog.tsx#1':
     'Hydrates whatever launch was already in flight when the dialog reopened; the narrator can press Open either way, and a launch shows its own failure inline.',
   'src/components/engine/RenderConfigDialog.tsx#1':

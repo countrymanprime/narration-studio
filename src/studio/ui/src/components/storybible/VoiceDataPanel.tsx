@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { GuideEntity, GuideType } from '../../api/contracts/storyBible';
 import type { VoiceSamples } from '../../api/contracts/voiceSamples';
@@ -16,6 +16,7 @@ import { VoiceSamplesSection } from './voicesamples/VoiceSamplesSection';
 import { mebibytes, moveChoices, orphanSamples } from './voicesamples/voiceSampleModel';
 import { VoiceReferencesSection } from './VoiceReferencesSection';
 import { plural } from '../../plural';
+import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 export const ORPHAN_HEADING = 'Samples for a character that is no longer in the Story Bible';
 
@@ -76,23 +77,27 @@ function VoiceDataContent({
   const known = useMemo(() => new Set(choices.map((choice) => choice.id)), [choices]);
   const selectOrphans = useMemo(() => (all: VoiceSamples) => orphanSamples(all, known), [known]);
 
+  const sameQuestion = useSameQuestion(confirming);
+
   const removeReferences = () =>
     mutation.run('remove-all', async () => {
+      const stillAsked = sameQuestion();
       try {
         await api.characterRemoveVoiceData();
         notify('Every voice reference was removed.');
-        setConfirming(undefined);
+        if (stillAsked()) setConfirming(undefined);
         setRefreshKey((key) => key + 1);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`Voice data was not removed: ${apiErrorMessage(error)}`, 'error');
       }
     });
 
   const removeSamples = () =>
     mutation.run('remove-samples', async () => {
+      const stillAsked = sameQuestion();
       try {
         const removed = await samplesPort.voiceSamplesRemoveAll();
-        setConfirming(undefined);
+        if (stillAsked()) setConfirming(undefined);
         await source.refresh();
         notify(
           removed.removed === 0
@@ -100,7 +105,7 @@ function VoiceDataContent({
             : `${removed.removed === 1 ? 'One voice sample' : `${removed.removed} voice samples`} removed (${mebibytes(removed.bytes)}).`,
         );
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`The voice samples were not removed: ${apiErrorMessage(error)}`, 'error');
       }
     });
 
@@ -153,6 +158,7 @@ function VoiceDataContent({
           confirmLabel="Remove voice data"
           confirmVariant="danger"
           pending={mutation.isPending('remove-all')}
+          blocked={mutation.isBlockedFor('remove-all') ? 'Another removal is still running.' : ''}
           confirm={() => void removeReferences()}
           cancel={() => setConfirming(undefined)}
         />
@@ -164,6 +170,7 @@ function VoiceDataContent({
           confirmLabel="Remove voice samples"
           confirmVariant="danger"
           pending={mutation.isPending('remove-samples')}
+          blocked={mutation.isBlockedFor('remove-samples') ? 'Another removal is still running.' : ''}
           confirm={() => void removeSamples()}
           cancel={() => setConfirming(undefined)}
         />

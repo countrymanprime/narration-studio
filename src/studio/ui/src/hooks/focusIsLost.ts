@@ -33,6 +33,7 @@ export type AskedFocus = {
     target: () => HTMLElement | null | undefined,
     options?: {
       /** Lets the page scroll the target into view; without it nothing moves. */
+      quiet?: boolean;
       scroll?: boolean;
       also?: (at: Element) => boolean;
       /** Gives after a key that ended the wait, when the control it was pressed on has since gone and left the keyboard on nothing. */
@@ -51,7 +52,8 @@ const CLOSING_LAYERS = '[data-popover-popup], [role="menu"], [data-toast-region]
 /** An ask nothing cancels ends by itself: longer than any host answer is waited for. */
 const ASK_ENDS_MS = 60_000;
 
-const onNothing = (): boolean => focusIsLost() || document.activeElement?.tagName === 'MAIN';
+/** Whether the keyboard is on nothing in particular: the page, or its main area. */
+export const onNothing = (): boolean => focusIsLost() || document.activeElement?.tagName === 'MAIN';
 
 /**
  * Asks for a focus to be given later (#4685). The narrator moving on ends it: a pointer press, or a key pressed on something. The repeats of a held
@@ -129,11 +131,13 @@ export function askFocus({
   };
   return {
     stands,
-    give(target, { scroll, also, whenLost } = {}) {
+    give(target, { scroll, quiet, also, whenLost } = {}) {
       if (!stands({ also, whenLost })) return null;
       const element = target();
       if (!element?.isConnected || element.matches(':disabled') || element.closest('[hidden], [inert]')) return null;
-      element.focus({ preventScroll: !scroll });
+      // `quiet`: no focus ring, for text the narrator did not move to.
+      const options: FocusOptions & { focusVisible?: boolean } = { preventScroll: !scroll, ...(quiet ? { focusVisible: false } : {}) };
+      element.focus(options);
       return document.activeElement === element ? element : null;
     },
     cancel,

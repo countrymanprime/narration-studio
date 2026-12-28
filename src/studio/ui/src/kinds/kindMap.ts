@@ -41,7 +41,8 @@ export type KindId =
   | 'entity'
   | 'speaker'
   | 'speaker-suggested'
-  | 'speaker-unknown';
+  | 'speaker-unknown'
+  | 'speaker-narration';
 
 export type KindDef = {
   id: KindId;
@@ -79,6 +80,7 @@ const KINDS: Record<KindId, Omit<KindDef, 'id'>> = {
   speaker: { label: 'Speaker', family: 'speaker', hue: 'entity', mark: null, chip: 'pill' },
   'speaker-suggested': { label: 'Suggested speaker', family: 'speaker', hue: 'entity', mark: null, chip: 'pill', dashed: true },
   'speaker-unknown': { label: 'Unknown speaker', family: 'speaker', hue: 'neutral', mark: null, chip: 'pill', dashed: true },
+  'speaker-narration': { label: 'Narration', family: 'speaker', hue: 'neutral', mark: null, chip: 'pill' },
 };
 
 export const KIND_IDS = Object.keys(KINDS) as KindId[];

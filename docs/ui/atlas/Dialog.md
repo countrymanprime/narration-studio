@@ -33,6 +33,8 @@ Storybook title: `Primitives/Dialog`. Source: `src/components/primitives/Dialog.
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/connection/ResolveShell.tsx`
 - `src/components/credits/CreditsSetupDialog.tsx`
+- `src/components/editing/EditingCheckPanel.tsx`
+- `src/components/editing/page/NoAudioMark.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
 - `src/components/editing/range/fx/FxDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`

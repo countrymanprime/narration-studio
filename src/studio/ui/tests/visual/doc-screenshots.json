@@ -267,6 +267,13 @@
   },
   {
     "page": "production",
+    "state": "import-failed-replace",
+    "viewport": "desktop",
+    "docName": "production-import-failed",
+    "caption": "A replacement that failed: the window says the manuscript was not replaced and nothing was changed, then why"
+  },
+  {
+    "page": "production",
     "state": "import-review-overdue",
     "viewport": "desktop",
     "docName": "production-import-overdue",
@@ -1047,7 +1054,7 @@
     "state": "unsaved-take",
     "viewport": "desktop",
     "docName": "editing-unsaved-take",
-    "caption": "Editing - a chapter whose recording is still unsaved in REAPER: the note says so, with Save in REAPER and read beside Read again"
+    "caption": "Editing - a chapter whose recording is still unsaved in REAPER: the header's mark opens a dialog that says so, with Save in REAPER and read beside Read again"
   },
   {
     "page": "editing",

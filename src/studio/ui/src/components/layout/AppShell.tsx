@@ -218,6 +218,8 @@ export function AppShell({
   };
   const settingsActive = isActivePath(pathname, '/settings');
   const mainRef = useRef<HTMLElement>(null);
+  // Where each history entry's page stood, for Back and Forward (`PageScroll`): kept here, since the Booth takes the scroller off the page (#4946).
+  const [scrollPlaces] = useState(() => new Map<string, number>());
   const pageName = pageNameFor(pathname);
   const [pageAnnouncement, setPageAnnouncement] = useState('');
   const lastPage = useRef(pageName);
@@ -445,7 +447,7 @@ export function AppShell({
               fallback={contextMenu?.fallback}
               tail={contextMenu?.tail}
             >
-              <PageScroll page={pathname.split('/')[1] ?? ''} entry={historyEntry} />
+              <PageScroll page={pathname.split('/')[1] ?? ''} entry={historyEntry} places={scrollPlaces} />
               {children}
             </ContextMenuHost>
           </PageFooterProvider>

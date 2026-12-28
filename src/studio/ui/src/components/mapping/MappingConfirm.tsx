@@ -109,7 +109,15 @@ export function MappingConfirm({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <TrackSelect label={destination.pickerLabel(chapterTitle)} choices={choices} value={chosen} onChange={setChosen} />
-      <Button ref={keepFocusOnRemoval} variant={chosen ? 'primary' : 'secondary'} disabled={!chosen} onClick={() => onConfirm(chosen)} pending={busy}>
+      {/* Room for the pending spinner, so the button neither widens nor wraps under the press. */}
+      <Button
+        className="min-w-28"
+        ref={keepFocusOnRemoval}
+        variant={chosen ? 'primary' : 'secondary'}
+        disabled={!chosen}
+        onClick={() => onConfirm(chosen)}
+        pending={busy}
+      >
         Confirm
       </Button>
       {hasLink && (
