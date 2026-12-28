@@ -41,14 +41,17 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
     };
     // A dialog the panel raised (a consent, a question) is not elsewhere: focus comes back from it.
     const elsewhere = (el: Element) => !panel.current?.contains(el) && !el.closest('[role="dialog"], [role="alertdialog"]');
+    const hold = (el: HTMLElement) => {
+      held = { el, group: el.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(el) };
+      lost = false;
+    };
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target as HTMLElement;
       if (!panel.current?.contains(target)) {
         if (elsewhere(target)) held = null;
         return;
       }
-      held = { el: target, group: target.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(target) };
-      lost = false;
+      hold(target);
     };
     const settle = () => {
       keepInView();
@@ -106,6 +109,9 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
     document.addEventListener('keydown', leaveBe, true);
     document.addEventListener('wheel', leaveBe, { capture: true, passive: true });
     document.addEventListener('focusin', onFocusIn);
+    // A control of the panel can have the keyboard before this listens: an `autoFocus` one, or one focused between the draw and this effect.
+    const has = document.activeElement;
+    if (has instanceof HTMLElement && panel.current?.contains(has)) hold(has);
     const watch = new MutationObserver(settle);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     return () => {
