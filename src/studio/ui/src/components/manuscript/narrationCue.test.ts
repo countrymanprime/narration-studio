@@ -7,6 +7,7 @@ import { readingParagraphsOf } from '../booth/page/readingSource';
 import { boothUnits } from '../booth/reading/boothUnits';
 import { phrasesOf, unattributed } from '../script/page/data/script.selectors';
 import { cueSpeakerState, isPlainNarration } from './dialogueCues.selectors';
+import { attributeCueCommand, UNKNOWN_SPEAKER } from '../../studio/commands/attributeCue';
 
 const text = 'He sat. “Exit” was painted there.';
 const cue = (over: Partial<GuideDialogueCue> = {}): GuideDialogueCue => ({
@@ -50,5 +51,13 @@ describe('a line set to narration', () => {
     const [first] = await api.guideDialogueCues();
     await api.guideCorrectCue(first!.id, NARRATION_PICK);
     expect((await api.guideDialogueCues())[0]).toMatchObject({ speaker_entity_id: null, speaker_source: 'narration', corrected: true });
+  });
+
+  it.each([
+    [NARRATION_PICK, 'Set a line to narration'],
+    [UNKNOWN_SPEAKER, 'Set a line’s speaker to unknown'],
+    ['alice', 'Confirmed a speaker'],
+  ])('is named in History (%s)', (pick, label) => {
+    expect(attributeCueCommand(createMockApi(), { id: 'c1' }, pick).label).toBe(label);
   });
 });

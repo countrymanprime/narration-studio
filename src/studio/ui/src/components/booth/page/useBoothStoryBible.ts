@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { usePort } from '../../../ports/usePort';
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../types';
+import { offerPlainNarrationUndo } from '../../manuscript/offerPlainNarrationUndo';
 import { attributeCue } from '../../../studio/commands/attributeCue';
 import { answerOrder } from '../../../studio/answerOrder';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
@@ -62,8 +63,10 @@ export function useBoothStoryBible() {
   const { cues } = held;
   const correctCue = useCallback(
     async (cueId: string, entityId: string) => {
-      const done = await attributeCue(journal, storyBible, cues?.find((cue) => cue.id === cueId) ?? { id: cueId }, entityId);
+      const cue = cues?.find((row) => row.id === cueId);
+      const done = await attributeCue(journal, storyBible, cue ?? { id: cueId }, entityId);
       if (!done.ok) throw new Error(done.refusal.reason);
+      offerPlainNarrationUndo(journal, cue, entityId, done.value.id);
       await read('cues');
     },
     [storyBible, journal, cues, read],

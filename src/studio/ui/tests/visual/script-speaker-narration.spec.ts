@@ -28,9 +28,19 @@ for (const [width, height] of [
     await page.getByRole('option', { name: 'Narration' }).first().click();
     await expect(speakerPicker(page)).toBeHidden();
     await expect(page.locator('button[data-chip]')).toHaveCount(chips - 1);
+    // The chip that had the keyboard is gone: the change is said, and the keyboard is on the reading text.
+    await expect(page.getByText('Set to narration.').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.querySelector(':scope > [data-reader]') !== null)).toBe(true);
     await page.keyboard.press('Control+z');
     await expect(page.locator('button[data-chip]')).toHaveCount(chips);
     await expect(speakerChip(page)).toHaveAttribute('data-state', 'suggested');
+
+    // And by keyboard.
+    await speakerChip(page).press('Enter');
+    await expect(search(page)).toBeFocused();
+    await search(page).pressSequentially('narr');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('button[data-chip]')).toHaveCount(chips - 1);
   });
 
   test(`Unknown by keyboard shows the ? chip, and Undo brings the suggestion back at ${width}x${height}`, async ({ page }) => {
@@ -66,7 +76,44 @@ for (const [width, height] of [
     await hatter.press(key);
     await page.getByRole('option', { name: 'Narration' }).first().click();
     await expect(chips).toHaveCount(before - 1);
+    await expect(page.getByText('Set to narration.').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.hasAttribute('data-booth-text'))).toBe(true);
+    // The take key works at once. Space: an Enter this soon after a pick is held, as after any pick, against a double press.
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: /^Stop/ }).first()).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: /^Record/ }).first()).toBeVisible();
     await page.keyboard.press('Control+z');
     await expect(chips).toHaveCount(before);
+  });
+
+  // The demo with voice folders has one quoted line, Alice's, in the first chapter.
+  test(`a quoted phrase set to Narration or Unknown, the count, and Find who speaks at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?mockVoiceFolders=1');
+    await settlePage(page);
+    await goToPage(page, 'Script');
+    const alice = page.locator('button[data-chip="cue-voices-alice"]');
+    const count = page.getByText(/without a speaker/).first();
+    const counted = async () => ((await count.count()) ? Number(/(\d+) without a speaker/.exec((await count.textContent())!)![1]) : 0);
+    await expect(alice).toHaveAttribute('data-state', 'suggested');
+    const before = await counted();
+
+    await alice.press('Enter');
+    await expect(search(page)).toBeFocused();
+    await search(page).pressSequentially('unk');
+    await page.keyboard.press('Enter');
+    await expect(alice).toHaveAttribute('data-state', 'unknown');
+    await expect.poll(counted).toBe(before + 1);
+    await page.keyboard.press('Control+z');
+    await expect(alice).toHaveAttribute('data-state', 'suggested');
+
+    await alice.click();
+    await page.getByRole('option', { name: 'Narration' }).first().click();
+    await expect(alice).toHaveAttribute('data-state', 'narration');
+    await expect.poll(counted).toBe(before);
+    await page.getByRole('button', { name: 'Find who speaks each line' }).click();
+    await expect(page.getByText(/Attributed \d+ line|No new speakers|nothing/i).first()).toBeVisible();
+    await expect(alice).toHaveAttribute('data-state', 'narration');
   });
 }

@@ -31,3 +31,16 @@ func storedCue(t *testing.T, s *Service) map[string]any {
 	}
 	return document["dialogue_cues"].([]any)[0].(map[string]any)
 }
+
+// A rebuild reads the quotes afresh: the narrator's narration stays.
+func TestARefreshKeepsALineSetToNarration(t *testing.T) {
+	fresh := []*pyObject{newPyObject("id", "cue-1", "speaker_entity_id", "ada", "speaker_source", "tag", "corrected", false)}
+	prior := newPyObject("id", "cue-1", "speaker_entity_id", nil, "speaker_source", cueSourceNarration, "corrected", true)
+	merged, err := mergeDialogueCues(fresh, []any{prior}, map[string]bool{"ada": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := merged[0].values; got["speaker_entity_id"] != nil || got["speaker_source"] != cueSourceNarration || got["corrected"] != true {
+		t.Fatalf("merged = %v", got)
+	}
+}
