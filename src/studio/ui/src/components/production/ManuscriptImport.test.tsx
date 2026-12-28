@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { OVERDUE_MS } from '../primitives/overdue';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -743,6 +744,35 @@ describe('a second press while the host has not answered (#3318)', () => {
     await waitFor(() => expect(confirm.getAttribute('aria-busy')).toBe('true'));
     fireEvent.click(confirm);
     expect(begin).toHaveBeenCalledOnce();
+  });
+
+  // #4913: the offer can be closed once its answer is overdue.
+  it('never opens the closed offer’s review when the late answer comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = createMockApi({}, { manuscriptCandidate: { path: '/tmp/book.docx', name: 'book.docx' }, noManuscript: true });
+      let answer: () => void = () => {};
+      vi.spyOn(api, 'manuscriptBeginImport').mockReturnValue(new Promise((resolve) => (answer = () => resolve({ selected: true, jobId: 'late' }))));
+      const preview = vi.spyOn(api, 'manuscriptImportPreview');
+      const cancel = vi.spyOn(api, 'manuscriptImportCancel').mockResolvedValue(undefined as never);
+      const data: Bootstrap = await api.bootstrap();
+      render(
+        <MemoryRouter>
+          <ApiProvider api={api}>
+            <ImportHarness data={data} go={() => {}} notify={() => {}} refreshBootstrap={async () => {}} />
+          </ApiProvider>
+        </MemoryRouter>,
+      );
+      const offer = within(await screen.findByRole('alertdialog', { name: 'Import manuscript?' }));
+      fireEvent.click(offer.getByRole('button', { name: 'Import' }));
+      await act(() => vi.advanceTimersByTimeAsync(OVERDUE_MS));
+      fireEvent.click(offer.getAllByRole('button', { name: 'Close' })[1]!);
+      await act(async () => answer());
+      expect(cancel).toHaveBeenCalledWith('late');
+      expect(preview).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

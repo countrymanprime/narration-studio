@@ -276,6 +276,7 @@ export function createStoryBibleMock(
     },
     // The Story Bible half of Delete Story Bible data; mockApi.ts adds the suggestions. The voice samples and references stay, as on the host.
     guideDeleteAll: async () => {
+      if (initial.holdEdits) await new Promise<void>(() => {});
       const entries = s.entities.length;
       s.entities = [];
       s.dialogueCues = [];

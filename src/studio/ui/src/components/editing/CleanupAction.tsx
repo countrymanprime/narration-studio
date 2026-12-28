@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApi } from '../../api/ApiContext';
-import { describeApiError } from '../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../api/errorMessage';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { useCapability } from '../../useCapability';
 import type { LevelMatchPreviewResult } from '../../types';
@@ -63,7 +63,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
           );
         } else notify(ALREADY_LEVEL, 'info');
       } catch (reason) {
-        notify(describeApiError(reason), 'error');
+        notify(`The levels were not matched: ${apiErrorMessage(reason)}`, 'error');
       } finally {
         setPreview(undefined);
       }

@@ -14,6 +14,7 @@ import { CommandRouter } from './input/router';
 import { commandsFor } from './input/surfaces';
 import { overlay } from './overlay/overlayService';
 import { WireError } from './api/wire/WireError';
+import { OVERDUE_MS } from './components/primitives/overdue';
 import { SAVE_LIMIT_MS, useGuardedNavigate, useUnsavedDraft } from './studio/drafts/unsavedDrafts';
 import { createJournal, type Journal } from './studio/journal/createJournal';
 import { ThemeProvider } from './theme/ThemeContext';
@@ -3098,8 +3099,13 @@ describe('App Back and Forward', () => {
         headerSwitch();
         fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
         expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(true);
+        // This question ends by itself, so it offers no Close of its own at 10 s (#4913).
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS + 100);
+          await vi.advanceTimersByTimeAsync(OVERDUE_MS);
+        });
+        expect(within(screen.getByRole('alertdialog')).queryByRole('button', { name: 'Close' })).toBeNull();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS);
         });
         await waitFor(() => expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(false));
         expect(await screen.findByText('Saving is taking too long. What you typed is still here.')).toBeTruthy();

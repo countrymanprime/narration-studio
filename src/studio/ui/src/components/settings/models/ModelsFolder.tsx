@@ -10,6 +10,7 @@ import { isMoveRunning, type AssetMovePhase, type AssetMoveState, type WorkJob }
 import { useAssetsStore } from './AssetsStore';
 import { bidiIsolated } from '../../../visibleText';
 import { MoveEndedDialog } from './MoveEndedDialog';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
 
 const path = (value: string) => (
   <code dir="ltr" className="font-['IBM_Plex_Mono',ui-monospace,monospace] text-[0.75rem] [overflow-wrap:anywhere]">
@@ -153,13 +154,15 @@ export function OldCopyOffer() {
   const previous = store.catalog?.previousRoot ?? '';
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
+  const sameQuestion = useSameQuestion(asking);
   if (!store.catalog || previous === '' || (store.move !== undefined && isMoveRunning(store.move))) return null;
 
   const answer = async (act: () => Promise<string | undefined>, failure: string) => {
+    const stillAsked = sameQuestion();
     setPending(true);
     const refused = await act();
     setPending(false);
-    setAsking(false);
+    if (stillAsked()) setAsking(false);
     if (refused !== undefined) overlay.toast(`${failure} ${refused}`, { tone: 'error' });
   };
   const keep = async () => {
@@ -179,7 +182,7 @@ export function OldCopyOffer() {
         <Button variant="secondary" size="sm" onClick={() => setAsking(true)}>
           Delete old copy…
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => void keep()}>
+        <Button variant="secondary" size="sm" disabledReason={pending ? 'The old copy is being deleted.' : ''} onClick={() => void keep()}>
           Keep it
         </Button>
       </span>

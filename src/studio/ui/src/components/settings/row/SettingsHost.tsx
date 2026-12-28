@@ -9,7 +9,7 @@ export type SettingsHost = {
   /** The shared "link a REAPER project file" action. */
   onLinkDawFile: () => void;
   /** Clear derived data ended: the app reads its state again and goes to the start. */
-  onProjectDataCleared: () => Promise<void>;
+  onProjectDataCleared: (stay?: boolean) => Promise<void>;
   /** Re-reads the shared application state after an import commits. */
   refreshBootstrap: () => Promise<void>;
   /** Navigates the app through its leave guard. */
