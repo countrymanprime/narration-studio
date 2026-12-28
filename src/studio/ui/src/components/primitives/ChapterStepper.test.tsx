@@ -584,3 +584,15 @@ describe('ChapterStepper keeps Home and End while it has the keyboard (#4386)', 
     expect(fireEvent.keyDown(document.body, { key: 'End', code: 'End' })).toBe(true);
   });
 });
+
+describe('ChapterStepper with the narrator’s own chapter keys (#4855)', () => {
+  it('names them in the tips, and a chord it steps with does not open the list', async () => {
+    const { user } = setup({ stepKeys: [gesture('keyboard', 'ArrowUp', ['Ctrl']), gesture('keyboard', 'ArrowDown', ['Ctrl'])] });
+    const picker = screen.getByRole('button', { name: /^Chapter: / });
+    picker.focus();
+    await user.keyboard('{Control>}{ArrowDown}{/Control}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await user.tab({ shift: true });
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Next chapter (Ctrl+↓)');
+  });
+});

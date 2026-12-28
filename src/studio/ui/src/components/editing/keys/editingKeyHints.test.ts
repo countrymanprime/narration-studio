@@ -1,3 +1,4 @@
+import { keymapFromBindings } from '../../../input/keymap';
 import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG } from '../../../input/commands.catalog';
 import { gesture } from '../../../input/gestures';
@@ -61,5 +62,13 @@ describe('a pair with one key taken away (#4857)', () => {
     const word = (changes: Keymap) => editingKeyHints({ ...defaultKeymap(), ...changes }).find((hint) => hint.label === 'Word');
     expect(word({ 'workspace.word.prev': [] })?.keys).toEqual(['→']);
     expect(word({ 'workspace.word.next': [] })?.keys).toEqual(['←']);
+  });
+
+  it('keeps the takes hint on the previous take’s key when the next one has none, and names no key when neither has', () => {
+    const takes = (bindings: Record<string, string[]>) =>
+      editingKeyHints(keymapFromBindings(bindings, COMMAND_CATALOG, false)).find((h) => h.id === 'hint-editing.takes.next');
+    expect(takes({ 'editing.takes.next': [] })?.keys).toEqual(['Shift', 'T']);
+    expect(takes({ 'editing.takes.next': [], 'editing.takes.prev': [] })).toBeUndefined();
+    expect(enterHintLabel({ takesOpen: false, onFlag: false, takesKey: '' })).toBe('Keep take');
   });
 });

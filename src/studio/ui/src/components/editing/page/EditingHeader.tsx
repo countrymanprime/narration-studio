@@ -3,7 +3,6 @@ import { tooltipWithKey } from '../../../icons.catalog';
 import type { KeyboardEventHandler, ReactNode } from 'react';
 import { Heading } from '../../primitives/Heading';
 import { IconButton } from '../../primitives/IconButton';
-import { TooltipTarget } from '../../primitives/Tooltip';
 import { DawToolsButton } from '../../engine/DawToolsButton';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { StripToggle } from '../strip/TimelineStrip';
@@ -72,17 +71,16 @@ export function EditingHeader({
           />
         ) : null}
         {stripFits ? <StripToggle open={strip.open} onToggle={strip.toggle} /> : null}
-        <TooltipTarget text={tooltipWithKey('Clean up and effects', drawerKey.label)}>
-          <IconButton
-            action="cleanUpAndEffects"
-            label="Clean up and effects"
-            id="drawertoggle"
-            aria-pressed={drawerOpen}
-            aria-keyshortcuts={drawerKey.aria}
-            onClick={onDrawer}
-            onKeyDown={onDrawerKeyDown}
-          />
-        </TooltipTarget>
+        <IconButton
+          action="cleanUpAndEffects"
+          label="Clean up and effects"
+          id="drawertoggle"
+          aria-pressed={drawerOpen}
+          hint={tooltipWithKey('Clean up and effects', drawerKey.label)}
+          aria-keyshortcuts={drawerKey.aria}
+          onClick={onDrawer}
+          onKeyDown={onDrawerKeyDown}
+        />
         {/* #2820: the DAW's structure tools (chapter regions, render prep) where a chapter is finished; the same menu as the Engine panel's tools. */}
         {dawTools && <DawToolsButton groups={['structure']} />}
       </div>

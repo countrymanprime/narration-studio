@@ -3,7 +3,6 @@ import { tooltipWithKey } from '../../../icons.catalog';
 import { useMemo } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { IconButton } from '../../primitives/IconButton';
-import { TooltipTarget } from '../../primitives/Tooltip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useEditingPage } from '../script/EditingPageState';
 import { activePid } from '../ribbon/ribbonLayout';
@@ -17,17 +16,16 @@ const pct = (t: number, t0: number, t1: number): string => `${(((t - t0) / (t1 -
 export function StripToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const stripKey = useCommandKey('editing.strip');
   return (
-    <TooltipTarget text={tooltipWithKey('Timeline strip', stripKey.label)}>
-      <IconButton
-        action="timelineStrip"
-        label="Timeline"
-        id="striptoggle"
-        aria-pressed={open}
-        aria-keyshortcuts={stripKey.aria}
-        onClick={onToggle}
-        className={open ? 'border-[var(--accent)] text-[var(--accent)]' : ''}
-      />
-    </TooltipTarget>
+    <IconButton
+      action="timelineStrip"
+      label="Timeline"
+      id="striptoggle"
+      aria-pressed={open}
+      hint={tooltipWithKey('Timeline strip', stripKey.label)}
+      aria-keyshortcuts={stripKey.aria}
+      onClick={onToggle}
+      className={open ? 'border-[var(--accent)] text-[var(--accent)]' : ''}
+    />
   );
 }
 

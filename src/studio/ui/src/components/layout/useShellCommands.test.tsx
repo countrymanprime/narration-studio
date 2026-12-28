@@ -71,6 +71,14 @@ describe('useShellCommands (the jump menu rows the mock has and the app lacked)'
     expect(find('Undo')?.disabledReason).toBe('Nothing to undo');
   });
 
+  it('shows the key Undo has now beside its row, and none without one', () => {
+    const { unmount } = renderHook(() => useShellCommands({ ...base(), undoKey: 'Alt U' }));
+    expect(find('Undo: Mark chapter 3 as ready')?.hint).toBe('Alt U');
+    unmount();
+    renderHook(() => useShellCommands({ ...base(), undoKey: '' }));
+    expect(find('Undo: Mark chapter 3 as ready')?.hint).toBeUndefined();
+  });
+
   it('toggles the theme', () => {
     const input = base();
     renderHook(() => useShellCommands(input));
