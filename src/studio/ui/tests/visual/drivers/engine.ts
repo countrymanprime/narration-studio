@@ -242,7 +242,7 @@ export const engineDrivers: Record<string, Driver> = {
     await chapterRow.getByRole('button', { name: /^Create a track for Chapter 1/ }).click();
     await chapterRow.getByRole('button', { name: 'Change' }).waitFor();
     await page
-      .getByText(/^Created the track “/)
+      .getByText(/^Track “.*” is in REAPER, linked here/)
       .first()
       .waitFor();
   },
@@ -262,7 +262,7 @@ export const engineDrivers: Record<string, Driver> = {
       .first()
       .waitFor();
     await page
-      .getByText(/^Created the folder “/)
+      .getByText(/^Folder “.*” is in REAPER, linked here/)
       .first()
       .waitFor();
   },

@@ -186,7 +186,7 @@ describe('ChapterLinksTable: create a track for a chapter with no link', () => {
     expect(within(row).getAllByText(trackNameOf(0))).toHaveLength(2);
     expect(within(row).queryByRole('button', { name: /^Create a/ })).toBeNull();
     expect(live.refresh).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(`Created the track “${trackNameOf(0)}” and linked ${short(0)} to it. Save the project to keep it.`, 'info');
+    expect(notify).toHaveBeenCalledWith(`Track “${trackNameOf(0)}” is in REAPER, linked here. Save the REAPER project to keep it.`, 'info');
     const { mappings } = await api.chapterTrackMapList();
     expect(mappings.filter((mapping) => mapping.chapterId === WIRE_CHAPTERS[0].id)).toHaveLength(1);
   });
@@ -201,10 +201,7 @@ describe('ChapterLinksTable: create a track for a chapter with no link', () => {
     await user.click(within(row).getByRole('button', { name: `Create a folder for ${short(1)}` }));
     await waitFor(() => expect(within(row).getByText(`${trackNameOf(1)} · 2 voices`)).toBeTruthy());
     // The mock project gives characters to a track called Extras, so the folder is made with the Narrator and then Extras (#3748).
-    expect(notify).toHaveBeenCalledWith(
-      `Created the folder “${trackNameOf(1)}” with Narrator and Extras tracks and linked ${short(1)} to it. Save the project to keep it.`,
-      'info',
-    );
+    expect(notify).toHaveBeenCalledWith(`Folder “${trackNameOf(1)}” is in REAPER, linked here. Save the REAPER project to keep it.`, 'info');
   });
 
   it('a partly done create says what is left in the same toast, and names every track the folder was made with (#3748)', async () => {
@@ -224,10 +221,7 @@ describe('ChapterLinksTable: create a track for a chapter with no link', () => {
     await waitFor(() => chapterRow(table, headingName(WIRE_CHAPTERS[1])));
     await user.click(within(chapterRow(table, headingName(WIRE_CHAPTERS[1]))).getByRole('button', { name: `Create a folder for ${short(1)}` }));
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        `Created the folder “${trackNameOf(1)}” with a Narrator track and linked ${short(1)} to it. Save the project to keep it. ${message}`,
-        'info',
-      ),
+      expect(notify).toHaveBeenCalledWith(`Folder “${trackNameOf(1)}” is in REAPER, linked here. Save the REAPER project to keep it. ${message}`, 'info'),
     );
   });
 
@@ -320,10 +314,7 @@ describe('ChapterLinksTable: create a track for a chapter with no link', () => {
     const table = await screen.findByRole('table', { name: 'Chapter links' });
     await user.click(await within(table).findByRole('button', { name: `Create a track for ${rtl}` }));
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        `Created the track “${isolatedIfRtl(rtl)}” and linked ${isolatedIfRtl(rtl)} to it. Save the project to keep it.`,
-        'info',
-      ),
+      expect(notify).toHaveBeenCalledWith(`Track “${isolatedIfRtl(rtl)}” is in REAPER, linked here. Save the REAPER project to keep it.`, 'info'),
     );
     await waitFor(() => expect(within(table).queryByRole('button', { name: `Create a track for ${rtl}` })).toBeNull());
     // Past the quiet time after an answer (tested on its own below).
@@ -349,7 +340,7 @@ describe('ChapterLinksTable: create a track for a chapter with no link', () => {
     await user.click(within(row).getByRole('button', { name: `Create a track for ${short(0)}` }));
     await base.voiceTracksSetLayout('folders');
     await act(async () => answer.resolve(await base.chapterTrackCreate(WIRE_CHAPTERS[0].id)));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Created the folder'), 'info'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('Folder “'), 'info'));
   });
 
   it('shows the new track from the answer until the list reads it, then a track deleted in the DAW shows as missing', async () => {
