@@ -75,7 +75,7 @@ export type RollActions = TakeControls & {
 export const LOOKUP_MS = 8000;
 
 /** Said on the built-in recorder for a press at a chosen start: it cannot punch, and each take is its own file (#5039). */
-export const NEW_TAKE_INSTEAD = 'Recording a new take; the old takes are kept.';
+const NEW_TAKE_INSTEAD = 'Recording a new take; the old takes are kept.';
 
 /** Said for a punch at the start of the chapter's audio, found with no recording check (#5039). */
 export const RECORDING_OVER_FROM_START = 'Recording over the chapter from the start of its audio.';

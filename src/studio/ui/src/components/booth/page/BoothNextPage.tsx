@@ -69,7 +69,6 @@ import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import {
-  BACK_TO_TOP,
   NOTHING_TO_READ,
   COLD_READ_CHAPTER_CHANGED,
   heldInDawSentence,
@@ -1315,7 +1314,6 @@ function BoothSession({
                     after={
                       <IconButton
                         action="backToTop"
-                        label={BACK_TO_TOP}
                         disabledReason={control.recording ? whileRecording : units.length === 0 ? NOTHING_TO_READ : undefined}
                         onClick={page.backToTop}
                       />

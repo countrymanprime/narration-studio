@@ -88,8 +88,10 @@ export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
 export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
 /** At the top, where what Record will do cannot be known (the DAW is off or not read yet). */
 export const TOP_ONLY = 'At the top.';
-/** At the top, where the host says Record would refuse the start. The press gives the reason: with it here, the notice was cut off at 960. */
-export const TOP_REFUSED = 'At the top, but Record cannot start here yet.';
+/** At the top, where the host says Record would refuse the start: for want of a recording check, or for anything else. The press gives the reason:
+ * with it here, the notice was cut off at 960. */
+export const TOP_NEEDS_CHECK = 'At the top. Record needs a new recording check to start here.';
+export const TOP_REFUSED = 'At the top, but Record cannot start here.';
 /** "Back to the top" with the reading already there and nothing recorded: the press is answered all the same. */
 export const TOP_ALREADY = 'Already at the top.';
 export const NOTHING_TO_READ = 'There is nothing to read here yet.';

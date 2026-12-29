@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nameFor } from '../../../icons.catalog';
 import { createMockDawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_ALREADY, TOP_APPENDS, TOP_ASKS, TOP_KEEPS_AUDIO, TOP_ONLY, TOP_REFUSED } from '../toastSentences';
+import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_ALREADY, TOP_APPENDS, TOP_ASKS, TOP_KEEPS_AUDIO, TOP_NEEDS_CHECK, TOP_ONLY, TOP_REFUSED } from '../toastSentences';
 import { RECORDING_OVER_FROM_START } from '../roll/useRoll';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { BoothNextPage } from './BoothNextPage';
@@ -60,6 +61,8 @@ async function booth({ setup = 'reaper', recorded = false, asks = false }: Optio
   return { api, daw, recordStart, overlay, press, home, current, toast };
 }
 
+// The button is the catalogue's action, so its name is the catalogue's; the menus say BACK_TO_TOP.
+const TOP_BUTTON = nameFor('backToTop');
 const down = { key: 'ArrowDown', code: 'ArrowDown' };
 
 describe('Back to the top (#5039)', () => {
@@ -70,7 +73,7 @@ describe('Back to the top (#5039)', () => {
     await page.press(down);
     expect(page.current()).not.toBe(top);
     if (way === 'Home') await page.home();
-    else await act(async () => void fireEvent.click(screen.getByRole('button', { name: BACK_TO_TOP })));
+    else await act(async () => void fireEvent.click(screen.getByRole('button', { name: TOP_BUTTON })));
     expect(page.current()).toBe(top);
     expect(page.recordStart).not.toHaveBeenCalled();
   });
@@ -111,6 +114,7 @@ describe('Back to the top (#5039)', () => {
   it.each([
     ['refused', { outcome: 'refused' as const, message: 'No check.' }, TOP_REFUSED],
     ['never_recorded', { outcome: 'never_recorded' as const }, TOP_APPENDS],
+    ['stale', { outcome: 'refused' as const, reason: 'stale', message: 'Old check.' }, TOP_NEEDS_CHECK],
   ])('promises no start over audio where the host answers %s', async (_name, answer, sentence) => {
     const page = await booth({ recorded: true });
     vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue(answer);
@@ -180,7 +184,7 @@ describe('Back to the top (#5039)', () => {
     await page.press({ key: ' ', code: 'Space' });
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
     const during = page.current();
-    expect(screen.getByRole('button', { name: BACK_TO_TOP }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: TOP_BUTTON }).getAttribute('aria-disabled')).toBe('true');
     await page.home();
     await page.home();
     expect(page.current()).toBe(during);
@@ -224,5 +228,20 @@ describe('Record after Back to the top (#5039)', () => {
     await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
     expect(asked).toHaveBeenCalledTimes(2);
     expect(page.toast(RECORDING_OVER_FROM_START)).toBeUndefined();
+  });
+
+  it('takes the notice away at the press on Record, so a refusal and its button are not behind it', async () => {
+    const page = await booth({ recorded: true });
+    vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue({ outcome: 'refused', reason: 'no_alignment', message: 'No check.' });
+    await page.home();
+    expect(page.toast(TOP_NEEDS_CHECK)).toBeDefined();
+    await page.press({ key: ' ', code: 'Space' });
+    await waitFor(() => expect(page.toast('No check.')).toBeDefined());
+    expect(page.toast(TOP_NEEDS_CHECK)).toBeUndefined();
+  });
+
+  it('names its key on the button', async () => {
+    await booth();
+    expect(screen.getByRole('button', { name: TOP_BUTTON }).getAttribute('aria-keyshortcuts')).toBe('Home');
   });
 });

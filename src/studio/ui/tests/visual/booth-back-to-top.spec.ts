@@ -24,13 +24,13 @@ for (const width of [960, 1024, 1440]) {
     await booth(page);
     const idle = await barHeight(page);
     expect(idle).toBeLessThan(70);
-    await page.getByRole('button', { name: 'Back to the top' }).click();
+    await page.getByRole('button', { name: 'Go back to the top of the chapter' }).click();
     await expect(notice(page)).toBeVisible();
     expect(await barHeight(page)).toBe(idle);
     await record(page).click();
     await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
     expect(await barHeight(page)).toBe(idle);
-    await expect(page.getByRole('button', { name: 'Back to the top' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: 'Go back to the top of the chapter' })).toHaveAttribute('aria-disabled', 'true');
   });
 }
 
@@ -40,7 +40,7 @@ test('Home goes to the first word and Go back returns, with no take started', as
   await page.keyboard.press('Home');
   await expect(notice(page)).toBeVisible();
   expect(await current(page)).not.toBe(before);
-  await page.getByRole('button', { name: 'Go back' }).click();
+  await page.getByRole('button', { name: 'Go back', exact: true }).click();
   await expect(notice(page)).toHaveCount(0);
   expect(await current(page)).toBe(before);
   expect(await starts(page)).toBe(0);

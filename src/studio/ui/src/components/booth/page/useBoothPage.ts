@@ -1,3 +1,4 @@
+import type { BoothPunch } from '../../../api/contracts/voiceTracks';
 import type { RecordFrom } from '../../../ports/daw';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -100,6 +101,7 @@ import {
   TOP_APPENDS,
   TOP_ASKS,
   TOP_KEEPS_AUDIO,
+  TOP_NEEDS_CHECK,
   TOP_NEW_TAKE,
   TOP_ALREADY,
   NOTHING_TO_READ,
@@ -1349,10 +1351,10 @@ export function useBoothPage(options: BoothPageOptions) {
     const ask = topAsk.current;
     void voiceTracks
       .boothPunchTarget(recordId, paragraphId, 0, 0)
-      .catch(() => ({ outcome: 'refused' as const }))
+      .catch((): BoothPunch => ({ outcome: 'refused' }))
       .then((target) => {
         if (ask !== topAsk.current || !mounted.current || latest.current.recording || pressUnderway()) return;
-        if (target.outcome === 'refused') return say(TOP_REFUSED);
+        if (target.outcome === 'refused') return say(target.reason === 'no_alignment' || target.reason === 'stale' ? TOP_NEEDS_CHECK : TOP_REFUSED);
         if (target.outcome === 'never_recorded') return say(TOP_APPENDS);
         say(plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO);
       });
@@ -2129,8 +2131,14 @@ export function useBoothPage(options: BoothPageOptions) {
   }, []);
   /** A double tap or a key repeat: on the press that called a start off, or on one ignored while its take was being stopped. */
   const justCalledOff = useCallback(() => Date.now() - Math.max(calledOffAt.current, ignoredWhileStopping.current) < START_GUARD_MS, []);
+  // Record pressed: the top notice is about the press that has now come, and left up it hid a refusal and its button at 960 (#5039).
+  const dropTopNotice = useCallback(() => {
+    topAsk.current += 1;
+    overlay.dismissTopic(TOP_TOPIC);
+  }, [overlay]);
   const toggleTake = useCallback(
     async (byEnter?: unknown) => {
+      if (!latest.current.recording) dropTopNotice();
       enterPress.current = byEnter === true;
       noteIgnoredWhileStopping();
       if (latest.current.recording) {
@@ -2159,7 +2167,7 @@ export function useBoothPage(options: BoothPageOptions) {
         await roll.startTake();
       }
     },
-    [control, roll, blocked, startRefused, callOffStart, owedTakeTaken, justCalledOff, noteIgnoredWhileStopping, overlay],
+    [control, roll, blocked, startRefused, callOffStart, owedTakeTaken, justCalledOff, noteIgnoredWhileStopping, overlay, dropTopNotice],
   );
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
@@ -2220,6 +2228,7 @@ export function useBoothPage(options: BoothPageOptions) {
     return control.stop();
   }, [control]);
   const punchAndRoll = useCallback(() => {
+    if (!latest.current.recording) dropTopNotice();
     enterPress.current = false;
     noteIgnoredWhileStopping();
     if (!latest.current.recording && (justCalledOff() || (!starting.current && calledOffOut()))) return;
@@ -2231,7 +2240,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (latest.current.recording || !starting.current) claimFocusForPage();
     if (!latest.current.recording && !starting.current && !roll.lookingUp) startPressedAt.current = Date.now();
     void roll.punchAndRoll();
-  }, [control.gate, roll, blocked, justCalledOff, noteIgnoredWhileStopping, callOffStart]);
+  }, [control.gate, roll, blocked, justCalledOff, noteIgnoredWhileStopping, callOffStart, dropTopNotice]);
   // Ctrl+Alt+Space (#3445, #3744): the main button's other mode, started at once by the same press Record and Cold read use (toggleTake, toggleColdRead):
   // from Record a cold read, from Cold read a take. Nothing new while a take or a cold read runs or is starting. A popup that is open closes first (`takeKeys.ts`), and a question has the key.
   const switchMode = useCallback(async () => {
