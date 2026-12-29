@@ -1,5 +1,5 @@
 // A DAW that cannot punch in (`?mockEngine=builtin`: the roll plan is refused) treats the lookup that Record makes from a marked start as one press, as a DAW that can punch
-// does (#3329): Space while the lookup is out joins it instead of recording from the end at once, a lookup that never answers ends once at the limit
+// does (#3329): Space while the lookup is out joins it instead of recording a new take at once, a lookup that never answers ends once at the limit
 // with one host call and one sentence, and a phrase nobody recorded asks the host once. Mock app and fake recorder, not a real DAW.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
@@ -10,7 +10,7 @@ import { chooseMicrophone, goToPage } from './drivers/shared';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const HELD_MS = 3000;
-const FROM_THE_END = /Recording from the end of what is already there instead/;
+const FROM_THE_END = /Recording a new take instead/;
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });

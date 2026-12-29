@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { BACK_TO_TOP, TOP_APPENDS, TOP_KEEPS_AUDIO } from '../toastSentences';
+import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_KEEPS_AUDIO } from '../toastSentences';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -82,13 +82,13 @@ describe('Back to the top (#5039)', () => {
     const page = await booth();
     await page.home();
     expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
-    expect(page.toast(TOP_APPENDS)).toBeUndefined();
+    expect(page.toast(TOP_NEW_TAKE)).toBeUndefined();
   });
 
-  it('where the recorder cannot punch in, says the new take goes after the old audio', async () => {
+  it('where the recorder cannot punch in, says Record makes a new take', async () => {
     const page = await booth({ setup: 'builtin', recorded: true });
     await page.home();
-    expect(page.toast(TOP_APPENDS)).toBeDefined();
+    expect(page.toast(TOP_NEW_TAKE)).toBeDefined();
   });
 
   it('a move after it takes the notice away, and so does a take', async () => {

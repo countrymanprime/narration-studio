@@ -79,11 +79,13 @@ export const dawFollowedSentence = (name: string): string => `${name} is already
 /** The button, the menu rows and Home that take the reading to the chapter's first word (#5039). */
 export const BACK_TO_TOP = 'Back to the top';
 /** What Record does next, said once back at the top of a chapter that has audio. */
-export const TOP_KEEPS_AUDIO = 'At the top. Record starts here and keeps the earlier audio.';
-/** A DAW that cannot punch in, the built-in recorder among them. */
-export const TOP_APPENDS = 'At the top. The new take goes after the old audio; both are kept.';
+export const TOP_KEEPS_AUDIO = 'At the top. Record starts here, over the earlier audio.';
+/** The built-in recorder writes each take as its own file. */
+export const TOP_NEW_TAKE = 'At the top. Record makes a new take; the old takes are kept.';
+/** Another DAW that cannot punch in. */
+export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
 /** A DAW whose punch replaces audio, and asks first. */
-export const TOP_ASKS = 'At the top. Record starts here, and asks you before it replaces any audio.';
+export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
 export const TOP_NOT_WHILE_RECORDING = 'Not while recording';
 /** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */
 export const TAKE_JUST_ENDED = 'The take had just ended, so that press started nothing. Press Record to start a new one.';

@@ -190,8 +190,8 @@ export const boothDrivers: Record<string, Driver> = {
   },
   setup: (page) => readyToRecord(page),
   // Home takes the reading to the chapter's first word and chooses it; the notice says what Record does next (#5039).
-  'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here and keeps the earlier audio.'),
-  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. The new take goes after the old audio; both are kept.'),
+  'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here, over the earlier audio.'),
+  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. Record makes a new take; the old takes are kept.'),
   'refused-start': (page) => refusedStart(page),
   voices: async (page) => {
     await readyToRecord(page, '?mockVoiceFolders=1');

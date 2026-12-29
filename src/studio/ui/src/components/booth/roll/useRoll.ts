@@ -1,3 +1,4 @@
+import { recordsInApp } from '../../../studio/dawNames';
 import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
 import { shortName } from '../../../studio/drafts/draftSentence';
 import { trackName as readable } from '../../tracks/trackName';
@@ -357,7 +358,9 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (plan.kind === 'refused') {
           // A punch the DAW cannot do must not leave the narrator unable to record at all: the chosen start is let go, the take starts at the end of
           // what is recorded, and the sentence says why.
-          actionsRef.current.notify(`${plan.reason} Recording from the end of what is already there instead.`, PRESS_NOTE_TOPIC);
+          // The built-in recorder writes a take of its own file: there is no "end" of the old audio for it to go to (#5039).
+          const instead = recordsInApp(s.capabilities?.daw) ? 'Recording a new take instead.' : 'Recording from the end of what is already there instead.';
+          actionsRef.current.notify(`${plan.reason} ${instead}`, PRESS_NOTE_TOPIC);
           actionsRef.current.clearStart?.();
           return await actionsRef.current.beginTake();
         }

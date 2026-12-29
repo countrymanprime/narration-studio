@@ -103,9 +103,10 @@ the view without moving your place.
 
 To record a chapter again from the start, press **Back to the top** (the arrow up to a line, beside the chapter arrows), press **Home**, or choose it in the right-click menu or the jump menu under **Transport**. The reading goes to the chapter's first word and that word is your chosen start, as if you had clicked it. Nothing records and no audio is removed. When the chapter already has audio the Booth says what **Record** will do next:
 
-- On REAPER: **At the top. Record starts here and keeps the earlier audio.** The take records over from the start of the chapter's audio ("Recording over the chapter from the start of its audio."). On a chapter recorded on several voice tracks with no single start, it says why it cannot.
-- With the built-in recorder, or a DAW that cannot record over a chosen place: **At the top. The new take goes after the old audio; both are kept.** The text stays at the top while it records.
-- On a DAW whose punch-in replaces audio: **At the top. Record starts here, and asks you before it replaces any audio.**
+- On REAPER: **At the top. Record starts here, over the earlier audio.** The take records over from the start of the chapter's audio ("Recording over the chapter from the start of its audio."). On a chapter recorded on several voice tracks it records over the first paragraph on the voice that read it, or says why it cannot. What REAPER keeps of the audio underneath follows its own record mode.
+- With the built-in recorder: **At the top. Record makes a new take; the old takes are kept.** The text stays at the top while it records.
+- On another DAW that cannot record over a chosen place: **At the top. The new take goes after the old audio.**
+- On a DAW whose punch-in replaces audio: **At the top. Record asks before it replaces any audio.**
 
 **Go back** on the notice returns the reading, and your chosen start, to where they were. It is off while a take records.
 
@@ -351,8 +352,8 @@ in the project's `Recordings` folder (`Take 001.wav`, `Take 002.wav`, …); an e
 - **Leaving.** Leaving the Booth during a take asks "Stop recording?", as with a DAW. Reloading the window during a take picks the
   take up again, and Stop still stops it. Closing the window asks **Stop recording?** too.
 - **A chosen start.** A DAW that cannot punch in, the built-in recorder among them, cannot record over the phrase you chose by clicking it.
-  Marking sends the DAW nothing; when you press Record, the Booth looks the phrase up once and says "Recording from the end of what is already there
-  instead", and the take starts from the end. Pressing Space, **R** or Record again while it looks joins that press, with the one message; a phrase
+  Marking sends the DAW nothing; when you press Record, the Booth looks the phrase up once and says "Recording a new take instead." with the built-in recorder ("Recording from the end of what is already there
+  instead" with another DAW), and the take starts from the end. Pressing Space, **R** or Record again while it looks joins that press, with the one message; a phrase
   nobody recorded starts the take from the end straight away. If the lookup does not answer within 8 seconds or fails, nothing is recorded, the
   Booth says why once, no start stays marked and Record is ready.
 - **Not yet.** **R** (roll again) is not available with the built-in recorder, and the footer's Record options cannot set an audio

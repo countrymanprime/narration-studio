@@ -166,3 +166,17 @@ func TestBoothPunchTargetWithNoCheckFindsOnlyTheChaptersFirstWord(t *testing.T) 
 		t.Fatalf("no DAW: %+v %v", got, err)
 	}
 }
+
+// #5039, design review: on a chapter with several voices the heading is looked up as the first paragraph's first word, and a refusal is its own.
+func TestBoothPunchInAFolderLooksTheHeadingUpAsTheFirstWord(t *testing.T) {
+	got := boothPunchInFolder(punchView(), false, punchProject(), punchState(), punchFolder, "p1")
+	if got.Outcome != wordtimes.PunchFound || got.TrackName != "Narrator" || got.Start == nil || *got.Start != 101 {
+		t.Fatalf("checked: %+v", got)
+	}
+	if got := boothPunchInFolder(punchView(), false, punchProject(), punchState(), punchFolder, "gone"); got.Reason != wordtimes.PunchNoWords {
+		t.Fatalf("a first paragraph the check does not hold: %+v", got)
+	}
+	if got := boothPunchInFolder(coverage.AlignmentView{}, true, punchProject(), punchState(), punchFolder, "p1"); got.Reason != boothPunchNoAlignment {
+		t.Fatalf("unchecked: %+v", got)
+	}
+}

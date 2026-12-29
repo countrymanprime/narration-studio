@@ -135,7 +135,7 @@ func boothPunchIn(svc hostServices, live func() (bridge.TrackState, bool), chapt
 		}
 	}
 	heading := fromWord == 0 && paragraphID == boothHeadingTitleID
-	top := heading || (unchecked && fromWord == 0 && isFirstParagraph(svc, chapterID, paragraphID))
+	top := heading || (unchecked && fromWord == 0 && paragraphID == firstParagraphID(svc, chapterID))
 	// With no usable check there is nothing to read a passage from, so nothing else is asked of the DAW, except for the chapter's first word.
 	if unchecked && !top {
 		return boothPunchUnchecked(view), nil
@@ -158,7 +158,11 @@ func boothPunchIn(svc hostServices, live func() (bridge.TrackState, bool), chapt
 	if top {
 		// A folder of voices has no one first audio: it keeps the refusal.
 		if _, folder, err := chapterVoicesIn(svc, link, nil); err != nil || folder {
-			return boothPunchHeadingOrUnchecked(view, unchecked), nil
+			first := ""
+			if heading {
+				first = firstParagraphID(svc, chapterID)
+			}
+			return boothPunchInFolder(view, unchecked, saved, state, link, first), nil
 		}
 		return boothPunchTop(saved, state, link), nil
 	}
@@ -173,21 +177,30 @@ func boothPunchUnchecked(view coverage.AlignmentView) BoothPunch {
 	return boothPunchRefused(boothPunchNoAlignment)
 }
 
-// boothPunchHeadingOrUnchecked is the refusal for a first word with no one place: the check's own, or that the check does not hold this word.
-func boothPunchHeadingOrUnchecked(view coverage.AlignmentView, unchecked bool) BoothPunch {
+// boothPunchInFolder answers a chapter's first word on a chapter with several voices, where there is no one first audio. first is the chapter's
+// first paragraph when the press was on the heading, which no check places: it is looked up instead, so the check can place it on the voice
+// that read it, and a refusal is that word's own. With no usable check it is the check's refusal.
+func boothPunchInFolder(view coverage.AlignmentView, unchecked bool, saved tracks.Project, state bridge.TrackState, link, first string) BoothPunch {
 	if unchecked {
 		return boothPunchUnchecked(view)
 	}
-	return boothPunchRefused(wordtimes.PunchNoWords)
+	if first == "" {
+		return boothPunchRefused(wordtimes.PunchNoWords)
+	}
+	return boothPunchFor(view, saved, state, link, first, 0, 0)
 }
 
-// isFirstParagraph is true when paragraphID is the first paragraph of the manuscript chapter. Credits have none here, so they keep the refusal.
-func isFirstParagraph(svc hostServices, chapterID, paragraphID string) bool {
+// firstParagraphID is the id of the manuscript chapter's first paragraph, or "". Credits have none here, so they keep the refusal.
+func firstParagraphID(svc hostServices, chapterID string) string {
 	if svc.manuscript == nil {
-		return false
+		return ""
 	}
 	paragraphs, err := svc.manuscript.Paragraphs(chapterID)
-	return err == nil && len(paragraphs) > 0 && paragraphs[0]["id"] == paragraphID
+	if err != nil || len(paragraphs) == 0 {
+		return ""
+	}
+	id, _ := paragraphs[0]["id"].(string)
+	return id
 }
 
 // boothPunchTop is the start of the first audio on link, the chapter's one track: muted items are left out. With no audio there is nothing to

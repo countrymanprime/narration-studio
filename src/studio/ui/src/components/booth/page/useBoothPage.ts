@@ -100,6 +100,7 @@ import {
   TOP_APPENDS,
   TOP_ASKS,
   TOP_KEEPS_AUDIO,
+  TOP_NEW_TAKE,
   TOP_NOT_WHILE_RECORDING,
 } from '../toastSentences';
 
@@ -1303,7 +1304,8 @@ export function useBoothPage(options: BoothPageOptions) {
     moveReading(START, true, true);
     if (!recordedRef.current && !tookThisRun(projectFolder, recordId)) return;
     const plan = rollPlan(control.capabilities);
-    overlay.toast(plan.kind === 'refused' ? TOP_APPENDS : plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO, {
+    const cannotPunch = recordsInApp(control.capabilities?.daw) ? TOP_NEW_TAKE : TOP_APPENDS;
+    overlay.toast(plan.kind === 'refused' ? cannotPunch : plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO, {
       topic: TOP_TOPIC,
       answer: true,
       durationMs: TOAST_MAX_MS,
