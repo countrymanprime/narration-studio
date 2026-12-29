@@ -322,14 +322,14 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'back-to-top',
     description:
-      "Booth, Home pressed on a chapter with audio: the reading is on the chapter's first word, chosen as the start, and one notice says Record keeps the earlier audio, with Go back",
+      "Booth, Home pressed on a chapter with audio: the reading is on the chapter's first word, chosen as the start, and one notice says Record starts there over the earlier audio, with Go back",
     ...REFLOW,
   },
   {
     page: 'booth',
     state: 'back-to-top-builtin',
     description:
-      'Booth with the built-in recorder (?mockEngine=builtin), Home pressed on a chapter with audio: the notice says the new take goes after the old audio, with Go back',
+      'Booth with the built-in recorder (?mockEngine=builtin), Home pressed on a chapter with audio: the notice says Record makes a new take and the old takes are kept, with Go back',
     ...REFLOW,
   },
   {

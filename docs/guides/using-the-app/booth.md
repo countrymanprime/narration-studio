@@ -106,10 +106,11 @@ To record a chapter again from the start, press **Back to the top** (the arrow u
 - On REAPER: **At the top. Record starts here, over the earlier audio.** The take records over from the start of the chapter's audio ("Recording over the chapter from the start of its audio."). On a chapter recorded on several voice tracks it records over the first paragraph on the voice that read it. What REAPER keeps of the audio underneath follows its own record mode.
 - With the built-in recorder: **At the top. Record makes a new take; the old takes are kept.** The text stays at the top while it records.
 - On another DAW that cannot record over a chosen place: **At the top. The new take goes after the old audio.**
+- While the audio engine is off, so the Booth cannot know: **At the top.**
 - On a DAW whose punch-in replaces audio: **At the top. Record asks before it replaces any audio.**
 - Where **Record** could not start there (a chapter on several voice tracks with no up-to-date recording check, or the audio engine not answering): **At the top, but Record cannot start here.** and the reason.
 
-**Go back** on the notice returns the reading, and your chosen start, to where they were. It is off while a take records.
+**Go back** on the notice returns the reading, and your chosen start, to where they were; it is offered when the button took you there from somewhere else. It is off while a take records.
 
 ![Booth - Back to the top: the reading is on the chapter's first word and a notice says what Record does next](../../images/ui/booth-back-to-top.webp)
 

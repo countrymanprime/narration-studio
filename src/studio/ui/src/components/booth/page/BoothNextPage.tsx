@@ -70,7 +70,7 @@ import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import {
   BACK_TO_TOP,
-  TOP_NOT_WHILE_RECORDING,
+  NOTHING_TO_READ,
   COLD_READ_CHAPTER_CHANGED,
   heldInDawSentence,
   startWaitingSentence,
@@ -114,8 +114,6 @@ import { useBoothData, type BoothSource } from './useBoothData';
 import { useHeldInTake } from './useHeldInTake';
 import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { IconButton } from '../../primitives/IconButton';
-import { Icon } from '../../primitives/Icon';
-import { TooltipTarget } from '../../primitives/Tooltip';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
@@ -594,8 +592,6 @@ function BoothSession({
   // Set below with the listening microphone: whether the reads it is resolved from are in.
   const listeningReady = useRef(false);
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
-  const topGesture = keymap['booth.top']?.[0];
-  const topTip = topGesture ? `${BACK_TO_TOP} (${gestureKeys(topGesture).join('+')})` : BACK_TO_TOP;
   // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed or a choice is still out.
   const dropOwedTake = useRef<() => 'none' | 'ignored' | 'dropped'>(() => 'none');
   const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
@@ -1317,11 +1313,12 @@ function BoothSession({
                     onChange={(id) => changeChapter({ chapter: id })}
                     onStep={step}
                     after={
-                      <TooltipTarget text={control.recording ? TOP_NOT_WHILE_RECORDING : topTip} className="flex-none">
-                        <IconButton label={BACK_TO_TOP} disabledReason={control.recording ? TOP_NOT_WHILE_RECORDING : undefined} onClick={page.backToTop}>
-                          <Icon name="backToTop" />
-                        </IconButton>
-                      </TooltipTarget>
+                      <IconButton
+                        action="backToTop"
+                        label={BACK_TO_TOP}
+                        disabledReason={control.recording ? whileRecording : units.length === 0 ? NOTHING_TO_READ : undefined}
+                        onClick={page.backToTop}
+                      />
                     }
                   />
                 </fieldset>

@@ -6,6 +6,7 @@ import { usePageCommands, type PageItem } from '../../../input/pageCommands';
 import { RECORD_FROM_END } from '../roll/useRoll';
 import { PICKUPS_NOT_READ } from '../side/SideSection';
 import type { NotRead } from './useBoothStoryBible';
+import { BACK_TO_TOP, NOTHING_TO_READ } from '../toastSentences';
 import { NOT_WHILE_RECORDING as WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 
 export interface BoothCommands {
@@ -66,7 +67,7 @@ export function useBoothPageCommands(page: BoothCommands): void {
       const first = keymap[id]?.[0];
       return first ? gestureKeys(first).join('+') : undefined;
     };
-    const noText = hasText ? undefined : 'There is nothing to read here yet.';
+    const noText = hasText ? undefined : NOTHING_TO_READ;
     const items: PageItem[] = [...(search?.() ?? [])];
     items.push(
       ...chapters.map((chapter): PageItem => ({
@@ -123,11 +124,11 @@ export function useBoothPageCommands(page: BoothCommands): void {
       },
       {
         id: 'transport.top',
-        label: 'Back to the top',
+        label: BACK_TO_TOP,
         group: 'Transport',
         hint: keyOf('booth.top'),
         icon: 'backToTop',
-        disabledReason: recording ? 'Not while recording' : noText,
+        disabledReason: recording ? whileRecording : noText,
         run: backToTop,
       },
     );
