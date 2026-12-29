@@ -2,6 +2,8 @@
 
 Storybook title: `Layout/UnreadLine`. Source: `src/components/layout/UnreadLine.tsx`.
 
+![UnreadLine, Reading, light theme](../images/unreadline.webp)
+
 ## Stories
 
 - Reading
