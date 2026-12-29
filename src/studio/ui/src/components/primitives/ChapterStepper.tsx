@@ -1,7 +1,7 @@
 import { gestureFromKeyboardEvent, serializeGesture, type Gesture } from '../../input/gestures';
 import { gestureKeys } from '../../input/hints';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
 import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { overlay } from '../../overlay/overlayService';
@@ -71,6 +71,7 @@ export function ChapterStepper({
   stepKeys,
   disabled,
   quiet = false,
+  after,
   onChange,
   onStep,
 }: {
@@ -86,6 +87,8 @@ export function ChapterStepper({
   disabled?: string;
   /** The page says this change itself (a table row that was chosen), so the chapter is not announced again. */
   quiet?: boolean;
+  /** A control of the page's own about the chapter on screen, drawn inside the group after the arrows, so it never moves with the chapter's name. */
+  after?: ReactNode;
   onChange: (id: string) => void;
   onStep: (direction: -1 | 1) => void;
 }) {
@@ -217,6 +220,7 @@ export function ChapterStepper({
     <div ref={group} role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
       {arrow(-1, 'Previous chapter', 'previousChapter', keyName(stepKeys?.[0]), !isAll && index <= 0)}
       {arrow(1, 'Next chapter', 'nextChapter', keyName(stepKeys?.[1]), !isAll && index >= chapters.length - 1)}
+      {after}
       <BaseMenu.Root
         modal={false}
         disabled={disabled !== undefined}

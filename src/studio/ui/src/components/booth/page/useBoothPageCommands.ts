@@ -25,6 +25,8 @@ export interface BoothCommands {
   /** While a start is marked and no take runs: take from where the recording ends instead (#3320). Absent, no entry. */
   recordFromEnd?: () => void;
   movePhrase: (direction: 1 | -1) => void;
+  /** To the chapter's first word, chosen as the start (#5039). */
+  backToTop: () => void;
   exit: () => void;
   /** A pickup session the address opened: its lines, why there are none when they were not read, and the step between them. */
   pickups: { active: boolean; lines: number; notRead?: NotRead; step: (direction: 1 | -1) => void };
@@ -53,6 +55,7 @@ export function useBoothPageCommands(page: BoothCommands): void {
       punchAndRoll,
       recordFromEnd,
       movePhrase,
+      backToTop,
       exit,
       pickups,
       keymap,
@@ -117,6 +120,15 @@ export function useBoothPageCommands(page: BoothCommands): void {
         icon: 'previous',
         disabledReason: noText,
         run: () => movePhrase(-1),
+      },
+      {
+        id: 'transport.top',
+        label: 'Back to the top',
+        group: 'Transport',
+        hint: keyOf('booth.top'),
+        icon: 'backToTop',
+        disabledReason: recording ? 'Not while recording' : noText,
+        run: backToTop,
       },
     );
     if (coldRead) {

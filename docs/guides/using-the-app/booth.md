@@ -99,6 +99,18 @@ back-and-forth dialogue still shows many lines at the same text size. The word y
 are on is marked with a caret; the text scrolls to keep it in view as you read. The mouse wheel and Page Up and Page Down move
 the view without moving your place.
 
+### Back to the top
+
+To record a chapter again from the start, press **Back to the top** (the arrow up to a line, beside the chapter arrows), press **Home**, or choose it in the right-click menu or the jump menu under **Transport**. The reading goes to the chapter's first word and that word is your chosen start, as if you had clicked it. Nothing records and no audio is removed. When the chapter already has audio the Booth says what **Record** will do next:
+
+- On REAPER: **At the top. Record starts here and keeps the earlier audio.** The take records over from the start of the chapter's audio ("Recording over the chapter from the start of its audio."). On a chapter recorded on several voice tracks with no single start, it says why it cannot.
+- With the built-in recorder, or a DAW that cannot record over a chosen place: **At the top. The new take goes after the old audio; both are kept.** The text stays at the top while it records.
+- On a DAW whose punch-in replaces audio: **At the top. Record starts here, and asks you before it replaces any audio.**
+
+**Go back** on the notice returns the reading, and your chosen start, to where they were. It is off while a take records.
+
+![Booth - Back to the top: the reading is on the chapter's first word and a notice says what Record does next](../../images/ui/booth-back-to-top.webp)
+
 ### Finding text in the chapter
 
 **Ctrl+F** opens the jump menu, as on every page. Type two or more letters and the matches in the chapter on screen are listed under **In this chapter**, each with the words around it and its paragraph (**¶ 12**, or **Title** and **Subtitle** for the heading), the same search as on [Script](script.md). Choosing one marks every match in the text, rings the one you chose, and moves your place to it. While a take is recording your place belongs to your voice, so choosing a match only scrolls the text there and the recording is not disturbed; the text returns to your place when you click a word or step, as after the mouse wheel. While a search shows, the jump menu also offers **Next match**, **Previous match** and **Clear the search**.

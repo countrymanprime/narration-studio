@@ -768,7 +768,12 @@ export function createMockApi(
   };
   const undone: NarrationApi = { ...withTake, ...recordingUndo(withTake, undoHistory) };
   // The Booth's voice choice over the mock's own voice setup, links and tracks; a record start in a voice folder answers its voice.
-  late.boothVoices = createBoothVoiceMock(undone);
+  late.boothVoices = createBoothVoiceMock(
+    undone,
+    // The heading the Booth draws first (`HEADING_TITLE_ID`), or the chapter's first paragraph.
+    (chapterId, paragraphId) =>
+      paragraphId === 'chapter-heading-title' || s.paragraphs.find((paragraph) => paragraph.chapterId === chapterId)?.id === paragraphId,
+  );
   const recorded: NarrationApi = withNoProjectAnswers({ ...undone, ...late.boothVoices }, project.projectFolder);
   const api = initial.invalidPayload ? { ...recorded, ...invalidPayloadOverrides(initial.invalidPayload, recorded) } : recorded;
   const final: NarrationApi = { ...api, ...overrides };

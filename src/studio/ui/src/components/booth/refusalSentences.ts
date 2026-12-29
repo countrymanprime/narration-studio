@@ -1,3 +1,4 @@
+import { RECORDING_OVER_FROM_START } from './roll/useRoll';
 // The Booth's own sentences that a narrator reads in a toast as plain messages or beside Retry or Check again, with the button each comes with, for the guard
 // (`refusalSentences.test.ts`) and the layout check (`tests/visual/booth-refusals-two-lines.spec.ts`), for every recorder. The sentences are in `toastSentences.ts`,
 // `recordCheck.ts` and `destination.ts`. Not listed: a sentence the DAW or the host words and the Booth shows as it came; `wrongProjectReason` (`dawNames.ts`, 122 characters for REAPER; the Booth
@@ -27,6 +28,9 @@ import {
   DROPPED_BY_CHAPTER,
   DROPPED_BY_LEAVING,
   TAKE_JUST_ENDED,
+  TOP_APPENDS,
+  TOP_ASKS,
+  TOP_KEEPS_AUDIO,
   dawFollowedSentence,
   dawNoAnswerSentence,
   dawStoppedSentence,
@@ -65,6 +69,10 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'plain', name: 'the DAW was stopped while a press waited', text: dawStoppedSentence('REAPER') },
   { button: 'plain', name: "the DAW already records this chapter's take", text: dawFollowedSentence('REAPER') },
   { button: 'plain', name: 'a press waits for the microphone', text: WAITING_FOR_MICROPHONE },
+  { button: 'plain', name: "recording over from the start of the chapter's audio", text: RECORDING_OVER_FROM_START },
+  { button: 'checkAgain', name: 'back at the top of a recorded chapter', text: TOP_KEEPS_AUDIO },
+  { button: 'checkAgain', name: 'back at the top, a recorder that cannot punch', text: TOP_APPENDS },
+  { button: 'checkAgain', name: 'back at the top, a punch that asks first', text: TOP_ASKS },
   { button: 'plain', name: 'a press just after a take ended by itself', text: TAKE_JUST_ENDED },
   { button: 'plain', name: 'a press was dropped by a chapter change', text: DROPPED_BY_CHAPTER },
   { button: 'plain', name: 'a press was dropped by leaving the Booth', text: DROPPED_BY_LEAVING },

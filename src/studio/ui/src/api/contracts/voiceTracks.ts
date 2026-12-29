@@ -81,7 +81,8 @@ export type BoothVoiceAdded = {
  * Where a passage was recorded before, from `BoothPunchTarget` (src/studio/desktop/bindings_booth_punch.go): `found`, it plays from `start`
  * to `end` (project seconds) on the track `trackGuid` (named `trackName`), the voice that read it; `never_recorded`, none of it was heard,
  * so the take continues instead of punching; `refused`, `message` says why (no recording check, a stale one, the DAW not answering, part of
- * the passage cut, several voices) and nothing is guessed.
+ * the passage cut, several voices) and nothing is guessed. A `found` answer with `reason` `chapter_start` is the start of the chapter's first audio,
+ * given for its first word when there is no usable check (#5039).
  */
 export type BoothPunch = {
   outcome: 'found' | 'never_recorded' | 'refused';

@@ -74,6 +74,8 @@ export type RollActions = TakeControls & {
 export const LOOKUP_MS = 8000;
 
 /** Said when a press (R, Punch and roll, Space, a marked start) is not the one already under way before a take; nothing is changed. */
+/** Said for a punch at the start of the chapter's audio, found with no recording check (#5039). */
+export const RECORDING_OVER_FROM_START = 'Recording over the chapter from the start of its audio.';
 export const START_BUSY = 'A take is already starting, so that press was ignored.';
 
 /** Said when the narrator tries to move the reading (the arrow keys, Next or Back one phrase, a word) while a press is under way: the take records where the press chose, so the reading stays there. */
@@ -365,7 +367,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (outdated(mine)) return;
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
-          `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
+          // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).
+          target.reason === 'chapter_start'
+            ? RECORDING_OVER_FROM_START
+            : `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
           PRESS_NOTE_TOPIC,
         );
         return await actionsRef.current.beginTake(target.start);

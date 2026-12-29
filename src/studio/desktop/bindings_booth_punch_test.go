@@ -107,5 +107,62 @@ func TestContractBoothPunch(t *testing.T) {
 		"no_words":       boothPunchFor(punchView(), punchProject(), punchState(), punchFolder, "gone", 0, 1),
 		"no_daw":         boothPunchRefused(boothPunchNoDAW),
 		"not_in_project": boothPunchRefused(wordtimes.PunchNotInProject),
+		"chapter_start":  boothPunchTop(punchProject(), punchState(), punchNarrator),
 	})
+}
+
+// #5039: the chapter's first word of a chapter with no usable check is the start of its first audio, muted items left out.
+func TestBoothPunchTopIsTheStartOfTheTracksFirstAudio(t *testing.T) {
+	state := bridge.TrackState{Items: []bridge.TrackItem{
+		{ItemGUID: "late", Position: 400, Length: 5},
+		{ItemGUID: "muted", Position: 10, Length: 5, Muted: punchPtr(true)},
+		{ItemGUID: "first", Position: 100, Length: 10, TrackGUID: punchNarrator},
+		{ItemGUID: "other", Position: 50, Length: 5, TrackGUID: punchHero},
+	}}
+	got := boothPunchTop(punchProject(), state, punchNarrator)
+	if got.Outcome != wordtimes.PunchFound || got.Reason != boothPunchChapterStart || got.Start == nil || *got.Start != 100 || *got.End != 110 || got.TrackName != "Narrator" {
+		t.Fatalf("got %+v", got)
+	}
+	if none := boothPunchTop(punchProject(), bridge.TrackState{}, punchNarrator); none.Outcome != wordtimes.PunchNeverRecorded {
+		t.Fatalf("no audio: %+v", none)
+	}
+}
+
+// #5039: with no recording check, only the chapter's first word has a place: the start of the chapter's first audio.
+func TestBoothPunchTargetWithNoCheckFindsOnlyTheChaptersFirstWord(t *testing.T) {
+	f := newTestHostForLocate(t, false)
+	chapter := f.chapters[0]
+	if _, err := f.host.ChapterTrackSet(chapter, chapterOneTrack); err != nil {
+		t.Fatal(err)
+	}
+	svc := f.host.services()
+	paragraphs, err := svc.manuscript.Paragraphs(chapter)
+	if err != nil || len(paragraphs) == 0 {
+		t.Fatalf("paragraphs: %v %v", paragraphs, err)
+	}
+	first := paragraphs[0]["id"].(string)
+	live := func() (bridge.TrackState, bool) {
+		return bridge.TrackState{Items: []bridge.TrackItem{{ItemGUID: "i", Position: 12, Length: 5}}}, true
+	}
+
+	got, err := boothPunchIn(svc, live, chapter, first, 0, 3)
+	if err != nil || got.Outcome != wordtimes.PunchFound || got.Reason != boothPunchChapterStart || *got.Start != 12 {
+		t.Fatalf("first word: %+v %v", got, err)
+	}
+	for name, at := range map[string]struct {
+		paragraph string
+		word      int
+	}{"a later word": {first, 2}, "another paragraph": {"gone", 0}} {
+		if got, err := boothPunchIn(svc, live, chapter, at.paragraph, at.word, at.word); err != nil || got.Reason != boothPunchNoAlignment {
+			t.Fatalf("%s: %+v %v", name, got, err)
+		}
+	}
+	// The heading the Booth draws above the first paragraph is the top of the chapter too.
+	if got, err := boothPunchIn(svc, live, chapter, boothHeadingTitleID, 0, 1); err != nil || got.Reason != boothPunchChapterStart {
+		t.Fatalf("the heading: %+v %v", got, err)
+	}
+	silent := func() (bridge.TrackState, bool) { return bridge.TrackState{}, false }
+	if got, err := boothPunchIn(svc, silent, chapter, first, 0, 3); err != nil || got.Reason != boothPunchNoDAW {
+		t.Fatalf("no DAW: %+v %v", got, err)
+	}
 }

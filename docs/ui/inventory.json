@@ -1568,6 +1568,7 @@
         "Unknown Name Falls Back"
       ],
       "consumers": [
+        "src/components/booth/page/BoothNextPage.tsx",
         "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/record/RecordControl.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
@@ -4514,6 +4515,7 @@
         "src/components/booth/ReaderText.tsx",
         "src/components/booth/bookmarks/BookmarkRibbons.tsx",
         "src/components/booth/frame/BoothFooter.tsx",
+        "src/components/booth/page/BoothNextPage.tsx",
         "src/components/booth/page/CreditsWarning.tsx",
         "src/components/booth/reading/BoothText.tsx",
         "src/components/booth/reading/SpeakerChip.tsx",

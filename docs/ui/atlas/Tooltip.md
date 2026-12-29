@@ -27,6 +27,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/booth/ReaderText.tsx`
 - `src/components/booth/bookmarks/BookmarkRibbons.tsx`
 - `src/components/booth/frame/BoothFooter.tsx`
+- `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/page/CreditsWarning.tsx`
 - `src/components/booth/reading/BoothText.tsx`
 - `src/components/booth/reading/SpeakerChip.tsx`

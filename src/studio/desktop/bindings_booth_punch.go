@@ -21,6 +21,13 @@ const (
 	boothPunchStale       = "stale"        // the check no longer matches the recording or the text
 	boothPunchNoDAW       = "no_daw"       // the DAW's items cannot be read now
 
+	// boothPunchChapterStart is a found answer's Reason when it is the start of the chapter's first audio, not the passage's recorded place.
+	boothPunchChapterStart = "chapter_start"
+
+	// boothHeadingTitleID is the paragraph id the Booth gives the chapter title it draws as its first line (readingSource.ts, HEADING_TITLE_ID).
+	// The heading is no manuscript paragraph and no recording check places it, and it is read at the start of the chapter's audio.
+	boothHeadingTitleID = "chapter-heading-title"
+
 	boothPunchTimeout = 5 * time.Second
 )
 
@@ -98,7 +105,10 @@ func boothPunchFor(view coverage.AlignmentView, saved tracks.Project, state brid
 // BoothPunchTarget answers where the words of paragraphID from fromWord to toWord (inclusive, 0-based in the paragraph) of chapterID were
 // recorded before: the project seconds the passage plays from and to, and the track holding it (the voice that read it, in a chapter folder).
 // "never_recorded" says nothing of it was heard, so the take should continue, not punch; "refused" carries a sentence and nothing is guessed (no
-// recording check, a stale one, the DAW not answering, part of the passage cut, or several voices). Read-only.
+// recording check, a stale one, the DAW not answering, part of the passage cut, or several voices). One place needs no check to be known: the
+// chapter's first word, of a chapter on one track, is "found" at the start of the track's first audio with Reason "chapter_start": the heading's
+// first word always (no check places a heading), the first paragraph's when there is no check or a stale one, so a chapter can always be
+// recorded again from the top (#5039). Read-only.
 func (h *Host) BoothPunchTarget(chapterID, paragraphID string, fromWord, toWord int) (string, error) {
 	// A press that starts from a chosen phrase asks this first: its line on the record-press timeline starts here.
 	h.timeline.Begin("punch_lookup")
@@ -107,24 +117,100 @@ func (h *Host) BoothPunchTarget(chapterID, paragraphID string, fromWord, toWord 
 	resolver, _ := h.dawResolverFor(svc)
 	ctx, cancel := context.WithTimeout(context.Background(), boothPunchTimeout)
 	defer cancel()
-	if svc.coverage == nil {
-		return encodeBinding(boothPunchRefused(boothPunchNoAlignment), nil)
-	}
-	view, err := svc.coverage.Alignment(chapterID, coverageSettings(svc.settings).Alignment)
-	if err != nil {
-		return encodeBinding(boothPunchRefused(boothPunchNoAlignment), nil)
-	}
-	link, refused, err := readAloudTrackGUID(svc, chapterID)
+	punch, err := boothPunchIn(svc, func() (bridge.TrackState, bool) {
+		return h.liveTrackState(ctx, svc, resolver.Support(dawport.CapTrackState), chapterID)
+	}, chapterID, paragraphID, fromWord, toWord)
 	if err != nil {
 		return "", err
 	}
-	if refused != nil {
-		return encodeBinding(BoothPunch{Outcome: wordtimes.PunchRefused, Reason: refused.Reason, Message: refused.Message}, nil)
+	return encodeBinding(punch, nil)
+}
+
+// boothPunchIn is BoothPunchTarget over svc, with live reading the chapter's items from the DAW (false: it cannot).
+func boothPunchIn(svc hostServices, live func() (bridge.TrackState, bool), chapterID, paragraphID string, fromWord, toWord int) (BoothPunch, error) {
+	view, unchecked := coverage.AlignmentView{}, true
+	if svc.coverage != nil {
+		if read, err := svc.coverage.Alignment(chapterID, coverageSettings(svc.settings).Alignment); err == nil {
+			view, unchecked = read, len(read.Tokens) == 0 || read.NeedsAlignAgain
+		}
 	}
-	state, ok := h.liveTrackState(ctx, svc, resolver.Support(dawport.CapTrackState), chapterID)
+	heading := fromWord == 0 && paragraphID == boothHeadingTitleID
+	top := heading || (unchecked && fromWord == 0 && isFirstParagraph(svc, chapterID, paragraphID))
+	// With no usable check there is nothing to read a passage from, so nothing else is asked of the DAW, except for the chapter's first word.
+	if unchecked && !top {
+		return boothPunchUnchecked(view), nil
+	}
+	link, refused, err := readAloudTrackGUID(svc, chapterID)
+	if err != nil {
+		return BoothPunch{}, err
+	}
+	if refused != nil {
+		if unchecked && !heading {
+			return boothPunchUnchecked(view), nil
+		}
+		return BoothPunch{Outcome: wordtimes.PunchRefused, Reason: refused.Reason, Message: refused.Message}, nil
+	}
+	state, ok := live()
 	if !ok {
-		return encodeBinding(boothPunchRefused(boothPunchNoDAW), nil)
+		return boothPunchRefused(boothPunchNoDAW), nil
 	}
 	saved, _ := selectedProject(svc)
-	return encodeBinding(boothPunchFor(view, saved, state, link, paragraphID, fromWord, toWord), nil)
+	if top {
+		// A folder of voices has no one first audio: it keeps the refusal.
+		if _, folder, err := chapterVoicesIn(svc, link, nil); err != nil || folder {
+			return boothPunchHeadingOrUnchecked(view, unchecked), nil
+		}
+		return boothPunchTop(saved, state, link), nil
+	}
+	return boothPunchFor(view, saved, state, link, paragraphID, fromWord, toWord), nil
+}
+
+// boothPunchUnchecked says why a chapter whose check cannot be used has no place to record over.
+func boothPunchUnchecked(view coverage.AlignmentView) BoothPunch {
+	if len(view.Tokens) > 0 && view.NeedsAlignAgain {
+		return boothPunchRefused(boothPunchStale)
+	}
+	return boothPunchRefused(boothPunchNoAlignment)
+}
+
+// boothPunchHeadingOrUnchecked is the refusal for a first word with no one place: the check's own, or that the check does not hold this word.
+func boothPunchHeadingOrUnchecked(view coverage.AlignmentView, unchecked bool) BoothPunch {
+	if unchecked {
+		return boothPunchUnchecked(view)
+	}
+	return boothPunchRefused(wordtimes.PunchNoWords)
+}
+
+// isFirstParagraph is true when paragraphID is the first paragraph of the manuscript chapter. Credits have none here, so they keep the refusal.
+func isFirstParagraph(svc hostServices, chapterID, paragraphID string) bool {
+	if svc.manuscript == nil {
+		return false
+	}
+	paragraphs, err := svc.manuscript.Paragraphs(chapterID)
+	return err == nil && len(paragraphs) > 0 && paragraphs[0]["id"] == paragraphID
+}
+
+// boothPunchTop is the start of the first audio on link, the chapter's one track: muted items are left out. With no audio there is nothing to
+// record over, so the take goes on.
+func boothPunchTop(saved tracks.Project, state bridge.TrackState, link string) BoothPunch {
+	first := -1
+	for index, item := range state.Items {
+		if (item.Muted != nil && *item.Muted) || (item.TrackGUID != "" && !strings.EqualFold(item.TrackGUID, link)) {
+			continue
+		}
+		if first < 0 || item.Position < state.Items[first].Position {
+			first = index
+		}
+	}
+	if first < 0 {
+		return BoothPunch{Outcome: wordtimes.PunchNeverRecorded}
+	}
+	start, end := state.Items[first].Position, state.Items[first].Position+state.Items[first].Length
+	out := BoothPunch{Outcome: wordtimes.PunchFound, Reason: boothPunchChapterStart, TrackGUID: link, Start: &start, End: &end}
+	for _, track := range saved.Tracks {
+		if strings.EqualFold(track.GUID, link) {
+			out.TrackName = track.Name
+		}
+	}
+	return out
 }

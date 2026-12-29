@@ -76,6 +76,15 @@ export const dawNoAnswerSentence = (name: string): string => `${name} did not sa
 export const dawStoppedSentence = (name: string): string => `${name} stopped recording, so the Booth started no take.`;
 /** The take the DAW held turned out to be this chapter's. */
 export const dawFollowedSentence = (name: string): string => `${name} is already recording this chapter’s take, so the Booth is following it.`;
+/** The button, the menu rows and Home that take the reading to the chapter's first word (#5039). */
+export const BACK_TO_TOP = 'Back to the top';
+/** What Record does next, said once back at the top of a chapter that has audio. */
+export const TOP_KEEPS_AUDIO = 'At the top. Record starts here and keeps the earlier audio.';
+/** A DAW that cannot punch in, the built-in recorder among them. */
+export const TOP_APPENDS = 'At the top. The new take goes after the old audio; both are kept.';
+/** A DAW whose punch replaces audio, and asks first. */
+export const TOP_ASKS = 'At the top. Record starts here, and asks you before it replaces any audio.';
+export const TOP_NOT_WHILE_RECORDING = 'Not while recording';
 /** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */
 export const TAKE_JUST_ENDED = 'The take had just ended, so that press started nothing. Press Record to start a new one.';
 /** A press dropped before the DAW had it, because the narrator moved on: said where they land (#5027). */
