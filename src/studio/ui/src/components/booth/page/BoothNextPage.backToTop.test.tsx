@@ -244,4 +244,18 @@ describe('Record after Back to the top (#5039)', () => {
     await booth();
     expect(screen.getByRole('button', { name: TOP_BUTTON }).getAttribute('aria-keyshortcuts')).toBe('Home');
   });
+
+  it('offers Go back on a chapter that opened at the top with nothing chosen, and puts "nothing chosen" back', async () => {
+    const page = await booth({ recorded: true });
+    const asked = vi.spyOn(page.api, 'boothPunchTarget');
+    await page.home();
+    const back = page.toast(TOP_KEEPS_AUDIO)?.action;
+    expect(back?.label).toBe('Go back');
+    await act(async () => void back!.onAction());
+    asked.mockClear();
+    await page.press({ key: ' ', code: 'Space' });
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
+    // No start is chosen again, so Record looks nothing up and takes from the end.
+    expect(asked).not.toHaveBeenCalled();
+  });
 });

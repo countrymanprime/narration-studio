@@ -1313,7 +1313,9 @@ export function useBoothPage(options: BoothPageOptions) {
     if (moveBlocked()) return;
     // Pressed again at the top, the way back is still the one from before the first press. A reading the narrator took there has none.
     const atTop = now.at.cur === 0 && now.at.wcur === 0;
-    const way = atTop ? topReturn.current : { at: now.at, movedTo: movedRef.current, chosenAt: chosenAt.current };
+    // At the top with nothing chosen is not that: Record would go on from the end of the audio, so this press changes it and has a way back.
+    const chosenTop = atTop && movedRef.current === 0;
+    const way = chosenTop ? topReturn.current : { at: now.at, movedTo: movedRef.current, chosenAt: chosenAt.current };
     moveReading(START, true, true);
     topReturn.current = way;
     if (!recordedRef.current && !tookThisRun(projectFolder, recordId)) return void (atTop && notify(TOP_ALREADY, TOP_TOPIC));

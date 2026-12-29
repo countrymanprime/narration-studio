@@ -34,7 +34,7 @@ export const AllSelected: Story = { args: { allowAll: true, value: ALL_CHAPTERS 
 /** A take is running: the arrows and the picker are off, each says why, and the picker's hint is reachable by keyboard. */
 export const OffWhileRecording: Story = { args: { disabled: 'Not while recording. Stop the take first.' } };
 /** A control of the page's own about this chapter, inside the group after the arrows (the Booth's Back to the top). */
-export const WithAControlAfterTheArrows: Story = { args: { after: <IconButton action="backToTop" label="Back to the top" onClick={fn()} /> } };
+export const WithAControlAfterTheArrows: Story = { args: { after: <IconButton action="backToTop" onClick={fn()} /> } };
 export const AltKeys: Story = { args: { stepKeys: [[gesture('keyboard', 'ArrowUp', ['Alt'])], [gesture('keyboard', 'ArrowDown', ['Alt'])]] } };
 export const VeryLongChapterName: Story = {
   args: { chapters: [...chapters, { id: '5', name: 'An exceedingly long chapter name that goes on well past any sensible width for a picker' }], value: '5' },
