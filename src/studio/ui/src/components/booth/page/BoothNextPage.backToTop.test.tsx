@@ -109,7 +109,7 @@ describe('Back to the top (#5039)', () => {
   });
 
   it.each([
-    ['refused', { outcome: 'refused' as const, message: 'No check.' }, `${TOP_REFUSED} No check.`],
+    ['refused', { outcome: 'refused' as const, message: 'No check.' }, TOP_REFUSED],
     ['never_recorded', { outcome: 'never_recorded' as const }, TOP_APPENDS],
   ])('promises no start over audio where the host answers %s', async (_name, answer, sentence) => {
     const page = await booth({ recorded: true });

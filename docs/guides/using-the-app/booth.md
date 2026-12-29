@@ -108,7 +108,7 @@ To record a chapter again from the start, press **Back to the top** (the arrow u
 - On another DAW that cannot record over a chosen place: **At the top. The new take goes after the old audio.**
 - While the audio engine is off, so the Booth cannot know: **At the top.**
 - On a DAW whose punch-in replaces audio: **At the top. Record asks before it replaces any audio.**
-- Where **Record** could not start there (a chapter on several voice tracks with no up-to-date recording check, or the audio engine not answering): **At the top, but Record cannot start here.** and the reason.
+- Where **Record** could not start there (a chapter on several voice tracks with no up-to-date recording check, or the audio engine not answering): **At the top, but Record cannot start here yet.** Pressing **Record** gives the reason.
 
 **Go back** on the notice returns the reading, and your chosen start, to where they were; it is offered when the button took you there from somewhere else. It is off while a take records.
 
