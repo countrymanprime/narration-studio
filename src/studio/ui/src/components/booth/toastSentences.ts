@@ -86,6 +86,8 @@ export const TOP_NEW_TAKE = 'At the top. Record makes a new take; the old takes 
 export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
 /** A DAW whose punch replaces audio, and asks first. */
 export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
+/** At the top, where the host says Record would refuse the start: its reason follows. */
+export const TOP_REFUSED = 'At the top, but Record cannot start here.';
 export const TOP_NOT_WHILE_RECORDING = 'Not while recording';
 /** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */
 export const TAKE_JUST_ENDED = 'The take had just ended, so that press started nothing. Press Record to start a new one.';

@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_KEEPS_AUDIO } from '../toastSentences';
+import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_APPENDS, TOP_KEEPS_AUDIO, TOP_REFUSED } from '../toastSentences';
+import { RECORDING_OVER_FROM_START } from '../roll/useRoll';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -91,6 +92,27 @@ describe('Back to the top (#5039)', () => {
     expect(page.toast(TOP_NEW_TAKE)).toBeDefined();
   });
 
+  it.each([
+    ['refused', { outcome: 'refused' as const, message: 'No check.' }, `${TOP_REFUSED} No check.`],
+    ['never_recorded', { outcome: 'never_recorded' as const }, TOP_APPENDS],
+  ])('promises no start over audio where the host answers %s', async (_name, answer, sentence) => {
+    const page = await booth({ recorded: true });
+    vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue(answer);
+    await page.home();
+    expect(page.toast(sentence)).toBeDefined();
+    expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
+  });
+
+  it('says nothing late: a move made while the host is still answering keeps the notice away', async () => {
+    const page = await booth({ recorded: true });
+    let answer = (_: { outcome: 'never_recorded' }) => {};
+    vi.spyOn(page.api, 'boothPunchTarget').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await page.home();
+    await page.press(down);
+    await act(async () => answer({ outcome: 'never_recorded' }));
+    expect(page.toast(TOP_APPENDS)).toBeUndefined();
+  });
+
   it('a move after it takes the notice away, and so does a take', async () => {
     const page = await booth({ recorded: true });
     await page.home();
@@ -113,6 +135,10 @@ describe('Back to the top (#5039)', () => {
     await page.home();
     expect(page.current()).toBe(during);
     expect(page.overlay.getSnapshot().toasts.filter((item) => item.text === 'Not while recording.')).toHaveLength(1);
+    // The reason is about the take, so it goes with it.
+    await page.press({ key: ' ', code: 'Space' });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    expect(page.toast('Not while recording.')).toBeUndefined();
   });
 });
 
@@ -124,5 +150,21 @@ describe('Record after Back to the top (#5039)', () => {
     await page.press({ key: ' ', code: 'Space' });
     await waitFor(() => expect(asked).toHaveBeenCalled());
     expect(asked.mock.calls[0]!.slice(1, 3)).toEqual(['chapter-heading-title', 0]);
+  });
+
+  it('never takes the start of the audio for the words before a chosen one that nobody recorded', async () => {
+    const page = await booth({ recorded: true });
+    const asked = vi
+      .spyOn(page.api, 'boothPunchTarget')
+      .mockImplementation(async (_chapter, _paragraph, fromWord) =>
+        fromWord === 0 ? { outcome: 'found', reason: 'chapter_start', start: 0, end: 1 } : { outcome: 'never_recorded' },
+      );
+    const later = document.querySelector('[data-booth-text] [data-paragraph]:not([data-heading]) [data-word="3"]')!;
+    skipStartGuard();
+    await act(async () => void fireEvent.click(later));
+    await page.press({ key: ' ', code: 'Space' });
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(page.toast(RECORDING_OVER_FROM_START)).toBeUndefined();
   });
 });

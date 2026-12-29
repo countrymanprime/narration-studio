@@ -174,6 +174,28 @@ func (r *Resolver) ForChapter(chapterID string, confirmed map[string]string) (Re
 	return Result{Status: classify(candidates), Track: chosen(candidates), Candidates: candidates, Warnings: warnings}, nil
 }
 
+// ChapterRegions is where the project's regions say chapterID is (own: the best region named after it, the earliest of equals, nil when none is,
+// whether or not anything is recorded there) and where they say the other chapters are.
+func (r *Resolver) ChapterRegions(chapterID string) (own *tracks.Span, others []tracks.Span) {
+	target, known := r.indexOf[chapterID]
+	best := 0.0
+	for _, region := range r.project.Regions {
+		if strings.TrimSpace(region.Name) == "" {
+			continue
+		}
+		match := r.match(region.Name)
+		span := tracks.Span{Start: region.Start, End: region.End}
+		switch {
+		case match.Index < 0 || match.Marker == MarkerPickup:
+		case !known || match.Index != target:
+			others = append(others, span)
+		case own == nil || match.Score > best+scoreEpsilon || (match.Score >= best-scoreEpsilon && span.Start < own.Start):
+			own, best = &span, match.Score
+		}
+	}
+	return own, others
+}
+
 // nameCandidates collects the track-name and region-name candidates, best
 // first (ties in track order). A track found both ways keeps its better
 // score, and its track name on a tie.

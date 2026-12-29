@@ -107,7 +107,7 @@ func TestContractBoothPunch(t *testing.T) {
 		"no_words":       boothPunchFor(punchView(), punchProject(), punchState(), punchFolder, "gone", 0, 1),
 		"no_daw":         boothPunchRefused(boothPunchNoDAW),
 		"not_in_project": boothPunchRefused(wordtimes.PunchNotInProject),
-		"chapter_start":  boothPunchTop(punchProject(), punchState(), punchNarrator),
+		"chapter_start":  boothPunchTop(punchProject(), punchState(), punchNarrator, nil, nil),
 	})
 }
 
@@ -119,12 +119,35 @@ func TestBoothPunchTopIsTheStartOfTheTracksFirstAudio(t *testing.T) {
 		{ItemGUID: "first", Position: 100, Length: 10, TrackGUID: punchNarrator},
 		{ItemGUID: "other", Position: 50, Length: 5, TrackGUID: punchHero},
 	}}
-	got := boothPunchTop(punchProject(), state, punchNarrator)
+	got := boothPunchTop(punchProject(), state, punchNarrator, nil, nil)
 	if got.Outcome != wordtimes.PunchFound || got.Reason != boothPunchChapterStart || got.Start == nil || *got.Start != 100 || *got.End != 110 || got.TrackName != "Narrator" {
 		t.Fatalf("got %+v", got)
 	}
-	if none := boothPunchTop(punchProject(), bridge.TrackState{}, punchNarrator); none.Outcome != wordtimes.PunchNeverRecorded {
+	if none := boothPunchTop(punchProject(), bridge.TrackState{}, punchNarrator, nil, nil); none.Outcome != wordtimes.PunchNeverRecorded {
 		t.Fatalf("no audio: %+v", none)
+	}
+}
+
+// #5039, host review: a track can hold several chapters told apart by regions, and the top of one is never another's audio.
+func TestBoothPunchTopOnATrackOfSeveralChaptersStaysInTheChaptersOwnSpan(t *testing.T) {
+	state := bridge.TrackState{Items: []bridge.TrackItem{{ItemGUID: "one", Position: 0, Length: 600}, {ItemGUID: "two", Position: 700, Length: 300}}}
+	one, two := tracks.Span{Start: 0, End: 650}, tracks.Span{Start: 690, End: 1010}
+	for name, at := range map[string]struct {
+		own    *tracks.Span
+		others []tracks.Span
+		start  float64
+	}{
+		"its own region":             {&two, []tracks.Span{one}, 700},
+		"audio running into it":      {&tracks.Span{Start: 500, End: 1010}, nil, 500},
+		"no region, another has one": {nil, []tracks.Span{one}, 700},
+	} {
+		got := boothPunchTop(punchProject(), state, punchNarrator, at.own, at.others)
+		if got.Outcome != wordtimes.PunchFound || *got.Start != at.start {
+			t.Fatalf("%s: %+v", name, got)
+		}
+	}
+	if got := boothPunchTop(punchProject(), state, punchNarrator, &tracks.Span{Start: 1200, End: 1800}, []tracks.Span{one, two}); got.Outcome != wordtimes.PunchNeverRecorded {
+		t.Fatalf("nothing recorded in its region: %+v", got)
 	}
 }
 

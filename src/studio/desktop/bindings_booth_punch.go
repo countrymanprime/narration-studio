@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
 	"desktop/internal/bridge"
+	"desktop/internal/chaptermatch"
 	"desktop/internal/coverage"
 	"desktop/internal/dawport"
 	"desktop/internal/tracks"
@@ -106,7 +108,8 @@ func boothPunchFor(view coverage.AlignmentView, saved tracks.Project, state brid
 // recorded before: the project seconds the passage plays from and to, and the track holding it (the voice that read it, in a chapter folder).
 // "never_recorded" says nothing of it was heard, so the take should continue, not punch; "refused" carries a sentence and nothing is guessed (no
 // recording check, a stale one, the DAW not answering, part of the passage cut, or several voices). One place needs no check to be known: the
-// chapter's first word, of a chapter on one track, is "found" at the start of the track's first audio with Reason "chapter_start": the heading's
+// chapter's first word, of a chapter on one track, is "found" at the start of the chapter's first audio on it (inside its region, when the track
+// holds several chapters) with Reason "chapter_start": the heading's
 // first word always (no check places a heading), the first paragraph's when there is no check or a stale one, so a chapter can always be
 // recorded again from the top (#5039). Read-only.
 func (h *Host) BoothPunchTarget(chapterID, paragraphID string, fromWord, toWord int) (string, error) {
@@ -164,7 +167,12 @@ func boothPunchIn(svc hostServices, live func() (bridge.TrackState, bool), chapt
 			}
 			return boothPunchInFolder(view, unchecked, saved, state, link, first), nil
 		}
-		return boothPunchTop(saved, state, link), nil
+		chapters, project, _, err := matchInputs(svc)
+		if err != nil {
+			return BoothPunch{}, err
+		}
+		own, others := chaptermatch.NewResolver(chapters, project).ChapterRegions(chapterID)
+		return boothPunchTop(saved, state, link, own, others), nil
 	}
 	return boothPunchFor(view, saved, state, link, paragraphID, fromWord, toWord), nil
 }
@@ -203,22 +211,33 @@ func firstParagraphID(svc hostServices, chapterID string) string {
 	return id
 }
 
-// boothPunchTop is the start of the first audio on link, the chapter's one track: muted items are left out. With no audio there is nothing to
-// record over, so the take goes on.
-func boothPunchTop(saved tracks.Project, state bridge.TrackState, link string) BoothPunch {
-	first := -1
-	for index, item := range state.Items {
+// boothPunchTop is the start of the chapter's first audio on link, its one track; muted items are left out. A track may hold several chapters,
+// told apart by regions: with a region of this chapter's own only the audio playing inside it counts, and one that runs into it is read from the
+// region's start; with none, audio inside another chapter's region is left out. With no audio there is nothing to record over, so the take goes on.
+func boothPunchTop(saved tracks.Project, state bridge.TrackState, link string, own *tracks.Span, others []tracks.Span) BoothPunch {
+	var start, end float64
+	found := false
+	for _, item := range state.Items {
 		if (item.Muted != nil && *item.Muted) || (item.TrackGUID != "" && !strings.EqualFold(item.TrackGUID, link)) {
 			continue
 		}
-		if first < 0 || item.Position < state.Items[first].Position {
-			first = index
+		from, to := item.Position, item.Position+item.Length
+		playsIn := func(span tracks.Span) bool { return from < span.End && to > span.Start }
+		if own != nil {
+			if !playsIn(*own) {
+				continue
+			}
+			from, to = max(from, own.Start), min(to, own.End)
+		} else if slices.ContainsFunc(others, playsIn) {
+			continue
+		}
+		if !found || from < start {
+			start, end, found = from, to, true
 		}
 	}
-	if first < 0 {
+	if !found {
 		return BoothPunch{Outcome: wordtimes.PunchNeverRecorded}
 	}
-	start, end := state.Items[first].Position, state.Items[first].Position+state.Items[first].Length
 	out := BoothPunch{Outcome: wordtimes.PunchFound, Reason: boothPunchChapterStart, TrackGUID: link, Start: &start, End: &end}
 	for _, track := range saved.Tracks {
 		if strings.EqualFold(track.GUID, link) {

@@ -3565,7 +3565,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
       await act(async () => lookup.answer(FOUND));
       await settle();
       await waitFor(() => expect(stopButton()).toBeTruthy());
-      expect(said(page).filter((text) => text.includes('Recording a new take instead'))).toHaveLength(1);
+      expect(said(page).filter((text) => text.includes('Recording a new take; the old takes are kept.'))).toHaveLength(1);
       expect(lookup.boothPunchTarget).toHaveBeenCalledTimes(1);
       expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
       expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);

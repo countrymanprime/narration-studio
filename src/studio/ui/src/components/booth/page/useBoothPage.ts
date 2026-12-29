@@ -97,11 +97,14 @@ import {
   DROPPED_BY_CHAPTER,
   DROPPED_BY_LEAVING,
   BACK_TO_TOP,
+  LOOKUP_FAILED,
+  NOT_KNOWN,
   TOP_APPENDS,
   TOP_ASKS,
   TOP_KEEPS_AUDIO,
   TOP_NEW_TAKE,
   TOP_NOT_WHILE_RECORDING,
+  TOP_REFUSED,
 } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
@@ -132,9 +135,9 @@ const MENU_GRACE_MS = 1000;
 /** A punch in the take: the paragraph rolled from and the seconds into the take. */
 type Punch = { paragraph: number; seconds: number };
 
-/** A press the narrator moved away from before the DAW had it: it outlives the page that took it. */
 /** What "Back to the top" says; a newer one replaces it. */
 const TOP_TOPIC = 'booth-top';
+/** A press the narrator moved away from before the DAW had it: it outlives the page that took it. */
 const DROPPED_PRESS_TOPIC = 'booth-press-dropped';
 
 export type BoothPageOptions = {
@@ -1111,7 +1114,9 @@ export function useBoothPage(options: BoothPageOptions) {
         return asked.then(async (answer) => {
           if (answer.outcome !== 'never_recorded') return answer;
           const before = await ask(0, range.from - 1);
-          return before.outcome === 'found' && before.end !== undefined ? { ...before, start: before.end } : answer;
+          // The start of the chapter's audio is no "last word heard": it is where the chapter's first word is, not what comes before this one (#5039).
+          const heard = before.outcome === 'found' && before.reason !== 'chapter_start' && before.end !== undefined;
+          return heard ? { ...before, start: before.end } : answer;
         });
       },
       takeSeconds: seconds,
@@ -1267,9 +1272,12 @@ export function useBoothPage(options: BoothPageOptions) {
     notify(START_BUSY_MOVE);
     return true;
   }, [pressUnderway, notify]);
+  // The "Back to the top" notice still being worked out: any later move makes it untrue.
+  const topAsk = useRef(0);
   const moveReading = useCallback(
     (next: UnitPosition, choose = true, force = false, remember = true) => {
       if (moveBlocked()) return;
+      topAsk.current += 1;
       overlay.dismissTopic(TOP_TOPIC);
       // One rule for where a take starts (#3858): before a take, a move that changes the reading's phrase IS the narrator's choice of start (a click,
       // an arrow, Next phrase, a find or bookmark jump, a pickup line), so Record starts where the text shows, also on the phrase where the
@@ -1303,30 +1311,48 @@ export function useBoothPage(options: BoothPageOptions) {
       topReturn.current = { at: now.at, movedTo: movedRef.current, chosenAt: chosenAt.current };
     moveReading(START, true, true);
     if (!recordedRef.current && !tookThisRun(projectFolder, recordId)) return;
-    const plan = rollPlan(control.capabilities);
-    const cannotPunch = recordsInApp(control.capabilities?.daw) ? TOP_NEW_TAKE : TOP_APPENDS;
-    overlay.toast(plan.kind === 'refused' ? cannotPunch : plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO, {
-      topic: TOP_TOPIC,
-      answer: true,
-      durationMs: TOAST_MAX_MS,
-      action: {
-        label: 'Go back',
-        onAction: () => {
-          const before = topReturn.current;
-          if (!before || latest.current.recording || !mounted.current || moveBlocked()) return;
-          moveTo(before.at);
-          setMovedTo(before.movedTo);
-          chosenAt.current = before.chosenAt;
-          overlay.dismissTopic(TOP_TOPIC);
+    const say = (sentence: string) =>
+      overlay.toast(sentence, {
+        topic: TOP_TOPIC,
+        answer: true,
+        durationMs: TOAST_MAX_MS,
+        action: {
+          label: 'Go back',
+          onAction: () => {
+            const before = topReturn.current;
+            if (!before || latest.current.recording || !mounted.current || moveBlocked()) return;
+            moveTo(before.at);
+            setMovedTo(before.movedTo);
+            chosenAt.current = before.chosenAt;
+            overlay.dismissTopic(TOP_TOPIC);
+          },
         },
-      },
-    });
-  }, [notify, moveBlocked, moveReading, projectFolder, recordId, control.capabilities, overlay, moveTo, setMovedTo]);
-  // The notice is about the next press: a take that starts, or another chapter, makes it untrue.
-  useEffect(() => {
-    if (recording) overlay.dismissTopic(TOP_TOPIC);
-  }, [recording, overlay]);
-  useEffect(() => () => overlay.dismissTopic(TOP_TOPIC), [overlay, recordId]);
+      });
+    const plan = rollPlan(control.capabilities);
+    if (plan.kind === 'refused') return void say(recordsInApp(control.capabilities?.daw) ? TOP_NEW_TAKE : TOP_APPENDS);
+    // What Record will do there is the host's to say (it refuses a voice folder with no usable check), so it is asked as the press will ask.
+    const paragraphId = positionOf(now.paragraphs, now.units, START)?.paragraphId;
+    if (!paragraphId) return;
+    const ask = topAsk.current;
+    void voiceTracks
+      .boothPunchTarget(recordId, paragraphId, 0, 0)
+      .catch(() => ({ outcome: 'refused' as const, message: LOOKUP_FAILED }))
+      .then((target) => {
+        if (ask !== topAsk.current || !mounted.current || latest.current.recording || pressUnderway()) return;
+        if (target.outcome === 'refused') return say(`${TOP_REFUSED} ${sentenceOr(target.message, NOT_KNOWN)}`);
+        if (target.outcome === 'never_recorded') return say(TOP_APPENDS);
+        say(plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO);
+      });
+  }, [notify, moveBlocked, moveReading, pressUnderway, projectFolder, recordId, control.capabilities, overlay, moveTo, setMovedTo, voiceTracks]);
+  // The notice is about the next press at this chapter, so a take that starts or ends, another chapter and leaving the Booth take it away
+  // ("Not while recording" goes with its take).
+  useEffect(
+    () => () => {
+      topAsk.current += 1;
+      overlay.dismissTopic(TOP_TOPIC);
+    },
+    [overlay, recordId, recording],
+  );
   // A start still waiting for the host or a check must not begin a take once the chapter has changed or the Booth is left. It does not go
   // silently either: the press is answered where the narrator is now (#5027). Filled below, where what is under way is known.
   const droppedPress = useRef<() => string | null>(() => null);

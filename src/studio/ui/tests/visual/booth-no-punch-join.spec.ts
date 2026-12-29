@@ -10,7 +10,7 @@ import { chooseMicrophone, goToPage } from './drivers/shared';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const HELD_MS = 3000;
-const FROM_THE_END = /Recording a new take instead/;
+const FROM_THE_END = /Recording a new take; the old takes are kept\./;
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
