@@ -76,6 +76,25 @@ export const dawNoAnswerSentence = (name: string): string => `${name} did not sa
 export const dawStoppedSentence = (name: string): string => `${name} stopped recording, so the Booth started no take.`;
 /** The take the DAW held turned out to be this chapter's. */
 export const dawFollowedSentence = (name: string): string => `${name} is already recording this chapter’s take, so the Booth is following it.`;
+/** The button, the menu rows and Home that take the reading to the chapter's first word (#5039). */
+export const BACK_TO_TOP = 'Back to the top';
+/** What Record does next, said once back at the top of a chapter that has audio. */
+export const TOP_KEEPS_AUDIO = 'At the top. Record starts here, over the earlier audio.';
+/** The built-in recorder writes each take as its own file. */
+export const TOP_NEW_TAKE = 'At the top. Record makes a new take; the old takes are kept.';
+/** Another DAW that cannot punch in. */
+export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
+/** A DAW whose punch replaces audio, and asks first. */
+export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
+/** At the top, where what Record will do cannot be known (the DAW is off or not read yet). */
+export const TOP_ONLY = 'At the top.';
+/** At the top, where the host says Record would refuse the start: for want of a recording check, or for anything else. The press gives the reason:
+ * with it here, the notice was cut off at 960. */
+export const TOP_NEEDS_CHECK = 'At the top. Record needs a new recording check to start here.';
+export const TOP_REFUSED = 'At the top, but Record cannot start here.';
+/** "Back to the top" with the reading already there and nothing recorded: the press is answered all the same. */
+export const TOP_ALREADY = 'Already at the top.';
+export const NOTHING_TO_READ = 'There is nothing to read here yet.';
 /** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */
 export const TAKE_JUST_ENDED = 'The take had just ended, so that press started nothing. Press Record to start a new one.';
 /** A press dropped before the DAW had it, because the narrator moved on: said where they land (#5027). */

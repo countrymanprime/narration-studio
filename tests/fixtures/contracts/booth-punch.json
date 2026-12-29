@@ -1,4 +1,12 @@
 {
+  "chapter_start": {
+    "outcome": "found",
+    "reason": "chapter_start",
+    "trackGuid": "{A0000000-0000-4000-8000-000000000001}",
+    "trackName": "Narrator",
+    "start": 100,
+    "end": 110
+  },
   "found": {
     "outcome": "found",
     "trackGuid": "{A0000000-0000-4000-8000-000000000001}",

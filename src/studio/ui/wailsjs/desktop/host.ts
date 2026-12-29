@@ -214,7 +214,11 @@ export function BookmarksUpdate(id: string, label: string, note: string): $Cance
  * BoothPunchTarget answers where the words of paragraphID from fromWord to toWord (inclusive, 0-based in the paragraph) of chapterID were
  * recorded before: the project seconds the passage plays from and to, and the track holding it (the voice that read it, in a chapter folder).
  * "never_recorded" says nothing of it was heard, so the take should continue, not punch; "refused" carries a sentence and nothing is guessed (no
- * recording check, a stale one, the DAW not answering, part of the passage cut, or several voices). Read-only.
+ * recording check, a stale one, the DAW not answering, part of the passage cut, or several voices). One place needs no check to be known: the
+ * chapter's first word, of a chapter on one track, is "found" at the start of the chapter's first audio on it (inside its region, when the track
+ * holds several chapters) with Reason "chapter_start": the heading's
+ * first word always (no check places a heading), the first paragraph's when there is no check or a stale one, so a chapter can always be
+ * recorded again from the top (#5039). Read-only.
  */
 export function BoothPunchTarget(chapterID: string, paragraphID: string, fromWord: number, toWord: number): $CancellablePromise<string> {
     return $Call.ByID(1550759971, chapterID, paragraphID, fromWord, toWord);

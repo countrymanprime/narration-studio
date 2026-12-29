@@ -54,7 +54,7 @@ function voiceFor(voices: readonly Track[], chosen: string): string {
   );
 }
 
-export function createBoothVoiceMock(api: Deps) {
+export function createBoothVoiceMock(api: Deps, isChapterStart: (chapterId: string, paragraphId: string) => boolean = () => false) {
   // The voice chosen in each chapter this session, as the host keeps it (Host.boothVoices).
   const chosen = new Map<string, string>();
   // The voices BoothVoiceAdd added, by folder GUID (upper case): REAPER has them, the saved project does not until the narrator saves.
@@ -126,8 +126,11 @@ export function createBoothVoiceMock(api: Deps) {
 
   return {
     // The mock has no recording check to read a passage from: nothing of it was heard, so a start from here continues (the host's
-    // answer for a passage no word of which was heard).
-    async boothPunchTarget(_chapterId: string, _paragraphId: string, _fromWord: number, _toWord: number): Promise<BoothPunch> {
+    // answer for a passage no word of which was heard). The chapter's first word is the exception, as the host's: the start of its audio (#5039).
+    async boothPunchTarget(chapterId: string, paragraphId: string, fromWord: number, _toWord: number): Promise<BoothPunch> {
+      // A chapter with several voices has no one first audio: the host looks the word up in the check instead, which the mock has not.
+      if (fromWord === 0 && isChapterStart(chapterId, paragraphId) && !(await voicesOf(chapterId)).voices)
+        return { outcome: 'found', reason: 'chapter_start', start: 0, end: 1 };
       return { outcome: 'never_recorded' };
     },
     async boothVoiceGet(chapterId: string): Promise<BoothVoice> {

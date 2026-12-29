@@ -556,6 +556,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     repeats: true,
     surfaces: ['help', 'settings'],
   },
+  { id: 'booth.top', label: 'Back to the top', scope: 'booth', defaults: [key('Home')], group: 'Booth', surfaces: ['help', 'settings'] },
   {
     id: 'booth.word.next',
     label: 'Next word in the booth',

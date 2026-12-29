@@ -1,3 +1,4 @@
+import { recordsInApp } from '../../../studio/dawNames';
 import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
 import { shortName } from '../../../studio/drafts/draftSentence';
 import { trackName as readable } from '../../tracks/trackName';
@@ -73,6 +74,11 @@ export type RollActions = TakeControls & {
 /** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then it says so and starts nothing. */
 export const LOOKUP_MS = 8000;
 
+/** Said on the built-in recorder for a press at a chosen start: it cannot punch, and each take is its own file (#5039). */
+const NEW_TAKE_INSTEAD = 'Recording a new take; the old takes are kept.';
+
+/** Said for a punch at the start of the chapter's audio, found with no recording check (#5039). */
+export const RECORDING_OVER_FROM_START = 'Recording over the chapter from the start of its audio.';
 /** Said when a press (R, Punch and roll, Space, a marked start) is not the one already under way before a take; nothing is changed. */
 export const START_BUSY = 'A take is already starting, so that press was ignored.';
 
@@ -355,7 +361,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (plan.kind === 'refused') {
           // A punch the DAW cannot do must not leave the narrator unable to record at all: the chosen start is let go, the take starts at the end of
           // what is recorded, and the sentence says why.
-          actionsRef.current.notify(`${plan.reason} Recording from the end of what is already there instead.`, PRESS_NOTE_TOPIC);
+          // The built-in recorder writes a take of its own file: there is no "end" of the old audio for it to go to, and the capability's reason
+          // (what it cannot do) told a narrator nothing (#5039).
+          const line = recordsInApp(s.capabilities?.daw) ? NEW_TAKE_INSTEAD : `${plan.reason} Recording from the end of what is already there instead.`;
+          actionsRef.current.notify(line, PRESS_NOTE_TOPIC);
           actionsRef.current.clearStart?.();
           return await actionsRef.current.beginTake();
         }
@@ -365,7 +374,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (outdated(mine)) return;
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
-          `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
+          // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).
+          target.reason === 'chapter_start'
+            ? RECORDING_OVER_FROM_START
+            : `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
           PRESS_NOTE_TOPIC,
         );
         return await actionsRef.current.beginTake(target.start);

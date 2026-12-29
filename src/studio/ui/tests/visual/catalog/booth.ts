@@ -320,6 +320,20 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'back-to-top',
+    description:
+      "Booth, Home pressed on a chapter with audio: the reading is on the chapter's first word, chosen as the start, and one notice says Record starts there over the earlier audio, with Go back",
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'back-to-top-builtin',
+    description:
+      'Booth with the built-in recorder (?mockEngine=builtin), Home pressed on a chapter with audio: the notice says Record makes a new take and the old takes are kept, with Go back',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'recorded-partly',
     description:
       'Booth, a chapter recorded two thirds of the way chosen from the chapter menu (chapter 4): it opens on the word after the recording ends, the top bar says "Recorded 65%" (its tip quotes the last recorded words)',

@@ -6,6 +6,7 @@ import { usePageCommands, type PageItem } from '../../../input/pageCommands';
 import { RECORD_FROM_END } from '../roll/useRoll';
 import { PICKUPS_NOT_READ } from '../side/SideSection';
 import type { NotRead } from './useBoothStoryBible';
+import { BACK_TO_TOP, NOTHING_TO_READ } from '../toastSentences';
 import { NOT_WHILE_RECORDING as WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 
 export interface BoothCommands {
@@ -25,6 +26,8 @@ export interface BoothCommands {
   /** While a start is marked and no take runs: take from where the recording ends instead (#3320). Absent, no entry. */
   recordFromEnd?: () => void;
   movePhrase: (direction: 1 | -1) => void;
+  /** To the chapter's first word, chosen as the start (#5039). */
+  backToTop: () => void;
   exit: () => void;
   /** A pickup session the address opened: its lines, why there are none when they were not read, and the step between them. */
   pickups: { active: boolean; lines: number; notRead?: NotRead; step: (direction: 1 | -1) => void };
@@ -53,6 +56,7 @@ export function useBoothPageCommands(page: BoothCommands): void {
       punchAndRoll,
       recordFromEnd,
       movePhrase,
+      backToTop,
       exit,
       pickups,
       keymap,
@@ -63,7 +67,7 @@ export function useBoothPageCommands(page: BoothCommands): void {
       const first = keymap[id]?.[0];
       return first ? gestureKeys(first).join('+') : undefined;
     };
-    const noText = hasText ? undefined : 'There is nothing to read here yet.';
+    const noText = hasText ? undefined : NOTHING_TO_READ;
     const items: PageItem[] = [...(search?.() ?? [])];
     items.push(
       ...chapters.map((chapter): PageItem => ({
@@ -117,6 +121,15 @@ export function useBoothPageCommands(page: BoothCommands): void {
         icon: 'previous',
         disabledReason: noText,
         run: () => movePhrase(-1),
+      },
+      {
+        id: 'transport.top',
+        label: BACK_TO_TOP,
+        group: 'Transport',
+        hint: keyOf('booth.top'),
+        icon: 'backToTop',
+        disabledReason: recording ? whileRecording : noText,
+        run: backToTop,
       },
     );
     if (coldRead) {

@@ -11,6 +11,7 @@ Storybook title: `Primitives/ChapterStepper`. Source: `src/components/primitives
 - Last Chapter
 - All Selected
 - Off While Recording
+- With A Control After The Arrows
 - Alt Keys
 - Very Long Chapter Name
 - Choosing A Chapter

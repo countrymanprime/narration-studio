@@ -99,6 +99,21 @@ back-and-forth dialogue still shows many lines at the same text size. The word y
 are on is marked with a caret; the text scrolls to keep it in view as you read. The mouse wheel and Page Up and Page Down move
 the view without moving your place.
 
+### Back to the top
+
+To record a chapter again from the start, press **Back to the top** (the arrow up to a line, beside the chapter arrows), press **Home**, or choose it in the right-click menu or the jump menu under **Transport**. The reading goes to the chapter's first word and that word is your chosen start, as if you had clicked it. Nothing records and no audio is removed. When the chapter already has audio the Booth says what **Record** will do next:
+
+- On REAPER: **At the top. Record starts here, over the earlier audio.** The take records over from the start of the chapter's audio ("Recording over the chapter from the start of its audio."). On a chapter recorded on several voice tracks it records over the first paragraph on the voice that read it. What REAPER keeps of the audio underneath follows its own record mode.
+- With the built-in recorder: **At the top. Record makes a new take; the old takes are kept.** The text stays at the top while it records.
+- On another DAW that cannot record over a chosen place: **At the top. The new take goes after the old audio.**
+- While the audio engine is off, so the Booth cannot know: **At the top.**
+- On a DAW whose punch-in replaces audio: **At the top. Record asks before it replaces any audio.**
+- Where **Record** could not start there (a chapter on several voice tracks with no up-to-date recording check, or the audio engine not answering): **At the top. Record needs a new recording check to start here.** where there is no check or an old one, and **At the top, but Record cannot start here.** otherwise. Pressing **Record** takes the notice away and gives the reason.
+
+**Go back** on the notice returns the reading, and your chosen start, to where they were; it is offered when the button took you there from somewhere else. It is off while a take records.
+
+![Booth - Back to the top: the reading is on the chapter's first word and a notice says what Record does next](../../images/ui/booth-back-to-top.webp)
+
 ### Finding text in the chapter
 
 **Ctrl+F** opens the jump menu, as on every page. Type two or more letters and the matches in the chapter on screen are listed under **In this chapter**, each with the words around it and its paragraph (**¶ 12**, or **Title** and **Subtitle** for the heading), the same search as on [Script](script.md). Choosing one marks every match in the text, rings the one you chose, and moves your place to it. While a take is recording your place belongs to your voice, so choosing a match only scrolls the text there and the recording is not disturbed; the text returns to your place when you click a word or step, as after the mouse wheel. While a search shows, the jump menu also offers **Next match**, **Previous match** and **Clear the search**.
@@ -339,8 +354,8 @@ in the project's `Recordings` folder (`Take 001.wav`, `Take 002.wav`, …); an e
 - **Leaving.** Leaving the Booth during a take asks "Stop recording?", as with a DAW. Reloading the window during a take picks the
   take up again, and Stop still stops it. Closing the window asks **Stop recording?** too.
 - **A chosen start.** A DAW that cannot punch in, the built-in recorder among them, cannot record over the phrase you chose by clicking it.
-  Marking sends the DAW nothing; when you press Record, the Booth looks the phrase up once and says "Recording from the end of what is already there
-  instead", and the take starts from the end. Pressing Space, **R** or Record again while it looks joins that press, with the one message; a phrase
+  Marking sends the DAW nothing; when you press Record, the Booth looks the phrase up once and says "Recording a new take; the old takes are kept." with the built-in recorder ("Recording from the end of what is already there
+  instead" with another DAW), and the take starts from the end. Pressing Space, **R** or Record again while it looks joins that press, with the one message; a phrase
   nobody recorded starts the take from the end straight away. If the lookup does not answer within 8 seconds or fails, nothing is recorded, the
   Booth says why once, no start stays marked and Record is ready.
 - **Not yet.** **R** (roll again) is not available with the built-in recorder, and the footer's Record options cannot set an audio

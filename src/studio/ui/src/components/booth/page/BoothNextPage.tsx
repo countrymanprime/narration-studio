@@ -68,7 +68,15 @@ import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
+import {
+  NOTHING_TO_READ,
+  COLD_READ_CHAPTER_CHANGED,
+  heldInDawSentence,
+  startWaitingSentence,
+  TEXT_NOT_READ,
+  WAITING_FOR_MICROPHONE,
+  WAITING_FOR_TEXT,
+} from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -1034,6 +1042,7 @@ function BoothSession({
     punchAndRoll: page.punchAndRoll,
     recordFromEnd: page.recordFromEnd,
     movePhrase: page.movePhrase,
+    backToTop: page.backToTop,
     exit: page.exit,
     pickups: { active: pickups.active, lines: pickups.lines.length, notRead: pickups.notRead, step: pickups.step },
     keymap,
@@ -1302,6 +1311,13 @@ function BoothSession({
                     disabled={control.recording ? whileRecording : control.starting ? NOT_WHILE_STARTING : undefined}
                     onChange={(id) => changeChapter({ chapter: id })}
                     onStep={step}
+                    after={
+                      <IconButton
+                        action="backToTop"
+                        disabledReason={control.recording ? whileRecording : units.length === 0 ? NOTHING_TO_READ : undefined}
+                        onClick={page.backToTop}
+                      />
+                    }
                   />
                 </fieldset>
               }

@@ -56,6 +56,12 @@ async function readyToRecord(page: Page, query = ''): Promise<void> {
   await record(page).and(page.locator(':enabled:not([aria-disabled="true"])')).waitFor();
 }
 
+async function backToTop(page: Page, query: string, said: string): Promise<void> {
+  await readyToRecord(page, query);
+  await page.keyboard.press('Home');
+  await page.locator('[data-toast-text]', { hasText: said }).waitFor();
+}
+
 // Record pressed with the mock DAW's link turned slow under a Booth that is up, the page clock paused and run `ms` on.
 async function slowStart(page: Page, profile: string, ms: number): Promise<void> {
   await readyToRecord(page);
@@ -183,6 +189,9 @@ export const boothDrivers: Record<string, Driver> = {
     for (const dismiss of await page.getByRole('button', { name: 'Dismiss message' }).all()) await dismiss.click();
   },
   setup: (page) => readyToRecord(page),
+  // Home takes the reading to the chapter's first word and chooses it; the notice says what Record does next (#5039).
+  'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here, over the earlier audio.'),
+  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. Record makes a new take; the old takes are kept.'),
   'refused-start': (page) => refusedStart(page),
   voices: async (page) => {
     await readyToRecord(page, '?mockVoiceFolders=1');

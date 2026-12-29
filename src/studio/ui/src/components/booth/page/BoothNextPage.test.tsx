@@ -1660,7 +1660,7 @@ describe('the right-click menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Bookmark here', 'Read to here', 'Next phrase', 'Back one phrase', 'Larger text', 'Smaller text', 'Exit Booth']);
+    ).toEqual(['Bookmark here', 'Read to here', 'Next phrase', 'Back one phrase', 'Back to the top', 'Larger text', 'Smaller text', 'Exit Booth']);
     const text = () => document.querySelector<HTMLElement>('[data-booth-text] > div')!.style.fontSize;
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Larger text' }));
     expect(text()).toBe('44px');
@@ -3565,7 +3565,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
       await act(async () => lookup.answer(FOUND));
       await settle();
       await waitFor(() => expect(stopButton()).toBeTruthy());
-      expect(said(page).filter((text) => text.includes('Recording from the end of what is already there instead'))).toHaveLength(1);
+      expect(said(page).filter((text) => text.includes('Recording a new take; the old takes are kept.'))).toHaveLength(1);
       expect(lookup.boothPunchTarget).toHaveBeenCalledTimes(1);
       expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
       expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
