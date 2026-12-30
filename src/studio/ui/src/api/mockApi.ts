@@ -791,7 +791,30 @@ export function createMockApi(
     window.__NARRATION_MOCK_DAW__ = control;
     window.__NARRATION_MOCK_BASE__ = api;
   }
-  return initial.heldTracksMs === undefined ? final : withHeldHostReads(final, initial.heldTracksMs);
+  const tracked = initial.heldTracksMs === undefined ? final : withHeldHostReads(final, initial.heldTracksMs);
+  return initial.slowReads ? withSlowReads(tracked, initial.slowReads) : tracked;
+}
+
+/** `api` with the reads of `slow` (`?mockHold=overview:6s`, `overview:fails`) answering that late, or failing. */
+function withSlowReads(api: NarrationApi, slow: NonNullable<MockApiSeed['slowReads']>): NarrationApi {
+  const as =
+    <A extends unknown[], T>(how: number | 'fails' | undefined, read: (...args: A) => Promise<T>) =>
+    (...args: A): Promise<T> => {
+      if (how === undefined) return read(...args);
+      if (how === 'fails') return Promise.reject(new Error('the mock was told this read fails'));
+      return new Promise<T>((resolve, reject) => setTimeout(() => read(...args).then(resolve, reject), how));
+    };
+  return {
+    ...api,
+    productionOverview: as(slow.overview, api.productionOverview),
+    productionPlan: as(slow.plan, api.productionPlan),
+    manuscriptChapters: as(slow.chapters, api.manuscriptChapters),
+    pickupsList: as(slow.pickups, api.pickupsList),
+    chapterSyncState: as(slow.checks, api.chapterSyncState),
+    measureState: as(slow.delivery, api.measureState),
+    findingsSummary: as(slow.notes, api.findingsSummary),
+    scriptPrepList: as(slow.prep, api.scriptPrepList),
+  };
 }
 
 /**

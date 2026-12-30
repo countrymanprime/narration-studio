@@ -237,7 +237,8 @@ describe('NextUp', () => {
     const open = screen.getByRole('button', { name: 'Open Booth' }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
     // Why recording is off is the header's sentence under Start session, said once on the page (alignment audit XPR2-9).
-    expect(open.nextElementSibling).toBe(screen.getByRole('button', { name: /^Start timer on/ }));
+    // Start timer sits in its reason's wrapper (off while the timer is read), still directly beside Open Booth.
+    expect(open.nextElementSibling?.contains(screen.getByRole('button', { name: /^Start timer on/ }))).toBe(true);
     await userEvent.click(open);
     expect(onGo).toHaveBeenCalledWith('booth', 'c4');
   });

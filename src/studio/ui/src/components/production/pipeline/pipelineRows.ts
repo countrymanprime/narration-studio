@@ -90,6 +90,8 @@ export type PipelineSources = {
   master?: Readonly<Record<string, { mastered: boolean; qc: string | null }>>;
   /** The sources that could not be read: their cells say "Not read", not "Not measured yet". `master` is the Master and QC cells'. */
   unread?: Readonly<Partial<Record<'proof' | 'prep' | 'master' | 'pickups', boolean>>>;
+  /** The sources not answered yet: their cells say "Reading…". */
+  reading?: Readonly<Partial<Record<'proof' | 'prep' | 'master' | 'pickups', boolean>>>;
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
   wph?: number;
   /** The project's Voice folders layout, for the words that name what a chapter links to (a track, or a folder); flat when absent. */
@@ -114,6 +116,8 @@ const cell = (column: PipelineColumn, target: GoTarget, kind: CellKind, text: st
   go,
 });
 
+/** A cell whose source is asked for and not answered yet. */
+const readingCell = (column: PipelineColumn, target: GoTarget): PipelineCell => cell(column, target, 'none', DASH, 'reading…', 'Reading…');
 const notStarted = (column: PipelineColumn, target: GoTarget): PipelineCell => cell(column, target, 'none', DASH, 'not started', 'Not started');
 const done = (column: PipelineColumn, target: GoTarget, tip: string): PipelineCell => cell(column, target, 'done', TICK, 'done', tip);
 const underWay = (column: PipelineColumn, target: GoTarget, tip: string): PipelineCell => cell(column, target, 'progress', UNDER_WAY, 'in progress', tip);
@@ -282,7 +286,7 @@ function editCell(chapter: ProductionChapter): PipelineCell {
   return notStarted('edit', 'editing');
 }
 
-function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: number } | undefined, unread?: boolean): PipelineCell {
+function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: number } | undefined, unread?: boolean, reading?: boolean): PipelineCell {
   const total = notes?.total ?? 0;
   const counted = notes && total > 0 ? `${notes.cleared} of ${plural(total, 'note')} cleared` : '';
   if (unread) {
@@ -291,6 +295,7 @@ function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: 
     return notRead('proof', 'proof');
   }
   if (stageDone(chapter.status, 'proof')) return done('proof', 'proof', counted || 'Proofed');
+  if (reading) return readingCell('proof', 'proof');
   if (notes && total > 0) {
     const percent = Math.floor((notes.cleared / total) * 100);
     // Every note cleared is progress toward Proofed, not Proofed: only the narrator's mark (the stage) makes the stage done, as the stage bar and the Schedule count it.
@@ -306,31 +311,35 @@ function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: 
   return notStarted('proof', 'proof');
 }
 
-function prepCell(prep: 'prepped' | 'progress' | 'none' | undefined, unread?: boolean): PipelineCell {
+function prepCell(prep: 'prepped' | 'progress' | 'none' | undefined, unread?: boolean, reading?: boolean): PipelineCell {
   if (unread) return notRead('prep', 'script');
+  if (reading) return readingCell('prep', 'script');
   if (prep === 'prepped') return done('prep', 'script', 'Prepped');
   if (prep === 'progress') return underWay('prep', 'script', 'Prep in progress');
   if (prep === 'none') return cell('prep', 'script', 'none', DASH, 'not started', 'Prep not started');
   return unknown('prep', 'script');
 }
 
-function pickupsCell(chapter: ProductionChapter, open: number | undefined, unread?: boolean): PipelineCell {
+function pickupsCell(chapter: ProductionChapter, open: number | undefined, unread?: boolean, reading?: boolean): PipelineCell {
   // Pickups wait for a chapter recorded to the end: until then nothing is left to pick up.
   if (!stageDone(chapter.status, 'rec')) return cell('pickups', 'pickups', 'none', DASH, 'waiting for the recording', 'Waits for the full recording', false);
   if (unread) return notRead('pickups', 'pickups');
+  if (reading) return readingCell('pickups', 'pickups');
   if (open === undefined) return cell('pickups', 'pickups', 'none', DASH, 'not measured yet', 'Pickups are counted for the whole project');
   if (open === 0) return cell('pickups', 'pickups', 'done', '0', '0 open', 'No open pickups');
   return cell('pickups', 'pickups', 'open', String(open), `${open} open`, `${open} open pickups`);
 }
 
-function masterCell(review: { mastered: boolean; qc: string | null } | undefined, unread?: boolean): PipelineCell {
+function masterCell(review: { mastered: boolean; qc: string | null } | undefined, unread?: boolean, reading?: boolean): PipelineCell {
   if (unread) return notRead('master', 'master');
+  if (reading) return readingCell('master', 'master');
   if (!review) return unknown('master', 'master');
   return review.mastered ? done('master', 'master', 'Mastered') : cell('master', 'master', 'none', DASH, 'not mastered', 'Not mastered');
 }
 
-function qcCell(review: { mastered: boolean; qc: string | null } | undefined, unread?: boolean): PipelineCell {
+function qcCell(review: { mastered: boolean; qc: string | null } | undefined, unread?: boolean, reading?: boolean): PipelineCell {
   if (unread) return notRead('qc', 'master');
+  if (reading) return readingCell('qc', 'master');
   if (!review) return unknown('qc', 'master');
   if (review.qc === 'PASS') return cell('qc', 'master', 'done', 'PASS', 'PASS', 'Passes the delivery check');
   if (review.qc) return cell('qc', 'master', 'open', review.qc, `fails: ${review.qc}`, `Fails the delivery check: ${review.qc}`);
@@ -354,13 +363,13 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
     const open = sources.pickups?.[chapter.id];
     const review = sources.master?.[chapter.id];
     const cells: Record<PipelineColumn, PipelineCell> = {
-      prep: prepCell(sources.prep?.[chapter.id], sources.unread?.prep),
+      prep: prepCell(sources.prep?.[chapter.id], sources.unread?.prep, sources.reading?.prep),
       record: recordCell(chapter, sources.checks?.[chapter.id], wph, layout),
       edit: editCell(chapter),
-      proof: proofCell(chapter, sources.proof?.[chapter.id], sources.unread?.proof),
-      pickups: pickupsCell(chapter, open, sources.unread?.pickups),
-      master: masterCell(review, sources.unread?.master),
-      qc: qcCell(review, sources.unread?.master),
+      proof: proofCell(chapter, sources.proof?.[chapter.id], sources.unread?.proof, sources.reading?.proof),
+      pickups: pickupsCell(chapter, open, sources.unread?.pickups, sources.reading?.pickups),
+      master: masterCell(review, sources.unread?.master, sources.reading?.master),
+      qc: qcCell(review, sources.unread?.master, sources.reading?.master),
     };
     const name = headingName(chapter);
     const estimate = chapter.wordCount > 0 ? hm(chapter.wordCount / wph) : DASH;

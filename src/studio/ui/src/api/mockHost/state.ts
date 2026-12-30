@@ -57,6 +57,10 @@ import type { VoiceSamplesSeed } from '../voiceSamplesMock';
 export const MOCK_BIBLE_READS = ['entries', 'suggestions', 'sources', 'scan', 'prompts'] as const;
 export type MockBibleRead = (typeof MOCK_BIBLE_READS)[number];
 
+/** The reads `?mockHold=name:3s` delays or fails, by the name the switch uses. */
+export const SLOW_READS = ['overview', 'plan', 'chapters', 'pickups', 'checks', 'delivery', 'notes', 'prep'] as const;
+export type SlowRead = (typeof SLOW_READS)[number];
+
 export type MockApiSeed = {
   projectFolder?: string;
   tracksCandidates?: string[];
@@ -148,6 +152,8 @@ export type MockApiSeed = {
   held?: readonly ('overview' | 'entities')[];
   /** `?mockHold=tracks:12s`: the track list and chapter-link reads answer this many ms late (`Infinity` for bare `tracks`: never), as a host busy at launch answers them (#4303). */
   heldTracksMs?: number;
+  /** `?mockHold=overview:6s,pickups:3s` or `overview:fails`: these reads answer that long late, or fail, to see Production fill and its failures (#3749). */
+  slowReads?: Readonly<Partial<Record<SlowRead, number | 'fails'>>>;
   /** `?mockOpenFolder=fail`: the file manager refuses to open the reports folder, so the dialog's failure toast with Retry can be seen. */
   openFolder?: 'fail';
   /** `?mockPlan=`: the read of the production plan (the Schedule's) never answers (`loading`) or fails (`fails`), so the Schedule shows its loading skeleton or its error. */

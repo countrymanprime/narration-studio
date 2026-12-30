@@ -10,13 +10,27 @@ type Props = {
   counts: CheckCounts;
   /** A chapter id's name for the lists. */
   nameOf: (chapterId: string) => string;
+  /** The checks are not answered yet: no count is claimed. */
+  reading?: boolean;
 };
 
 /** A state's label and count, as This week's figures read. A state with chapters is the button that lists them; with none it is plain text. */
-function Row({ label, ids, nameOf, warn }: { label: string; ids: readonly string[]; nameOf: (id: string) => string; warn?: boolean }) {
+function Row({
+  label,
+  ids,
+  nameOf,
+  warn,
+  reading,
+}: {
+  label: string;
+  ids: readonly string[];
+  nameOf: (id: string) => string;
+  warn?: boolean;
+  reading?: boolean;
+}) {
   const count = (
     <b className="font-mono" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
-      {ids.length}
+      {reading ? '—' : ids.length}
     </b>
   );
   if (ids.length) return <ChapterNames label={label} value={count} names={ids.map(nameOf)} listLabel={`${label} chapters`} />;
@@ -35,13 +49,13 @@ function Row({ label, ids, nameOf, warn }: { label: string; ids: readonly string
 }
 
 /** "Recording check": how many narration chapters are checked as of the last save, out of date, or never checked; the icon starts the check. */
-export function CheckCountsCard({ counts, nameOf }: Props) {
-  const needs = [...counts.stale, ...counts.never];
+export function CheckCountsCard({ counts, nameOf, reading = false }: Props) {
+  const needs = reading ? [] : [...counts.stale, ...counts.never];
   // A check running in the background empties a state, and its button with it.
   const card = useRef<HTMLDivElement>(null);
   // A narrator who scrolled away stays there when the card takes the keyboard back.
   useKeepFocusInside(card, { preventScroll: true });
-  const reason = needs.length ? undefined : 'Every chapter is checked as of the last save';
+  const reason = reading ? 'Reading the recording checks…' : needs.length ? undefined : 'Every chapter is checked as of the last save';
   return (
     <Panel
       title="Recording check"
@@ -50,9 +64,9 @@ export function CheckCountsCard({ counts, nameOf }: Props) {
       actions={<CheckRecordingsButton variant="icon" chapterIds={needs} reason={reason} />}
     >
       <div ref={card} tabIndex={-1} className="flex flex-col gap-2">
-        <Row label="Checked, as of last save" ids={counts.current} nameOf={nameOf} />
-        <Row label="Out of date" ids={counts.stale} nameOf={nameOf} warn />
-        <Row label="Not checked yet" ids={counts.never} nameOf={nameOf} />
+        <Row label="Checked, as of last save" ids={reading ? [] : counts.current} reading={reading} nameOf={nameOf} />
+        <Row label="Out of date" ids={reading ? [] : counts.stale} reading={reading} nameOf={nameOf} warn />
+        <Row label="Not checked yet" ids={reading ? [] : counts.never} reading={reading} nameOf={nameOf} />
       </div>
     </Panel>
   );

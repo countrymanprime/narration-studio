@@ -34,8 +34,15 @@ toast's **Show details** opens it again; when the engine connects the dialog goe
 switching recorders is a choice in [Settings > Recording & DAW](settings.md). Whether Record could work at all
 is one answer on Production, the Booth and the Companion: the DAW's own sentence when it cannot.
 
-If the production overview or the book's chapter list cannot be read when the page opens, Production keeps its title and
-says "This page could not be loaded" with the reason (a chapter list nobody answers for is given up on after about 15 seconds) and a **Retry** button, which reads both again. The chapter list is
+The page draws as soon as the chapter list and the project's plan are read. A figure whose own read is still out says so rather
+than showing a zero or "Not measured yet": **This week**, **Delivery check** and **Next up** say "Reading…", **Recording check** shows a
+dash for each count, and a pipeline cell keeps its dash with "Reading…" as its tip and spoken name (a finished stage keeps its tick).
+The timer's figures and the header's timer come last; until then **Start timer** is off ("Reading the timer…").
+
+If the chapter list or the plan cannot be read when the page opens, Production keeps its title and
+says "This page could not be loaded" with the reason (a chapter list nobody answers for is given up on after about 15 seconds) and a **Retry** button, which reads both again. Once the page is drawn it stays:
+a later failure says what could not be read in a message with **Retry**. When it is the timer and hours, **Start timer** stays off and
+**Read again what could not be read**, in the title row of **Chapter pipeline**, reads them too. The chapter list is
 the same one the Booth, Editing and the other pages use, so a rename or a re-split shows here too.
 
 ## Common tasks
@@ -87,7 +94,7 @@ beside **Stop timer**; the app's top bar has no timer. Only one timer runs at a 
 another. Time is logged only while you run a timer, never from REAPER activity, and starting or
 stopping a timer never changes a chapter's status.
 
-Once time is logged, three figures sit under the card: **Work time logged** (split by stage),
+Once time is logged, three figures sit at the foot of the page: **Work time logged** (split by stage),
 **Hours per finished hour** (hours logged divided by measured audio) and **Effective rate** (the
 contracted amount divided by the hours logged). Each stays a dash until it has something to work
 from.
@@ -99,7 +106,7 @@ chapter being recorded (with **Open Booth** and **Start timer**), a pickup sessi
 Pickups list has open lines, and the first chapter whose
 measured file fails the delivery check, with each failed check, its value and its limit
 ("noise floor −57.8 dBFS (limit ≤ −60 dBFS)") and **Inspect failed check**, which opens
-[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. With nothing to list and the pickup list or the delivery check unread, it says that instead ("The pickups could not be read.", "The delivery check could not be read."); beside other items it says nothing of them. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list over the page, which scrolls when long; Escape closes it. A single chapter whose name does not fit the line is shown cut to two lines, with the whole name behind **Full name**. A chapter with a blank heading is listed as "Untitled chapter (3 of 14)", its place in the book, and one the book does not hold as "Unknown chapter". A heading of any length is cut to three lines on an item; the pipeline names the chapter in full. If the pickup list cannot be read, the **Open pickups** figure shows — with **Not read** under it, the pickup session is left out and a message says why, with **Retry**. The message leaves after about 20 seconds; **Read the pickups again** stays in the title row of **Next up** until the list is read, and the keyboard then goes to the first item. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
+[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list, and "Reading what is next…" while the pickup list or the delivery check is still being read. With nothing to list and the pickup list or the delivery check unread, it says that instead ("The pickups could not be read.", "The delivery check could not be read."); beside other items it says nothing of them. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list over the page, which scrolls when long; Escape closes it. A single chapter whose name does not fit the line is shown cut to two lines, with the whole name behind **Full name**. A chapter with a blank heading is listed as "Untitled chapter (3 of 14)", its place in the book, and one the book does not hold as "Unknown chapter". A heading of any length is cut to three lines on an item; the pipeline names the chapter in full. If the pickup list cannot be read, the **Open pickups** figure shows — with **Not read** under it, the pickup session is left out and a message says why, with **Retry**. The message leaves after about 20 seconds; **Read the pickups again** stays in the title row of **Next up** until the list is read, and the keyboard then goes to the first item. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
 same figure as the chapter's **Record** cell, its tip, the **Rec.** figure's name and the Booth's "Recorded through" note and chapter menus (one number on every page: a chapter with a recorded second on its track is never shown at 0% (audio under one second counts as none: the **Rec.** figure says **None yet**, the cell 0%), and never at 100% until it is recorded to the end). Every total on this page counts the
 narration chapters only: a chapter removed from recording, and reference material, are left out here and in [Schedule](schedule.md).
 

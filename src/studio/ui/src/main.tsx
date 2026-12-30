@@ -19,6 +19,7 @@ import { parseDawLatency, withDawLatency } from './api/dawLatency';
 import { withCoalescedReads } from './api/withCoalescedReads';
 import type { RecordingMockSeed } from './api/recordingMock';
 import { createMockApi } from './api/mockApi';
+import { SLOW_READS } from './api/mockHost/state';
 import { MOCK_BIBLE_READS } from './api/mockHost/state';
 import { installMockAudioOutputs, MOCK_AUDIO_OUTPUT_MODES } from './api/mockHost/audioOutputs';
 import { scenarioFromToday } from './api/productionMock';
@@ -301,6 +302,14 @@ const mockHold = mockHoldItems.filter((name): name is 'overview' | 'entities' =>
 const mockHoldTracks = mockHoldItems.find((item) => item === 'tracks' || item.startsWith('tracks:'));
 const mockHoldTracksMs =
   mockHoldTracks === undefined ? undefined : mockHoldTracks === 'tracks' ? Infinity : parseDawLatency(mockHoldTracks.slice('tracks:'.length)).delay;
+// `?mockHold=overview:6s,pickups:3s` answers those reads that late, and `overview:fails` fails one (mockHost/state.ts `SLOW_READS`).
+const mockSlowReads = Object.fromEntries(
+  mockHoldItems.flatMap((item) => {
+    const [name = '', how] = item.split(':');
+    if (how === undefined || !SLOW_READS.some((read) => read === name)) return [];
+    return [[name, how === 'fails' ? how : parseDawLatency(how).delay]];
+  }),
+);
 // `?mockPlan=loading|fails` makes the Schedule's read of the production plan never answer, or fail, so it shows its loading skeleton or its error.
 const mockPlan = (['loading', 'fails'] as const).find((seed) => seed === mockParams.get('mockPlan'));
 // `?mockChapters=loading|fails` makes the read of the manuscript's chapters never answer, or fail, so a page that reads them (the Booth) shows its loading skeleton or its error.
@@ -606,6 +615,7 @@ const mockInitial = {
   ...(mockPlan ? { planRead: mockPlan } : {}),
   ...(mockHold.length > 0 ? { held: mockHold } : {}),
   ...(mockHoldTracksMs !== undefined ? { heldTracksMs: mockHoldTracksMs } : {}),
+  ...(Object.keys(mockSlowReads).length > 0 ? { slowReads: mockSlowReads } : {}),
   ...(mockOpenFolder ? { openFolder: mockOpenFolder } : {}),
   ...(mockSettings ? { settings: mockSettings } : {}),
   ...(mockVoiceSamples ? { voiceSamples: mockVoiceSamples } : {}),
