@@ -90,6 +90,10 @@ test('after a take, going back to the phrase the chapter opened on chooses it, l
   expect(stopped).not.toBe(opened);
 });
 
+/** The record starts the host was asked for, as "name args" (`?mockCallLog=1`). */
+const recordStarts = (page: Page) =>
+  page.evaluate(() => (window.__hostCalls ?? []).filter((call) => /^readAloudRecordStart/.test(call.name)).map((call) => `${call.name} ${call.args}`));
+
 async function failListeningOnce(page: Page): Promise<void> {
   await page.addInitScript(() => {
     let failed = false;
@@ -137,12 +141,10 @@ test('a chosen start survives a take the Booth took back: it is looked up again,
   await page.keyboard.press('Space');
   await expect(page.getByText(/Recording did not start:/).first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => dawRecording(page)).toBe(false);
-  const before = await lookups(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible();
-  // The kept start has been looked up; the retry uses that answer, or asks once more when it is over a few seconds old (#5061).
-  expect(before).toBeGreaterThanOrEqual(1);
-  expect([before, before + 1]).toContain(await lookups(page));
+  // The retry records at the kept start: a chosen place, not the end of the audio (#3858, #5061).
+  await expect.poll(async () => (await recordStarts(page)).at(-1)).toMatch(/^readAloudRecordStartAt /);
 });
 
 /** A host whose lookup always finds the phrase and whose listening throws while `window.__failListen` is set. */
@@ -181,12 +183,10 @@ test('a press whose listening fails and whose DAW start is refused keeps the cho
   await page.keyboard.press('Space');
   await failedPress(page);
   await page.waitForTimeout(800);
-  const before = await lookups(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible({ timeout: 10_000 });
-  // The kept start has been looked up; the retry uses that answer, or asks once more when it is over a few seconds old (#5061).
-  expect(before).toBeGreaterThanOrEqual(1);
-  expect([before, before + 1]).toContain(await lookups(page));
+  // The retry records at the kept start: a chosen place, not the end of the audio (#3858, #5061).
+  await expect.poll(async () => (await recordStarts(page)).at(-1)).toMatch(/^readAloudRecordStartAt /);
 });
 
 test("a failed press after a take does not bring back that take's start: Record continues with no lookup (#3858)", async ({ page }) => {

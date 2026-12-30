@@ -713,6 +713,20 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await waitFor(() => expect(said(page).map(plain)).toEqual(sentences));
   });
 
+  it('says nothing of a voice with a later take where the press that gave it up started none', async () => {
+    held.voices = { asked: 'Hero', askedGuid: '{H}' };
+    const page = await pressed(false);
+    page.recordStart.mockResolvedValueOnce({ ok: false, changed: false, message: 'No track is armed.', undoSteps: 0 });
+    await page.answered(false);
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    held.voices = null;
+    skipStartGuard();
+    await act(async () => void fireEvent.click(main()));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(said(page).map(plain)).not.toContain('Recording on Narrator. Hero could not be set.');
+  });
+
   it('waits one second for a voice, then starts the take without it, and the next press starts as usual (#5055)', async () => {
     held.voices = { asked: 'Hero', askedGuid: '{H}' };
     const page = await pressed(false);

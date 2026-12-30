@@ -1252,7 +1252,10 @@ export function useBoothPage(options: BoothPageOptions) {
         calledOff.current = false;
         setBeginning(true);
         try {
-          kept(await beginOnce(punch ?? (fromEnd.current ? 'end' : undefined), () => token === pressToken.current));
+          const started = await beginOnce(punch ?? (fromEnd.current ? 'end' : undefined), () => token === pressToken.current);
+          // A press that started no take leaves nothing to say of its voice to a later one.
+          if (!started) voiceNote.current = null;
+          kept(started);
         } finally {
           kept(false);
           // A press called off before the DAW had it gave its place up: a newer one may hold it now.
