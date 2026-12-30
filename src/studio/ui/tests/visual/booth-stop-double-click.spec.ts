@@ -1,6 +1,7 @@
 // A stopped take never restarts by a double click on Stop (#3633): Stop and Record are one button, so the second click lands on the Record that takes Stop's
 // place. Judged by the host calls and the DAW's state, with the exact sequence the owner's report gave (`?mockCallLog=1` records every host call).
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { key, pressedApart, tap } from './helpers/pressedApart';
 import { pastStartGuard, slowPageClock } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
@@ -13,35 +14,6 @@ const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const takeCalls = (page: Page) =>
   page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name).filter((name) => /^readAloudRecord(Start|Stop)$/.test(name)));
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
-
-// A double press is told by when its presses were made (#5027). A test that waits after the first press counts from when the page had handled it, which on a slow
-// runner is over the double-press interval (#5031): a finger or a pedal does not wait for the page. So each press carries its own time.
-type Press = (cdp: CDPSession, at: number) => Promise<void>;
-const key =
-  (name: 'Space' | 'Enter'): Press =>
-  async (cdp, at) => {
-    const shared = { code: name, key: name === 'Space' ? ' ' : 'Enter', windowsVirtualKeyCode: name === 'Space' ? 32 : 13 };
-    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...shared, text: name === 'Space' ? ' ' : '\r', timestamp: at / 1000 });
-    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...shared, timestamp: (at + 10) / 1000 });
-  };
-const tap =
-  (x: number, y: number): Press =>
-  async (cdp, at) => {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp: at / 1000 });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: (at + 10) / 1000 });
-  };
-/** Makes `count` presses `gap` ms apart by their own event times, however long the page takes over each. */
-async function pressedApart(page: Page, press: Press, gap: number, count = 2): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  const first = Date.now();
-  for (let i = 0; i < count; i += 1) {
-    const at = first + i * gap;
-    // Never sent before the time it says it was made.
-    await new Promise((done) => setTimeout(done, Math.max(0, at + 20 - Date.now())));
-    await press(cdp, at);
-  }
-  await cdp.detach();
-}
 
 async function takeRunning(page: Page): Promise<void> {
   await page.goto('/?mockCallLog=1');
