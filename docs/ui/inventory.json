@@ -284,6 +284,7 @@
         "src/components/booth/CompanionShell.tsx",
         "src/components/booth/ResumePrompt.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
+        "src/components/booth/page/BackToTop.tsx",
         "src/components/booth/page/BoothUnavailable.tsx",
         "src/components/booth/record/RecordSetup.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
@@ -1568,6 +1569,7 @@
         "Unknown Name Falls Back"
       ],
       "consumers": [
+        "src/components/booth/page/BackToTop.tsx",
         "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/record/RecordControl.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
@@ -1975,6 +1977,7 @@
       ],
       "consumers": [
         "src/components/booth/leave/stopRecordingSpec.ts",
+        "src/components/booth/page/BackToTop.tsx",
         "src/components/engine/VoicesCard.tsx",
         "src/components/help/ShortcutSheet.tsx",
         "src/components/layout/AppShell.tsx",

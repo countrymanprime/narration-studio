@@ -13,6 +13,7 @@ Storybook title: `Primitives/Icon`. Source: `src/components/primitives/Icon.tsx`
 
 ## Used by
 
+- `src/components/booth/page/BackToTop.tsx`
 - `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/record/RecordControl.tsx`
 - `src/components/booth/side/VoicesInChapter.tsx`
