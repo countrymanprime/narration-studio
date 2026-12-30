@@ -94,6 +94,62 @@ for (const [kind, attribute] of [
   });
 }
 
+const text = (page: Page) => page.locator('[data-booth-text]');
+
+test('it gives way to the word being read where it stands', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await booth(page);
+  await leaveTheTop(page);
+  const at = await box(floating(page));
+  // The word itself is moved there; where the voice puts it depends on the text.
+  await page.evaluate(
+    ([x, y]) => {
+      const word = document.querySelector<HTMLElement>('[data-booth-text] [data-current]')!;
+      const was = word.getBoundingClientRect();
+      Object.assign(word.style, { position: 'relative', left: `${x - was.x}px`, top: `${y - was.y}px` });
+    },
+    [at.x + 4, at.y + 4] as const,
+  );
+  await expect(floating(page)).toBeHidden();
+});
+
+test('it gives way to the focused control where it stands', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await booth(page);
+  await leaveTheTop(page);
+  const at = await box(floating(page));
+  await page.evaluate(
+    ([x, y]) => {
+      document.body.insertAdjacentHTML('beforeend', `<button id="probe" style="position:fixed;left:${x}px;top:${y}px;width:80px;height:20px">x</button>`);
+      document.getElementById('probe')!.focus();
+    },
+    [at.x + 4, at.y + 4] as const,
+  );
+  await expect(floating(page)).toBeHidden();
+  await page.evaluate(() => document.getElementById('probe')!.blur());
+  await expect(floating(page)).toBeVisible();
+});
+
+// The button goes with what its keys do: the keyboard must not fall to <body>.
+for (const key of ['Home', 'Enter', 'Space'] as const) {
+  test(`${key} with the keyboard on the button leaves it on the text`, async ({ page }) => {
+    await booth(page);
+    await leaveTheTop(page);
+    await floating(page).focus();
+    await page.keyboard.press(key);
+    await expect(floating(page)).toBeHidden();
+    await expect(text(page)).toBeFocused();
+  });
+}
+
+test('a click on it leaves the keyboard on the text', async ({ page }) => {
+  await booth(page);
+  await leaveTheTop(page);
+  await floating(page).click();
+  await expect(floating(page)).toBeHidden();
+  await expect(text(page)).toBeFocused();
+});
+
 test('Home takes the reading there, and Go back returns it without starting a take', async ({ page }) => {
   await booth(page);
   await leaveTheTop(page);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ariaKeyShortcuts, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
 import { Button } from '../../primitives/Button';
@@ -11,6 +11,22 @@ import { BACK_TO_TOP } from '../toastSentences';
 const OVER_THE_PAGE = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-popover-popup]';
 const LEAVING = '[hidden], [data-ending-style], [data-closed]';
 
+/** What is open over the page and matches `OVER_THE_PAGE`. The text is not walked: it holds none, and a huge chapter's is a frame's work to search. */
+function openOverThePage(text: Element): Element[] {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, (node) => {
+    if (node === text) return NodeFilter.FILTER_REJECT;
+    return (node as Element).matches(OVER_THE_PAGE) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+  });
+  const found: Element[] = [];
+  while (walker.nextNode()) found.push(walker.currentNode as Element);
+  return found;
+}
+
+/** A button about to go or be hidden would drop the keyboard on <body>: the chapter's text takes it first. */
+function keepTheKeyboard(page: HTMLElement | null, holder: HTMLElement | null): void {
+  if (holder?.contains(document.activeElement)) page?.querySelector<HTMLElement>('[data-booth-text]')?.focus({ preventScroll: true });
+}
+
 /** Whether the button may show: the chapter's first paragraph has left the screen, and nothing it would lie on is where it stands. */
 function mayShow(root: HTMLElement, button: HTMLElement): boolean {
   const text = root.querySelector('[data-booth-text]');
@@ -22,7 +38,7 @@ function mayShow(root: HTMLElement, button: HTMLElement): boolean {
   const focused = document.activeElement;
   // A box that holds the button (the page, <main>) has the keyboard without being under it, and so has the text box it lies over.
   const held = focused instanceof HTMLElement && !focused.contains(button) && !button.contains(focused) && focused !== text ? [focused] : [];
-  return ![...document.querySelectorAll(OVER_THE_PAGE), ...(reading ? [reading] : []), ...held].some(
+  return ![...openOverThePage(text), ...(reading ? [reading] : []), ...held].some(
     (other) => !other.closest(LEAVING) && overlaps(at, other.getBoundingClientRect()),
   );
 }
@@ -37,14 +53,18 @@ export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLEleme
   const [shown, setShown] = useState(false);
   // What was last drawn: the page is looked at on every change, and only a different answer draws again.
   const drawn = useRef(false);
-  useEffect(() => {
+  // A layout effect, so its cleanup runs while the button is still in the page.
+  useLayoutEffect(() => {
     let frame = 0;
+    const area = page.current;
+    const own = holder.current;
     const look = () => {
       frame = 0;
       const root = page.current;
       const at = holder.current;
       const next = !!root && !!at && mayShow(root, at);
       if (next === drawn.current) return;
+      if (!next) keepTheKeyboard(root, at);
       drawn.current = next;
       setShown(next);
     };
@@ -61,6 +81,7 @@ export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLEleme
       cancelAnimationFrame(frame);
       changes.disconnect();
       for (const name of events) window.removeEventListener(name, later, true);
+      keepTheKeyboard(area, own);
     };
   }, [page]);
   const first = keymap['booth.top']?.[0];
@@ -71,11 +92,7 @@ export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLEleme
         size="lg"
         className="shadow-[var(--shadow-lg)]"
         aria-keyshortcuts={first ? ariaKeyShortcuts([first]) : undefined}
-        onClick={() => {
-          // The button goes once the top is on screen: a keyboard press would fall to <body>, so the text takes it.
-          if (holder.current?.contains(document.activeElement)) page.current?.querySelector<HTMLElement>('[data-booth-text]')?.focus({ preventScroll: true });
-          onPress();
-        }}
+        onClick={onPress}
       >
         <Icon name="backToTop" />
         {BACK_TO_TOP}
