@@ -65,8 +65,7 @@ function failing(...reads: Read[]) {
   return { down, asked, api: { ...good, ...asked } as NarrationApi };
 }
 
-function open(api: NarrationApi, search = '?chapter=c1', journal = newJournal()) {
-  const daw = dawFor('reaper');
+function open(api: NarrationApi, search = '?chapter=c1', journal = newJournal(), daw = dawFor('reaper')) {
   render(
     <BoothHost api={api} daw={daw} journal={journal} overlay={overlay} search={search}>
       <BoothNextPage hasManuscript navigate={vi.fn()} />
@@ -81,6 +80,11 @@ const messages = () => overlay.getSnapshot().toasts.filter((toast) => toast.text
 const names = () => [...document.querySelectorAll('[data-booth-text] [data-word][style]')].map((el) => [el.textContent, el.getAttribute('style')]);
 const tints = () => names().length;
 const speaker = () => document.querySelector('[data-booth-text] [aria-label="Speaker Queen. Change speaker"]');
+/** A DAW that refuses every start: the press ends with no take. A refused lookup no longer does that, it records from the end (#5045). */
+const refusingDaw = (chapterIds?: readonly string[]) => ({
+  ...dawFor('reaper', chapterIds),
+  recordStart: async () => ({ ok: false, changed: false, undoSteps: 0, message: 'Disk full.', refused: 'Disk full.' }),
+});
 /** The page with nothing missing: the Queen speaks her line and the names carry their colour. */
 const whole = () => ({
   speaker: speaker()?.getAttribute('style'),
@@ -392,11 +396,16 @@ describe('during a take nothing on the page comes or goes', () => {
   it('a read that fails while a take is starting says nothing until the start is over', async () => {
     let refuse: (reason: Error) => void = () => {};
     let answer: (value: { outcome: 'refused'; message: string }) => void = () => {};
-    open({
-      ...good,
-      guideEntities: () => new Promise<never>((_, reject) => (refuse = reject)),
-      boothPunchTarget: () => new Promise((resolve) => (answer = resolve)),
-    } as unknown as NarrationApi);
+    open(
+      {
+        ...good,
+        guideEntities: () => new Promise<never>((_, reject) => (refuse = reject)),
+        boothPunchTarget: () => new Promise((resolve) => (answer = resolve)),
+      } as unknown as NarrationApi,
+      undefined,
+      undefined,
+      refusingDaw(),
+    );
     await recordable();
     fireEvent.click(word('roses'));
     space();
@@ -711,7 +720,7 @@ describe('the voice the chapter records on was not read', () => {
       boothPunchTarget: () => new Promise((resolve) => (answer = resolve)),
     } as unknown as NarrationApi;
     render(
-      <BoothHost api={api} daw={dawFor('reaper', [chapterId])} journal={newJournal()} overlay={overlay} search={`?chapter=${chapterId}`}>
+      <BoothHost api={api} daw={refusingDaw([chapterId])} journal={newJournal()} overlay={overlay} search={`?chapter=${chapterId}`}>
         <VoiceSetupProvider projectFolder="C:/Projects/Alice">
           <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={vi.fn()}>
             <BoothNextPage hasManuscript projectFolder="C:/Projects/Alice" navigate={vi.fn()} />
