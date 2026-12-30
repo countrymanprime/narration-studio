@@ -15,6 +15,7 @@ type Deps = Pick<
   | 'readAloudRecordStartAt'
   | 'readAloudRecordStartAtEnd'
   | 'readAloudRecordStop'
+  | 'readAloudRecordStopDawTake'
   | 'readAloudReaperState'
 >;
 
@@ -205,6 +206,11 @@ export function createBoothVoiceMock(api: Deps, isChapterStart: (chapterId: stri
     readAloudRecordStartAt: (chapterId: string, at: number) => startedOn(chapterId, () => api.readAloudRecordStartAt(chapterId, at)),
     async readAloudRecordStop() {
       const result = await api.readAloudRecordStop();
+      if (result.outcome === 'stopped') recording = undefined;
+      return result;
+    },
+    async readAloudRecordStopDawTake() {
+      const result = await api.readAloudRecordStopDawTake();
       if (result.outcome === 'stopped') recording = undefined;
       return result;
     },

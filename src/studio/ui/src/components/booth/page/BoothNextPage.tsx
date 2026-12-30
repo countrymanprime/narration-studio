@@ -1,3 +1,4 @@
+import { STOP_FIRST_FOR_VOICE } from '../../../input/hints';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
@@ -68,8 +69,9 @@ import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
-import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
+import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
+import { HELD_TOPIC, type RecordBlock } from '../record/useRecordControl';
+import { COLD_READ_CHAPTER_CHANGED, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -626,7 +628,7 @@ function BoothSession({
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
   const stoppingCalledOff = useSyncExternalStore(subscribeCalledOff, calledOffStopping);
-  const whileRecording = notWhileRecording(control.capabilities?.daw, control.recording && !control.startedByApp);
+  const whileRecording = NOT_WHILE_RECORDING;
 
   const chapterLabels = useMemo(() => (data.chapters ?? []).map((item) => ({ id: item.id, name: chapterName(item, 'short') })), [data.chapters]);
   const chapterLabel = useCallback((id: string) => chapterLabels.find((item) => item.id === id)?.name ?? id, [chapterLabels]);
@@ -891,7 +893,7 @@ function BoothSession({
   const voices = useBoothVoices({
     chapterId: recordId,
     recording: control.recording,
-    heldInDaw: control.recording && !control.startedByApp ? heldInDawSentence(control.capabilities?.daw, 'change the voice') : undefined,
+    heldInDaw: control.recording && !control.startedByApp ? STOP_FIRST_FOR_VOICE : undefined,
     hush: storyBible.hush,
     punchStarting: page.passageVoiceHeld,
     coldRead: coldMode,

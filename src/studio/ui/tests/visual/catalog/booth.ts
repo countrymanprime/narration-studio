@@ -210,7 +210,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'recording-in-daw',
     description:
-      "Booth, a take the narrator started in REAPER itself (this chapter's track armed, the mock's default; the page clock paused): the Booth follows it, so Stop and the REC pill show, the footer's Record / stop and Punch and roll hints are struck through, and Stop was pressed once: \"REAPER started this take, so stop it in REAPER.\" (#3666)",
+      "Booth, a take the narrator started in REAPER itself (this chapter's track armed, the mock's default; the page clock paused): the Booth follows it, so Stop and the REC pill show, the footer's Punch and roll hint is struck through; Stop stops it (#5052)",
     ...FREEZES_THE_CLOCK,
     ...REFLOW,
   },

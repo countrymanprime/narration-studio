@@ -1631,13 +1631,13 @@ describe('a press the narrator left behind by changing chapter, whose take still
       }
     });
 
-    it('Stop pressed on a take REAPER started while the page waits for the cold read to end stops nothing: it says to stop it in REAPER (#3666)', async () => {
+    it('Stop pressed on a take REAPER started while the page waits for the cold read to end stops it (#5052)', async () => {
       const { page } = await adoptWithSlowColdStop();
       const stops = page.recordStop.mock.calls.length;
       skipStartGuard();
       await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
-      await waitFor(() => expect(screen.getByText('REAPER started this take, so stop it in REAPER.')).toBeTruthy());
-      expect(page.recordStop).toHaveBeenCalledTimes(stops);
+      await waitFor(() => expect(page.recordStop).toHaveBeenCalledTimes(stops + 1));
+      expect(page.recordStop).toHaveBeenLastCalledWith(true);
     });
 
     it('does not say the take is unheard when the page ends the cold read and its own listening for the take comes up', async () => {

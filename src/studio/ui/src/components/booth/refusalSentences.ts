@@ -1,3 +1,4 @@
+import { STOP_FIRST_FOR_VOICE, STOP_FIRST_TO_ROLL } from '../../input/hints';
 import { RECORDING_OVER_FROM_START } from './roll/useRoll';
 // The Booth's own sentences that a narrator reads in a toast as plain messages or beside Retry or Check again, with the button each comes with, for the guard
 // (`refusalSentences.test.ts`) and the layout check (`tests/visual/booth-refusals-two-lines.spec.ts`), for every recorder. The sentences are in `toastSentences.ts`,
@@ -12,7 +13,6 @@ import { NOT_FOLLOWED_WHYS, recordCheck, type NotFollowedWhy } from './record/re
 import {
   backInDaw,
   CHECK_OFFER,
-  heldInDawSentence,
   listeningFailedSentence,
   LISTENING_STILL_OPEN,
   LISTENING_STOP_FAILED,
@@ -120,13 +120,8 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'checkAgain', name: 'the offer to check a take against the script', text: CHECK_OFFER },
   { button: 'plain', name: 'the tracks are still being read', text: TRACKS_UNREAD },
   { button: 'plain', name: 'the chapter’s track is gone from the project', text: LINK_GONE },
-  ...DAW_KINDS.flatMap((daw): BoothToastSentence[] =>
-    (['stop it', 'roll again', 'change the voice'] as const).map((what) => ({
-      button: 'plain',
-      name: `${what} in the recorder that started the take (${daw})`,
-      text: heldInDawSentence(daw, what),
-    })),
-  ),
+  { button: 'plain', name: 'R during a take the DAW started', text: STOP_FIRST_TO_ROLL },
+  { button: 'plain', name: 'a voice key during a take the DAW started', text: STOP_FIRST_FOR_VOICE },
   // A voice key pressed where no voice is listed, for every layout and what the chapter is linked to (`unknown` and `unread` are `LINK_GONE` and `TRACKS_UNREAD` above).
   ...(['flat', 'folders'] as const).flatMap((layout) =>
     (['none', 'track', 'empty', 'marked'] as const).map((link): BoothToastSentence => ({

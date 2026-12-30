@@ -183,7 +183,9 @@ export interface DawClient {
   recordStart(chapterId: string, at?: RecordFrom): Promise<DawRecordStart>;
   /** Stop a recording this app started. */
   /** `notOurs`: the DAW records something this app did not start, so nothing was stopped. */
-  recordStop(): Promise<DawResult & { notOurs?: true }>;
+  /** With `dawTake`, the narrator's own press on Stop on a take the app did not start, one they started in the DAW (#5052). No other stop says it, so no
+   * cleanup ever ends a take of theirs. */
+  recordStop(dawTake?: boolean): Promise<DawResult & { notOurs?: true }>;
   /** Make `candidateId` the active take of the passage between the two tokens. */
   useTake(chapterId: string, firstToken: number, lastToken: number, candidateId: string): Promise<DawResult>;
   /** Mute the other takes of the passage between the two tokens, keeping `keepCandidateId`, in one undo step. Nothing is deleted. */
@@ -290,6 +292,7 @@ export type DawHostApi = Pick<
   | 'readAloudRecordStartAt'
   | 'readAloudRecordStartAtEnd'
   | 'readAloudRecordStop'
+  | 'readAloudRecordStopDawTake'
   | 'workspaceUseTake'
   | 'workspaceHideTakes'
   | 'workspacePreviewTake'
@@ -459,6 +462,15 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
   };
 }
 
+/**
+ * The stop of the narrator's own press or answer (the Booth's Stop, "Stop and leave"): it stops whatever records, also
+ * when the take was not the app's to the host's mind after all, such as a start it never confirmed (#5052). Never for an automatic stop.
+ */
+export async function stopForNarrator(daw: Pick<DawClient, 'recordStop'>, dawTake?: boolean): ReturnType<DawClient['recordStop']> {
+  const result = await daw.recordStop(dawTake);
+  return !dawTake && !result.ok && result.notOurs ? daw.recordStop(true) : result;
+}
+
 /** Maps today's host results to `DawResult`. A record start or stop is a transport action, not an edit, so it adds no undo point.
  * A host refusal whose `reason` is `stale` (or, for a record start, `track_missing`: the linked track is gone) answers code
  * `stale` with the host's own sentence. */
@@ -485,8 +497,8 @@ export function createHostDawClient(api: DawHostApi): DawClient {
         ...(result.appended ? { appended: true } : {}),
       };
     },
-    async recordStop() {
-      const result = await api.readAloudRecordStop();
+    async recordStop(dawTake) {
+      const result = await (dawTake ? api.readAloudRecordStopDawTake() : api.readAloudRecordStop());
       // The points the take left in the DAW's undo history, which the Booth's Undo takes back; an older host or script reports none.
       if (result.outcome !== 'refused') return done(true, result.undoPoints ?? 0, result.message);
       const answer = refused(result.message, 'recordStop');

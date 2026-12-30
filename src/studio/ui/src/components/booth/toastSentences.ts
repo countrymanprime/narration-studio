@@ -48,10 +48,6 @@ export const backInDaw = (daw: DawKind | undefined, byDaw: boolean): string => {
 export const lostInDaw = (daw: DawKind | undefined): string =>
   `${recorderNameCapital(daw)} stopped answering, so the Booth can't tell if the take still runs. Check ${lookIn(daw)}.`;
 
-/** What the Booth says when Stop (or a roll, or a voice change) is pressed on a take the DAW started: the app never stops a take it did not start (#3666). */
-export const heldInDawSentence = (daw: DawKind | undefined, what: 'stop it' | 'roll again' | 'change the voice' = 'stop it'): string =>
-  `${recorderNameCapital(daw)} started this take, so ${what} in ${recorderName(daw)}.`;
-
 /** What the Booth says when a press inside the start guard is ignored. */
 export const START_GUARD_SENTENCE = 'Recording just started. Press again in a moment if you meant to stop.';
 

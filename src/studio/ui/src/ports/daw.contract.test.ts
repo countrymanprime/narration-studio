@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { DawCapabilities, DawResult } from '../api/contracts/daw';
 import type { PickupMarker, PickupsState } from '../api/contracts/pickups';
@@ -69,6 +69,7 @@ import {
 import { notLastAnswer, UNDO_STEPS_ANSWER, undoneAnswer } from '../fixtures/dawUndo';
 import {
   createHostDawClient,
+  stopForNarrator,
   createMockDawClient,
   type DawClient,
   type DawHostApi,
@@ -269,6 +270,10 @@ function hostApi(): DawHostApi {
       return Promise.resolve(answer('started'));
     },
     readAloudRecordStop: () => {
+      takesOnTop += 1;
+      return Promise.resolve(recording('ready.stop'));
+    },
+    readAloudRecordStopDawTake: () => {
       takesOnTop += 1;
       return Promise.resolve(recording('ready.stop'));
     },
@@ -1001,6 +1006,17 @@ describe('the host adapter maps each existing golden', () => {
     await spy.recordStart('chapter-1', 30);
     await spy.recordStart('chapter-1', 0);
     expect(calls).toEqual(['start chapter-1', 'start chapter-1 at 30', 'start chapter-1 at 0']);
+  });
+
+  it("record-stop-for-narrator: a plain stop refused as not the app's is asked again as the narrator's; no other refusal is (#5052)", async () => {
+    const done = { ok: true, changed: true, message: '', undoSteps: 1 };
+    const refusal = { ok: false, changed: false, message: 'no', undoSteps: 0 };
+    const notOurs = vi.fn(async (dawTake?: boolean) => (dawTake ? done : { ...refusal, notOurs: true as const }));
+    expect(await stopForNarrator({ recordStop: notOurs })).toEqual(done);
+    expect(notOurs.mock.calls).toEqual([[undefined], [true]]);
+    const other = vi.fn(async () => refusal);
+    expect(await stopForNarrator({ recordStop: other }, false)).toEqual(refusal);
+    expect(other).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it("record-start-appended: the wire keeps the host's word that the take went to the end, and the adapter passes it on (#5060)", async () => {

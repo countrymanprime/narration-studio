@@ -450,6 +450,8 @@ export interface TeleprompterApi {
   readAloudRecordStartAtEnd(chapterId: string): Promise<ReadAloudRecording>;
   /** Stop a recording this app started, putting the narrator's own arms back; a recording it did not start is left alone. */
   readAloudRecordStop(): Promise<ReadAloudRecording>;
+  /** ReadAloudRecordStop for the narrator's own press on a take started in the DAW (#5052). */
+  readAloudRecordStopDawTake(): Promise<ReadAloudRecording>;
   /** Ask REAPER, once, which of the microphones it records from, to preselect it only when sure; read-only. */
   /** `chapterId` is the Booth's chapter, so REAPER also names its linked track's input; `''` reads the device alone. */
   teleprompterReaperInput(chapterId: string): Promise<TeleprompterReaperInput>;

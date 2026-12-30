@@ -111,6 +111,75 @@ H.test('after a refused press, even a paused one, the arms come back but an arm 
   H.eq(third.armed, true)
 end)
 
+H.test('record_stop with any stops a take the narrator started in REAPER and keeps their arms (#5052)', function()
+  local s, _, other = new_session()
+  other.armed = true
+  s.fake.play_state = 5
+  s:send('record_stop', 's1')
+  H.eq(s:events(), { { 'RECORD_NOT_OURS', 's1' } })
+  H.eq(s.fake.play_state, 5)
+  s:send('record_stop', 's2', 'any')
+  local events = s:events()
+  H.eq({ events[1][1], events[1][2] }, { 'RECORD_STOPPED', 's2' })
+  H.eq(s.fake.play_state, 0)
+  H.eq(arms(s), { 0, 1, 0 })
+end)
+
+-- An app take, then one the narrator starts in REAPER from where it ended, stopped by the app's Stop.
+local function app_take_then_reaper_take()
+  local s, chapter = new_session()
+  s.fake.record_seconds = 11
+  s:send('arm_only', 'a1', chapter.guid)
+  s:send('record_start', 'r1', chapter.guid, 'end')
+  s.fake.play_position = 11
+  s:send('record_stop', 's1')
+  s.fake.record_seconds = 5
+  -- The stop put the narrator's own arms back, so they arm the chapter before pressing Record in REAPER.
+  chapter.armed = true
+  s.fake:begin_recording()
+  s.fake.play_position = 16
+  s:events()
+  s:send('record_stop', 's2', 'any')
+  return s, chapter, s:events()[1]
+end
+
+H.test('record_stop with any ends a REAPER take as an app take: one undo point, and the next take goes after it (#5052)', function()
+  local s, chapter, stopped = app_take_then_reaper_take()
+  H.eq({ stopped[1], stopped[2], stopped[5] }, { 'RECORD_STOPPED', 's2', '1' })
+  H.eq(s.fake.cursor, 16)
+  s:send('record_start', 'r2', chapter.guid, 'end')
+  H.eq(s:events()[1], { 'RECORD_STARTED', 'r2', chapter.guid, '16.000000' })
+end)
+
+H.test('undo_last after that stop takes the REAPER take away and leaves the app take before it (#5052)', function()
+  local s, chapter = app_take_then_reaper_take()
+  H.eq(#chapter.items, 2)
+  s:send('undo_last', 'u1', 'record_take', '1')
+  H.eq(s:events(), { { 'UNDONE_LAST', 'u1', 'record_take', '1', '1' } })
+  H.eq(#chapter.items, 1)
+end)
+
+H.test('a REAPER take stopped by Stop ends at its own end when the cursor was moved onto another item (#5052)', function()
+  local s, chapter = new_session()
+  s.fake:add_item(chapter, { position = 0, length = 10, source = 'first.wav' })
+  s.fake:add_item(chapter, { position = 10, length = 10, source = 'second.wav' })
+  chapter.armed = true
+  s.fake.cursor, s.fake.record_seconds = 20, 5
+  s.fake:begin_recording()
+  s.fake.cursor, s.fake.play_position = 0, 25
+  s:send('record_stop', 's1', 'any')
+  H.eq(s.fake.cursor, 25)
+  s:events()
+  s:send('record_start', 'r1', chapter.guid, 'end')
+  H.eq(s:events()[1], { 'RECORD_STARTED', 'r1', chapter.guid, '25.000000' })
+end)
+
+H.test('record_stop with any and nothing recording stops nothing', function()
+  local s = new_session()
+  s:send('record_stop', 's1', 'any')
+  H.eq(s:events(), { { 'RECORD_NOT_OURS', 's1' } })
+end)
+
 H.test('record_start here_kept records at the cursor only where REAPER keeps the audio as a take, without lanes (#5060)', function()
   for _, case in ipairs({
     { name = 'splits and creates new takes', autoxfade = '0', lanes = 0, kept = true },

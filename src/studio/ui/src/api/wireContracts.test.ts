@@ -516,6 +516,15 @@ describe('golden payloads written by the Go host and the Python sidecars', () =>
     }
   });
 
+  it('the mock answers a stop of a take started in the DAW in the schema, as a stop of its own take (#5052)', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const [chapter] = await ownChapters(api);
+    await api.readAloudRecordStart(chapter.id);
+    const stopped = await api.readAloudRecordStopDawTake();
+    expectMatches(readAloudRecordingSchema, stopped, 'mock stop of a DAW take');
+    expect(stopped).toMatchObject({ outcome: 'stopped' });
+  });
+
   it("the host's built-in recorder answers pass the schema, and the mock answers a start, a stop and each refusal alike", async () => {
     const golden = z.record(z.string(), readAloudRecordingSchema).parse(readGolden('read-aloud-recordings-builtin.json'));
     Object.entries(golden).forEach(([name, result]) => expectMatches(readAloudRecordingSchema, result, `host built-in record ${name}`));
@@ -5171,6 +5180,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'readAloudRecordStartAt',
       'readAloudRecordStartAtEnd',
       'readAloudRecordStop',
+      'readAloudRecordStopDawTake',
       'teleprompterReaperInput',
       'updateStatus',
       'updateCheck',

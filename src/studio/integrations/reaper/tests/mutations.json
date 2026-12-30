@@ -4707,11 +4707,36 @@
     "find": "      if state.forget_wait <= 0 then",
     "replace": "      if false then"
   },
-  {"name": "own stop: a play the narrator started since is stopped", "file": "narration_transport.lua", "find": "  if only_own and not state.own_play then", "replace": "  if false then"},
-  {"name": "own stop: the app play is never forgotten when REAPER stops", "file": "narration_transport.lua", "find": "  if play_state >= 4 or (play_state == 0 and (own.seen or own.waited >= OWN_START_TICKS)) then", "replace": "  if false then"},
-  {"name": "own stop: a plain stop keeps the app play", "file": "narration_transport.lua", "find": "  state.own_play = nil\n  state.range = nil\n  if recording() then", "replace": "  state.range = nil\n  if recording() then"},
-  {"name": "own stop: a finding loop is still counted as the app play", "file": "narration_transport.lua", "find": "  core.on_playback_taken(function()\n    state.own_play = nil", "replace": "  core.on_playback_taken(function()\n    state.kept = nil"},
-  {"name": "own stop: a Compare pass is still counted as the app play", "file": "narration_range.lua", "find": "  core.playback_taken()\n  reaper.OnPlayButton()", "replace": "  reaper.OnPlayButton()"},
+  {
+    "name": "own stop: a play the narrator started since is stopped",
+    "file": "narration_transport.lua",
+    "find": "  if only_own and not state.own_play then",
+    "replace": "  if false then"
+  },
+  {
+    "name": "own stop: the app play is never forgotten when REAPER stops",
+    "file": "narration_transport.lua",
+    "find": "  if play_state >= 4 or (play_state == 0 and (own.seen or own.waited >= OWN_START_TICKS)) then",
+    "replace": "  if false then"
+  },
+  {
+    "name": "own stop: a plain stop keeps the app play",
+    "file": "narration_transport.lua",
+    "find": "  state.own_play = nil\n  state.range = nil\n  if recording() then",
+    "replace": "  state.range = nil\n  if recording() then"
+  },
+  {
+    "name": "own stop: a finding loop is still counted as the app play",
+    "file": "narration_transport.lua",
+    "find": "  core.on_playback_taken(function()\n    state.own_play = nil",
+    "replace": "  core.on_playback_taken(function()\n    state.kept = nil"
+  },
+  {
+    "name": "own stop: a Compare pass is still counted as the app play",
+    "file": "narration_range.lua",
+    "find": "  core.playback_taken()\n  reaper.OnPlayButton()",
+    "replace": "  reaper.OnPlayButton()"
+  },
   {
     "name": "a preview never says it ended",
     "file": "narration_media_file.lua",
@@ -4729,5 +4754,23 @@
     "file": "narration_bridge_core.lua",
     "find": "  if not reaper.APIExists('get_config_var_string') then\n    return false\n  end\n  local ok, text = reaper.get_config_var_string('autoxfade')",
     "replace": "  local ok, text = reaper.get_config_var_string('autoxfade')"
+  },
+  {
+    "name": "record_stop stops a narrator's take on a cleanup stop, without any",
+    "file": "narration_transport.lua",
+    "find": "  if not state.recording and any and recording() then",
+    "replace": "  if not state.recording and recording() then"
+  },
+  {
+    "name": "a REAPER take stopped by Stop is stopped without becoming a record",
+    "file": "narration_transport.lua",
+    "find": "    started = true,\n    taken_over = true,",
+    "replace": "    started = false,\n    taken_over = true,"
+  },
+  {
+    "name": "a taken-over take ends at whatever item starts where the cursor was",
+    "file": "narration_transport.lua",
+    "find": "  if record.taken_over and found and record.last_play",
+    "replace": "  if false and found and record.last_play"
   }
 ]
