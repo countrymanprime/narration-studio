@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"desktop/internal/evidence"
+	"desktop/internal/findings"
 	"desktop/internal/tracks"
 )
 
@@ -32,7 +33,10 @@ type EvidenceView struct {
 	Mapping       evidence.MappingReader
 	// Identify reads a source file's identity once for the whole evaluation (evidence.OncePerPass); nil leaves a provider to
 	// make one of its own.
-	Identify   evidence.SourceIdentifier
+	Identify evidence.SourceIdentifier
+	// Findings is findings.Store.List over one reading for the whole evaluation (findings.Store.SnapshotWhenAsked); nil
+	// leaves a provider to read the store itself.
+	Findings   func(findings.Query) ([]findings.Finding, error)
 	Manuscript func() (map[string]any, error)
 }
 
