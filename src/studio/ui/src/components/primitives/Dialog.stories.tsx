@@ -33,6 +33,9 @@ const actionsSitAtTheRight: NonNullable<Story['play']> = async () => {
   const dialog = await screen.findByRole('dialog');
   const row = dialog.querySelector<HTMLElement>('[data-dialog-actions]')!;
   const boxes = [...row.querySelectorAll('button')].map((button) => button.getBoundingClientRect());
+  // The stories also run under jsdom, which lays nothing out: there the class is all there is to read. The atlas measures.
+  await expect(row.className).not.toContain('mr-auto');
+  if (!boxes[0].width) return;
   const style = getComputedStyle(row);
   const edge = row.getBoundingClientRect().right - parseFloat(style.paddingRight) - (row.offsetWidth - row.clientWidth);
   await expect(Math.abs(boxes[boxes.length - 1].right - edge)).toBeLessThanOrEqual(1);
