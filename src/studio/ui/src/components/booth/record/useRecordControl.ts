@@ -43,7 +43,7 @@ export const TAKE_TOPIC = 'daw-take';
 /** How often the Booth asks again while Record is ready and idle with no revision of the DAW's track list to follow (an older script, a DAW that does
  * not answer): another project can be opened in the DAW with no event to say so. */
 export const READY_POLL_MS = 15_000;
-/** How long after a take ends the DAW's state is read once more: past a REAPER heartbeat (1.5 s), so the read is of a beat made since. */
+/** How long after a take ends the DAW's state is read once more: past a DAW heartbeat (1.5 s), so the read is of a beat made since. */
 export const AFTER_STOP_READ_MS = 2000;
 /** The same, while the shared track state follows the DAW's track-list revision: another project, a track added or removed and a take started in the DAW each
  * arrive as an event (`daw_tracks_changed`, the transport), so the timer is the backstop for what has none (a track armed or disarmed in the DAW). */
