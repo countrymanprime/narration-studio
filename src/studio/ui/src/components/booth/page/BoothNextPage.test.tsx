@@ -4416,6 +4416,36 @@ describe('End, then Record: the take goes after the last audio (#5041, #3320)', 
     await startsAtEnd(page);
   });
 
+  it('goes where the recorded words end while no take was made, and where the audio reaches further after one', async () => {
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((chapter) => ({
+          ...chapter,
+          recordedThrough: { paragraphId: 'p1', word: 1, percent: 40, complete: false, source: 'daw' as const, confident: true },
+        })),
+      };
+    };
+    const page = renderPage({
+      api: { boothPunchTarget: stale, manuscriptChapters, teleprompterLocate: async () => LOCATED } as unknown as Partial<NarrationApi>,
+    });
+    await ready();
+    await settle();
+    const opened = current();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await end();
+    expect(current()).toBe(opened);
+    await record(page);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    await settle();
+    await end();
+    expect(Number(current())).toBeGreaterThan(Number(opened));
+  });
+
   it('after a take of this visit, does not take the text back to where that take stopped', async () => {
     const page = renderPage({ api: { boothPunchTarget: stale } as Partial<NarrationApi> });
     await record(page);

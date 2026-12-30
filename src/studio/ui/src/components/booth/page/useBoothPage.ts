@@ -134,6 +134,12 @@ const stopReading = (destination: string | undefined) => ({
 /** How long a menu has to appear after it is asked for before its hold is let go. */
 const MENU_GRACE_MS = 1000;
 
+/** The voice a press asked for and the one the project has, read while the choice is out; `nameOf` names the track a take started on. */
+export type VoiceChoiceNames = { asked?: string; askedGuid?: string; kept?: string; nameOf: (trackGuid: string) => string | undefined };
+
+/** Its own topic: what a press says of the place must not take its place. */
+const VOICE_UNSET_TOPIC = 'booth-voice-unset';
+
 /** A punch in the take: the paragraph rolled from and the seconds into the take. */
 type Punch = { paragraph: number; seconds: number };
 
@@ -203,7 +209,10 @@ export type BoothPageOptions = {
   /** The voice choice not yet answered (`BoothVoices.whenChosen`), or null: a take waits for it. */
   voiceChoiceOut?: () => Promise<boolean> | null;
   /** While a choice is out: the voice asked for, and the one the project still has. */
-  voiceChoiceNames?: () => { asked?: string; kept?: string };
+  voiceChoiceNames?: () => VoiceChoiceNames;
+  /** A press stopped waiting for that choice, and the track its take then started on (`BoothVoices.giveUp`, `tookOn`). */
+  voiceGivenUp?: () => void;
+  takeOnVoice?: (trackGuid: string | undefined) => void;
   /** The chapter's recorded words (`recordedThrough`), which say where its recording ends. */
   recordedThrough?: RecordedThrough;
   /** Ends a press that waits on that choice, which the take key called off. */
@@ -280,6 +289,8 @@ export function useBoothPage(options: BoothPageOptions) {
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
     voiceChoiceNames: options.voiceChoiceNames,
+    voiceGivenUp: options.voiceGivenUp,
+    takeOnVoice: options.takeOnVoice,
     textRead: options.textRead,
     dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
@@ -294,6 +305,8 @@ export function useBoothPage(options: BoothPageOptions) {
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
     voiceChoiceNames: options.voiceChoiceNames,
+    voiceGivenUp: options.voiceGivenUp,
+    takeOnVoice: options.takeOnVoice,
     textRead: options.textRead,
     dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
@@ -441,6 +454,8 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   // What to say if the take now starting goes after the last audio instead of at its chosen place; the next take that starts uses it up (#5060).
   const appendedNote = useRef<(() => void) | null>(null);
+  // What to say once the take now starting tells which track it is on, when the voice asked for could not be set in time (#5055).
+  const voiceNote = useRef<((trackGuid: string | undefined) => void) | null>(null);
   // Where the take began in the DAW, when it says: the roll counts from there. A plain take starts where the last one stopped, which
   // is not the end of the recording when later audio follows it.
   const takeAt = useRef(0);
@@ -451,6 +466,9 @@ export function useBoothPage(options: BoothPageOptions) {
       const say = appendedNote.current;
       appendedNote.current = null;
       if (result.appended && mounted.current) say?.();
+      const voice = voiceNote.current;
+      voiceNote.current = null;
+      if (mounted.current) voice?.(result.trackGuid);
       // A take is running: what an earlier press said about not starting one (and its Retry, which would stop this take) is no longer true.
       overlay.dismissTopic(PRESS_TOPIC);
     },
@@ -805,11 +823,24 @@ export function useBoothPage(options: BoothPageOptions) {
     return undone.ok;
   }, [daw, markTakeStopped, overlay, recorderLabel, appStop]);
 
-  /** What a press says when the voice the narrator asked for cannot be set, read before the answer puts the control back. */
-  const unsetSentence = (): string => {
+  /**
+   * Waits for the voice pressed and not yet answered, `VOICE_WAIT_MS` at most; the press goes on either way (#5055). A choice refused or not in
+   * time is given up, and what is said of it waits for the take's own answer: the host may have kept the choice after all, and the take is then
+   * on the voice asked for, so nothing is said.
+   */
+  const waitForVoice = async (choice: Promise<boolean>): Promise<void> => {
+    // Read before the answer puts the control back.
     const names = extras.current.voiceChoiceNames?.();
-    const name = (text: string | undefined) => (text ? isolatedIfRtl(shortName(text, 18)) : undefined);
-    return voiceUnsetSentence(name(names?.asked), name(names?.kept));
+    const chosen = await limited('voiceChoice', choice);
+    if (!chosen.timedOut && chosen.value) return void (voiceNote.current = null);
+    extras.current.voiceGivenUp?.();
+    voiceNote.current = (trackGuid) => {
+      extras.current.takeOnVoice?.(trackGuid);
+      if (trackGuid && names?.askedGuid && trackGuid.toLowerCase() === names.askedGuid.toLowerCase()) return;
+      const name = (text: string | undefined) => (text ? isolatedIfRtl(shortName(text, 18)) : undefined);
+      const kept = (trackGuid ? names?.nameOf(trackGuid) : undefined) ?? names?.kept;
+      overlay.toast(voiceUnsetSentence(name(names?.asked), name(kept)), { tone: 'error', topic: VOICE_UNSET_TOPIC });
+    };
   };
 
   /** One press of Record: listening and the DAW together (or listening first for the app's own recorder). True when the take is running. */
@@ -825,11 +856,8 @@ export function useBoothPage(options: BoothPageOptions) {
     // A voice just pressed is shown before the DAW has answered for it (#3657): the take waits for that answer.
     const choice = extras.current.voiceChoiceOut?.();
     if (choice) {
-      const unset = unsetSentence();
-      const chosen = await limited('voiceChoice', choice);
+      await waitForVoice(choice);
       if (!current()) return false;
-      // Refused or slow: the press still starts its take (#5055), on the voice the project has, and says which.
-      if (chosen.timedOut || !chosen.value) overlay.toast(unset, { tone: 'error', topic: PRESS_NOTE_TOPIC });
     }
     // The live speech model is checked before anything records: a missing one opens its install question here, and no take begins
     // behind it (the DAW would otherwise record while the narrator is still being asked, and while it downloads).
@@ -1244,13 +1272,7 @@ export function useBoothPage(options: BoothPageOptions) {
         if (!out) return null;
         const token = pressToken.current;
         overlay.dismissTopic(PRESS_TOPIC);
-        const unset = unsetSentence();
-        return limited('voiceChoice', out).then((chosen) => {
-          if (token !== pressToken.current) return false;
-          // Refused or slow: the press goes on, on the voice the project has, and says which (#5055).
-          if (chosen.timedOut || !chosen.value) overlay.toast(unset, { tone: 'error', topic: PRESS_NOTE_TOPIC });
-          return true;
-        });
+        return waitForVoice(out).then(() => token === pressToken.current);
       },
       chooseVoice: async (trackGuid) => {
         const token = pressToken.current;

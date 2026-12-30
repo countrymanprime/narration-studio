@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BoothPunch } from '../../../api/contracts/voiceTracks';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { LOOKUP_MS, LOOKUP_SETTLE_MS } from '../roll/useRoll';
+import { ANSWER_FRESH_MS, LOOKUP_MS, LOOKUP_SETTLE_MS } from '../roll/useRoll';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -33,8 +33,9 @@ async function booth({ setup = 'reaper', recorded = true, punch = async () => FO
   const daw = dawFor(setup);
   const recordStart = vi.spyOn(daw, 'recordStart');
   const overlay = createOverlayService();
+  const journal = newJournal();
   render(
-    <BoothHost api={api} daw={daw} journal={newJournal()} overlay={overlay}>
+    <BoothHost api={api} daw={daw} journal={journal} overlay={overlay}>
       <BoothNextPage hasManuscript navigate={vi.fn()} />
     </BoothHost>,
   );
@@ -49,7 +50,12 @@ async function booth({ setup = 'reaper', recorded = true, punch = async () => FO
   const line = () => document.getElementById('brec-place')?.textContent ?? null;
   const record = () => screen.getByRole('button', { name: /^Record$/ });
   const said = () => overlay.getSnapshot().toasts.map((item) => item.text);
-  return { boothPunchTarget, recordStart, press, tick, line, record, said };
+  const click = async (word: number) => {
+    skipStartGuard();
+    await act(async () => void fireEvent.click(document.querySelector(`[data-booth-text] [data-paragraph]:not([data-heading]) [data-word="${word}"]`)!));
+    await tick(LOOKUP_SETTLE_MS + 50);
+  };
+  return { boothPunchTarget, recordStart, journal, click, press, tick, line, record, said };
 }
 
 describe('the line beside Record (#5061)', () => {
@@ -61,6 +67,7 @@ describe('the line beside Record (#5061)', () => {
   });
 
   it('says which paragraph is recorded over, as part of Record’s description, and the press uses that answer', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     const page = await booth();
     await page.press('ArrowDown');
     await waitFor(() => expect(page.line()).toBe('Records over ¶ 1'));
@@ -120,6 +127,53 @@ describe('the line beside Record (#5061)', () => {
     answer = { outcome: 'never_recorded' };
     await act(async () => void fireEvent.focus(window));
     await waitFor(() => expect(page.line()).toBe(AFTER));
+  });
+
+  // A pedal or a macro may press Record while the narrator works in the DAW, where the items may have moved since the line asked.
+  it.each([
+    ['the window is not in focus', false, 0],
+    ['the answer is old', true, ANSWER_FRESH_MS + 100],
+  ])('a press asks again where %s, and records where the items are now', async (_name, focused, wait) => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(focused);
+    let answer: BoothPunch = FOUND;
+    const page = await booth({ punch: async () => answer });
+    await page.press('ArrowDown');
+    await waitFor(() => expect(page.line()).toBe('Records over ¶ 1'));
+    answer = { outcome: 'found', start: 40, end: 45 };
+    await page.tick(wait);
+    await page.press(' ', 'Space');
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledWith('c1', 40));
+  });
+
+  it('asks again about the same word after a take, and after a change in the history', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const page = await booth();
+    const asked = () => page.boothPunchTarget.mock.calls.length;
+    await page.click(3);
+    await page.press(' ', 'Space');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    skipStartGuard();
+    await page.press(' ', 'Space');
+    await waitFor(() => expect(page.record()).toBeTruthy());
+    await page.click(5);
+    let before = asked();
+    await page.click(3);
+    expect(asked(), 'after the take').toBe(before + 1);
+    await page.click(5);
+    // Any change in the journal may have moved the DAW's items back.
+    await act(
+      async () =>
+        void (await page.journal.act({
+          label: 'A change',
+          touches: [],
+          run: async () => ({ ok: true, value: null }),
+          undo: async () => ({ ok: true, value: null }),
+        })),
+    );
+    await page.tick(LOOKUP_SETTLE_MS + 50);
+    before = asked();
+    await page.click(3);
+    expect(asked(), 'after a change in the history').toBe(before + 1);
   });
 
   it('says New take on the built-in recorder, once a start is chosen', async () => {

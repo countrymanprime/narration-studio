@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
 // A voice choice not yet answered (`held.out`, #3657): the page's own hook otherwise.
-const held = vi.hoisted(() => ({ out: null as Promise<boolean> | null, punchStarting: undefined as (() => boolean) | undefined }));
+const held = vi.hoisted(() => ({
+  out: null as Promise<boolean> | null,
+  punchStarting: undefined as (() => boolean) | undefined,
+  // The voice asked for and the one the project has, while a choice is out.
+  voices: null as { asked: string; askedGuid: string } | null,
+}));
 vi.mock('../voices/useBoothVoices', async (original) => {
   const actual = await original<typeof import('../voices/useBoothVoices')>();
   return {
@@ -14,7 +19,12 @@ vi.mock('../voices/useBoothVoices', async (original) => {
     useBoothVoices: (options: Parameters<typeof actual.useBoothVoices>[0]) => {
       held.punchStarting = options.punchStarting;
       const voices = actual.useBoothVoices(options);
-      return { ...voices, whenChosen: () => held.out ?? voices.whenChosen() };
+      const voice = (name: string, guid: string) => ({ guid, name, key: '', narrator: false, notVoice: false, characters: [] });
+      return {
+        ...voices,
+        ...(held.voices ? { current: voice(held.voices.asked, held.voices.askedGuid), confirmed: voice('Narrator', '{N}') } : {}),
+        whenChosen: () => held.out ?? voices.whenChosen(),
+      };
     },
   };
 });
@@ -36,6 +46,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   held.out = null;
+  held.voices = null;
   window.localStorage.clear();
 });
 
@@ -685,6 +696,35 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     const page = await pressed(chosenWord);
     await page.answered(false);
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  const said = (page: Awaited<ReturnType<typeof pressed>>) => page.overlay.getSnapshot().toasts.map((toast) => toast.text);
+  const plain = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
+
+  it.each([
+    ['another track', '{H}', ['Recording on Narrator. Hero could not be set.']],
+    // The host kept the choice before the DAW answered for it: the take is on Hero, so nothing is said (#5055).
+    ['the voice asked for', '{11111111-1111-4111-8111-111111111111}', []],
+  ])('says which voice the take is on from the start’s own answer: %s', async (_name, askedGuid, sentences) => {
+    held.voices = { asked: 'Hero', askedGuid };
+    const page = await pressed(false);
+    await page.answered(false);
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(said(page).map(plain)).toEqual(sentences));
+  });
+
+  it('waits one second for a voice, then starts the take without it, and the next press starts as usual (#5055)', async () => {
+    held.voices = { asked: 'Hero', askedGuid: '{H}' };
+    const page = await pressed(false);
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    await waitFor(() => expect(said(page).map(plain)).toContain('Recording on Narrator. Hero could not be set.'));
+    held.out = null;
+    skipStartGuard();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
+    await settle();
+    skipStartGuard();
+    await act(async () => void fireEvent.click(main()));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(2));
   });
 
   // Cold read cannot be chosen once a take is starting (#4380): the choice is locked, and the mode switch changes nothing.

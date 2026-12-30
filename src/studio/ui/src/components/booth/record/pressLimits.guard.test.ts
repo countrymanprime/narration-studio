@@ -44,6 +44,7 @@ const OTHER_AWAITS: ReadonlyArray<{ head: string; why: string }> = [
   { head: 'settleAbandonedStart(', why: "a stopped press's start, limited there ('listening'), then stopAndWait, which gives up by itself" },
   { head: 'ended', why: "a cold read's stopAndWait, which gives up by itself" },
   { head: 'waiting', why: "the Booth's settleVoice, a voice choice still out, limited there ('voiceChoice')" },
+  { head: 'waitForVoice(', why: "the Booth's wait for a voice choice still out, limited there ('voiceChoice')" },
   { head: 'lookUp(', why: 'the punch-target lookup, limited by LOOKUP_MS in useRoll.ts' },
   { head: 'latest.current.session.stopAndWait(', why: "a session stop in flight: the hook's own wait ends at STOP_WAIT_MS even if the host never says" },
   { head: 'ask(', why: "the narrator's own answer to a question, not a host wait" },
@@ -154,13 +155,9 @@ describe('each limit is above the host call it waits for', () => {
     is('bindings_daw_undo_last.go', 'undoLastTimeout', 'writeCommandTimeout');
     expect(PRESS_LIMITS_MS.undoLast).toBeGreaterThanOrEqual(writeCommand() + MARGIN_MS);
   });
-  it('the Booth voice choice: laneCommandTimeout (the answer wait, the late wait and two live track list reads)', () => {
-    expect(PRESS_LIMITS_MS.voiceChoice).toBeGreaterThanOrEqual(
-      seconds('bindings_readaloud_record.go', 'readAloudRecordStartTimeout') +
-        seconds('internal/bridge/actions.go', 'LateAnswerWait') +
-        2 * seconds('tracks_live.go', 'tracksLiveTimeout') +
-        MARGIN_MS,
-    );
+  it('the Booth voice choice: one second, the designer’s limit, and the host never moves a take with the late answer (#5055)', () => {
+    expect(PRESS_LIMITS_MS.voiceChoice).toBe(1_000);
+    expect(readFileSync(join(GO, 'bindings_booth_voice.go'), 'utf8')).toContain('if !duringTake {');
   });
   it('the model check is the read of every catalog model at the disk floor (#3432)', () => {
     const bench = readFileSync(join(GO, 'internal/assets/state_bench_test.go'), 'utf8');

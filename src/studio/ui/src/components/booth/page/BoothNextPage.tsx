@@ -113,7 +113,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
-import { MODE_SETTLED, useBoothPage } from './useBoothPage';
+import { MODE_SETTLED, useBoothPage, type VoiceChoiceNames } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, tookThisRun, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
@@ -591,7 +591,8 @@ function BoothSession({
   // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed or a choice is still out.
   const dropOwedTake = useRef<() => 'none' | 'ignored' | 'dropped'>(() => 'none');
   const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
-  const voiceChoiceNames = useRef<() => { asked?: string; kept?: string }>(() => ({}));
+  const voiceChoiceNames = useRef<() => VoiceChoiceNames>(() => ({ nameOf: () => undefined }));
+  const voiceChoiceEnds = useRef({ giveUp: () => {}, tookOn: (_trackGuid: string | undefined) => {} });
   const dropVoiceWait = useRef<() => void>(() => undefined);
   const voiceTakeQueued = useRef(false);
   const page = useBoothPage({
@@ -627,6 +628,8 @@ function BoothSession({
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
     voiceChoiceOut: () => voiceChoiceOut.current(),
     voiceChoiceNames: () => voiceChoiceNames.current(),
+    voiceGivenUp: () => voiceChoiceEnds.current.giveUp(),
+    takeOnVoice: (trackGuid) => voiceChoiceEnds.current.tookOn(trackGuid),
     recordedThrough: chapter ? data.recorded[chapter.id] : undefined,
     voiceTakeQueued: () => voiceTakeQueued.current,
   });
@@ -921,7 +924,16 @@ function BoothSession({
   const voiceUnread = useHeldInTake(taking, voices.unread) && voices.unread;
   dropOwedTake.current = voices.dropOwedTake;
   voiceChoiceOut.current = voices.whenChosen;
-  voiceChoiceNames.current = () => ({ asked: voices.current && voiceName(voices.current), kept: voices.confirmed && voiceName(voices.confirmed) });
+  voiceChoiceNames.current = () => ({
+    asked: voices.current && voiceName(voices.current),
+    askedGuid: voices.current?.guid,
+    kept: voices.confirmed && voiceName(voices.confirmed),
+    nameOf: (guid) => {
+      const found = voices.voices.find((voice) => voice.guid.toLowerCase() === guid.toLowerCase());
+      return found && voiceName(found);
+    },
+  });
+  voiceChoiceEnds.current = { giveUp: voices.giveUp, tookOn: voices.tookOn };
   dropVoiceWait.current = voices.dropWaiting;
   // A voice key's take that waits long says so, as a start the DAW has does (#4355).
   const held = useHeldToast(overlay);

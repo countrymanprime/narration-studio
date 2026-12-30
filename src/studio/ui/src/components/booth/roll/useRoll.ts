@@ -81,6 +81,9 @@ export type RollActions = TakeControls & {
 
 /** How long a press waits for the host to say where a passage was recorded (#5061): then the take goes after the last audio. */
 export const LOOKUP_MS = 1000;
+/** How old the line's answer may be for a press to use it: older, or with the window not in focus (a pedal or a macro may press it while the
+ * narrator works in the DAW, where the items may have moved), and the press asks again. */
+export const ANSWER_FRESH_MS = 3000;
 /** A lookup still unanswered after this is forgotten, so the next ask reaches the host again. */
 export const LOOKUP_FORGET_MS = 8000;
 /** The narrator's choice settles this long before the line beside Record asks, so a held arrow asks once. */
@@ -194,6 +197,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
    * back are forgotten, so the next ask reaches the host again.
    */
   const asks = useRef(new Map<string, Promise<BoothPunch>>());
+  /** When each kept answer came in. */
+  const answeredAt = useRef(new WeakMap<Promise<BoothPunch>, number>());
   const keyOf = useCallback((phrase: number) => {
     const at = sessionRef.current.placeKey?.(phrase);
     return { key: at ? `${at.stamp}:${at.word}` : `${phrase}`, kept: !!at };
@@ -211,6 +216,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
           // An answer is kept only while something can say it is out of date (`placeKey`). Only its own entry: a cancel may have cleared the map
           // and a newer ask for this word may be there now.
           if ((!kept || target.outcome === 'refused') && asks.current.get(key) === answer) asks.current.delete(key);
+          answeredAt.current.set(answer, Date.now());
           return target;
         });
       asks.current.set(key, answer);
@@ -224,13 +230,17 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   /** `askHost` as a press asks: past `LOOKUP_MS` the place is not known. */
   const lookUp = useCallback(
     (phrase: number): Promise<BoothPunch> => {
+      const { key } = keyOf(phrase);
+      const held = asks.current.get(key);
+      const at = held && answeredAt.current.get(held);
+      if (at !== undefined && (!document.hasFocus() || Date.now() - at > ANSWER_FRESH_MS)) asks.current.delete(key);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const slow = new Promise<BoothPunch>((resolve) => {
         timer = setTimeout(() => resolve({ outcome: 'refused', reason: 'timeout' }), LOOKUP_MS);
       });
       return Promise.race([askHost(phrase), slow]).finally(() => clearTimeout(timer));
     },
-    [askHost],
+    [askHost, keyOf],
   );
 
   // The line beside Record (#5061): what the next press will do with the chosen word, looked up when it is chosen, not at the press.
