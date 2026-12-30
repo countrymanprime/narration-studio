@@ -4459,6 +4459,33 @@ describe('End, then Record: the take goes after the last audio (#5041, #3320)', 
     await startsAtEnd(page, 2);
   });
 
+  // The take read on past the old end and the audio's end is still being listened for (#5041): End goes where the take stopped, never back.
+  it('after a take that read past the old end, goes where it stopped while the lookup of the end is still out', async () => {
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((chapter) => ({
+          ...chapter,
+          recordedThrough: { paragraphId: 'p1', word: 1, percent: 40, complete: false, source: 'daw' as const, confident: true },
+        })),
+      };
+    };
+    const teleprompterLocate = () => new Promise<never>(() => {});
+    const page = renderPage({ api: { boothPunchTarget: stale, manuscriptChapters, teleprompterLocate } as unknown as Partial<NarrationApi> });
+    await record(page);
+    for (let i = 0; i < 4; i++) await press('ArrowDown');
+    const reached = current();
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    await settle();
+    await press('ArrowUp');
+    await press('ArrowUp');
+    await end();
+    expect(current()).toBe(reached);
+  });
+
   it('a start chosen after End wins again', async () => {
     const page = renderPage({
       api: {

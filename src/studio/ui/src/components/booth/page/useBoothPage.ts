@@ -1381,9 +1381,10 @@ export function useBoothPage(options: BoothPageOptions) {
   /** The furthest word known to be where the recording ends: the chapter's recorded words, and where the DAW's audio ends. */
   const endOfRecording = (): UnitPosition | null => {
     const { paragraphs: text, units: phrases } = latest.current;
-    // With no take since the chapter opened, the recorded words say it, as they chose where it opened; after one, whichever reaches further.
+    // With no take since the chapter opened, the recorded words say it, as they chose where it opened; after one, whichever reaches furthest, where
+    // that take stopped included: it may have read on past the old end while the audio's end is still being looked up.
     const recorded = through && !through.complete ? afterRecorded(text, through) : null;
-    const places = recorded && adoptedTakes.current === 0 ? [recorded] : [recorded, endRef.current];
+    const places = recorded && adoptedTakes.current === 0 ? [recorded] : [recorded, endRef.current, kept];
     return places.reduce<UnitPosition | null>((furthest, place) => {
       const unit = place && unitAtPosition(text, phrases, { paragraphId: place.paragraphId, word: place.word });
       return unit && (!furthest || unit.cur > furthest.cur || (unit.cur === furthest.cur && unit.wcur > furthest.wcur)) ? unit : furthest;

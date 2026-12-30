@@ -508,6 +508,8 @@ export function createTeleprompterMock(deps: Deps): TeleprompterApi {
   let timers: ReturnType<typeof setTimeout>[] = [];
   let autoStop: ReturnType<typeof setTimeout> | undefined;
   let seeding: Promise<void> | undefined;
+  // Set once a DAW take has been stopped here: where the recording ends is then not known to the mock (`teleprompterLocate`).
+  let tookATake = false;
   // `no_link` holds until the narrator links the chapter (or creates its track): the host then reads the new link, as it would.
   const seedFor = (chapterId: string): MockReaperSeed => {
     const seed = deps.reaper ?? 'ready';
@@ -795,13 +797,17 @@ export function createTeleprompterMock(deps: Deps): TeleprompterApi {
       await deps.ready;
       const gate = deps.dawRecord?.('stop');
       if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
-      return mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
+      const stopped = mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
+      if (stopped.outcome !== 'refused') tookATake = true;
+      return stopped;
     },
     readAloudRecordStopDawTake: async () => {
       await deps.ready;
       const gate = deps.dawRecord?.('stopAny');
       if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
-      return mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
+      const stopped = mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
+      if (stopped.outcome !== 'refused') tookATake = true;
+      return stopped;
     },
     teleprompterLocate: async (chapterId, options) => {
       await deps.ready;
@@ -811,7 +817,12 @@ export function createTeleprompterMock(deps: Deps): TeleprompterApi {
       if (!chapter) throw new Error('that chapter is not part of the current manuscript');
       const script = buildScript(chapter, deps.paragraphs());
       const result = mockLocate(match, deps.tracksProject, script, options?.trackGuid, whisperModelRequired(deps.assetRequired('whisper')));
-      return structuredClone(withMockVerdict(seedLocateResult(result, deps.resume), deps.resume, chapterId, script));
+      const answer = withMockVerdict(seedLocateResult(result, deps.resume), deps.resume, chapterId, script);
+      // A take since the mock's recording was made leaves its end unknown here: the host would listen to the new audio, and the mock cannot, so it
+      // answers no place rather than the old one.
+      if (tookATake && 'verdict' in answer)
+        return structuredClone({ ...answer, recordedEnd: null, located: null, verdict: { ...answer.verdict, kind: 'none' as const, daw: null, start: null } });
+      return structuredClone(answer);
     },
     subscribeTeleprompterEvent: (onEvent) => {
       eventSubscribers.add(onEvent);

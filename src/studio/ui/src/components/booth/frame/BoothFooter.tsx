@@ -218,9 +218,11 @@ export function BoothFooter({
         {/* What Record will do, in the room the reason takes; part of Record's description, so it is not announced on every move of the start.
             One line, cut where the room ends, so Record never moves. */}
         {place && !why ? (
-          <span id="brec-place" data-record-place="" className="order-2 min-w-0 flex-1 basis-0 truncate text-sm text-[var(--text)]">
-            {place}
-          </span>
+          <TooltipTarget text={place} className="order-2 min-w-0 flex-1 basis-0">
+            <span id="brec-place" data-record-place="" className="block truncate text-sm text-[var(--text)]">
+              {place}
+            </span>
+          </TooltipTarget>
         ) : null}
         {shownWhy ? (
           <div data-record-why="" className="order-2 flex min-w-0 flex-1 basis-0 items-center gap-2 text-sm max-lg:sr-only">
