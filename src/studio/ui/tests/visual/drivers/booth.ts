@@ -29,12 +29,14 @@ const failRead = (page: Page, read: string, reason: string) =>
   );
 
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
-// The DAW refuses the start with a sentence, as the mock's REAPER does with a locked track: a press ends with its refusal, and a start chosen by a click is kept.
+// The DAW refuses the start with a sentence, as the mock's REAPER does with a locked track: a press ends with its refusal.
 const REFUSAL = 'REAPER refused to start recording because the armed track is locked, so nothing was recorded. Unlock it and try again.';
 async function refusedStart(page: Page): Promise<void> {
   await page.addInitScript((sentence) => {
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+      // Both starts: a press at a chosen place the Booth cannot place takes from the end (#5045).
       readAloudRecordStart: () => Promise.resolve({ ok: false, outcome: 'refused', message: sentence, refused: sentence }),
+      readAloudRecordStartAtEnd: () => Promise.resolve({ ok: false, outcome: 'refused', message: sentence, refused: sentence }),
     };
   }, REFUSAL);
   await readyToRecord(page);
