@@ -24,11 +24,6 @@ export const rollLandedSentence = (daw: DawKind | undefined): string =>
 export const rollTimeoutSentence = (daw: DawKind | undefined): string =>
   `${recorderNameCapital(daw)} did not answer the roll. The take may still run; check ${lookIn(daw)}, then roll again.`;
 
-/** Where a passage was recorded is not known, could not be read, or did not come back in time: nothing was started. */
-export const NOT_KNOWN = 'Where this passage was recorded is not known, so no take was started.';
-export const LOOKUP_FAILED = 'The earlier recording could not be read.';
-export const LOOKUP_SLOW = 'The earlier recording could not be read in time.';
-
 /**
  * What the Booth says when the DAW answered that a take this app started has stopped: the narrator's own Stop there. The app's own
  * recorder has no other place to stop a take, so its take ended by itself: `why` is the recorder's own sentence for it (the host words it, so it is not held to the budget), if it has one.
@@ -83,15 +78,11 @@ export const TOP_KEEPS_AUDIO = 'At the top. Record starts here, over the earlier
 /** The built-in recorder writes each take as its own file. */
 export const TOP_NEW_TAKE = 'At the top. Record makes a new take; the old takes are kept.';
 /** Another DAW that cannot punch in. */
-export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
+export const TOP_APPENDS = 'At the top. The new take goes after the last audio.';
 /** A DAW whose punch replaces audio, and asks first. */
 export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
 /** At the top, where what Record will do cannot be known (the DAW is off or not read yet). */
 export const TOP_ONLY = 'At the top.';
-/** At the top, where the host says Record would refuse the start: for want of a recording check, or for anything else. The press gives the reason:
- * with it here, the notice was cut off at 960. */
-export const TOP_NEEDS_CHECK = 'At the top. Record needs a new recording check to start here.';
-export const TOP_REFUSED = 'At the top, but Record cannot start here.';
 /** "Back to top" with the reading already there and nothing recorded: the press is answered all the same. */
 export const TOP_ALREADY = 'Already at the top.';
 export const NOTHING_TO_READ = 'There is nothing to read here yet.';

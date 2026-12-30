@@ -130,6 +130,21 @@ const press = (key: string, code = key, init: KeyboardEventInit = {}, target: El
     fireEvent.keyDown(target, { key, code, ...init });
   });
 const space = () => press(' ', 'Space');
+/** A chapter that already has audio: a press at a chosen start then says where the take goes. */
+const withAudio = async () => {
+  const list = await pageApi().manuscriptChapters();
+  return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedSeconds: 60 })) };
+};
+/** Record from the end, from the jump menu, where it is while a start is marked. */
+const recordFromEnd = async () => {
+  skipStartGuard();
+  await act(
+    async () =>
+      void currentPageContext()!
+        .items.find((each) => each.id === 'transport.recordFromEnd')!
+        .run(),
+  );
+};
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -3180,16 +3195,15 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
     expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 12);
   });
 
-  it('a refused lookup ends the wait, and Record is pressable again', async () => {
+  it('a refused lookup ends the wait with a take from the end, never with none (#5045)', async () => {
     const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, message: 'The recording check is out of date.' }));
     const page = renderPage({ search: START, api: { boothPunchTarget } });
     await ready();
     boothPunchTarget.mockClear();
     await space();
-    await waitFor(() => expect(recordButton().getAttribute('aria-busy')).toBeNull());
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 'end');
     expect(boothPunchTarget).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).toContain('The recording check is out of date.');
   });
 
   it('leaving the Booth while the lookup is out starts no take', async () => {
@@ -3553,7 +3567,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
     });
     it('a plain Space during a lookup for a clicked start on a DAW that cannot punch joins it: no take until the answer, one lookup, then one take from the end and one sentence (#3329)', async () => {
       const lookup = slowLookup();
-      const page = renderPage({ setup: 'builtin', api: { boothPunchTarget: lookup.boothPunchTarget } });
+      const page = renderPage({ setup: 'builtin', api: { boothPunchTarget: lookup.boothPunchTarget, manuscriptChapters: withAudio } as never });
       await ready();
       await startFrom(3);
       await settle();
@@ -3568,7 +3582,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
       expect(said(page).filter((text) => text.includes('Recording a new take; the old takes are kept.'))).toHaveLength(1);
       expect(lookup.boothPunchTarget).toHaveBeenCalledTimes(1);
       expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
-      expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
+      expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
     });
 
     for (const slowPart of ['lookup', 'model check'] as const) {
@@ -3776,7 +3790,7 @@ describe('while a press is under way the reading stays where the press chose, so
     expect(said(page)).not.toContain(BUSY_MOVE);
   });
 
-  it('after a refused lookup the press is over: the keys and the chip move the reading again', async () => {
+  it('after a refused start the press is over: the keys and the chip move the reading again', async () => {
     const hold = gate();
     const boothPunchTarget = vi.fn(async () => {
       await hold.open;
@@ -3784,6 +3798,7 @@ describe('while a press is under way the reading stays where the press chose, so
     });
     const page = renderPage({ api: { boothPunchTarget, teleprompterLocate: async () => LOCATED } as never });
     await ready();
+    page.daw.recordStart.mockImplementation(async () => ({ ok: false, changed: false, undoSteps: 0, message: 'Disk full.', refused: 'Disk full.' }) as never);
     await startFrom(1);
     await settle();
     await press('ArrowDown');
@@ -3792,7 +3807,7 @@ describe('while a press is under way the reading stays where the press chose, so
     await waitFor(() => expect(recordIdle()).toBe(true));
     await press('ArrowDown');
     expect(current()).not.toBe('0');
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
   });
 
   describe('Next pickup (N) during a press changes neither the reading, nor the chosen start, nor the current pickup', () => {
@@ -3828,11 +3843,12 @@ describe('while a press is under way the reading stays where the press chose, so
       expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 12);
     });
 
-    it('after a refused lookup the press is over: N steps to the next pickup', async () => {
+    it('after a refused start the press is over: N steps to the next pickup', async () => {
       const hold = gate();
       const api = host(async () => (await hold.open, { outcome: 'refused' as const, message: 'The recording check is out of date.' }));
-      renderPage({ search: '?chapter=c1&pickups=k1,k3', api: api as never });
+      const page = renderPage({ search: '?chapter=c1&pickups=k1,k3', api: api as never });
       await ready();
+      page.daw.recordStart.mockImplementation(async () => ({ ok: false, changed: false, undoSteps: 0, message: 'Disk full.', refused: 'Disk full.' }) as never);
       await screen.findAllByText('Pickups · 2 of 2 left');
       await startFrom(1);
       await settle();
@@ -3984,7 +4000,7 @@ describe('a move of the reading chooses the start, and Record starts there (#385
     await space();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
     expect(boothPunchTarget).toHaveBeenCalledTimes(1);
-    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
+    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
   });
 
   describe('a move that changes nothing replaces nothing, and one that lands on the chosen phrase keeps it', () => {
@@ -4186,28 +4202,19 @@ describe('a refusal is said once (#3322)', () => {
 
   describe('a refusal on the way to a take is the one message, an error that stays (#3322)', () => {
     const FOUND = { outcome: 'found' as const, start: 12, end: 20, trackGuid: 'T', trackName: 'Narrator' };
-    const alone = (page: ReturnType<typeof renderPage>, sentence: string) =>
-      expect(page.overlay.getSnapshot().toasts.map((t) => [t.text, t.tone])).toEqual([[sentence, 'error']]);
-    it('a lookup the host refuses says the refusal alone', async () => {
-      const sentence = 'The recording check is out of date.';
-      const page = renderPage({ api: { boothPunchTarget: vi.fn(async () => ({ outcome: 'refused' as const, message: sentence })) } as never });
-      await ready();
-      await startFromUnit(3);
-      await waitFor(() => expect(page.overlay.getSnapshot().toasts.some((t) => t.text === sentence)).toBe(true));
-      alone(page, sentence);
-      expect(page.daw.recordStart).not.toHaveBeenCalled();
-    });
-    it('a lookup that gave up at its limit says so alone, and as an error', async () => {
-      const sentence = 'Where this passage was recorded did not come back in time, so no take was started.';
+    it.each([
+      ['the host refuses', { message: 'The recording check is out of date.' }],
+      ['gave up at its limit', { reason: 'failed', message: 'The earlier recording could not be read in time.' }],
+    ])('a lookup that %s starts the take after the last audio and says so in one note (#5045)', async (_name, answer) => {
       const page = renderPage({
-        api: { boothPunchTarget: vi.fn(async () => ({ outcome: 'refused' as const, reason: 'failed', message: sentence })) } as never,
+        api: { boothPunchTarget: vi.fn(async () => ({ outcome: 'refused' as const, ...answer })), manuscriptChapters: withAudio } as never,
       });
       await ready();
       await startFromUnit(3);
-      await waitFor(() => expect(page.overlay.getSnapshot().toasts.some((t) => t.text === sentence)).toBe(true));
-      alone(page, sentence);
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+      expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual([expect.stringMatching(/^Recording a new take of ¶ \d+, after the last audio\.$/)]);
     });
-    it('a voice the host refuses to choose says the refusal alone', async () => {
+    it('a voice the host refuses to choose takes after the last audio (#5045)', async () => {
       const sentence = 'That voice is not on this chapter any more.';
       const page = renderPage({
         api: {
@@ -4217,9 +4224,8 @@ describe('a refusal is said once (#3322)', () => {
       });
       await ready();
       await startFromUnit(3);
-      await waitFor(() => expect(page.overlay.getSnapshot().toasts.some((t) => t.text === sentence)).toBe(true));
-      alone(page, sentence);
-      expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 'end'));
+      expect(page.overlay.getSnapshot().toasts.filter((t) => t.tone === 'error')).toEqual([]);
     });
   });
 
@@ -4236,36 +4242,61 @@ describe('a refusal is said once (#3322)', () => {
   });
 });
 
-describe('a chosen start the lookup refuses (#3320)', () => {
-  const refused = 'The recording or the text has changed since the chapter was last checked.';
-  const toasts = (page: ReturnType<typeof renderPage>) => page.overlay.getSnapshot().toasts.filter((toast) => toast.text === refused);
-  const chosen = async () => {
-    const page = renderPage({ api: { boothPunchTarget: async () => ({ outcome: 'refused', reason: 'stale', message: refused }) } as Partial<NarrationApi> });
+// "i can't even press it again to actually get it to work": the narrator can always start a take (#5045).
+describe('a chosen start whose place cannot be told starts the take from the end (#5045)', () => {
+  const REASONS = ['no_alignment', 'stale', 'no_words', 'not_in_project', 'several_voices', 'no_daw', 'failed', 'timeout', 'a reason not made yet'];
+  const notes = (page: ReturnType<typeof renderPage>) => page.overlay.getSnapshot().toasts.map((toast) => toast.text);
+  const stop = () => screen.findByRole('button', { name: /^Stop$/ });
+
+  it.each(REASONS)('%s: the first press records, and the press after that take records with no lookup', async (reason) => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason, message: 'Why.' }));
+    const page = renderPage({ api: { boothPunchTarget } as never });
     await ready();
     await press('ArrowDown');
-    const word = current();
+    boothPunchTarget.mockClear();
     await space();
-    await waitFor(() => expect(toasts(page)).toHaveLength(1));
-    return { page, word };
-  };
-
-  it('stays marked: a second press asks again, with one message and no take', async () => {
-    const { page, word } = await chosen();
+    await stop();
+    expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 'end');
+    skipStartGuard();
     await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
     await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
-    expect(current()).toBe(word);
-    expect(toasts(page)).toHaveLength(1);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
+    expect(boothPunchTarget).toHaveBeenCalledTimes(1);
   });
 
-  it('starts one take from the end with the message’s button', async () => {
-    const { page } = await chosen();
-    const action = toasts(page)[0].action!;
-    expect(action.label).toBe('Record from the end');
+  it('a second press after a start the DAW refused asks nothing again: the mark is gone', async () => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'stale', message: 'Why.' }));
+    const page = renderPage({ api: { boothPunchTarget } as never });
+    await ready();
+    page.daw.recordStart.mockImplementationOnce(
+      async () => ({ ok: false, changed: false, undoSteps: 0, message: 'Disk full.', refused: 'Disk full.' }) as never,
+    );
+    await press('ArrowDown');
+    boothPunchTarget.mockClear();
+    await space();
+    await waitFor(() => expect(notes(page)).toEqual(['Disk full.']));
+    await settle();
     skipStartGuard();
-    await act(async () => void action.onAction());
-    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
-    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
+    await space();
+    await stop();
+    expect(boothPunchTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing for a chapter with nothing recorded: the take just starts', async () => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'no_alignment', message: 'Why.' }));
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedSeconds: 0, recordedThrough: undefined })) };
+    };
+    const page = renderPage({ api: { boothPunchTarget, manuscriptChapters } as never });
+    await ready();
+    await press('ArrowDown');
+    await space();
+    await stop();
+    expect(notes(page).filter((text) => text.includes('after the last audio') || text.includes('Why.'))).toEqual([]);
   });
 });
 
@@ -4280,18 +4311,14 @@ describe('Record from the end that starts no take (#3320)', () => {
     await ready();
     await press('ArrowDown');
     const word = current();
-    await space();
-    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
-    await waitFor(() => expect(toast()).toBeTruthy());
-    skipStartGuard();
-    await act(async () => void toast()!.action!.onAction());
+    await recordFromEnd();
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     await settle();
     await settle();
     expect(current()).toBe(word);
     skipStartGuard();
     await space();
-    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -4308,11 +4335,7 @@ describe('Record from the end where only the reading place is known (#3320)', ()
     await settle();
     await press('ArrowDown');
     const word = current();
-    await space();
-    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
-    await waitFor(() => expect(toast()).toBeTruthy());
-    skipStartGuard();
-    await act(async () => void toast()!.action!.onAction());
+    await recordFromEnd();
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     expect(current()).toBe(word);
   });
@@ -4336,11 +4359,7 @@ describe('Record from the end goes where the chapter opened (#3320)', () => {
     await settle();
     const opened = current();
     await press('ArrowDown');
-    await space();
-    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
-    await waitFor(() => expect(toast()).toBeTruthy());
-    skipStartGuard();
-    await act(async () => void toast()!.action!.onAction());
+    await recordFromEnd();
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     expect(current()).toBe(opened);
   });
@@ -4360,11 +4379,7 @@ describe('Record from the end after a take of this visit (#3320)', () => {
     await press('ArrowDown');
     expect(current()).not.toBe(stopped);
     skipStartGuard();
-    await space();
-    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
-    await waitFor(() => expect(toast()).toBeTruthy());
-    skipStartGuard();
-    await act(async () => void toast()!.action!.onAction());
+    await recordFromEnd();
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
     expect(page.daw.recordStart).toHaveBeenLastCalledWith('c1', 'end');
     expect(current()).not.toBe(stopped);
@@ -4385,11 +4400,7 @@ describe('Record from the end with a known end of audio (#3320)', () => {
     const top = current();
     await press('ArrowDown');
     const word = current();
-    await space();
-    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
-    await waitFor(() => expect(toast()).toBeTruthy());
-    skipStartGuard();
-    await act(async () => void toast()!.action!.onAction());
+    await recordFromEnd();
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     await settle();
     await settle();

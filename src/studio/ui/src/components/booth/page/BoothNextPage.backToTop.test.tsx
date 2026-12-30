@@ -5,7 +5,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_ALREADY, TOP_APPENDS, TOP_ASKS, TOP_KEEPS_AUDIO, TOP_NEEDS_CHECK, TOP_ONLY, TOP_REFUSED } from '../toastSentences';
+import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_ALREADY, TOP_APPENDS, TOP_ASKS, TOP_KEEPS_AUDIO, TOP_ONLY } from '../toastSentences';
 import { RECORDING_OVER_FROM_START } from '../roll/useRoll';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { BoothNextPage } from './BoothNextPage';
@@ -111,9 +111,9 @@ describe('Back to the top (#5039)', () => {
   });
 
   it.each([
-    ['refused', { outcome: 'refused' as const, message: 'No check.' }, TOP_REFUSED],
+    ['refused', { outcome: 'refused' as const, reason: 'stale', message: 'Old check.' }, TOP_APPENDS],
     ['never_recorded', { outcome: 'never_recorded' as const }, TOP_APPENDS],
-    ['stale', { outcome: 'refused' as const, reason: 'stale', message: 'Old check.' }, TOP_NEEDS_CHECK],
+    ['not read by the DAW', { outcome: 'refused' as const, reason: 'no_daw', message: 'Not answering.' }, TOP_ONLY],
   ])('promises no start over audio where the host answers %s', async (_name, answer, sentence) => {
     const page = await booth({ recorded: true });
     vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue(answer);
@@ -229,14 +229,14 @@ describe('Record after Back to the top (#5039)', () => {
     expect(page.toast(RECORDING_OVER_FROM_START)).toBeUndefined();
   });
 
-  it('takes the notice away at the press on Record, so a refusal and its button are not behind it', async () => {
+  it('takes the notice away at the press on Record', async () => {
     const page = await booth({ recorded: true });
     vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue({ outcome: 'refused', reason: 'no_alignment', message: 'No check.' });
     await page.home();
-    expect(page.toast(TOP_NEEDS_CHECK)).toBeDefined();
+    expect(page.toast(TOP_APPENDS)).toBeDefined();
     await page.press({ key: ' ', code: 'Space' });
-    await waitFor(() => expect(page.toast('No check.')).toBeDefined());
-    expect(page.toast(TOP_NEEDS_CHECK)).toBeUndefined();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
+    expect(page.toast(TOP_APPENDS)).toBeUndefined();
   });
 
   it('names its key on the button', async () => {

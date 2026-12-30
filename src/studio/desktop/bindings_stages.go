@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -50,6 +51,10 @@ type stageRecommendations struct {
 
 // StageRecommendations assesses every narration chapter of the manuscript. It reads stored evidence only.
 func (h *Host) StageRecommendations() (string, error) {
+	return h.sharedRead("StageRecommendations", h.computeStageRecommendations)
+}
+
+func (h *Host) computeStageRecommendations() (string, error) {
 	service := h.services().stages
 	if service == nil {
 		return "", errStagesNoProject
@@ -59,6 +64,20 @@ func (h *Host) StageRecommendations() (string, error) {
 		return "", err
 	}
 	return encodeBinding(stageRecommendations{Chapters: chapters}, nil)
+}
+
+// sharedAssessment is StageRecommendations' own computation: the overview and the page's StageRecommendations call that
+// run at the same time assess the book once between them (sharedRead, issue 3749).
+func (h *Host) sharedAssessment() ([]stages.ChapterRecommendation, error) {
+	payload, err := h.sharedRead("StageRecommendations", h.computeStageRecommendations)
+	if err != nil {
+		return nil, err
+	}
+	var decoded stageRecommendations
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		return nil, err
+	}
+	return decoded.Chapters, nil
 }
 
 // StageConfirm sets the chapter's status to target and records the basis the narrator saw, if basisKey is still the one
@@ -122,8 +141,12 @@ func stagesService(project string, text *manuscript.Service, checks *coverage.Se
 			return err
 		},
 		Providers: providers,
-		View:      checks.EvidenceView,
-		Reporter:  reporter,
+		View: func(ctx context.Context, documentID string) stages.EvidenceView {
+			view := checks.EvidenceView(ctx, documentID)
+			view.Findings = editingChecks.FindingsSnapshot()
+			return view
+		},
+		Reporter: reporter,
 		RequiredSignals: func(stage stages.Stage, declared []string) []string {
 			return filterRequired(providers, stage, requiredStageSignals(store, declared))
 		},
