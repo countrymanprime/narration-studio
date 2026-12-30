@@ -74,6 +74,13 @@ import { useJustChanged } from '../primitives/changeHighlight';
 /** How long after each failed read of the overview it is read again, before the failure is said: at about 2 s and 10 s. */
 const OVERVIEW_RETRY_MS = [2000, 8000];
 
+/**
+ * How long before each quiet re-read of a chapter list that failed while the page is drawn (#5046, #5070): at once (the failure may be another page's, and
+ * long over), after 2 s, then once a minute. It is said once both of the first two have failed too, the third failed read in all.
+ */
+const LIST_RETRY_MS = [0, 2000, 60_000];
+const LIST_SAID_AFTER = 2;
+
 /** The chapters' numbers while the overview is out or could not be read: none (no hours, no rate, no running timer). */
 const NO_NUMBERS: { chapters: ProductionOverview['chapters'] } = { chapters: [] };
 
@@ -505,14 +512,36 @@ export function ProductionPage({
   useErrorToast(overviewFailure && composed ? `The stage timer and hours could not be read: ${overviewFailure}` : '', overviewAgain.run);
   const planAgain = useBusyUntilAnswered(readPlan);
   useErrorToast(planFailure && composed ? `The plan could not be read: ${planFailure}` : '', planAgain.run);
+  // A list kept from before and failing now: the app reads it again by itself, keeping the figures, and only reports when that does not help.
+  const listStale = Boolean(listFailure && composed);
+  const [listTries, setListTries] = useState(0);
+  if (!listStale && listTries > 0) setListTries(0);
+  useEffect(() => {
+    if (!listStale) return;
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        void readListAgain()
+          .catch(() => undefined)
+          .finally(() => live && setListTries((tries) => tries + 1)),
+      LIST_RETRY_MS[Math.min(listTries, LIST_RETRY_MS.length - 1)],
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // `readListAgain` is the store's one read; a new closure on each render must not restart the wait.
+  }, [listStale, listTries]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listSaid = listStale && listTries >= LIST_SAID_AFTER;
   const listAgain = useBusyUntilAnswered(readListAgain);
-  // Not beside the credits' message, which is this same failure when the credits' Retry read the list.
-  useErrorToast(listFailure && composed && !creditsFailure && !creditsAgain.busy ? `The chapters could not be read: ${listFailure}` : '', listAgain.run);
+  // Not beside the credits' message, which is this same failure when the credits' Retry read the list. No button: the Retry is on the page.
+  useErrorToast(listSaid && !creditsFailure && !creditsAgain.busy ? 'The chapters could not be read. The app keeps trying.' : '');
 
   // The pickups are read by the Retry in Next up too, the same run; here only while a Pickups cell misses them.
   const pickupCells = pickupsUnread && narrated.some((c) => stageDone(c.status, 'rec'));
   const boardAgain = [
     (overviewFailure || overviewAgain.busy) && overviewAgain,
+    (listSaid || listAgain.busy) && listAgain,
     tools.linksFailed && tools.linksRetry,
     (creditsFailure || creditsAgain.busy) && creditsAgain,
     pickupCells && pickupsAgain,
