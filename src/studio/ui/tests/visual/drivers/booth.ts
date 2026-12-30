@@ -61,7 +61,7 @@ async function readyToRecord(page: Page, query = ''): Promise<void> {
 async function backToTop(page: Page, query: string, said: string): Promise<void> {
   await readyToRecord(page, query);
   await page.keyboard.press('Home');
-  await page.locator('[data-toast-text]', { hasText: said }).waitFor();
+  await page.locator('[data-record-place]', { hasText: said }).waitFor();
 }
 
 // Record pressed with the mock DAW's link turned slow under a Booth that is up, the page clock paused and run `ms` on.
