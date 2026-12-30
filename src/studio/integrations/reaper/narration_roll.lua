@@ -29,13 +29,8 @@ local NOT_STOPPED = 'REAPER did not stop recording at once, so the roll did not 
 local NOT_RESTARTED = 'REAPER did not start recording again after the roll. The earlier audio is kept.'
 local STOPPED_DURING_ROLL = 'The recording was stopped before REAPER recorded again after the roll. The earlier audio is kept.'
 
--- The overlapping-recording settings by their autoxfade bits (4, 8), in REAPER's menu wording.
+-- The overlapping-recording setting a roll needs, in REAPER's menu wording (`core.overlap_refusal` reads it).
 local TAKES_SETTING = 'Splits existing items and creates new takes'
-local OTHER_SETTINGS = {
-  [1] = 'Trims existing items behind new recording (tape mode)',
-  [2] = 'Creates new media items in separate lanes',
-  [3] = 'an unknown value',
-}
 
 local normalize_guid = core.normalize_guid
 local function find_track(guid_text)
@@ -66,21 +61,6 @@ local function seconds_from(text)
 end
 local function seconds(value)
   return string.format('%.6f', value)
-end
-
--- The overlapping-recording setting: nil when it keeps the earlier audio as a take, its name when it does not, and
--- false when REAPER did not report it.
-local function overlap_refusal()
-  local ok, text = reaper.get_config_var_string('autoxfade')
-  local value = ok and tonumber(text) or nil
-  if not value then
-    return false
-  end
-  local mode = math.floor(value / 4) % 4
-  if mode == 0 then
-    return nil
-  end
-  return OTHER_SETTINGS[mode]
 end
 
 -- Waits for REAPER to report the new recording, then answers. The transport's recording stays the app's only while
@@ -150,7 +130,7 @@ local function roll(session_dir, ours, run_id, guid_text, at_text)
     event(session_dir, 'ERROR', run_id, 'This track uses fixed item lanes, so a roll would record a new lane rather than a take. Roll is not available on it.')
     return
   end
-  local refusal = overlap_refusal()
+  local refusal = core.overlap_refusal()
   if refusal == false then
     event(
       session_dir,

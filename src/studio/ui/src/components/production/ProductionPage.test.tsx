@@ -184,10 +184,10 @@ describe('page-data-load-failure', () => {
     const real = createMockApi();
     let failed = false;
     const overrides: Partial<NarrationApi> = {
-      productionOverview: async () => {
-        if (failed) return real.productionOverview();
+      productionPlan: async () => {
+        if (failed) return real.productionPlan();
         failed = true;
-        throw new Error('The production log is unreadable.');
+        throw new Error('The project manifest is unreadable.');
       },
     };
     await renderPage({ overrides });
@@ -228,7 +228,7 @@ describe('production loading state', () => {
   const region = () => screen.queryByRole('group', { name: 'Loading the production overview' });
 
   it('keeps the title and shows one busy region in place of the overview while the log is read, however long that takes', async () => {
-    await renderPage({ overrides: { productionOverview: never } });
+    await renderPage({ overrides: { productionPlan: never } });
     expect(await screen.findByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
     expect(region()?.getAttribute('aria-busy')).toBe('true');
     expect(within(region()!).getByRole('status').textContent).toBe('Reading the production log…');
@@ -238,7 +238,7 @@ describe('production loading state', () => {
   });
 
   it('shows no chapter count, word count or due date in the header until the first read ends', async () => {
-    await renderPage({ overrides: { productionOverview: never } });
+    await renderPage({ overrides: { productionPlan: never } });
     expect(await screen.findByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
     expect(region()).toBeTruthy();
     expect(screen.queryByText(/\d+ chapters/)).toBeNull();
@@ -307,7 +307,7 @@ describe('production loading state', () => {
   it('ends in the error with Retry, never a skeleton, when the log cannot be read, and shows the blocks again while Retry reads', async () => {
     let mode: 'fail' | 'hold' = 'fail';
     await renderPage({
-      overrides: { productionOverview: () => (mode === 'fail' ? Promise.reject(new Error('The production log is unreadable.')) : never()) },
+      overrides: { productionPlan: () => (mode === 'fail' ? Promise.reject(new Error('The production log is unreadable.')) : never()) },
     });
     const retry = await screen.findByRole('button', { name: 'Retry' });
     expect(region()).toBeNull();
@@ -1114,5 +1114,144 @@ describe('the Record cell while the track links are still being read', () => {
     await userEvent.hover(cells[0]);
     await waitFor(() => expect(document.body.textContent).toContain('Recording check: Reading tracks…'));
     expect(document.body.textContent).not.toContain('Recording check: Not linked');
+  });
+});
+
+// Issue 3749: the page draws on the chapter list and the plan; only the stage timer's figures wait for the overview.
+describe('first paint without the overview', () => {
+  it('draws the rows while the overview is out, with Start timer off until it is known whether a timer runs', async () => {
+    await renderPage({ overrides: { productionOverview: () => new Promise<never>(() => {}) } });
+    expect(await pipeline()).toBeTruthy();
+    const start = await screen.findByRole('button', { name: /^Start timer on / });
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    expect(start.getAttribute('aria-description')).toBe('Reading the timer…');
+    expect(screen.queryByRole('group', { name: 'Stage timer figures' })).toBeNull();
+  });
+
+  it('keeps the page when the overview cannot be read, and says so once with a Retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const real = createMockApi();
+    let failing = true;
+    await renderPage({
+      overrides: {
+        productionOverview: async () => {
+          if (failing) throw new Error('The production log is unreadable.');
+          return real.productionOverview();
+        },
+      },
+    });
+    expect(await pipeline()).toBeTruthy();
+    const start = await screen.findByRole('button', { name: /^Start timer on / });
+    // It is read again by itself before anything is said.
+    expect(start.getAttribute('aria-description')).toBe('Reading the timer…');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)));
+    await waitFor(() => expect(start.getAttribute('aria-description')).toBe('The timer could not be read.'));
+    expect(screen.queryByText('This page could not be loaded')).toBeNull();
+    failing = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Read again what could not be read' }));
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).not.toBe('true'));
+    vi.useRealTimers();
+  });
+
+  it('claims no figure whose read is still out', async () => {
+    const never = () => new Promise<never>(() => {});
+    // Every chapter proofed, so no recording item fills Next up before the pickups and the delivery check answer.
+    const list = (await createMockApi().manuscriptChapters()).chapters.map((chapter) => ({ ...chapter, status: 'finalized' as const }));
+    await renderPage({
+      overrides: {
+        manuscriptChapters: async () => chaptersOf(list),
+        chapterSyncState: never,
+        pickupsList: never,
+        measureState: never,
+        findingsSummary: never,
+        scriptPrepList: never,
+        recorderState: never,
+      },
+    });
+    const table = await pipeline();
+    expect(await screen.findByText('Reading what is next…')).toBeTruthy();
+    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
+    const week = screen.getByRole('heading', { name: 'This week' }).closest('section')!;
+    expect(within(week).getAllByText('Reading…')).toHaveLength(2);
+    const checks = screen.getByRole('heading', { name: 'Recording check' }).closest('section')!;
+    expect(within(checks).getAllByText('Reading…')).toHaveLength(3);
+    expect(
+      within(checks)
+        .getByRole('button', { name: /Check recordings/ })
+        .getAttribute('aria-description'),
+    ).toBe('Reading the recording checks…');
+    expect(screen.getByRole('button', { name: /Delivery check.*Reading…/ })).toBeTruthy();
+    expect(within(table).getAllByRole('button', { name: /reading…$/ }).length).toBeGreaterThan(0);
+  });
+
+  it('never replaces a newer answer of the overview or the plan with an older one', async () => {
+    const base = createMockApi();
+    const overview = await base.productionOverview();
+    const plan = await base.productionPlan();
+    const held: { overview: ((hours: number) => void)[]; plan: ((deadline: string) => void)[] } = { overview: [], plan: [] };
+    await renderPage({
+      overrides: {
+        productionOverview: () =>
+          new Promise((resolve) => held.overview.push((hours) => resolve({ ...overview, totals: { ...overview.totals, hoursLogged: hours } }))),
+        productionPlan: () => new Promise((resolve) => held.plan.push((deadline) => resolve({ ...plan, deadline }))),
+      },
+    });
+    await waitFor(() => expect(held.plan).toHaveLength(1));
+    // A second read of both, as when the window is returned to.
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(held.plan).toHaveLength(2));
+    await act(async () => {
+      held.plan[1]!('2031-03-05');
+      held.overview[1]!(7);
+    });
+    await act(async () => {
+      held.plan[0]!('2032-04-06');
+      held.overview[0]!(3);
+    });
+    const figures = await screen.findByLabelText('Stage timer figures');
+    expect(figures.textContent).toContain('7');
+    expect(figures.textContent).not.toContain('3h');
+    expect(document.body.textContent).toContain('Mar 5');
+    expect(document.body.textContent).not.toContain('Apr 6');
+  });
+
+  it('keeps the drawn plan when a later read of it fails, and says so with a Retry', async () => {
+    const base = createMockApi();
+    const plan = await base.productionPlan();
+    let failing = false;
+    await renderPage({
+      overrides: {
+        productionPlan: async () => {
+          if (failing) throw new Error('the manifest is locked');
+          return { ...plan, deadline: '2031-03-05' };
+        },
+      },
+    });
+    await pipeline();
+    failing = true;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The plan could not be read: the manifest is locked'));
+    expect(overlay.getSnapshot().toasts.find((toast) => toast.text.startsWith('The plan'))?.action?.label).toBe('Retry');
+    expect(await pipeline()).toBeTruthy();
+    expect(document.body.textContent).toContain('Mar 5');
+  });
+
+  it('keeps Stop timer for a timer it started when the overview read after it fails', async () => {
+    const real = createMockApi();
+    let failing = false;
+    await renderPage({
+      overrides: {
+        productionOverview: async () => {
+          if (failing) throw new Error('The production log is unreadable.');
+          return real.productionOverview();
+        },
+        productionStartTimer: real.productionStartTimer,
+      },
+    });
+    const start = await screen.findByRole('button', { name: /^Start timer on / });
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).not.toBe('true'));
+    failing = true;
+    await userEvent.click(start);
+    expect(await screen.findByRole('button', { name: 'Stop timer' })).toBeTruthy();
   });
 });

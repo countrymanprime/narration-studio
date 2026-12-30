@@ -84,28 +84,16 @@ test('leaving the Booth while the lookup is out starts no take', async ({ page }
   expect(await dawRecording(page)).toBe(false);
 });
 
-test('a lookup that never answers ends with a sentence within 9 s; Space asks again and Record from the end starts one take', async ({ page }) => {
+test('a lookup that never answers starts the take from the end within 9 s, and says so (#5045)', async ({ page }) => {
   test.setTimeout(60_000);
   await openWithSlowLookup(page, 0);
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
-  const sentence = page.locator('[data-toast-region] [data-toast-text]').filter({ hasText: /could not be read in time/ });
-  await expect(sentence.first()).toBeVisible({ timeout: 9000 });
-  await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
-  expect(await dawRecording(page)).toBe(false);
-  // The chosen start stays (#3320): the next press asks about it again, with one message and no take.
-  const before = await lookups(page);
-  await page.keyboard.press('Space');
-  await expect(record(page)).toHaveAttribute('aria-busy', 'true');
-  expect(await lookups(page)).toBe(before + 1);
-  await expect(sentence).toHaveCount(0);
+  const sentence = page.locator('[data-toast-region] [data-toast-text]').filter({ hasText: /after the last audio|the old takes are kept/ });
   await expect(sentence).toHaveCount(1, { timeout: 9000 });
-  expect(await dawRecording(page)).toBe(false);
-  await pastStartGuard(page);
-  await page.getByRole('button', { name: 'Record from the end' }).click();
   await expect(stop(page)).toBeVisible({ timeout: 5000 });
   expect(await dawRecording(page)).toBe(true);
-  expect(await lookups(page)).toBe(before + 1);
+  expect(await lookups(page)).toBe(1);
 });
 
 for (const [name, withStart] of [

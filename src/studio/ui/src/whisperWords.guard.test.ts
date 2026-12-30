@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { mayHold } from './test/firstLook';
 
 // Class guard for issue 4923 (the designer's ruling): the narrator reads "transcription model" for what turns a recording into text and "live
 // model" for what follows the voice in the Booth, never "Whisper". It stays where it names one of two things to choose between (the Live
@@ -31,6 +32,8 @@ function* sources(dir: string): Generator<string> {
 
 /** The text of every string, template part and JSX text that says Whisper. */
 function said(path: string, text: string): string[] {
+  // Almost no file has the word, and parsing them all took the test to its time limit (#5068).
+  if (!mayHold(text, /Whisper/)) return [];
   const found: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) && /\bWhisper\b/.test(node.text)) found.push(node.text.trim());
@@ -47,6 +50,7 @@ describe('the word Whisper', () => {
       'Whisper',
       'Whisper',
     ]);
+    expect(said('a.ts', "const a = 'Whi\\u0073per model';")).toEqual(['Whisper model']);
     expect(said('a.ts', "// Whisper\nimport x from './WhisperModelPrompt'; const id = 'whisper:small';")).toEqual([]);
   });
 

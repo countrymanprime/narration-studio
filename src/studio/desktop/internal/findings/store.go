@@ -339,6 +339,32 @@ func (s *Store) Page(query Query) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
+	return pageFrom(groups, query), nil
+}
+
+// SnapshotWhenAsked is List over one reading of the store, taken at the first ask and kept: for a pass that asks once per
+// chapter, which would otherwise read and hash every findings file each time (issue 3749). Take a new one for the next pass.
+// The reading is not under the store's lock once taken, and a query is filtered and sorted without it.
+func (s *Store) SnapshotWhenAsked() func(Query) ([]Finding, error) {
+	read := sync.OnceValues(func() ([][]Finding, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.readAll()
+	})
+	return func(query Query) ([]Finding, error) {
+		if err := query.Validate(); err != nil {
+			return nil, err
+		}
+		groups, err := read()
+		if err != nil {
+			return nil, err
+		}
+		return pageFrom(groups, query).Findings, nil
+	}
+}
+
+// pageFrom is Page over findings already read.
+func pageFrom(groups [][]Finding, query Query) Page {
 	matched := []Finding{}
 	for _, group := range groups {
 		for _, f := range group {
@@ -348,7 +374,7 @@ func (s *Store) Page(query Query) (Page, error) {
 		}
 	}
 	sortFindings(matched, query.Sort, query.Descending)
-	return Page{Findings: pageOf(matched, query.Offset, query.Limit), Total: len(matched)}, nil
+	return Page{Findings: pageOf(matched, query.Offset, query.Limit), Total: len(matched)}
 }
 
 // Summary counts the findings the latest run produced by review status (the

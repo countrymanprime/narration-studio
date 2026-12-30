@@ -317,3 +317,21 @@ func TestAProjectSwitchChangesAReadsKey(t *testing.T) {
 		t.Fatal("the key tells two projects apart by the folder only, so the same folder attached again would share a read")
 	}
 }
+
+// The overview takes its chapters' readiness from the StageRecommendations computation already running, so a page that
+// asks for both assesses the book once (issue 3749).
+func TestProductionOverviewJoinsTheStageAssessmentInFlight(t *testing.T) {
+	host := productionHost(t)
+	release := holdRead(t, host, "StageRecommendations")
+	joined := host.reads.joins.Load()
+	done := make(chan error, 1)
+	go func() {
+		_, err := host.ProductionOverview()
+		done <- err
+	}()
+	waitForJoins(t, host, joined+1)
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

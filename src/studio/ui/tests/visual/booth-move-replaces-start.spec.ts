@@ -209,7 +209,7 @@ test("a failed press after a take does not bring back that take's start: Record 
   expect(await lookups(page)).toBe(before);
 });
 
-test('after a lookup that failed, a click on the phrase the reading is on chooses it again: Record looks it up (#3858)', async ({ page }) => {
+test('after a lookup that failed, a click on the phrase the reading is on chooses it again: the next Record looks it up (#3858)', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown>; __asked: number };
     w.__asked = 0;
@@ -227,9 +227,13 @@ test('after a lookup that failed, a click on the phrase the reading is on choose
   await expect(record(page)).toBeEnabled();
   await showChapterTop(page);
   await arrowDown(page, 2);
-  await page.keyboard.press('Space'); // the lookup throws: no start is chosen now
+  await page.keyboard.press('Space'); // the lookup throws: the take goes after the last audio and no start is chosen now (#5045)
   const asked = () => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
-  await expect.poll(asked).toBe(1);
+  await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+  expect(await asked()).toBe(1);
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(record(page)).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(800);
   const onPhrase = await reading(page);
   await page.locator(`[data-booth-text] [data-unit="${onPhrase}"] [data-word]`).first().click(); // choose the phrase again, as the message says

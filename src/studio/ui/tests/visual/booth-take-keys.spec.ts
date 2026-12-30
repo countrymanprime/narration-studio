@@ -5,6 +5,7 @@
 // for a thing to start.
 // What else keeps the key: a question or dialog, and Space in a text-entry control. Shift+Enter and Shift+Space are not the take: they press the focused control.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { key, pressedApart } from './helpers/pressedApart';
 import { endExits, holdExits, quiet } from './helpers/exitHold';
 import { enterHoldOver } from './helpers/enterHold';
 import { pastStartGuard } from './helpers/startGuard';
@@ -690,10 +691,8 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect(question).toBeVisible();
     await enterHoldOver(question);
     await question.getByRole('button', { name: 'Keep recording' }).focus();
-    await page.keyboard.press('Enter');
+    await pressedApart(page, key('Enter'), 200);
     await expect(question).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
     expect(await dawRecording(page)).toBe(true);
   });
@@ -735,9 +734,7 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
     await expect(question).toBeVisible();
     await pastStartGuard(page);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
-    await page.keyboard.press('Enter');
+    await pressedApart(page, key('Enter'), 200);
     await expect(question).toHaveCount(0);
     await page.waitForTimeout(700);
     const seen = await page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name).filter((n) => n.startsWith('readAloudRecord')));

@@ -423,45 +423,38 @@ for (const by of ['the mouse', 'the take key'] as const) {
   });
 }
 
-test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
+test('a lookup of the chosen start that never answers ends in one take and one note, with no "Starting from" beside it (#5045)', async ({ page }) => {
   await openWith(page, 'lookup');
   await arm(page);
   await page.locator('[data-booth-text] [data-word]').nth(40).click();
   await page.keyboard.press('Space'); // marking only marks (#3319): Record starts the take, from the mark
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
-  await expect(page.getByText(/could not be read in time/).first()).toBeVisible({ timeout: 12_000 });
-  expect(await timesSaid(page, /could not be read in time/)).toBe(1);
-  // The press's note about the start is gone with it, and the message is an error that stays until dismissed or its 20 s are up.
+  await expect(stop(page)).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByText(/after the last audio|the old takes are kept/)).toHaveCount(1);
   await expect(page.getByText(/Starting from/)).toHaveCount(0);
-  await expect(page.locator('[data-toast-region] [data-tone="error"]')).toHaveCount(1);
-  await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
-  expect(await dawRecording(page)).toBe(false);
+  await expect(page.locator('[data-toast-region] [data-tone="error"]')).toHaveCount(0);
+  expect(await dawRecording(page)).toBe(true);
 });
 
-test('a lookup refusal does not stay beside the take a later press starts', async ({ page }) => {
+test('a lookup that does not answer ends the press with a take, and no error beside it (#5045)', async ({ page }) => {
   await openWith(page, 'lookup');
   await arm(page);
   await page.locator('[data-booth-text] [data-word]').nth(40).click();
   await page.keyboard.press('Space'); // marking only marks (#3319): Record starts the take, from the mark
-  await expect(page.getByText(/could not be read in time/).first()).toBeVisible({ timeout: 12_000 });
-  await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
-  await page.keyboard.press('Space');
-  await expect(stop(page)).toBeVisible({ timeout: 8000 });
-  // "No take was started" beside a take that runs (and any Retry, which would stop it) is not true any more.
+  await expect(stop(page)).toBeVisible({ timeout: 12_000 });
   await expect(page.locator('[data-toast-region] [data-tone="error"]')).toHaveCount(0);
 });
 
-test('a voice choice that never answers ends a punch press with a sentence and starts no take', async ({ page }) => {
+test('a voice choice that never answers ends a punch press with a take after the last audio (#5045)', async ({ page }) => {
   await openWith(page, 'voiceChoice');
   await arm(page);
   await page.locator('[data-booth-text] [data-word]').nth(40).click();
   await page.keyboard.press('Space'); // marking sends nothing (#3319): Record starts the take, from the mark
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
   // The press waits PRESS_LIMITS_MS.voiceChoice (45 s): above the host's whole budget for the arm (laneCommandTimeout).
-  await expect(page.getByText(/could not be set in time, so no take was started/).first()).toBeVisible({ timeout: 52_000 });
-  expect(await timesSaid(page, /could not be set in time, so no take was started/)).toBe(1);
-  await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
-  expect(await dawRecording(page)).toBe(false);
+  await expect(stop(page)).toBeVisible({ timeout: 52_000 });
+  await expect(page.getByText(/after the last audio|the old takes are kept/)).toHaveCount(1);
+  expect(await dawRecording(page)).toBe(true);
 });
 
 // A model check that answers "not installed" after the press gave up on it opens no install question, on its own or over a take the narrator

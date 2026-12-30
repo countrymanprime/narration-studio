@@ -33,7 +33,7 @@ async function takeCalls(page: Page, address: string, during: boolean) {
   await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible({ timeout: 10_000 });
   return page.evaluate(() =>
     (window.__hostCalls ?? [])
-      .filter((call) => call.name === 'boothPunchTarget' || call.name === 'readAloudRecordStart')
+      .filter((call) => call.name === 'boothPunchTarget' || call.name.startsWith('readAloudRecordStart'))
       .map((call) => `${call.name} ${call.args}`),
   );
 }

@@ -71,11 +71,22 @@ import { usePipelineSources } from './usePipelineSources';
 import { addressPath } from '../../navigation/address';
 import { useJustChanged } from '../primitives/changeHighlight';
 
+/** How long after each failed read of the overview it is read again, before the failure is said: at about 2 s and 10 s. */
+const OVERVIEW_RETRY_MS = [2000, 8000];
+
+/** The chapters' numbers while the overview is out or could not be read: none (no hours, no rate, no running timer). */
+const NO_NUMBERS: { chapters: ProductionOverview['chapters'] } = { chapters: [] };
+
 const DANGER = { color: 'var(--danger-text)' };
 /** The plan chart's tallest card (owner report, #2251): it follows the chapter pipeline's height only up to here. */
 const CHART_MAX_HEIGHT = 'max-h-[28rem]';
 
-type Load = { status: 'loading' } | { status: 'ready'; overview: ProductionOverview } | { status: 'error'; message: string };
+/** One read the page makes, tagged with the manuscript it was made for: its answer, or why the latest one failed. */
+type Read<T> = { key: string; value?: T; failure?: string; hadTimer?: boolean };
+/** The overview's read, which also keeps the last word on the running timer: a timer that logs hours can always be stopped, whatever a later read does. */
+type OverviewRead = Read<ProductionOverview> & { running?: ProductionOverview['running'] };
+
+const hasTimerFigures = (overview: ProductionOverview) => overview.totals.hoursLogged > 0 || Boolean(overview.running);
 
 /** After a Retry that worked the keyboard is on the first control of what it is about, in the same card. */
 const focusNextUp = focusWhatCameIn({ within: 'ol' });
@@ -90,9 +101,17 @@ const masterAt = (chapterId?: string) => (chapterId ? addressPath({ page: 'maste
  * The stage timer's three figures, kept as built (SN0-Q4: the mock has no timer, PFH or effective rate, so they stay). Drawn only once
  * time is logged or a timer runs, so the page is the mock's until then.
  */
-function TimerFigures({ overview }: { overview: ProductionOverview }) {
+function TimerFigures({ read: { value: overview, hadTimer } }: { read: Read<ProductionOverview> }) {
+  // A later read of the hours failed: the strip was drawn, so it stays, without the old figures.
+  if (!overview && hadTimer)
+    return (
+      <StatStrip
+        label="Stage timer figures"
+        items={['Work time logged', 'Hours per finished hour', 'Effective rate'].map((label) => ({ key: label, label, value: '—', hint: 'Not read' }))}
+      />
+    );
+  if (!overview || !hasTimerFigures(overview)) return null;
   const totals: ProductionTotals = overview.totals;
-  if (totals.hoursLogged <= 0 && !overview.running) return null;
   const rateHint =
     totals.effectiveRate !== null
       ? `${formatRate(totals.contractedAmount)} contracted ÷ hours logged`
@@ -164,29 +183,74 @@ export function ProductionPage({
   const found = Boolean(data.manuscript);
   const manuscriptKey = data.manuscript ? `${data.manuscript.id}:${data.manuscript.importedAt}` : 'no-manuscript';
   const manuscriptImport = useManuscriptImport({ data, go, notify, refreshBootstrap });
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  // The overview and the plan are read apart (issue 3749): the page draws on the chapter list and the plan, and the overview, which only the timer's
+  // figures come from, joins when it answers. A later read's answer is never replaced by an older one.
+  const [overviewRead, setOverviewRead] = useState<OverviewRead>({ key: manuscriptKey });
+  const [planRead, setPlanRead] = useState<Read<ProductionPlan>>({ key: manuscriptKey });
   // Retry on a list that could not be read: the old failure stays in the store until a read succeeds, so the page shows its skeleton while this read runs.
   const [retryingList, setRetryingList] = useState(false);
-  const [plan, setPlan] = useState<ProductionPlan>();
+  const overviewValue = overviewRead.key === manuscriptKey ? overviewRead.value : undefined;
+  const overviewFailure = overviewRead.key === manuscriptKey ? overviewRead.failure : undefined;
+  const running = overviewRead.key === manuscriptKey ? overviewRead.running : undefined;
+  const plan = planRead.key === manuscriptKey ? planRead.value : undefined;
+  const planFailure = planRead.key === manuscriptKey ? planRead.failure : undefined;
   const rateBasis = useRateBasis(plan?.rateBasis);
   const caps = useDawStatus().caps ?? undefined;
   const today = useMemo(() => new Date(), []);
 
-  const read = useCallback(async () => {
-    // With no manuscript the page is the import: there is nothing to read.
+  const overviewAsk = useRef(0);
+  const overviewRetry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A failed overview is read again by itself, after each of `retries`, before anything is said (#5046). A newer read ends the chain.
+  const readOverview = useCallback(
+    async function attempt(retries: readonly number[] = OVERVIEW_RETRY_MS): Promise<void> {
+      // With no manuscript the page is the import: there is nothing to read.
+      if (!found) return;
+      clearTimeout(overviewRetry.current);
+      const ask = ++overviewAsk.current;
+      try {
+        const value = await production.productionOverview();
+        if (ask === overviewAsk.current) setOverviewRead({ key: manuscriptKey, value, hadTimer: hasTimerFigures(value), running: value.running });
+      } catch (error) {
+        if (ask !== overviewAsk.current) return;
+        const [wait, ...rest] = retries;
+        if (wait !== undefined) overviewRetry.current = setTimeout(() => void attempt(rest), wait);
+        // The old figures go with the first failure; the failure is said when no try is left.
+        setOverviewRead((last) => ({
+          key: manuscriptKey,
+          failure: wait === undefined ? apiErrorMessage(error) : undefined,
+          hadTimer: last.hadTimer,
+          running: last.key === manuscriptKey ? last.running : undefined,
+        }));
+      }
+    },
+    [found, manuscriptKey, production],
+  );
+  const planAsk = useRef(0);
+  const readPlan = useCallback(async () => {
     if (!found) return;
+    const ask = ++planAsk.current;
     try {
-      const [overview, nextPlan] = await Promise.all([production.productionOverview(), production.productionPlan()]);
-      setLoad({ status: 'ready', overview });
-      setPlan(nextPlan);
+      const value = await production.productionPlan();
+      if (ask === planAsk.current) setPlanRead({ key: manuscriptKey, value });
     } catch (error) {
-      setLoad({ status: 'error', message: apiErrorMessage(error) });
+      // A plan already drawn stays: the failure is said beside it.
+      if (ask === planAsk.current)
+        setPlanRead((last) => ({ key: manuscriptKey, value: last.key === manuscriptKey ? last.value : undefined, failure: apiErrorMessage(error) }));
     }
-  }, [found, production]);
+  }, [found, manuscriptKey, production]);
+  const read = useCallback(async () => {
+    await Promise.all([readOverview(), readPlan()]);
+  }, [readOverview, readPlan]);
 
   useEffect(() => {
+    const asked = overviewAsk;
     void read();
-  }, [manuscriptKey, read]);
+    return () => {
+      // A read still out answers nobody and sets no further try.
+      asked.current++;
+      clearTimeout(overviewRetry.current);
+    };
+  }, [read]);
 
   // The DAW is the app's one session (`useDawStatus`) and its one connection mark (`useDawConnection`): this page keeps no copy of the capability report.
   const connection = useDawConnection({
@@ -226,13 +290,18 @@ export function ProductionPage({
   // The chapters are the shared list (the store's slot), with the host's per-chapter numbers from the overview: one list of chapters on every page.
   const shared = useChapters(found);
   const composed = useMemo(
-    () => (load.status === 'ready' && shared.chapters ? composeOverview(load.overview, shared.chapters) : undefined),
-    [load, shared.chapters],
+    () => (plan && shared.chapters ? composeOverview(overviewValue ?? NO_NUMBERS, shared.chapters) : undefined),
+    [plan, overviewValue, shared.chapters],
   );
   const wph = effectiveWph(rateBasis, paceChapters(composed?.chapters ?? []), chapterLengthsOf(shared.chapters));
   const pipelineSources = usePipelineSources(found, manuscriptKey);
   const lengthLimit = useFileLengthLimit();
-  const timer = useStageTimer(production, read);
+  // The start's and the stop's own answers say whether a timer runs, before and whether or not the next overview read does.
+  const sayRunning = useCallback(
+    (session: ProductionOverview['running']) => setOverviewRead((last) => ({ ...last, key: manuscriptKey, running: session })),
+    [manuscriptKey],
+  );
+  const timer = useStageTimer(production, read, sayRunning);
 
   const overview = found ? composed : undefined;
   const narrated = useMemo(() => (overview ? overview.chapters.filter(isNarrationChapter) : []), [overview]);
@@ -371,6 +440,7 @@ export function ProductionPage({
   const syncRows = sync?.chapters;
   const { proof: proofSource, master: masterSource, prep: prepSource } = pipelineSources;
   const { proof: proofUnread, master: masterUnread, prep: prepUnread } = pipelineSources.unread;
+  const { proof: proofReading, master: masterSourceReading, prep: prepReading } = pipelineSources.reading;
   const rows = useMemo(() => {
     // Open lines per chapter from the Pickups list, so a chapter's Pickups cell and the tile above add up. Nothing is claimed until the list is read.
     let pickupsByChapter: Record<string, number> | undefined;
@@ -385,6 +455,7 @@ export function ProductionPage({
       proof: proofSource,
       master: masterSource,
       unread: { proof: proofUnread, master: masterUnread, prep: prepUnread, pickups: pickupsUnread },
+      reading: { proof: proofReading, master: masterSourceReading, prep: prepReading, pickups: !openLines && !pickupsUnread },
       wph,
       lengthLimit,
       layout,
@@ -418,14 +489,30 @@ export function ProductionPage({
     masterUnread,
     prepUnread,
     pickupsUnread,
+    proofReading,
+    masterSourceReading,
+    prepReading,
     wph,
     layout,
     lengthLimit,
   ]);
 
+  const listFailure = found && !retryingList && shared.error ? apiErrorMessage(shared.error) : undefined;
+  const readListAgain = () => (store?.load('chapters') ?? Promise.resolve()).then(() => undefined);
+  // What could not be read while the page stays drawn, each said once with its Retry (issue 3749).
+  // A press answers at once: it does not wait out the automatic tries.
+  const overviewAgain = useBusyUntilAnswered(() => readOverview([]));
+  useErrorToast(overviewFailure && composed ? `The stage timer and hours could not be read: ${overviewFailure}` : '', overviewAgain.run);
+  const planAgain = useBusyUntilAnswered(readPlan);
+  useErrorToast(planFailure && composed ? `The plan could not be read: ${planFailure}` : '', planAgain.run);
+  const listAgain = useBusyUntilAnswered(readListAgain);
+  // Not beside the credits' message, which is this same failure when the credits' Retry read the list.
+  useErrorToast(listFailure && composed && !creditsFailure && !creditsAgain.busy ? `The chapters could not be read: ${listFailure}` : '', listAgain.run);
+
   // The pickups are read by the Retry in Next up too, the same run; here only while a Pickups cell misses them.
   const pickupCells = pickupsUnread && narrated.some((c) => stageDone(c.status, 'rec'));
   const boardAgain = [
+    (overviewFailure || overviewAgain.busy) && overviewAgain,
     tools.linksFailed && tools.linksRetry,
     (creditsFailure || creditsAgain.busy) && creditsAgain,
     pickupCells && pickupsAgain,
@@ -435,6 +522,7 @@ export function ProductionPage({
   const record = canRecord(caps);
   const narrationIds = new Set(narrated.map((c) => c.id));
   const counts = checkCounts(sync?.chapters ?? [], narrationIds);
+  const masterReading = pipelineSources.reading.master;
   const toCheck = [...counts.stale, ...counts.never];
 
   const recordingChapter = narrated.find((c) => c.status === 'recording');
@@ -445,11 +533,11 @@ export function ProductionPage({
     found,
     rows: pipelineRows,
     ready: Boolean(overview),
-    check: { chapterIds: toCheck, unavailable: checkGate, open: (ids) => openCheckRecordings(ids) },
+    check: { reading: !sync, chapterIds: toCheck, unavailable: checkGate, open: (ids) => openCheckRecordings(ids) },
     stages: { reading: stages.state.phase === 'loading', refresh: () => void refreshStages() },
     report: () => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) }),
     session: { run: () => goToBooth(recordingChapter?.id), disabledReason: record.ok ? undefined : record.reason },
-    timer: { running: Boolean(overview?.running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
+    timer: { running: Boolean(running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
     importing: { open: manuscriptImport.open, busy: manuscriptImport.busy },
   });
 
@@ -475,19 +563,21 @@ export function ProductionPage({
       : measured.answers.pickupSessionSeconds
     : { ok: false as const, reason: 'Reading the pickup sessions…' };
 
-  // A chapter list that cannot be read is the page's error like any other page's, with the shared list read again by Retry.
-  const failure =
-    load.status === 'error' ? load.message : found && !retryingList && shared.error && !shared.chapters ? apiErrorMessage(shared.error) : undefined;
-  const loading = load.status === 'loading' || retryingList || (found && load.status === 'ready' && !composed && !failure);
+  // Before the page is drawn a chapter list or a plan that cannot be read is its error like any other page's. Once drawn, the page is kept
+  // and the failure is said over it.
+  const failure = composed ? undefined : (planFailure ?? (shared.chapters ? undefined : listFailure));
+  const loading = retryingList || (found && !composed && !failure);
   if (failure !== undefined)
     return (
       <LoadError
         title="Production"
         message={failure}
         retry={() => {
-          setLoad({ status: 'loading' });
+          setPlanRead({ key: manuscriptKey });
           setRetryingList(true);
-          void (store?.load('chapters') ?? Promise.resolve()).catch(() => undefined).finally(() => setRetryingList(false));
+          void readListAgain()
+            .catch(() => undefined)
+            .finally(() => setRetryingList(false));
           void read();
         }}
       />
@@ -504,8 +594,8 @@ export function ProductionPage({
         today={today}
         due={due}
         record={record}
-        timerRunning={Boolean(overview?.running)}
-        timer={overview ? runningTimerOf(overview) : null}
+        timerRunning={Boolean(running)}
+        timer={overview && running ? runningTimerOf({ running, chapters: overview.chapters }) : null}
         stopping={timer.stopping}
         onStopTimer={() => void timer.stop(nameOf)}
         onStartSession={() => goToBooth(recordingChapter?.id)}
@@ -520,7 +610,7 @@ export function ProductionPage({
           {timer.problem}
         </p>
       )}
-      {timer.notice && !overview?.running && (
+      {timer.notice && !running && (
         <p role="status" className="text-sm">
           {timer.notice}
         </p>
@@ -534,18 +624,17 @@ export function ProductionPage({
             due={due}
             openPickups={openLines ? openPickups : pickupsUnread ? 'unread' : 'reading'}
             pickupMinutes={pickupMinutes}
-            delivery={masterUnread ? 'unread' : deliveryCounts([...narrationIds], pipelineSources.master)}
+            delivery={masterUnread ? 'unread' : masterReading ? 'reading' : deliveryCounts([...narrationIds], pipelineSources.master)}
             onGo={(target) => onGo(target)}
             targetInfo={<TargetInfoButton />}
           />
-          <TimerFigures overview={overview} />
           {/* One column under 640 px; from there to 1280 the stage card spans two columns and This week and Recording check share the row
               under it (two short lists drawn the full width put 700 px between a label and its figure); above 1280 three columns, the last
               as wide as the Next up column below it, so the right-hand cards of both rows share their edges (alignment audit XPR2-5). */}
           <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-4 min-[640px]:grid-cols-2 min-[1281px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_22.5rem] min-[640px]:max-[1281px]:[&>:first-child]:col-span-2">
             <StageBar segments={stageSegments(narrated, wph, pipelineSources.master)} wph={wph} />
-            <WeekCard figures={weekFigures(log, today, start, due, book.finishedHours)} />
-            <CheckCountsCard counts={counts} nameOf={nameOf} />
+            <WeekCard figures={weekFigures(log, today, start, due, book.finishedHours)} reading={!measured.answers} />
+            <CheckCountsCard counts={counts} nameOf={nameOf} reading={!sync} />
           </div>
           {/* Both columns run to the same foot: the chart card takes what the right column has left. At 1280 and below the Next up and
               chart pair comes first, under the figures, so what to do next is not 2000 px down the page (alignment audit R4TA-3). */}
@@ -602,6 +691,7 @@ export function ProductionPage({
                 <NextUp
                   pickupsUnread={pickupsUnread}
                   deliveryUnread={masterUnread}
+                  reading={(!pickupsRead && !pickupsUnread) || masterReading}
                   inputs={{
                     recording: recordingChapter
                       ? {
@@ -622,7 +712,13 @@ export function ProductionPage({
                     wph,
                   }}
                   onGo={(target, chapterId) => onGo(target, chapterId)}
-                  timer={{ running: Boolean(overview.running), starting: timer.starting, onStart: (id, stage) => void timer.start(id, stage) }}
+                  timer={{
+                    running: Boolean(running),
+                    // Whether a timer already runs comes with the overview: none is started before that is known.
+                    unavailable: overviewValue ? undefined : overviewFailure ? 'The timer could not be read.' : 'Reading the timer…',
+                    starting: timer.starting,
+                    onStart: (id, stage) => void timer.start(id, stage),
+                  }}
                 />
               </Panel>
               {/* A grid cell that takes what the column has left, so the chart card (`fill`) ends with the pipeline beside it, up to a
@@ -641,6 +737,8 @@ export function ProductionPage({
               </div>
             </div>
           </div>
+          {/* At the foot: it arrives with the overview, after the page is drawn, and must move nothing. */}
+          {overviewRead.key === manuscriptKey && <TimerFigures read={overviewRead} />}
         </>
       )}
     </div>

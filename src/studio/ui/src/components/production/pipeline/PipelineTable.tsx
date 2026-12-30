@@ -1,3 +1,4 @@
+import { Skeleton } from '../../primitives/Skeleton';
 import { useEffect, useState } from 'react';
 import type { StageChapterRecommendation } from '../../../types';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
@@ -17,6 +18,7 @@ import {
   nameTip,
   COLUMN_LABEL,
   UNDER_WAY,
+  READING,
   type CellKind,
   type GoTarget,
   type PipelineCell,
@@ -62,7 +64,10 @@ const underWayMark = (
     className="inline-block size-2.5 rounded-full border border-current [background:linear-gradient(90deg,currentColor_50%,transparent_50%)]"
   />
 );
-const textOf = (cell: PipelineCell) => (cell.text === UNDER_WAY ? underWayMark : cell.text);
+const textOf = (cell: PipelineCell) => {
+  if (cell.state === READING) return <Skeleton className="h-3! w-5" />;
+  return cell.text === UNDER_WAY ? underWayMark : cell.text;
+};
 
 function StageCell({
   row,
