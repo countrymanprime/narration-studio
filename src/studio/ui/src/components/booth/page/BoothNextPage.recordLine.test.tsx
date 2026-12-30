@@ -50,12 +50,17 @@ async function booth({ setup = 'reaper', recorded = true, punch = async () => FO
   const line = () => document.getElementById('brec-place')?.textContent ?? null;
   const record = () => screen.getByRole('button', { name: /^Record$/ });
   const said = () => overlay.getSnapshot().toasts.map((item) => item.text);
+  const inFront = () =>
+    overlay
+      .getSnapshot()
+      .toasts.filter((item) => item.answer)
+      .map((item) => item.text);
   const click = async (word: number) => {
     skipStartGuard();
     await act(async () => void fireEvent.click(document.querySelector(`[data-booth-text] [data-paragraph]:not([data-heading]) [data-word="${word}"]`)!));
     await tick(LOOKUP_SETTLE_MS + 50);
   };
-  return { boothPunchTarget, recordStart, journal, click, press, tick, line, record, said };
+  return { boothPunchTarget, recordStart, journal, click, press, tick, line, record, said, inFront };
 }
 
 describe('the line beside Record (#5061)', () => {
@@ -117,6 +122,8 @@ describe('the line beside Record (#5061)', () => {
     expect(page.recordStart).not.toHaveBeenCalled();
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledWith('c1', 'end'), { timeout: LOOKUP_MS * 2 });
     expect(page.said()).toEqual(['Recording a new take of ¶ 1, after the last audio.']);
+    // It stands in front of what the last take left, "Take saved" and its Undo included.
+    expect(page.inFront()).toEqual(page.said());
   });
 
   it('asks again when the window comes back, since the DAW’s items may have moved', async () => {

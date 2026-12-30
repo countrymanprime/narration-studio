@@ -839,7 +839,9 @@ export function useBoothPage(options: BoothPageOptions) {
       if (trackGuid && names?.askedGuid && trackGuid.toLowerCase() === names.askedGuid.toLowerCase()) return;
       const name = (text: string | undefined) => (text ? isolatedIfRtl(shortName(text, 18)) : undefined);
       const kept = (trackGuid ? names?.nameOf(trackGuid) : undefined) ?? names?.kept;
-      overlay.toast(voiceUnsetSentence(name(names?.asked), name(kept)), { tone: 'error', topic: VOICE_UNSET_TOPIC });
+      // In front too, unless a note about where the take goes already is: one answer takes another's place, and both are to be read.
+      const answer = !overlay.getSnapshot().toasts.some((toast) => toast.topic === PRESS_NOTE_TOPIC);
+      overlay.toast(voiceUnsetSentence(name(names?.asked), name(kept)), { tone: 'error', topic: VOICE_UNSET_TOPIC, answer });
     };
   };
 
@@ -1308,7 +1310,8 @@ export function useBoothPage(options: BoothPageOptions) {
         moveTo({ cur: phrase, wcur: keep });
       },
       logPunch: (punch) => setPunches((list) => [...list, punch]),
-      notify,
+      // What is said of the take that is starting stands in front of what the last take left, its "Take saved" and Undo included.
+      notify: (sentence, topic) => void overlay.toast(sentence, topic ? { topic, answer: topic === PRESS_NOTE_TOPIC } : undefined),
       refuse: pressRefusal,
       dropRefusal: () => overlay.dismissTopic(PRESS_TOPIC),
     },

@@ -215,9 +215,10 @@ export function BoothFooter({
         <div className="order-3 ml-auto flex-none">
           <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
         </div>
-        {/* What Record will do, in the room the reason takes; part of Record's description, so it is not announced on every move of the start. */}
+        {/* What Record will do, in the room the reason takes; part of Record's description, so it is not announced on every move of the start.
+            One line, cut where the room ends, so Record never moves. */}
         {place && !why ? (
-          <span id="brec-place" data-record-place="" className="order-2 min-w-0 flex-1 basis-0 text-sm text-[var(--text)]">
+          <span id="brec-place" data-record-place="" className="order-2 min-w-0 flex-1 basis-0 truncate text-sm text-[var(--text)]">
             {place}
           </span>
         ) : null}
