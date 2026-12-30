@@ -43,6 +43,8 @@ export const TAKE_TOPIC = 'daw-take';
 /** How often the Booth asks again while Record is ready and idle with no revision of the DAW's track list to follow (an older script, a DAW that does
  * not answer): another project can be opened in the DAW with no event to say so. */
 export const READY_POLL_MS = 15_000;
+/** How long after a take ends the DAW's state is read once more: past a DAW heartbeat (1.5 s), so the read is of a beat made since. */
+export const AFTER_STOP_READ_MS = 2000;
 /** The same, while the shared track state follows the DAW's track-list revision: another project, a track added or removed and a take started in the DAW each
  * arrive as an event (`daw_tracks_changed`, the transport), so the timer is the backstop for what has none (a track armed or disarmed in the DAW). */
 export const READY_FOLLOWING_POLL_MS = 60_000;
@@ -1064,6 +1066,19 @@ export function useRecordControl({
     if (capabilities?.reachable === false) setProjectHeard(false);
     else if (!projectHeard) setProjectAsk((n) => n + 1);
   }, [capabilities?.reachable, projectHeard]);
+
+  // A take started in the DAW right after a stop may never be pushed: between two of its beats the DAW went from recording to recording (#5029).
+  const ran = useRef(false);
+  useEffect(() => {
+    if (recording) {
+      ran.current = true;
+      return;
+    }
+    if (!ran.current) return;
+    ran.current = false;
+    const timer = window.setTimeout(() => setProjectAsk((n) => n + 1), AFTER_STOP_READ_MS);
+    return () => window.clearTimeout(timer);
+  }, [recording]);
 
   // Read with every capability read too (focus, Check again, the timer), so what the DAW last saved is never older than the window's last focus.
   useEffect(() => {

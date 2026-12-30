@@ -15,7 +15,7 @@ import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
 import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { useBoothLeaveGuard } from '../leave/useBoothLeaveGuard';
-import { forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
+import { AFTER_STOP_READ_MS, forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
 import { PRESS_LIMITS_MS } from './pressLimits';
 import { createHeldToast } from '../useHeldToast';
 
@@ -160,6 +160,32 @@ async function open(init: Partial<World> = {}, chapterId = 'c1') {
   const sendCaps = (picture: DawCapabilities) => act(() => capabilityListeners.forEach((listener) => listener(picture)));
   return { world, hook, notify, onStarted, recordStop, recordStart, dawTake, quiet, reads, overlay, wrapper, api, renders, sendTransport, sendCaps };
 }
+
+describe('a take the DAW starts right after the app stopped one (#5029)', () => {
+  it('is followed though the DAW pushed nothing about it: it is read once more, a beat after the stop', async () => {
+    const t = await open();
+    t.recordStart.mockImplementation(async () => {
+      t.world.recording = true;
+      return { ok: true, changed: true, undoSteps: 0, message: 'started' };
+    });
+    t.recordStop.mockImplementation(async () => {
+      t.world.recording = false;
+      return { ok: true, changed: true, undoSteps: 0, message: 'stopped' };
+    });
+    await act(async () => void (await t.hook.result.current.toggle()));
+    await settle();
+    skipStartGuard();
+    await act(async () => void (await t.hook.result.current.toggle()));
+    await settle();
+    expect(t.hook.result.current.recording).toBe(false);
+    // Record in the DAW inside the same heartbeat: no edge for any push to carry.
+    t.world.recording = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(AFTER_STOP_READ_MS + 100)));
+    await settle();
+    expect(t.hook.result.current.recording).toBe(true);
+    expect(t.hook.result.current.startedByApp).toBe(false);
+  });
+});
 
 describe('a take started in the DAW (#3666)', () => {
   it("is the Booth's running take when the right project is open and the chapter's lane is the one armed, and the DAW is not touched", async () => {
