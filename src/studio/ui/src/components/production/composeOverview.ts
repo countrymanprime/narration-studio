@@ -31,7 +31,10 @@ export type ProductionBoard = Omit<ProductionOverview, 'chapters'> & { chapters:
  * logged, PFH, readiness). A chapter the list has and the overview has not is a row with no numbers (0 hours, no PFH, no readiness); a chapter the overview has
  * and the list has not is not drawn (the list is the book).
  */
-export function composeOverview(overview: ProductionOverview, shared: readonly ManuscriptChapter[]): ProductionBoard {
+export function composeOverview<T extends { chapters: readonly ProductionChapterNumbers[] }>(
+  overview: T,
+  shared: readonly ManuscriptChapter[],
+): Omit<T, 'chapters'> & { chapters: ProductionChapter[] } {
   const numbers = new Map<string, ProductionChapterNumbers>(overview.chapters.map((chapter) => [chapter.id, chapter]));
   const chapters: ProductionChapter[] = shared.map((chapter) => {
     const own = numbers.get(chapter.id);

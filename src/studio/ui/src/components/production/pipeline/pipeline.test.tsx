@@ -237,7 +237,8 @@ describe('NextUp', () => {
     const open = screen.getByRole('button', { name: 'Open Booth' }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
     // Why recording is off is the header's sentence under Start session, said once on the page (alignment audit XPR2-9).
-    expect(open.nextElementSibling).toBe(screen.getByRole('button', { name: /^Start timer on/ }));
+    // Start timer sits in its reason's wrapper (off while the timer is read), still directly beside Open Booth.
+    expect(open.nextElementSibling?.contains(screen.getByRole('button', { name: /^Start timer on/ }))).toBe(true);
     await userEvent.click(open);
     expect(onGo).toHaveBeenCalledWith('booth', 'c4');
   });
@@ -274,7 +275,7 @@ describe('useStageTimer', () => {
       productionStopTimer: vi.fn(),
     } satisfies Pick<NarrationApi, 'productionStartTimer' | 'productionStopTimer'>;
     const onChange = vi.fn();
-    const { result } = renderHook(() => useStageTimer(api as never, onChange));
+    const { result } = renderHook(() => useStageTimer(api as never, onChange, vi.fn()));
     await act(() => result.current.start('c4', 'recording'));
     expect(api.productionStartTimer).toHaveBeenCalledWith('c4', 'recording');
     expect(result.current.problem).toBe('Another timer is running.');
@@ -283,8 +284,10 @@ describe('useStageTimer', () => {
 
   it('calls productionStopTimer and says what was logged', async () => {
     const api = { productionStartTimer: vi.fn(), productionStopTimer: vi.fn().mockResolvedValue({ stopped: true, session }) };
-    const { result } = renderHook(() => useStageTimer(api as never, vi.fn()));
+    const onRunning = vi.fn();
+    const { result } = renderHook(() => useStageTimer(api as never, vi.fn(), onRunning));
     await act(() => result.current.stop(() => 'Chapter 4'));
+    expect(onRunning).toHaveBeenCalledWith(null);
     expect(result.current.notice).toBe('Timer stopped: the session on Chapter 4 is logged.');
   });
 });

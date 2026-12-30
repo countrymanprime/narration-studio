@@ -167,15 +167,25 @@ export const productionDrivers: Record<string, Driver> = {
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await expect(cell).toBeFocused();
   },
-  // The overview never answers, so `openProduction` (which waits for the pipeline table) is not used.
+  // The plan never answers, so `openProduction` (which waits for the pipeline table) is not used.
   loading: async (page) => {
-    await page.goto('/?mockHold=overview');
+    await page.goto('/?mockPlan=loading');
     await settlePage(page);
     await page.getByRole('group', { name: 'Loading the production overview' }).waitFor();
     await expect(page.getByText(/\d+ chapters/)).toHaveCount(0);
   },
-  'load-error': async (page) => {
+  // The overview alone failing keeps the page (issue 3749): its message, and Start timer off.
+  'overview-failed': async (page) => {
     await page.goto('/?mockInvalidPayload=production');
+    await settlePage(page);
+    await page
+      .getByText(/The stage timer and hours could not be read/)
+      .first()
+      .waitFor();
+    await expect(page.getByRole('button', { name: /^Start timer on/ })).toHaveAttribute('aria-disabled', 'true');
+  },
+  'load-error': async (page) => {
+    await page.goto('/?mockPlan=fails');
     await settlePage(page);
     await page.getByText('This page could not be loaded').waitFor();
     await page.getByRole('button', { name: 'Retry' }).waitFor();

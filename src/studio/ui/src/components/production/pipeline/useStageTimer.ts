@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { NarrationApi } from '../../../types';
+import type { ProductionSession } from '../../../api/contracts/production';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 
 type TimerApi = Pick<NarrationApi, 'productionStartTimer' | 'productionStopTimer'>;
@@ -10,7 +11,7 @@ type TimerApi = Pick<NarrationApi, 'productionStartTimer' | 'productionStopTimer
  * so in the host's words; the host stops the other first and never switches silently. `onChange` runs after each write, so the page reads
  * the overview again and the page's timer chip keeps its feed.
  */
-export function useStageTimer(api: TimerApi, onChange: () => void | Promise<void>) {
+export function useStageTimer(api: TimerApi, onChange: () => void | Promise<void>, onRunning: (session: ProductionSession | null) => void) {
   const [starting, setStarting] = useState<string>();
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -24,6 +25,7 @@ export function useStageTimer(api: TimerApi, onChange: () => void | Promise<void
       try {
         const answer = await api.productionStartTimer(chapterId, stage);
         if (answer.status === 'refused') setProblem(answer.message);
+        else onRunning(answer.session);
         await onChange();
       } catch (error) {
         setProblem(apiErrorMessage(error));
@@ -31,7 +33,7 @@ export function useStageTimer(api: TimerApi, onChange: () => void | Promise<void
         setStarting(undefined);
       }
     },
-    [api, onChange],
+    [api, onChange, onRunning],
   );
 
   const stop = useCallback(
@@ -40,6 +42,7 @@ export function useStageTimer(api: TimerApi, onChange: () => void | Promise<void
       setProblem(undefined);
       try {
         const answer = await api.productionStopTimer();
+        onRunning(null);
         if (answer.stopped) setNotice(`Timer stopped: the session on ${nameOf(answer.session.chapterId)} is logged.`);
         await onChange();
       } catch (error) {
@@ -48,7 +51,7 @@ export function useStageTimer(api: TimerApi, onChange: () => void | Promise<void
         setStopping(false);
       }
     },
-    [api, onChange],
+    [api, onChange, onRunning],
   );
 
   return { starting, stopping, problem, notice, start, stop };

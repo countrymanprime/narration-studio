@@ -149,8 +149,6 @@ for (const { name, path } of [
 const KNOWN_DAW: Partial<Record<string, string>> = {
   // The off-reason line under Start session ("REAPER is not answering…") wraps the page header, so everything below it moves (qa-breaker B3).
   'Production at 390': 'the Start session off-reason line wraps the page header and moves the page 45 px',
-  'Production at minimum': 'at 960x640 the off-reason line under Start session wraps the page header and moves the page 77.5 px (also at 1024x640)',
-  'Production at short': 'at 1024x400 the off-reason line under Start session wraps the page header and moves the page 77.5 px, as at 960x640',
 };
 
 const WINDOWS = [

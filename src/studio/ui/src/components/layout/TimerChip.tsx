@@ -11,7 +11,7 @@ import { clock } from '../../clock';
 export type RunningTimer = { startedAt: string; chapterTitle: string; stage: ChapterStatus };
 
 /** The running timer on the Production board (the overview composed with the shared chapter list, which names the chapter), or null when none runs. */
-export function runningTimerOf(overview: ProductionBoard): RunningTimer | null {
+export function runningTimerOf(overview: Pick<ProductionBoard, 'running' | 'chapters'>): RunningTimer | null {
   const { running } = overview;
   if (!running) return null;
   const chapter = overview.chapters.find((candidate) => candidate.id === running.chapterId);

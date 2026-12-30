@@ -72,7 +72,7 @@ export type KpiInputs = {
   /** Minutes in the booth to redo the pickups. */
   pickupMinutes: Measured<number>;
   /** The chapters' delivery checks, or that they could not be read. */
-  delivery: Measured<DeliveryCounts> | 'unread';
+  delivery: Measured<DeliveryCounts> | 'reading' | 'unread';
 };
 
 // The tile tones the due date can take, each the tone of its registry status (schedule/progress.ts `TONE_STATUS`).
@@ -153,28 +153,30 @@ export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, deli
       tip: openPickups === 'unread' ? 'The pickup list could not be read' : 'Time in the booth',
       tone: 'neutral',
     },
-    delivery === 'unread'
-      ? {
-          key: 'delivery',
-          target: 'master',
-          label: 'Delivery check',
-          value: '—',
-          hint: 'Not read',
-          tip: 'The delivery check could not be read',
-          tone: 'neutral',
-        }
-      : delivery.ok
+    delivery === 'reading'
+      ? { key: 'delivery', target: 'master', label: 'Delivery check', value: '—', hint: 'Reading…', tip: 'Reading the delivery check', tone: 'neutral' }
+      : delivery === 'unread'
         ? {
             key: 'delivery',
             target: 'master',
             label: 'Delivery check',
-            value: String(delivery.value.pass),
-            unit: `/ ${delivery.value.total}`,
-            hint: `${delivery.value.fail} fail · ${delivery.value.total - delivery.value.pass - delivery.value.fail} unchecked`,
-            tip: 'Chapters that pass ACX, fail, or have not been checked',
+            value: '—',
+            hint: 'Not read',
+            tip: 'The delivery check could not be read',
             tone: 'neutral',
           }
-        : { key: 'delivery', target: 'master', label: 'Delivery check', value: '—', hint: NOT_MEASURED, tip: delivery.reason, tone: 'neutral' },
+        : delivery.ok
+          ? {
+              key: 'delivery',
+              target: 'master',
+              label: 'Delivery check',
+              value: String(delivery.value.pass),
+              unit: `/ ${delivery.value.total}`,
+              hint: `${delivery.value.fail} fail · ${delivery.value.total - delivery.value.pass - delivery.value.fail} unchecked`,
+              tip: 'Chapters that pass ACX, fail, or have not been checked',
+              tone: 'neutral',
+            }
+          : { key: 'delivery', target: 'master', label: 'Delivery check', value: '—', hint: NOT_MEASURED, tip: delivery.reason, tone: 'neutral' },
     dueTile,
   ];
 }

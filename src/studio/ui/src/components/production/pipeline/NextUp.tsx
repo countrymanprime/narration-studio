@@ -20,9 +20,11 @@ type Props = {
   pickupsUnread?: boolean;
   /** The same for the delivery check, whose first failing chapter is an item. */
   deliveryUnread?: boolean;
+  /** A list an item comes from is not answered yet, so an empty card does not mean nothing is left to do. */
+  reading?: boolean;
   onGo: (target: GoTarget, chapterId?: string) => void;
   /** The stage timer. A timer is started from the item of the chapter being recorded and hidden while one runs. */
-  timer: { running: boolean; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
+  timer: { running: boolean; unavailable?: string; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
 };
 
 /** The Pickup session row spells chapters out only while they are at most this many and read in one line (this many characters); past either it says a count that opens the list. */
@@ -105,7 +107,7 @@ function Item({ icon, status, title, sub, children }: { icon: string; status: ke
   );
 }
 
-function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread' | 'deliveryUnread'> & { item: NextItem }) {
+function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread' | 'deliveryUnread' | 'reading'> & { item: NextItem }) {
   switch (item.kind) {
     case 'rec': {
       // "about" belongs before a figure, not before "<": under a minute reads "<0h 01m of finished audio left".
@@ -138,6 +140,7 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread' 
               size="sm"
               aria-label={`Start timer on ${item.name}`}
               pending={timer.starting === item.chapterId}
+              disabledReason={timer.unavailable ?? ''}
               disabled={timer.starting !== undefined && timer.starting !== item.chapterId}
               onClick={() => timer.onStart(item.chapterId, item.chapterStage)}
             >
@@ -172,7 +175,7 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread' 
 }
 
 /** What to do next, ranked by risk to the due date (the mock's NextUp). */
-export function NextUp({ inputs, pickupsUnread = false, deliveryUnread = false, onGo, timer }: Props) {
+export function NextUp({ inputs, pickupsUnread = false, deliveryUnread = false, reading = false, onGo, timer }: Props) {
   const unread = [pickupsUnread && 'pickups', deliveryUnread && 'delivery check'].filter(Boolean).join(' and the ');
   const items = rankNextUp(inputs);
   // With Next up empty, focus kept here lands on the wrapper, which shows the global ring (#4309).
@@ -184,7 +187,7 @@ export function NextUp({ inputs, pickupsUnread = false, deliveryUnread = false, 
     <div ref={card} tabIndex={-1} className="min-h-15">
       {items.length === 0 ? (
         <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">
-          {unread ? `The ${unread} could not be read.` : 'Nothing needs you right now.'}
+          {reading ? 'Reading what is next…' : unread ? `The ${unread} could not be read.` : 'Nothing needs you right now.'}
         </p>
       ) : (
         <ol aria-label="Next up">

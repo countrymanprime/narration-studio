@@ -54,6 +54,8 @@ export function usePipelineSources(
 ): Pick<PipelineSources, 'proof' | 'master' | 'prep'> & {
   failing: NextUpInputs['failing'];
   unread: NonNullable<PipelineSources['unread']>;
+  /** The sources asked for and not answered yet: their cells say "Reading…", not "Not measured yet". */
+  reading: Readonly<Record<'proof' | 'prep' | 'master', boolean>>;
   /** The Retry of what is unread, undefined while nothing is: busy while every one of those reads is out. */
   again?: { busy: boolean; run: () => void };
 } {
@@ -143,6 +145,11 @@ export function usePipelineSources(
     prep,
     failing,
     unread: { proof: proofAgain.unread, master: measuredAgain.unread, prep: prepAgain.unread },
+    reading: {
+      proof: proof === undefined && !proofAgain.unread,
+      prep: prep === undefined && !prepAgain.unread,
+      master: !(job && (chapters || !store)) && !measuredAgain.unread,
+    },
     again: missing.length > 0 ? { busy: missing.every((read) => read.busy), run: () => void readAgain() } : undefined,
   };
 }
