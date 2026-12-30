@@ -53,7 +53,6 @@ export function ConsentDialog({ tools, cancel, download }: { tools: AssetItem[];
       title={title}
       onClose={cancel}
       // Cancel and Download sit together on the right, as the mock draws them.
-      actionsAlign="end"
       actions={
         <>
           {/* The first Enter answers the safe way, as every download question does (#4468). */}

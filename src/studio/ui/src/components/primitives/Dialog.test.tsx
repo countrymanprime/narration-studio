@@ -736,7 +736,7 @@ describe('Dialog widths and action row', () => {
     expect((await screen.findByRole('dialog', { name: 'Add note' })).parentElement!.className).toContain('items-center');
   });
 
-  it('wraps the action row, keeps a lone action at the right, and insets it like the header and body', async () => {
+  it('wraps the action row, keeps every action at the right, and insets it like the header and body', async () => {
     render(
       <Dialog dismissOnOutsidePress={false} title="Options" onClose={() => undefined} actions={<Button>Close</Button>}>
         <p>Body</p>
@@ -747,8 +747,8 @@ describe('Dialog widths and action row', () => {
     expect(row.className).toContain('flex-wrap');
     expect(row.className).toContain('justify-end');
     expect(row.className).not.toContain('justify-between');
-    // 'between' moves only the first of several actions to the left.
-    expect(row.className).toContain('[&>:first-child:not(:only-child)]:mr-auto');
+    // Nothing pushes a button away from the others (#5047).
+    expect(row.className).not.toContain('mr-auto');
     const header = within(dialog).getByText('Options').parentElement!;
     const body = within(dialog).getByText('Body').closest('[data-dialog-content]')!.parentElement!;
     for (const part of [row, header, body]) expect(part.className).toContain('px-[var(--space-6)]');

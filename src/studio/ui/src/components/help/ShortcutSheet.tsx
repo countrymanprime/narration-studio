@@ -103,7 +103,6 @@ export function ShortcutSheet({
         bodyLabel="Keyboard shortcuts list"
         title="Keyboard shortcuts"
         onClose={onClose}
-        actionsAlign="end"
         actions={
           // Focus opens on the sheet's content, no button, so Enter there is the take key; Show all shortcuts is pressed on purpose, with a click or Shift+Enter.
           <Button onClick={onShowAll}>Show all shortcuts</Button>

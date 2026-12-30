@@ -72,7 +72,6 @@ export function NoAudioMark({
           dismissOnOutsidePress
           // The mark goes once audio is read: the drawer's button is beside where it was.
           returnFocus={() => document.querySelector<HTMLElement>('#noaudio button') ?? document.getElementById('drawertoggle')}
-          actionsAlign="end"
           actions={
             <>
               <Button variant="secondary" pending={rereading} onClick={onReread}>

@@ -69,7 +69,6 @@ export function MarkComposer({
       dismissOnOutsidePress={false}
       title={composerTitle(selection.quote)}
       onClose={() => void leave()}
-      actionsAlign="end"
       returnFocus={returnFocus}
       actions={
         <>

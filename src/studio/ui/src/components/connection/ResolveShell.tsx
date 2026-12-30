@@ -55,7 +55,6 @@ export function ResolveShell({
       onClose={onClose}
       dismissOnOutsidePress
       returnFocus={returnFocus}
-      actionsAlign="end"
       actions={
         <>
           {button(secondary, 'secondary')}

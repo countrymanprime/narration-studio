@@ -121,9 +121,6 @@ type DialogProps = {
   dismissOnOutsidePress: boolean;
   // null when there is nothing to press (a running job that cannot be cancelled): no empty action row is drawn.
   actions: ReactNode;
-  // 'between': the first action at the left (a Cancel or a secondary way out), the rest at the right; a lone action sits at the right
-  // either way. 'end': every action at the right.
-  actionsAlign?: 'between' | 'end';
   // A region between the body and `actions` that never scrolls with it: the read-aloud dialog's
   // control bar, kept visible in every scroll position. Absent, most dialogs draw nothing here. Unlike `actions` it has no padding or alignment opinion of its own - a toolbar lays out its own row.
   footer?: ReactNode;
@@ -240,7 +237,6 @@ export function Dialog({
   bodyLabel,
   dismissOnOutsidePress,
   actions,
-  actionsAlign = 'between',
   footer,
   returnFocus,
   stayOnBody = false,
@@ -631,8 +627,8 @@ export function Dialog({
                 data-dialog-actions
                 // The mocks' action row is 66 px under its divider (12 above a 38 px button, 16 below; the min-height counts the divider). Button is 32 px
                 // so the row keeps the mocks' height and centres the buttons in the 38 px band. The actions wrap onto a second line rather than
-                // squeezing their labels, and keep to the right; 'between' pushes the first of several to the left.
-                className={`flex min-h-[4.1875rem] flex-none flex-wrap items-center justify-end gap-2 border-t [@media(max-height:400px)]:gap-x-1 ${ACTIONS_INSET} ${edgeGutter} pt-3 pb-4 [@media(max-height:260px)]:gap-y-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5 ${actionsAlign === 'between' ? '[&>:first-child:not(:only-child)]:mr-auto' : ''}`}
+                // squeezing their labels. Every button sits at the right, on each wrapped line too: no layout puts one alone at the left (#5047).
+                className={`flex min-h-[4.1875rem] flex-none flex-wrap items-center justify-end gap-2 border-t [@media(max-height:400px)]:gap-x-1 ${ACTIONS_INSET} ${edgeGutter} pt-3 pb-4 [@media(max-height:260px)]:gap-y-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
                 style={{ borderColor: 'var(--border)' }}
               >
                 {actions}

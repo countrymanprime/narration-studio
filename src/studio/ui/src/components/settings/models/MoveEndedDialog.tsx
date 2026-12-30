@@ -30,7 +30,6 @@ export function MoveEndedDialog({
     <Dialog
       title={ENDED[move.phase](toDefault)}
       dismissOnOutsidePress={false}
-      actionsAlign="end"
       onEscape={onClose}
       actions={
         <Button variant="primary" onClick={onClose}>

@@ -23,24 +23,28 @@ const meta = {
     ),
     children: <p className="text-sm">Note for: &ldquo;It was a bright cold day in April.&rdquo;</p>,
   },
-  argTypes: { actionsAlign: { control: 'radio', options: ['between', 'end'] } },
 } satisfies Meta<typeof Dialog>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// docs/design/design-system.md#primitive-components: the default puts Cancel on the opposite side from the affirmative
-// action(s), so the two buttons must not cluster together.
-export const ActionsBetween: Story = { args: { actionsAlign: 'between' } };
-
-// A lone action would be stranded on the left under 'between', so single-action
-// dialogs (WorkDialog's Close) opt into 'end'.
-export const ActionsEnd: Story = {
-  args: { title: 'Import complete', actionsAlign: 'end', actions: <Button variant="primary">Close</Button> },
+// docs/design/design-system.md#primitive-components: every action sits together at the right; none alone at the left (#5047).
+const actionsSitAtTheRight: NonNullable<Story['play']> = async () => {
+  const dialog = await screen.findByRole('dialog');
+  const row = dialog.querySelector<HTMLElement>('[data-dialog-actions]')!;
+  const boxes = [...row.querySelectorAll('button')].map((button) => button.getBoundingClientRect());
+  const style = getComputedStyle(row);
+  const edge = row.getBoundingClientRect().right - parseFloat(style.paddingRight) - (row.offsetWidth - row.clientWidth);
+  await expect(Math.abs(boxes[boxes.length - 1].right - edge)).toBeLessThanOrEqual(1);
+  for (const [i, box] of boxes.slice(1).entries()) await expect(box.left - boxes[i].right).toBeLessThanOrEqual(parseFloat(style.columnGap) + 1);
 };
 
-// Affirmative actions grouped in their own flex wrapper stay together on the far side.
-export const ActionsBetweenWithGroup: Story = {
+export const Actions: Story = { play: actionsSitAtTheRight };
+
+export const LoneAction: Story = { args: { title: 'Import complete', actions: <Button variant="primary">Close</Button> }, play: actionsSitAtTheRight };
+
+// Affirmative actions grouped in their own flex wrapper sit beside Cancel.
+export const ActionsWithGroup: Story = {
   args: {
     title: 'Unsaved changes',
     actions: (
@@ -53,6 +57,7 @@ export const ActionsBetweenWithGroup: Story = {
       </>
     ),
   },
+  play: actionsSitAtTheRight,
 };
 
 // Without onClose the header has no close button; the actions row is the only exit.

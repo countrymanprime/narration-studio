@@ -81,7 +81,6 @@ export function WorkDialog({
       title={title}
       dismissOnOutsidePress={false}
       returnFocus={returnFocus}
-      actionsAlign="end"
       // Escape is ignored while a job runs (Cancel is a deliberate action) and works as Close once it has finished. The header draws no Close: the
       // action row's Close is the way out, and a second button of that name would be read twice.
       onEscape={close && !running ? close : showBackground ? background : undefined}

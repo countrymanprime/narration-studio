@@ -176,7 +176,7 @@ describe('Delete words and audio', () => {
     expect(words.closest('dl')!.className).toBe(range.closest('dl')!.className);
     expect(dialog().querySelectorAll('dt.pt-0\\.5')).toHaveLength(0);
     const footer = dialog().querySelector('[data-dialog-actions]')!;
-    expect(footer.className).toContain('[&>:first-child:not(:only-child)]:mr-auto');
+    expect(footer.className).toContain('justify-end');
     expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Delete 2 words and audio']);
     const selects = within(dialog()).getAllByRole('combobox');
     // The whole class token: `\bw-\d+\b` also matches inside `min-w-0`, which Select adds.

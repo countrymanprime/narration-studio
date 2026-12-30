@@ -93,7 +93,6 @@ export function NewProjectDialog({ onClose, onCreated }: Props) {
       title="New Project"
       onClose={busy ? undefined : () => void leave()}
       // Cancel beside Create, not at the far side of the footer from it (alignment audit XPJ-5).
-      actionsAlign="end"
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>

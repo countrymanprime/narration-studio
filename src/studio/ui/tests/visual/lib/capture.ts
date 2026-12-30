@@ -126,6 +126,31 @@ async function findCutDialogActions(page: Page): Promise<string[]> {
   );
 }
 
+// Every line of a dialog's action row ends at the row's right edge, its items one gap apart: no button stands alone at the left (#5047).
+async function findStrandedDialogActions(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-actions]')).flatMap((row) => {
+      const style = getComputedStyle(row);
+      const scrollbar = row.offsetWidth - row.clientWidth;
+      const edge = row.getBoundingClientRect().right - parseFloat(style.paddingRight) - scrollbar;
+      const lines: DOMRect[][] = [];
+      for (const item of Array.from(row.children)) {
+        const box = item.getBoundingClientRect();
+        if (!box.width || !box.height) continue;
+        const line = lines.find((other) => box.top < other[0].bottom && box.bottom > other[0].top);
+        if (line) line.push(box);
+        else lines.push([box]);
+      }
+      return lines.flatMap((line) => {
+        line.sort((a, b) => a.left - b.left);
+        const apart = line.slice(1).some((box, i) => box.left - line[i].right > parseFloat(style.columnGap) + 1);
+        if (!apart && Math.abs(edge - line[line.length - 1].right) <= 2) return [];
+        return [`a dialog's action row does not keep its buttons together at the right: "${row.textContent?.trim()}"`];
+      });
+    }),
+  );
+}
+
 // Every visible text box, select and textarea, with its accessible name and rendered width. A control in the layout with
 // no width is still returned (that is the collapse being looked for); one that is not rendered (display: none, hidden), that
 // sits in an aria-hidden or inert subtree, or that is visually hidden (a box one pixel tall or less, as a screen-reader-only
@@ -323,6 +348,7 @@ async function captureAt(page: Page, entry: StateEntry, viewport: Viewport, prob
   problems.push(...checkControlWidths(controls, entry.narrowControls, viewport.name));
   problems.push(...findMixedRowHeights(await measureRowControls(page), viewport.name));
   problems.push(...(await findCutDialogActions(page)));
+  problems.push(...(await findStrandedDialogActions(page)));
   // The alignment audit's DOM rules: a hit fails the capture unless the project's layoutDebt declares it.
   const layout = await page.evaluate(scanLayout);
   const layoutDebt = (appDrivers as { layoutDebt?: readonly LayoutDebt[] }).layoutDebt ?? [];

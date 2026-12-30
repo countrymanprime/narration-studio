@@ -219,7 +219,7 @@ The picker (`project/ProjectPicker.tsx`) departs from the research mock's `Proje
 - Once a project is pinned the list has a **Pinned** and a **Recent** heading (XPJ-3); the pressed pin's glyph is `--accent-strong`, so pinned reads louder than unpinned in dark (R4SM-16).
 - The project the running REAPER has open is marked on its own row ("Open in REAPER now", the accent tint and edge, `aria-current`), whose **Open** is the one to press; the banner keeps an **Open** only when that project is not listed (XPJ-7).
 - An empty list offers **New project** in it (XPJ-8).
-- The New Project dialog's Cancel sits beside Create (`actionsAlign="end"`, XPJ-5), and its location breaks after a folder separator (`BreakablePath`, XPJ-9).
+- The New Project dialog's Cancel sits beside Create, as in every dialog (XPJ-5), and its location breaks after a folder separator (`BreakablePath`, XPJ-9).
 
 ## Production board
 
@@ -309,7 +309,7 @@ A number is drawn by one component for the Settings rows, the panels and the pag
 
 The Editing page's dialogs (delete or mute words, add FX, replace audio, voice sample, stack and unstack takes) open through the overlay service, which passes `Dialog` no `actions`, so their content fills the action row with `DialogActions`. These lines are the app's, from the alignment audit and the owner's decision on #2251 to fix every finding:
 
-- **One action row, `Dialog`'s own** (`DialogActions` in `primitives/Dialog.tsx`): Cancel at the left and the action at the right (`actionsAlign="between"`, as every `ConfirmDialog`, so the takes' Normalise question reads the same), under the scrolling body, so it never scrolls or moves. While more of the body is below it, the body's `scroll-y-edges` shade says so (XED-19, R3ED-10, XED-20, #4398). It replaces the mock's right-aligned pair (`CutDialog`, `FxDialog`).
+- **One action row, `Dialog`'s own** (`DialogActions` in `primitives/Dialog.tsx`): Cancel then the action, together at the right as in every dialog (#5047), under the scrolling body, so it never scrolls or moves. While more of the body is below it, the body's `scroll-y-edges` shade says so (XED-19, R3ED-10, XED-20, #4398). This is the mock's right-aligned pair (`CutDialog`, `FxDialog`).
 - **One facts grid per dialog** (`editing/range/common/Facts.tsx`): every label, the words and the add-FX chain included, sits in one 7.5 rem column on its value's first baseline, a time range is mono a step smaller, and below a 30 rem dialog each label stacks over its value. The cut dialog's two selects are one width. The add-FX pieces' labels sit under their own pieces, in the bar's fractions (XED-17, XED-18). The disabled, checked "Keep the cut audio" box keeps the disabled look on purpose: the cut always keeps it.
 
 ## The Booth footer

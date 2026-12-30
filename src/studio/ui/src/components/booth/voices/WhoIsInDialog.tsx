@@ -214,7 +214,6 @@ export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, o
       dismissOnOutsidePress={false}
       onClose={busy ? undefined : () => leave(onClose)}
       escapeCloses={!busy}
-      actionsAlign="between"
       actions={
         <>
           <Button variant="secondary" disabled={busy} onClick={() => leave(onClose)}>
