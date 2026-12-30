@@ -23,7 +23,9 @@ const footerHeight = (page: Page) => page.evaluate(() => document.querySelector(
 async function openRefusing(page: Page, refusal: string = REFUSAL): Promise<void> {
   await page.addInitScript((sentence) => {
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+      // Both starts: a press at a chosen place the Booth cannot place takes from the end (#5045).
       readAloudRecordStart: () => Promise.resolve({ ok: false, outcome: 'refused', message: sentence, refused: sentence }),
+      readAloudRecordStartAtEnd: () => Promise.resolve({ ok: false, outcome: 'refused', message: sentence, refused: sentence }),
     };
   }, refusal);
   await page.goto('/');
