@@ -423,12 +423,18 @@ export function useBoothPage(options: BoothPageOptions) {
       }),
     [daw, keepTake],
   );
-  const takeAt = useRef(0);
+  // What to say if the take now starting goes after the last audio instead of at its chosen place; the next take that starts uses it up (#5060).
+  const appendedNote = useRef<(() => void) | null>(null);
   // Where the take began in the DAW, when it says: the roll counts from there. A plain take starts where the last one stopped, which
   // is not the end of the recording when later audio follows it.
+  const takeAt = useRef(0);
   const startedAt = useCallback(
     (result: DawRecordStart) => {
       if (result.position !== undefined) takeAt.current = result.position;
+      // Said with the DAW's own answer: the listening may answer much later, and the narrator may have stopped or left by then (#5060).
+      const say = appendedNote.current;
+      appendedNote.current = null;
+      if (result.appended && mounted.current) say?.();
       // A take is running: what an earlier press said about not starting one (and its Retry, which would stop this take) is no longer true.
       overlay.dismissTopic(PRESS_TOPIC);
     },
@@ -1191,6 +1197,9 @@ export function useBoothPage(options: BoothPageOptions) {
             setBeginning(false);
           }
         }
+      },
+      whenAppended: (say) => {
+        appendedNote.current = say;
       },
       releaseVoice: () => {
         passageVoiceHeld.current = null;

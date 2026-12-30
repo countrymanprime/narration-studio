@@ -352,6 +352,7 @@ export const readAloudRecordingSchema = z.object({
   restored: z.number().int().nonnegative().optional(),
   kept: z.number().int().nonnegative().optional(),
   undoPoints: z.number().int().nonnegative().optional(),
+  appended: z.boolean().optional(),
 }) satisfies z.ZodType<ReadAloudRecording>;
 
 /** `TeleprompterReaperInput` (`src/studio/desktop/teleprompterinput.go`): a device to listen on only when `matched`. */

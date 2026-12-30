@@ -464,6 +464,32 @@ function M.take_audio(take)
   return reaper.GetMediaSourceFileName(source, ''), start, length
 end
 
+-- The overlapping-recording settings other than "Splits existing items and creates new takes", by their autoxfade bits (4, 8), in REAPER's
+-- menu wording.
+local OVERLAP_SETTINGS = {
+  [1] = 'Trims existing items behind new recording (tape mode)',
+  [2] = 'Creates new media items in separate lanes',
+  [3] = 'an unknown value',
+}
+
+-- The overlapping-recording setting: nil when it keeps the earlier audio as a take, its name when it does not, and
+-- false when REAPER did not report it.
+function M.overlap_refusal()
+  if not reaper.APIExists('get_config_var_string') then
+    return false
+  end
+  local ok, text = reaper.get_config_var_string('autoxfade')
+  local value = ok and tonumber(text) or nil
+  if not value then
+    return false
+  end
+  local mode = math.floor(value / 4) % 4
+  if mode == 0 then
+    return nil
+  end
+  return OVERLAP_SETTINGS[mode]
+end
+
 -- A GUID in the one form two of them are compared in: braces, upper case; '' for none.
 function M.normalize_guid(guid)
   local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()

@@ -20,17 +20,19 @@ var (
 	ErrAlreadyRecording     = errors.New("REAPER is already recording")
 	ErrRecordingDidNotStart = errors.New("REAPER did not start recording")
 	ErrNotOurRecording      = errors.New("REAPER is not recording anything this app started, so nothing was stopped")
+	ErrOverlapNotKept       = errors.New("REAPER would not keep the audio at that place")
 	ErrRecordingNotStarted  = errors.New("REAPER has not started recording yet")
 )
 
 var refusals = map[string]error{
-	"No track is armed.":                    ErrNoTrackArmed,
-	"More than one track is armed.":         ErrSeveralTracksArmed,
-	"Another track is armed.":               ErrOtherTrackArmed,
-	"REAPER is playing. Stop it first.":     ErrPlaying,
-	"REAPER is already recording.":          ErrAlreadyRecording,
-	"REAPER did not start recording.":       ErrRecordingDidNotStart,
-	"REAPER has not started recording yet.": ErrRecordingNotStarted,
+	"No track is armed.":                             ErrNoTrackArmed,
+	"More than one track is armed.":                  ErrSeveralTracksArmed,
+	"Another track is armed.":                        ErrOtherTrackArmed,
+	"REAPER is playing. Stop it first.":              ErrPlaying,
+	"REAPER is already recording.":                   ErrAlreadyRecording,
+	"REAPER did not start recording.":                ErrRecordingDidNotStart,
+	"REAPER would not keep the audio at that place.": ErrOverlapNotKept,
+	"REAPER has not started recording yet.":          ErrRecordingNotStarted,
 }
 
 // Armed is what arm_only did: the track it armed, how many others it disarmed, and whether anything changed. Monitored is true when
@@ -67,6 +69,9 @@ const (
 	// cursor is (Record from the end). An older script refuses them as unknown rules.
 	AtEndOnly      StartRule = "end_only"
 	ChapterEndOnly StartRule = "chapter_end_only"
+	// HereKept is StartHere for a start at a chosen place: REAPER refuses it (ErrOverlapNotKept) when its overlap setting or the track's lanes
+	// would not keep the audio there as a take. An older script refuses it as an unknown rule.
+	HereKept StartRule = "here_kept"
 )
 
 // RecordOptions is what RecordStart is asked besides the track.
