@@ -64,6 +64,8 @@ type ReadAloudRecording struct {
 	// UndoPoints is, for a stop, how many points the engine's undo history gained for the take: what the app's Undo takes back
 	// with DawUndoLast("record_take", n). 0 when the engine made none it can tell (an older script, the built-in recorder).
 	UndoPoints *int `json:"undoPoints,omitempty"`
+	// Appended says a start at a chosen place went after the last audio instead, because the old audio would not have been kept there.
+	Appended bool `json:"appended,omitempty"`
 }
 
 func readAloudRefused(reason, message string) ReadAloudRecording {
@@ -278,12 +280,15 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 		// track the narrator marked as not a voice (a music bed that runs on past the narration, #3559).
 		opts = dawport.RecordOptions{Start: bridge.ChapterEnd, Folder: link, NotVoice: notVoiceTracksUnder(svc, link)}
 	}
+	// After the last audio wherever the cursor stands, for a start from the end only and for one that may not stay at its place.
+	endOfChapter := opts
+	if endOfChapter.Start == bridge.ChapterEnd {
+		endOfChapter.Start = bridge.ChapterEndOnly
+	} else {
+		endOfChapter.Start = bridge.AtEndOnly
+	}
 	if endOnly {
-		if opts.Start == bridge.ChapterEnd {
-			opts.Start = bridge.ChapterEndOnly
-		} else {
-			opts.Start = bridge.AtEndOnly
-		}
+		opts = endOfChapter
 	}
 	if at != nil {
 		_, err := puncher.PunchTo(ctx, *at, 0)
@@ -300,13 +305,21 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 			}
 			return readAloudRecordRefusal(name, err), nil
 		}
-		opts, message = dawport.RecordOptions{Start: bridge.StartHere}, readAloudRecordingFrom(*at)
+		// Only where REAPER keeps the audio underneath (#5060); the end of the audio is what it goes to instead, below.
+		opts, message = dawport.RecordOptions{Start: bridge.HereKept}, readAloudRecordingFrom(*at)
 	}
 	// The app is closing (ServiceShutdown cancels the starts that are out): no record command goes to the DAW behind the stop it sent.
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return readAloudNotStarted(name), nil
 	}
 	started, err := recorder.RecordStart(ctx, guid, opts)
+	appended := false
+	if opts.Start == bridge.HereKept && (errors.Is(err, bridge.ErrOverlapNotKept) || errors.Is(err, bridge.ErrScriptOutdated)) {
+		// REAPER would cut the old audio back or use lanes, or its script cannot say: the same press records after the last audio, which
+		// records over nothing. No question and no refusal, and REAPER's own setting is left as it is (#5060).
+		opts, message, appended, endOnly = endOfChapter, "", true, true
+		started, err = recorder.RecordStart(ctx, guid, opts)
+	}
 	if endOnly && errors.Is(err, bridge.ErrScriptOutdated) {
 		started, err = recordFromTheEndWithAnOlderScript(ctx, recorder, puncher, guid, opts)
 	}
@@ -326,7 +339,7 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 		return readAloudRecordRefusal(name, err), nil
 	}
 	position := started.Position
-	return ReadAloudRecording{Outcome: "started", Message: message, TrackGUID: started.TrackGUID, Position: &position}, nil
+	return ReadAloudRecording{Outcome: "started", Message: message, TrackGUID: started.TrackGUID, Position: &position, Appended: appended}, nil
 }
 
 // recordFromTheEndWithAnOlderScript starts a take after the last item on a script from before the end-only rules, which refused opts without

@@ -1675,7 +1675,7 @@ describe('the right-click menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Bookmark here', 'Read to here', 'Next phrase', 'Back one phrase', 'Back to the top', 'Larger text', 'Smaller text', 'Exit Booth']);
+    ).toEqual(['Bookmark here', 'Read to here', 'Next phrase', 'Back one phrase', 'Back to top', 'Larger text', 'Smaller text', 'Exit Booth']);
     const text = () => document.querySelector<HTMLElement>('[data-booth-text] > div')!.style.fontSize;
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Larger text' }));
     expect(text()).toBe('44px');
@@ -3721,6 +3721,70 @@ describe('while a press is under way the reading stays where the press chose, so
       });
     }
   }
+
+  // The DAW kept the take off its chosen place (#5060): said with its answer, not after the listening, which can take far longer.
+  describe('a take that went after the last audio', () => {
+    const WENT = 'Recording a new take of ¶ 1, after the last audio.';
+    const appendedPage = async () => {
+      let answer!: () => void;
+      let fail!: () => void;
+      const teleprompterStart = vi.fn(
+        () =>
+          new Promise<{ status: 'started' }>((resolve, reject) => {
+            answer = () => resolve({ status: 'started' });
+            fail = () => reject(new Error('no mic.'));
+          }),
+      );
+      const page = renderPage({
+        api: { boothPunchTarget: async () => FOUND, boothVoiceSet: async () => ({ outcome: 'selected' }), teleprompterStart } as never,
+      });
+      const hold = gate();
+      page.daw.recordStart.mockImplementationOnce(async () => {
+        await hold.open;
+        return { ok: true, changed: true, message: '', undoSteps: 1, appended: true };
+      });
+      await ready();
+      await startFrom(1);
+      await settle();
+      // Every time it is said, not only while it is still up.
+      const toast = vi.spyOn(page.overlay, 'toast');
+      const times = () => toast.mock.calls.filter(([text]) => text === WENT).length;
+      return { page, release: hold.release, times, answer: () => act(async () => answer()), fail: () => act(async () => fail()) };
+    };
+
+    it('is said while the listening is still starting, and once', async () => {
+      const { release, times, answer } = await appendedPage();
+      expect(times()).toBe(0);
+      await act(async () => release());
+      await waitFor(() => expect(times()).toBe(1));
+      await answer();
+      await settle();
+      expect(times()).toBe(1);
+    });
+
+    it.each(['the listening fails', 'the narrator presses Stop'])('is not said again after %s', async (how) => {
+      const { release, times, answer, fail } = await appendedPage();
+      await act(async () => release());
+      await waitFor(() => expect(stopButton()).toBeTruthy());
+      expect(times()).toBe(1);
+      if (how === 'the listening fails') await fail();
+      else {
+        skipStartGuard();
+        await userEvent.click(stopButton());
+        await answer();
+      }
+      await settle();
+      expect(times()).toBe(1);
+    });
+
+    it('is not said on the next page when the Booth is left before the DAW answers', async () => {
+      const { page, release, times } = await appendedPage();
+      page.view.unmount();
+      await act(async () => release());
+      await settle();
+      expect(times()).toBe(0);
+    });
+  });
 
   it('a find jump during a press only scrolls to the hit: the view moves, the reading, the footer and the sentence do not', async () => {
     // jsdom lays nothing out: give the hit's paragraph a place far down, so a scroll to it is a transform that can be seen.

@@ -158,6 +158,8 @@ export const NOTHING_TO_CHANGE = 'Nothing to change.';
 /** A record start's answer: a DawResult and, when the DAW says, where the take began in project seconds. */
 export type DawRecordStart = DawResult & {
   position?: number;
+  /** A start at a chosen place went after the last audio instead (#5060). */
+  appended?: boolean;
   /** A refused start the DAW took and never confirmed: whether a take runs is not known, so it is not said to have failed (#4355). */
   unconfirmed?: boolean;
 };
@@ -460,11 +462,8 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
   };
 }
 
-/** Maps today's host results to `DawResult`. A record start or stop is a transport action, not an edit, so it adds no undo point.
- * A host refusal whose `reason` is `stale` (or, for a record start, `track_missing`: the linked track is gone) answers code
- * `stale` with the host's own sentence. */
 /**
- * The stop of the narrator's own press or answer (the Booth's Stop, "Stop and leave", the header's mark): it stops whatever records, also
+ * The stop of the narrator's own press or answer (the Booth's Stop, "Stop and leave"): it stops whatever records, also
  * when the take was not the app's to the host's mind after all, such as a start it never confirmed (#5052). Never for an automatic stop.
  */
 export async function stopForNarrator(daw: Pick<DawClient, 'recordStop'>, dawTake?: boolean): ReturnType<DawClient['recordStop']> {
@@ -472,6 +471,9 @@ export async function stopForNarrator(daw: Pick<DawClient, 'recordStop'>, dawTak
   return !dawTake && !result.ok && result.notOurs ? daw.recordStop(true) : result;
 }
 
+/** Maps today's host results to `DawResult`. A record start or stop is a transport action, not an edit, so it adds no undo point.
+ * A host refusal whose `reason` is `stale` (or, for a record start, `track_missing`: the linked track is gone) answers code
+ * `stale` with the host's own sentence. */
 export function createHostDawClient(api: DawHostApi): DawClient {
   return {
     capabilities: () => api.dawCapabilities(),
@@ -489,7 +491,11 @@ export function createHostDawClient(api: DawHostApi): DawClient {
         const answer = refused(result.message, 'recordStart', result.reason === 'track_missing');
         return result.reason === 'unconfirmed' ? { ...answer, unconfirmed: true } : answer;
       }
-      return { ...done(true, 0, result.message), ...(result.position === undefined ? {} : { position: result.position }) };
+      return {
+        ...done(true, 0, result.message),
+        ...(result.position === undefined ? {} : { position: result.position }),
+        ...(result.appended ? { appended: true } : {}),
+      };
     },
     async recordStop(dawTake) {
       const result = await (dawTake ? api.readAloudRecordStopDawTake() : api.readAloudRecordStop());

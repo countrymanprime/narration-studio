@@ -9,7 +9,9 @@ const HOUR = 3600;
 const MONO = 'font-mono';
 
 /** "This week": the week's finished hours against the plan's weekly target, and the last 24 hours as the voice-rest reading. */
-export function WeekCard({ figures }: { figures: WeekFigures }) {
+export function WeekCard({ figures, reading = false }: { figures: WeekFigures; reading?: boolean }) {
+  // The take log not answered yet is not a figure that was never measured.
+  const none = reading ? 'Reading…' : NOT_MEASURED;
   const { week, target, last24h } = figures;
   const share = week.ok && target ? Math.min(100, (week.value / target) * 100) : null;
   return (
@@ -29,7 +31,7 @@ export function WeekCard({ figures }: { figures: WeekFigures }) {
                 )}
               </>
             ) : (
-              NOT_MEASURED
+              none
             )}
           </span>
         </div>
@@ -42,7 +44,7 @@ export function WeekCard({ figures }: { figures: WeekFigures }) {
                 <SpokenFigure text={hm(last24h.value / HOUR)} /> recorded
               </>
             ) : (
-              NOT_MEASURED
+              none
             )}
           </span>
         </div>

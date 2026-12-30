@@ -863,6 +863,11 @@ end
 
 local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text, release_loop)
   -- end_only and chapter_end_only are Record from the end: the narrator asked for the end, so a cursor left on the last stop does not count.
+  -- here_kept is a start at a chosen place (punch_to put the cursor there): refused where REAPER would not keep the audio underneath.
+  local kept_only = start_rule == 'here_kept'
+  if kept_only then
+    start_rule = ''
+  end
   local end_only = start_rule == 'end_only' or start_rule == 'chapter_end_only'
   if end_only then
     start_rule = start_rule == 'end_only' and 'end' or 'chapter_end'
@@ -919,6 +924,11 @@ local function record_start(session_dir, state, run_id, guid_text, start_rule, f
       event(session_dir, 'ERROR', run_id, 'The armed track is not inside the chapter folder.')
       return
     end
+  end
+  -- Without this REAPER would cut the old audio back, or put the take on a lane: the host records after the last audio instead.
+  if kept_only and (core.overlap_refusal() ~= nil or reaper.GetMediaTrackInfo_Value(target, 'I_FREEMODE') == 2) then
+    event(session_dir, 'ERROR', run_id, 'REAPER would not keep the audio at that place.')
+    return
   end
   -- A kept finding loop would loop the take over the note's window.
   if release_loop then

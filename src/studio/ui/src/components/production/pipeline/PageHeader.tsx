@@ -62,9 +62,27 @@ export function PageHeader({
   // The days to the due date read as on the Schedule: "30 days left", "today", "6 days overdue".
   const days = k.daysLeft === null ? null : daysText(k.daysLeft);
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-[1_1_24rem] flex-col gap-2">
+    <header className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <Heading title="Production" size="hero" />
+        {/* Beside the title; on a narrow window the actions wrap under it instead of running off (XPR2-2). */}
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 min-[860px]:justify-end">
+          {timer && <TimerChip timer={timer} />}
+          {timerRunning && (
+            <Button variant="secondary" pending={stopping} onClick={onStopTimer}>
+              Stop timer
+            </Button>
+          )}
+          <IconButton action="export" label="Export status report" onClick={onExport} />
+          <Button variant="primary" disabled={!record.ok} onClick={onStartSession} aria-describedby={record.ok || loading ? undefined : 'start-session-reason'}>
+            <Icon name="record" />
+            Start session
+          </Button>
+        </div>
+      </div>
+      {/* A row of its own under both, so the timer chip and Stop timer arriving late cannot rewrap it and move the page (#3749). Why Start session is off
+          is said once, at its end, and not before the capabilities are read (XPR2-9, XPR2-41). */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         {loading ? (
           <Skeleton className="h-[1.52rem] w-96 max-w-full" />
         ) : (
@@ -92,25 +110,8 @@ export function PageHeader({
             </TooltipTarget>
           </div>
         )}
-      </div>
-      {/* Beside the title they keep to the right; below 860 px, where they wrap under it, to the left. The actions wrap under the title on a narrow window instead of running off it (XPR2-2); why Start session is off is said once,
-          on one line under the buttons, and not before the capabilities are read (XPR2-9, XPR2-41). */}
-      <div className="flex max-w-full min-w-0 flex-col items-start gap-1.5 min-[860px]:items-end">
-        <div className="flex flex-wrap items-center gap-2 min-[860px]:justify-end">
-          {timer && <TimerChip timer={timer} />}
-          {timerRunning && (
-            <Button variant="secondary" pending={stopping} onClick={onStopTimer}>
-              Stop timer
-            </Button>
-          )}
-          <IconButton action="export" label="Export status report" onClick={onExport} />
-          <Button variant="primary" disabled={!record.ok} onClick={onStartSession} aria-describedby={record.ok || loading ? undefined : 'start-session-reason'}>
-            <Icon name="record" />
-            Start session
-          </Button>
-        </div>
         {!record.ok && !loading && (
-          <p id="start-session-reason" className="text-[0.8125rem] text-[var(--text-muted)] min-[860px]:text-right">
+          <p id="start-session-reason" className="ml-auto text-[0.8125rem] text-[var(--text-muted)]">
             {record.reason}
           </p>
         )}

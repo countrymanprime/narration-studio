@@ -327,6 +327,12 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'back-to-top-button',
+    description: 'Booth with the chapter read past its first screen: Back to top floats at the lower right of the text, with its Home key',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'back-to-top-builtin',
     description:
       'Booth with the built-in recorder (?mockEngine=builtin), Home pressed on a chapter with audio: the notice says Record makes a new take and the old takes are kept, with Go back',

@@ -17,7 +17,8 @@ const daw = (page: Page) => ({
   startInDaw: () => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw()),
   recording: () => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording),
 });
-const stops = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStop').length);
+const stops = (page: Page, name = 'readAloudRecordStop') =>
+  page.evaluate((asked) => (window.__hostCalls ?? []).filter((call) => call.name === asked).length, name);
 
 async function recording(page: Page): Promise<void> {
   await page.goto('/?mockCallLog=1');
@@ -30,7 +31,7 @@ async function recording(page: Page): Promise<void> {
   await pastStartGuard(page);
 }
 
-test('a take that may still run, then REAPER records a take of its own: the question is asked again as the take the app does not stop, and leaving stops nothing', async ({
+test('a take that may still run, then REAPER records a take of its own: the question is asked again as "Stop recording?", and Stop and leave stops it (#5052)', async ({
   page,
 }) => {
   await recording(page);
@@ -43,14 +44,15 @@ test('a take that may still run, then REAPER records a take of its own: the ques
   // REAPER answered that it was not recording, so the claim on the app's own take is over (#3666); the take it records now is REAPER's.
   await daw(page).startInDaw();
   await expect.poll(() => daw(page).recording()).toBe(true);
-  const question = page.getByRole('alertdialog', { name: 'Leave the Booth?' });
-  await expect(question.getByRole('button', { name: 'Stay' })).toBeVisible();
-  await expect(question).toContainText('The app did not start this take');
+  const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+  await expect(question).toBeVisible();
   await enterHoldOver(question);
-  await question.getByRole('button', { name: 'Leave', exact: true }).click();
+  await pastStartGuard(page);
+  await question.getByRole('button', { name: 'Stop and leave' }).click();
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/script');
+  await expect.poll(() => daw(page).recording()).toBe(false);
+  expect(await stops(page, 'readAloudRecordStopDawTake')).toBe(1);
   expect(await stops(page)).toBe(0);
-  expect(await daw(page).recording()).toBe(true);
 });
 
 test('a question that says REAPER is recording is asked again, as the unconfirmed one, when the DAW goes quiet', async ({ page }) => {

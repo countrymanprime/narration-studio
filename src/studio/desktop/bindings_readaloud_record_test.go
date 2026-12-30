@@ -36,6 +36,9 @@ type fakeRecorder struct {
 	startErr  error
 	// startErrOnce is answered to the first RecordStart only.
 	startErrOnce error
+	// startAnswers is answered to the first RecordStarts, in order; startRules is the rule of each.
+	startAnswers []error
+	startRules   []bridge.StartRule
 
 	// calls is every command in the order it was sent: "ArmOnly", "RecordStart", "RecordStop".
 	calls []string
@@ -63,6 +66,12 @@ func (f *fakeRecorder) ArmOnly(_ context.Context, guid string) (bridge.Armed, er
 func (f *fakeRecorder) RecordStart(_ context.Context, guid string, opts dawport.RecordOptions) (bridge.RecordStarted, error) {
 	f.calls = append(f.calls, "RecordStart")
 	f.startGUID, f.startOpts = guid, opts
+	f.startRules = append(f.startRules, opts.Start)
+	if len(f.startAnswers) > 0 {
+		err := f.startAnswers[0]
+		f.startAnswers = f.startAnswers[1:]
+		return bridge.RecordStarted{}, err
+	}
 	if err := f.startErrOnce; err != nil {
 		f.startErrOnce = nil
 		return bridge.RecordStarted{}, err
@@ -289,7 +298,7 @@ func TestReadAloudRecordStartAtAPunchRecordsFromThere(t *testing.T) {
 	if puncher.at != 30 || puncher.preRoll != 0 {
 		t.Fatalf("cursor placed at %v with pre-roll %v, want 30 with none", puncher.at, puncher.preRoll)
 	}
-	if fake.armGUID != readAloudTrack || fake.startGUID != readAloudTrack || fake.startOpts.Start != bridge.StartHere {
+	if fake.armGUID != readAloudTrack || fake.startGUID != readAloudTrack || fake.startOpts.Start != bridge.HereKept {
 		t.Fatalf("armed %q, started on %q with %+v; want the chapter's track %q from the cursor", fake.armGUID, fake.startGUID, fake.startOpts, readAloudTrack)
 	}
 	if result.Outcome != "started" || result.TrackGUID != readAloudTrack || result.Position == nil || *result.Position != 30 || result.Message != readAloudRecordingFrom(30) {
@@ -954,4 +963,29 @@ type movingPuncher struct {
 func (m *movingPuncher) PunchTo(context.Context, float64, float64) (float64, error) {
 	m.recorder.calls = append(m.recorder.calls, "PunchTo")
 	return 0, nil
+}
+
+// #5060: a start at a chosen place never records over audio REAPER would not keep: where the setting or lanes would not keep it, or the
+// script cannot say, the same press records after the last audio, and says so.
+func TestReadAloudRecordStartAtGoesToTheEndWhereTheAudioWouldNotBeKept(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	for name, at := range map[string]struct {
+		answers []error
+		want    []bridge.StartRule
+	}{
+		"kept":            {nil, []bridge.StartRule{bridge.HereKept}},
+		"not kept":        {[]error{bridge.ErrOverlapNotKept}, []bridge.StartRule{bridge.HereKept, bridge.AtEndOnly}},
+		"an older script": {[]error{bridge.ErrScriptOutdated, bridge.ErrScriptOutdated}, []bridge.StartRule{bridge.HereKept, bridge.AtEndOnly, bridge.AtEnd}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			recorder := &fakeRecorder{startAnswers: at.answers, started: bridge.RecordStarted{Position: 20}}
+			result, err := readAloudRecordStartAtIn(context.Background(), host.services(), recorder, fakePuncherRole{}, &fakeTrackStates{}, ids[0], 12)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Outcome != "started" || result.Appended != (len(at.want) > 1) || !reflect.DeepEqual(recorder.startRules, at.want) {
+				t.Fatalf("got %+v after %v", result, recorder.startRules)
+			}
+		})
+	}
 }

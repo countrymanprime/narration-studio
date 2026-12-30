@@ -1019,6 +1019,13 @@ describe('the host adapter maps each existing golden', () => {
     expect(other).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it("record-start-appended: the wire keeps the host's word that the take went to the end, and the adapter passes it on (#5060)", async () => {
+    const answer = parseWire(readAloudRecordingSchema, { ...recording('ready.start'), appended: true }, { boundary: 'daw contract', payload: 'appended' });
+    expect(answer.appended).toBe(true);
+    const appended = createHostDawClient({ ...hostApi(), readAloudRecordStartAt: () => Promise.resolve(answer) });
+    expect(await appended.recordStart('chapter-1', 30)).toMatchObject({ ok: true, appended: true });
+  });
+
   it("dawclient-hide-takes: the host adapter answers the binding's DawResult as it is, the stale code and the capability refusal included", async () => {
     expect(await daw.hideTakes('chapter-1', 0, 4, 'take-1')).toEqual(read('daw-hide-takes-done.json', dawResultSchema));
     expect(await daw.hideTakes('chapter-1', 0, 4, 'take-solo')).toEqual(read('daw-hide-takes-nothing.json', dawResultSchema));

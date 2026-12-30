@@ -1726,7 +1726,14 @@
     "state": "back-to-top",
     "viewport": "desktop",
     "docName": "booth-back-to-top",
-    "caption": "Booth - Back to the top: the reading is on the chapter's first word and a notice says what Record does next"
+    "caption": "Booth - Back to top: the reading is on the chapter's first word and a notice says what Record does next"
+  },
+  {
+    "page": "booth",
+    "state": "back-to-top-button",
+    "viewport": "desktop",
+    "docName": "booth-back-to-top-button",
+    "caption": "Booth - Back to top floating at the lower right of the chapter's text"
   },
   {
     "page": "booth",

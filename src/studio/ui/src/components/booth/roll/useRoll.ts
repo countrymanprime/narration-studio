@@ -49,6 +49,8 @@ export type RollActions = TakeControls & {
   /** Starts a take, at `punchAt` seconds when it is a punch. */
   /** `'end'` takes from after the last audio wherever the DAW's cursor stands: a plain start may go on from a cursor with later audio after it. */
   beginTake: (punchAt?: number | 'end') => void | Promise<void>;
+  /** Says `say` if the DAW answers the take begun next that it went after the last audio instead of at its chosen place (#5060). */
+  whenAppended?: (say: () => void) => void;
   /** True when a start pressed now is the echo of a Stop (#3633): the press ends here, before the lookup of a chosen phrase or any other wait. */
   echoesStop?: () => boolean;
   /** Makes the voice the passage was recorded on the one the take records on; false (with the reason said) when it could not. */
@@ -395,7 +397,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
             : `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
           PRESS_NOTE_TOPIC,
         );
-        return await actionsRef.current.beginTake(target.start);
+        // Over the note that named the place, when nothing is recorded over there.
+        actionsRef.current.whenAppended?.(() => actionsRef.current.notify(afterTheAudio(s.capabilities, s.paragraphOf(at) + 1), PRESS_NOTE_TOPIC));
+        await actionsRef.current.beginTake(target.start);
+        return;
       } finally {
         endWait(mine);
         // A punch called off and replaced by a newer one must not let go of the newer one's voice.

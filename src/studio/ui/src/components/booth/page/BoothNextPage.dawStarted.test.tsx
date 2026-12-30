@@ -456,6 +456,23 @@ describe('a take started in the DAW', () => {
     expect(recordStop).toHaveBeenCalledExactlyOnceWith(true);
   });
 
+  it('"Stop and leave" on a take the app thinks is its own, refused as not the app\'s, is asked again as the narrator\'s stop (#5052)', async () => {
+    const { recordStop, navigate } = mount('recording_here');
+    await ready();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Record$/ })));
+    await stopShown();
+    const answers = recordStop as unknown as ReturnType<typeof vi.fn<(dawTake?: boolean) => Promise<object>>>;
+    const done = { ok: true, changed: true, message: '', undoSteps: 0 };
+    answers.mockImplementation(async (dawTake) => (dawTake ? done : { ...done, ok: false, changed: false, message: 'Not ours.', notOurs: true }));
+
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
+    skipStartGuard();
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stop and leave' })));
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    cleanup();
+    expect(answers.mock.calls).toEqual([[false], [true]]);
+  });
+
   it('R asks the DAW nothing and says where to roll; Stop stops the take (#5052)', async () => {
     const { inDaw, roll, recordStop, stopsItself } = mount('recording_here');
     await ready();

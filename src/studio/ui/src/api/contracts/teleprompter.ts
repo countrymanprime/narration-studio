@@ -383,6 +383,8 @@ export type ReadAloudRecording = {
   position?: number;
   restored?: number;
   kept?: number;
+  /** A start at a chosen place that went after the last audio instead: the DAW would not have kept the old audio there (#5060). */
+  appended?: boolean;
   /** A stop's points in the DAW's undo history for the take, which the app's Undo takes back (`record_take`); 0 when it can tell none. */
   undoPoints?: number;
 };

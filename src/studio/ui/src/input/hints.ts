@@ -94,7 +94,7 @@ export function takeKeyChords(keymap: Keymap): string[][] {
 }
 
 /** A fact about the screen that decides whether a conditional hint shows. */
-type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take' | 'narratorOff';
+type FooterCondition = 'noTake' | 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take' | 'narratorOff';
 
 /**
  * One footer's hints: the command whose first gesture is drawn, any `with` commands whose caps follow it in one chord
@@ -130,7 +130,7 @@ export type FooterSurface = 'booth' | 'proof';
  * The footers' specs, in the order of the mock's key hints. A spec may name only an id the catalogue has (`hints.test.ts`
  * fails otherwise), so the Editing footer joins this table in the slice that adds its commands.
  */
-// The Booth footer lists no row for `booth.mode.switch` (Ctrl+Alt+Space): it is one row at the widths it was before, and a hint would wrap it below about 1274 px.
+// The Booth footer lists no hint for `booth.mode.switch` (Ctrl+Alt+Space), to keep the strip to two rows at most.
 // The key is in the shortcut sheet (?) and Settings (`hints.test.ts` pins the footer's list).
 /** Why the Booth's voice keys do nothing in a cold read: the hints' tooltip, and the start of the sentence the keys answer with. */
 export const COLD_READ_NO_VOICE_REASON = 'A cold read needs no voice';
@@ -153,6 +153,8 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.roll', label: 'Roll again', when: 'take', off: [ROLL_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
+    // Where R Roll again stands during a take, so the strip is as long either way (#5048, #5030).
+    { id: 'booth.top', label: 'Back to top', when: 'noTake' },
     { id: 'bookmark.here', label: 'Bookmark' },
     { id: 'bookmark.prev', with: ['bookmark.next'], label: 'Bookmarks' },
     { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession' },

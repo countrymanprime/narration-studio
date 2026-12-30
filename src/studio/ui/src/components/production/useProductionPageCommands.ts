@@ -43,7 +43,7 @@ export function useProductionPageCommands(page: {
   rows: readonly ProductionChapter[];
   ready: boolean;
   /** The recording check: the chapters it would open with, and why it cannot start. */
-  check: { chapterIds: readonly string[]; unavailable?: string; open: (chapterIds: string[]) => void };
+  check: { chapterIds: readonly string[]; reading?: boolean; unavailable?: string; open: (chapterIds: string[]) => void };
   stages: { reading: boolean; refresh: () => void };
   report: () => void;
   session: Gate;
@@ -73,7 +73,13 @@ export function useProductionPageCommands(page: {
 
     const checkReason =
       page.check.unavailable ??
-      (!page.ready ? 'Still reading the chapters.' : page.check.chapterIds.length === 0 ? 'Every chapter is checked as of the last save' : undefined);
+      (!page.ready
+        ? 'Still reading the chapters.'
+        : page.check.reading
+          ? 'Reading the recording checks…'
+          : page.check.chapterIds.length === 0
+            ? 'Every chapter is checked as of the last save'
+            : undefined);
     const loading = !page.ready ? 'Still reading the production figures.' : undefined;
     items.push(
       {

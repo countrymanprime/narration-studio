@@ -193,6 +193,13 @@ export const boothDrivers: Record<string, Driver> = {
   setup: (page) => readyToRecord(page),
   // Home takes the reading to the chapter's first word and chooses it; the notice says what Record does next (#5039).
   'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here, over the earlier audio.'),
+  // The floating button, once the chapter's first paragraph has left the screen (#5048).
+  'back-to-top-button': async (page) => {
+    await readyToRecord(page);
+    const button = page.getByRole('button', { name: 'Back to top', exact: true });
+    for (let i = 0; i < 40 && !(await button.isVisible()); i++) await page.keyboard.press('ArrowDown');
+    await button.waitFor();
+  },
   'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. Record makes a new take; the old takes are kept.'),
   'refused-start': (page) => refusedStart(page),
   voices: async (page) => {

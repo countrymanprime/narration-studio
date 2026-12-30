@@ -6,8 +6,13 @@ export const productionStates: StateEntry[] = [
   {
     page: 'production',
     state: 'load-error',
+    description: 'Production when its plan could not be read (?mockPlan=fails): the title, "This page could not be loaded" with Retry; navigation still works',
+  },
+  {
+    page: 'production',
+    state: 'overview-failed',
     description:
-      'Production when its overview could not be read (?mockInvalidPayload=production): the title, "This page could not be loaded" with Retry; navigation still works',
+      'Production when only its overview could not be read (?mockInvalidPayload=production): the page is drawn, a message says the stage timer and hours could not be read, with Retry, Start timer is off, and the pipeline title row has Read again',
   },
   {
     page: 'production',
@@ -423,7 +428,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'loading',
     description:
-      'Production while the production log is still being read (?mockHold=overview): the page header with its title and buttons, and grey blocks where the chapter and word counts, the due date and the verdict will be (never "0 chapters" or "No due date set"), and grey blocks in place of the KPI row, the three cards, the chapter pipeline and the side panels, with one polite "Reading the production log…" status',
+      'Production while the plan is still being read (?mockPlan=loading): the page header with its title and buttons, and grey blocks where the chapter and word counts, the due date and the verdict will be (never "0 chapters" or "No due date set"), and grey blocks in place of the KPI row, the three cards, the chapter pipeline and the side panels, with one polite "Reading the production log…" status',
   },
   {
     page: 'production',
