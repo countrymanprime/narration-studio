@@ -147,6 +147,11 @@ function mount(
       <Driver />
     </BoothHost>,
   );
+  /** The DAW stops and says so, from inside a host call: no `act` of its own, as the press that made the call is in one. */
+  const stopsItself = () => {
+    recording = false;
+    listeners.forEach((listener) => listener({ playing: false, recording: false, position: 3 }));
+  };
   /** The narrator presses Record or Stop in the DAW itself. */
   const inDaw = (on: boolean) =>
     act(async () => {
@@ -173,6 +178,7 @@ function mount(
     session,
     recordStart,
     inDaw,
+    stopsItself,
     teleprompterStart,
     recordStop,
     roll,
@@ -451,7 +457,7 @@ describe('a take started in the DAW', () => {
   });
 
   it('R asks the DAW nothing and says where to roll; Stop stops the take (#5052)', async () => {
-    const { inDaw, roll, recordStop } = mount('recording_here');
+    const { inDaw, roll, recordStop, stopsItself } = mount('recording_here');
     await ready();
     await inDaw(true);
     await stopShown();
@@ -461,9 +467,16 @@ describe('a take started in the DAW', () => {
     expect(roll).not.toHaveBeenCalled();
 
     skipStartGuard();
+    // As the host does it: the DAW has stopped, and said so, by the time the stop is answered.
+    recordStop.mockImplementationOnce(async () => {
+      stopsItself();
+      return { ok: true, changed: true, message: '', undoSteps: 0 };
+    });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
     await waitFor(() => expect(recordStop).toHaveBeenCalledExactlyOnceWith(true));
-    await inDaw(false);
+    // The narrator's own Stop: the take is told as one of their own, not as one that ended in the DAW.
+    await waitFor(() => expect(screen.getAllByText(/Stopped\. Recorded/).length).toBeGreaterThan(0));
+    expect(screen.queryByText('The take ended in REAPER.')).toBeNull();
     await waitFor(() => expect(screen.queryByText('Stop this take first, then roll again.')).toBeNull());
   });
 

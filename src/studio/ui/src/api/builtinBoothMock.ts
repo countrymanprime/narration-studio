@@ -10,7 +10,10 @@ import type { DawMockControl } from './dawMock';
 
 type Deps = {
   /** The REAPER-shaped answers, for every project that does not record in the app. */
-  delegate: Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop' | 'readAloudRecordStopDawTake'>;
+  delegate: Pick<
+    TeleprompterApi,
+    'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop' | 'readAloudRecordStopDawTake'
+  >;
   capabilities: () => Promise<DawCapabilities>;
   control: Pick<DawMockControl, 'record'>;
   recorder: Pick<RecordingApi, 'recorderState' | 'recorderDevices'> & Pick<RecorderMockControl, 'startTake' | 'stopTake'>;
@@ -32,7 +35,10 @@ const wireReason = (reason: DawCapabilityReason | undefined): ReadAloudRecordRea
 
 export function createBuiltinBoothRecordMock(
   deps: Deps,
-): Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop' | 'readAloudRecordStopDawTake'> {
+): Pick<
+  TeleprompterApi,
+  'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop' | 'readAloudRecordStopDawTake'
+> {
   const inApp = async () => (await deps.capabilities()).daw === 'Built-in';
   // The host's order: the capability's own refusal, then the microphone, then the device.
   const microphone = async (): Promise<{ device: string } | ReadAloudRecording> => {

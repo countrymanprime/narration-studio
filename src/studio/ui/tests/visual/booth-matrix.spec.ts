@@ -435,8 +435,9 @@ test.describe('with a take running', () => {
     await page.waitForTimeout(1500);
     await stop(page).click();
     await expect.poll(() => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStopDawTake').length)).toBe(1);
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
+    // That press alone ends the take: nothing is stopped in the DAW by hand.
     await expect(record(page)).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByText('Take saved').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 

@@ -434,7 +434,17 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [overlay],
   );
-  const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: keepTake, onStarted: startedAt });
+  // Whether the take that runs (or just ran) is one only the DAW had a hand in.
+  const takeByDaw = useRef(false);
+  // The narrator's own Stop ends the take here, whoever started it: what follows says saved, not that it ended in the DAW (#5052).
+  const stoppedHere = useCallback(
+    (result: DawResult) => {
+      takeByDaw.current = false;
+      return keepTake(result);
+    },
+    [keepTake],
+  );
+  const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: stoppedHere, onStarted: startedAt });
   useLayoutEffect(() => {
     if (!control.recording && (beginning || control.starting || control.calledOffElsewhere)) setStartOut(true);
     else if (!session.active) setStartOut(false);
@@ -508,8 +518,6 @@ export function useBoothPage(options: BoothPageOptions) {
     arrival.current = [];
     for (const say of raise) say();
   }, []);
-  // Whether the take that runs (or just ran) was started in the DAW.
-  const takeByDaw = useRef(false);
   const tellStopped = useCallback(
     async (
       quiet: boolean,
@@ -1658,6 +1666,9 @@ export function useBoothPage(options: BoothPageOptions) {
         arrival.current = [];
         released.current = false;
       }
+      // Set before the stop is asked, as the DAW's word that it ended can come first; put back if the stop did not go through.
+      const byDaw = takeByDaw.current;
+      takeByDaw.current = false;
       // A stop that throws (the bridge is down) is a stop that did not go through, not an unhandled error.
       const stopAsked = await limited(
         'recordStop',
@@ -1672,6 +1683,7 @@ export function useBoothPage(options: BoothPageOptions) {
       const result: DawResult = stopAsked.timedOut
         ? { ok: false, changed: false, undoSteps: 0, message: noAnswerSentence(recorderName(latestDaw.current)) }
         : stopAsked.value;
+      if (!result.ok) takeByDaw.current = byDaw;
       // Undoable from the next page: a DAW's take is in the history before the page goes.
       if (result.ok && !recordsInApp(latestDaw.current)) await keepTake(result);
       // The take is over now: the leave guard that asked is waiting to go, and it must not see a take still running until the DAW's next heartbeat.

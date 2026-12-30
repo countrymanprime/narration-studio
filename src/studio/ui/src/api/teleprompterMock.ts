@@ -175,7 +175,7 @@ type Deps = {
    * the saved findings are answered from this mock alone.
    */
   keepFlagFinding?: (finding: TeleprompterFlagFinding, dismissed: boolean) => Promise<TeleprompterFlagFinding['review']>;
-  dawRecord?: (kind: 'start' | 'stop') => { reason: 'standalone' | 'unlinked' | 'unavailable'; message: string } | null;
+  dawRecord?: (kind: 'start' | 'stop' | 'stopAny') => { reason: 'standalone' | 'unlinked' | 'unavailable'; message: string } | null;
 };
 
 const MOCK_REAPER_TRACK = '{11111111-1111-4111-8111-111111111111}';
@@ -799,7 +799,7 @@ export function createTeleprompterMock(deps: Deps): TeleprompterApi {
     },
     readAloudRecordStopDawTake: async () => {
       await deps.ready;
-      const gate = deps.dawRecord?.('stop');
+      const gate = deps.dawRecord?.('stopAny');
       if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
       return mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
     },
