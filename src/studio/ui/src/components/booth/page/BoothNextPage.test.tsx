@@ -3202,7 +3202,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
     boothPunchTarget.mockClear();
     await space();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
-    expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', undefined);
+    expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 'end');
     expect(boothPunchTarget).toHaveBeenCalledTimes(1);
   });
 
@@ -3567,7 +3567,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
     });
     it('a plain Space during a lookup for a clicked start on a DAW that cannot punch joins it: no take until the answer, one lookup, then one take from the end and one sentence (#3329)', async () => {
       const lookup = slowLookup();
-      const page = renderPage({ setup: 'builtin', api: { boothPunchTarget: lookup.boothPunchTarget } });
+      const page = renderPage({ setup: 'builtin', api: { boothPunchTarget: lookup.boothPunchTarget, manuscriptChapters: withAudio } as never });
       await ready();
       await startFrom(3);
       await settle();
@@ -3582,7 +3582,7 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
       expect(said(page).filter((text) => text.includes('Recording a new take; the old takes are kept.'))).toHaveLength(1);
       expect(lookup.boothPunchTarget).toHaveBeenCalledTimes(1);
       expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
-      expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
+      expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
     });
 
     for (const slowPart of ['lookup', 'model check'] as const) {
@@ -4000,7 +4000,7 @@ describe('a move of the reading chooses the start, and Record starts there (#385
     await space();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
     expect(boothPunchTarget).toHaveBeenCalledTimes(1);
-    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
+    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
   });
 
   describe('a move that changes nothing replaces nothing, and one that lands on the chosen phrase keeps it', () => {
@@ -4207,14 +4207,14 @@ describe('a refusal is said once (#3322)', () => {
     it.each([
       ['the host refuses', { message: 'The recording check is out of date.' }],
       ['gave up at its limit', { reason: 'failed', message: 'The earlier recording could not be read in time.' }],
-    ])('a lookup that %s says why in one note and starts the take from the end (#5045)', async (_name, answer) => {
+    ])('a lookup that %s starts the take after the last audio and says so in one note (#5045)', async (_name, answer) => {
       const page = renderPage({
         api: { boothPunchTarget: vi.fn(async () => ({ outcome: 'refused' as const, ...answer })), manuscriptChapters: withAudio } as never,
       });
       await ready();
       await startFromUnit(3);
       await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
-      expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual([`${answer.message} Recording from the end instead.`]);
+      expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual([expect.stringMatching(/^Recording a new take of ¶ \d+, after the last audio\.$/)]);
     });
     it('a voice the host refuses to choose says the refusal alone', async () => {
       const sentence = 'That voice is not on this chapter any more.';
@@ -4259,7 +4259,7 @@ describe('a chosen start whose place cannot be told starts the take from the end
     boothPunchTarget.mockClear();
     await space();
     await stop();
-    expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', undefined);
+    expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 'end');
     skipStartGuard();
     await space();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
@@ -4299,7 +4299,7 @@ describe('a chosen start whose place cannot be told starts the take from the end
     await press('ArrowDown');
     await space();
     await stop();
-    expect(notes(page).filter((text) => text.includes('Recording from the end') || text.includes('Why.'))).toEqual([]);
+    expect(notes(page).filter((text) => text.includes('after the last audio') || text.includes('Why.'))).toEqual([]);
   });
 });
 

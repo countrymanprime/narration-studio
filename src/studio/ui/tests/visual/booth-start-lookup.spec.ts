@@ -84,12 +84,12 @@ test('leaving the Booth while the lookup is out starts no take', async ({ page }
   expect(await dawRecording(page)).toBe(false);
 });
 
-test('a lookup that never answers starts the take from the end within 9 s, and says why (#5045)', async ({ page }) => {
+test('a lookup that never answers starts the take from the end within 9 s, and says so (#5045)', async ({ page }) => {
   test.setTimeout(60_000);
   await openWithSlowLookup(page, 0);
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
-  const sentence = page.locator('[data-toast-region] [data-toast-text]').filter({ hasText: /could not be read in time/ });
+  const sentence = page.locator('[data-toast-region] [data-toast-text]').filter({ hasText: /after the last audio|the old takes are kept/ });
   await expect(sentence).toHaveCount(1, { timeout: 9000 });
   await expect(stop(page)).toBeVisible({ timeout: 5000 });
   expect(await dawRecording(page)).toBe(true);

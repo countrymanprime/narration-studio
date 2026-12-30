@@ -79,7 +79,7 @@ test('a lookup that never answers ends once at the limit: one host call, one sen
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
   // The limit is 8 s: on main a second wait followed (about 16 s in all) and the host was asked twice.
-  await expect(page.getByText(/could not be read in time/).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(FROM_THE_END)).toHaveCount(1, { timeout: 10_000 });
   await expect(stop(page)).toBeVisible({ timeout: 5000 });
   await page.waitForTimeout(1500);
   expect(await lookups(page)).toBe(1);

@@ -16,10 +16,7 @@ import {
   listeningFailedSentence,
   LISTENING_STILL_OPEN,
   LISTENING_STOP_FAILED,
-  LOOKUP_FAILED,
-  LOOKUP_SLOW,
   lostInDaw,
-  FROM_THE_END_INSTEAD,
   ROLL_REFUSED,
   rollLandedSentence,
   rollTimeoutSentence,
@@ -82,16 +79,7 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'plain', name: 'a press just after a take ended by itself', text: TAKE_JUST_ENDED },
   { button: 'plain', name: 'a press was dropped by a chapter change', text: DROPPED_BY_CHAPTER },
   { button: 'plain', name: 'a press was dropped by leaving the Booth', text: DROPPED_BY_LEAVING },
-  // A chosen start whose place cannot be told: the take goes after the audio, and the note says why in the lookup's or the host's words
-  // (bindings_booth_punch.go, held to them by refusalSentences.test.ts).
-  ...[LOOKUP_FAILED, LOOKUP_SLOW].map((why): BoothToastSentence => ({ button: 'plain', name: `from the end: ${why}`, text: `${why} ${FROM_THE_END_INSTEAD}` })),
-  ...[
-    'Not found: the chapter has not been checked yet.',
-    'Not found: the chapter changed since its last check.',
-    'This word is not in the last check of the chapter.',
-    'No single spot to record over: part of it was cut.',
-    'No one track to record over: two voices read it.',
-  ].map((why): BoothToastSentence => ({ button: 'plain', name: `the host refuses a chosen start: ${why}`, text: `${why} ${FROM_THE_END_INSTEAD}` })),
+  { button: 'plain', name: 'a chosen start whose place cannot be told', text: 'Recording a new take of ¶ 9999, after the last audio.' },
   {
     button: 'checkAgain',
     name: 'Record from the end with a script older than the app',

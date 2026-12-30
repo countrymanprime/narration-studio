@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TOAST_CHAR_BUDGET } from '../primitives/toastBudget';
 import { DAW_KINDS } from '../../api/contracts/daw';
 import { createdSentence } from '../engine/destination';
 import { BOOTH_TOAST_SENTENCES, elsewhereRefusal } from './refusalSentences';
 import { NOT_FOLLOWED_WHYS } from './record/recordCheck';
-import { FROM_THE_END_INSTEAD, backInDaw, lostInDaw, rollLandedSentence, rollTimeoutSentence, unseenTakeNotStopped } from './toastSentences';
+import { backInDaw, lostInDaw, rollLandedSentence, rollTimeoutSentence, unseenTakeNotStopped } from './toastSentences';
 
 // A message that is wider than two lines scrolls inside the toast (#4095). The Booth's own sentences that a narrator reads there are kept inside the budget of the
 // buttons they come with (`toastBudget.ts`), so the reason and the fix are on screen without a scroll. `tests/visual/booth-refusals-two-lines.spec.ts` checks the
@@ -30,13 +29,6 @@ describe('the Booth sentences that are read in a toast fit two lines (#4095)', (
     // The isolates round a right-to-left name (U+2066 to U+2069, #4113) draw nothing: they are not counted.
     const shown = text.replace(/[\u2066-\u2069]/g, '').length;
     expect(shown, `"${text}" is ${shown} characters; a toast with ${button} holds ${TOAST_CHAR_BUDGET[button]}`).toBeLessThanOrEqual(TOAST_CHAR_BUDGET[button]);
-  });
-
-  it('copies the host’s refusals of a chosen start word for word', () => {
-    const host = readFileSync(`${process.cwd()}/../desktop/bindings_booth_punch.go`, 'utf8');
-    const copied = BOOTH_TOAST_SENTENCES.filter((entry) => entry.name.startsWith('the host refuses a chosen start'));
-    expect(copied).toHaveLength(6);
-    for (const { text } of copied) expect(host).toContain(`"${text.replace(` ${FROM_THE_END_INSTEAD}`, '')}"`);
   });
 
   it('names the recorder in the next step of every sentence that sends the narrator to it', () => {

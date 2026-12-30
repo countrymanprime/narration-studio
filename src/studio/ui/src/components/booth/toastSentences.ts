@@ -24,13 +24,6 @@ export const rollLandedSentence = (daw: DawKind | undefined): string =>
 export const rollTimeoutSentence = (daw: DawKind | undefined): string =>
   `${recorderNameCapital(daw)} did not answer the roll. The take may still run; check ${lookIn(daw)}, then roll again.`;
 
-/** Ends the reason a press at a chosen start gives when the take goes after the audio instead (#5045). */
-export const FROM_THE_END_INSTEAD = 'Recording from the end instead.';
-
-/** Where a passage was recorded could not be read, or did not come back in time. */
-export const LOOKUP_FAILED = 'The earlier recording could not be read.';
-export const LOOKUP_SLOW = 'The earlier recording could not be read in time.';
-
 /**
  * What the Booth says when the DAW answered that a take this app started has stopped: the narrator's own Stop there. The app's own
  * recorder has no other place to stop a take, so its take ended by itself: `why` is the recorder's own sentence for it (the host words it, so it is not held to the budget), if it has one.
@@ -85,7 +78,7 @@ export const TOP_KEEPS_AUDIO = 'At the top. Record starts here, over the earlier
 /** The built-in recorder writes each take as its own file. */
 export const TOP_NEW_TAKE = 'At the top. Record makes a new take; the old takes are kept.';
 /** Another DAW that cannot punch in. */
-export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
+export const TOP_APPENDS = 'At the top. The new take goes after the last audio.';
 /** A DAW whose punch replaces audio, and asks first. */
 export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
 /** At the top, where what Record will do cannot be known (the DAW is off or not read yet). */

@@ -223,8 +223,8 @@ describe('useRoll', () => {
   it('a passage nobody recorded says the take goes on from the end', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 4 });
     await act(() => hook.result.current.startTake());
-    expect(actions.notify).toHaveBeenCalledWith("¶ 3 was not recorded before, so the take goes on from the end of the chapter's audio.", PRESS_NOTE_TOPIC);
-    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+    expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 3, after the last audio.', PRESS_NOTE_TOPIC);
+    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
   });
 
   it.each([true, false])('gives the voice back when the punch press ends (the voice chosen: %s)', async (chosen) => {
@@ -262,33 +262,25 @@ describe('useRoll', () => {
   });
 
   // The narrator can always start a take (#5045): where the passage was recorded cannot be told, it goes after the audio and the note says why.
-  it.each(['no_alignment', 'stale', 'no_words', 'not_in_project', 'several_voices', 'failed', 'a reason not made yet'])(
-    'a lookup refused for %s says why, lets the mark go and takes from the end',
+  it.each(['no_alignment', 'stale', 'no_words', 'not_in_project', 'several_voices', 'no_daw', 'failed', 'a reason not made yet'])(
+    'a lookup refused for %s takes after the last audio, says so with no reason and lets the mark go',
     async (reason) => {
       const refused: BoothPunch = { outcome: 'refused', reason, message: 'Why.' };
       const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
       await act(() => hook.result.current.startTake());
-      expect(actions.notify).toHaveBeenCalledExactlyOnceWith('Why. Recording from the end instead.', PRESS_NOTE_TOPIC);
+      expect(actions.notify).toHaveBeenCalledExactlyOnceWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
       expect(actions.clearStart).toHaveBeenCalledTimes(1);
-      expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+      expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
       expect(actions.refuse).not.toHaveBeenCalled();
     },
   );
-
-  it('a DAW that was not read is left to refuse the start itself, so its sentence is not said twice', async () => {
-    const refused: BoothPunch = { outcome: 'refused', reason: 'no_daw', message: 'The audio engine is not answering.' };
-    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
-    await act(() => hook.result.current.startTake());
-    expect(actions.notify).toHaveBeenCalledExactlyOnceWith('Recording from the end of what is already there instead.', PRESS_NOTE_TOPIC);
-    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
-  });
 
   it.each(['refused', 'never_recorded'] as const)('with no audio in the chapter, %s says nothing: there is no end to speak of', async (outcome) => {
     const punchTarget = async (): Promise<BoothPunch> => ({ outcome, reason: 'no_alignment', message: 'Why.' });
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget, hasAudio: () => false });
     await act(() => hook.result.current.startTake());
     expect(actions.notify).not.toHaveBeenCalled();
-    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
   });
 
   it('leaving closes the punch-in question (#3320)', async () => {
@@ -302,32 +294,6 @@ describe('useRoll', () => {
     await done;
     expect(dialog()).toBeUndefined();
     expect(actions.beginTake).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    '',
-    '   ',
-    '\u200B',
-    ' \u200B\u2060 ',
-    '\u034F',
-    '\u2800',
-    '\u3164',
-    '\uFE0F',
-    '\u{E0020}',
-    '\u17B4',
-    '\u007F',
-    '\u0605',
-    '\u070F',
-    '\uFFF9',
-    '\uFFFA',
-    '\uFFFB',
-    '\u0301',
-  ])('a reason that draws nothing (%j) is left out of the note', async (message) => {
-    const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message };
-    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
-    await act(() => hook.result.current.startTake());
-    expect(actions.notify).toHaveBeenCalledExactlyOnceWith('Recording from the end of what is already there instead.', PRESS_NOTE_TOPIC);
-    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('a real message wins over an invisible refused sentence', async () => {
@@ -359,8 +325,8 @@ describe('useRoll', () => {
   it('a lookup that fails is a sentence and a take from the end, never a guess', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => Promise.reject(new Error('down')) });
     await act(() => hook.result.current.startTake());
-    expect(actions.notify).toHaveBeenCalledWith(expect.stringContaining('could not be read'), PRESS_NOTE_TOPIC);
-    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+    expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
+    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
   });
 
   it.each([
@@ -393,8 +359,8 @@ describe('useRoll', () => {
           await vi.advanceTimersByTimeAsync(LOOKUP_MS);
           await done;
         });
-        expect(actions.notify).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), PRESS_NOTE_TOPIC);
-        expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+        expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
+        expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
       } finally {
         vi.useRealTimers();
       }
@@ -412,7 +378,7 @@ describe('useRoll', () => {
           await vi.advanceTimersByTimeAsync(LOOKUP_MS);
           await done;
         });
-        expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+        expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
       } finally {
         vi.useRealTimers();
       }
@@ -466,15 +432,13 @@ describe('useRoll', () => {
     expect(actions.beginTake).toHaveBeenCalledWith();
   });
 
-  it('r-before-a-take-the-daw-cannot-punch: with no start chosen it is a plain press, and a chosen start says why it starts from the end', async () => {
+  it('r-before-a-take-the-daw-cannot-punch: with no start chosen it is a plain press, and a chosen start says it takes after the last audio', async () => {
     const plain = setup(SETUPS.reaperOff, { recording: false, phrase: 1 });
     await act(() => plain.hook.result.current.punchAndRoll());
     expect(plain.actions.beginTake).toHaveBeenCalledExactlyOnceWith();
     const chosen = setup(SETUPS.reaperOff, { recording: false, phrase: 1, punchAt: 1 });
     await act(() => chosen.hook.result.current.punchAndRoll());
-    expect(
-      chosen.actions.notify.mock.calls.flat().some((arg) => typeof arg === 'string' && arg.includes(SETUPS.reaperOff.capabilities.punch.message ?? '')),
-    ).toBe(true);
+    expect(chosen.actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
   });
 
   it('r rolls from the phrase chosen with A press at a phrase', async () => {
@@ -518,17 +482,14 @@ describe('useRoll', () => {
       const { hook, actions, dialog } = setup(SETUPS.audacity, { recording: false, punchAt: 4 });
       await act(() => hook.result.current.startTake());
       expect(dialog()).toBeUndefined();
-      expect(actions.beginTake).toHaveBeenCalledWith();
+      expect(actions.beginTake).toHaveBeenCalledWith('end');
     });
     it('a punch the DAW cannot do says why, forgets the chosen start and takes from the end', async () => {
       const { hook, actions } = setup(SETUPS.reaperOff, { recording: false, punchAt: 1 });
       await act(() => hook.result.current.startTake());
-      expect(actions.notify).toHaveBeenCalledWith(
-        `${SETUPS.reaperOff.capabilities.punch.message} Recording from the end of what is already there instead.`,
-        PRESS_NOTE_TOPIC,
-      );
+      expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
       expect(actions.clearStart).toHaveBeenCalledTimes(1);
-      expect(actions.beginTake).toHaveBeenCalledWith();
+      expect(actions.beginTake).toHaveBeenCalledWith('end');
     });
   });
 
@@ -658,7 +619,7 @@ describe('a start waits for the host: shown, joined, and dropped when the Booth 
         await vi.advanceTimersByTimeAsync(200);
       });
       // The first press ended with its sentence at the limit: the next one is a new press and asks the host again.
-      expect(actions.notify).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), PRESS_NOTE_TOPIC);
+      expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
       act(() => void hook.result.current.startTake());
       expect(punchTarget).toHaveBeenCalledTimes(2);
     } finally {
@@ -1102,23 +1063,23 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
       // Past a second limit nothing more happens: the lookup was asked once.
       await act(async () => void (await vi.advanceTimersByTimeAsync(LOOKUP_MS + 50)));
       expect(punchTarget).toHaveBeenCalledTimes(1);
-      expect(h.actions.notify.mock.calls.filter((c) => String(c[0]).includes('could not be read in time'))).toHaveLength(1);
-      expect(h.actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+      expect(h.actions.notify.mock.calls.filter((c) => String(c[0]).includes('after the last audio'))).toHaveLength(1);
+      expect(h.actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
       expect(h.hook.result.current.lookingUp).toBe(false);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('a lookup the host refuses says why once and takes from the end (#5045)', async () => {
+  it('a lookup the host refuses takes after the last audio and says so once (#5045)', async () => {
     const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed since it was last checked.' };
     const punchTarget = vi.fn(async () => refused);
     const h = setup(noPunch, { recording: false, punchTarget });
     await act(() => markAndRecord(h.hook.result.current, 1));
     expect(punchTarget).toHaveBeenCalledTimes(1);
-    expect(h.actions.notify).toHaveBeenCalledExactlyOnceWith(`${refused.message} Recording from the end instead.`, PRESS_NOTE_TOPIC);
+    expect(h.actions.notify).toHaveBeenCalledExactlyOnceWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
     expect(h.actions.clearStart).toHaveBeenCalledTimes(1);
-    expect(h.actions.beginTake).toHaveBeenCalledExactlyOnceWith();
+    expect(h.actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
   });
 
   it('Space that joined a lookup that never answers is that press: the sentence once, one take, Record free', async () => {
@@ -1134,8 +1095,8 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(LOOKUP_MS + 50)));
       await act(() => pressed);
       expect(punchTarget).toHaveBeenCalledTimes(1);
-      expect(h.actions.beginTake).toHaveBeenCalledExactlyOnceWith();
-      expect(h.actions.notify.mock.calls.filter((c) => String(c[0]).includes('could not be read in time'))).toHaveLength(1);
+      expect(h.actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
+      expect(h.actions.notify.mock.calls.filter((c) => String(c[0]).includes('after the last audio'))).toHaveLength(1);
       expect(h.hook.result.current.lookingUp).toBe(false);
     } finally {
       vi.useRealTimers();
