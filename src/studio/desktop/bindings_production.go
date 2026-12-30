@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -159,7 +158,7 @@ func (h *Host) buildProductionOverview() (production.Overview, []production.Chap
 	if svc.production == nil || svc.manuscript == nil {
 		return production.Overview{}, nil, nil, errProductionNoProject
 	}
-	chapters, err := productionChapters(svc.manuscript, svc.stages)
+	chapters, err := productionChapters(svc.manuscript, h.sharedAssessment)
 	if err != nil {
 		return production.Overview{}, nil, nil, err
 	}
@@ -248,18 +247,18 @@ func productionRecorded(text *manuscript.Service) production.Recorded {
 // productionChapters reads the manuscript's chapters with their measured recorded time, and each one's readiness from
 // the stage recommendations. A stage service that is missing or cannot answer leaves every readiness nil (shown as
 // unknown on the board) rather than failing the whole page.
-func productionChapters(text *manuscript.Service, recommendations *stages.Service) ([]production.ChapterInput, error) {
+func productionChapters(text *manuscript.Service, assess func() ([]stages.ChapterRecommendation, error)) ([]production.ChapterInput, error) {
+	// First: the assessment is shared under the key it has when this read arrives (sharedRead), and reading the chapters
+	// can write, which would give it a key of its own.
+	readiness := map[string]*production.Readiness{}
+	if assessed, err := assess(); err == nil {
+		for _, chapter := range assessed {
+			readiness[chapter.ChapterID] = readinessOf(chapter.Assessment)
+		}
+	}
 	chapters, err := text.Chapters()
 	if err != nil {
 		return nil, err
-	}
-	readiness := map[string]*production.Readiness{}
-	if recommendations != nil {
-		if assessed, err := recommendations.Recommendations(context.Background()); err == nil {
-			for _, chapter := range assessed {
-				readiness[chapter.ChapterID] = readinessOf(chapter.Assessment)
-			}
-		}
 	}
 	inputs := make([]production.ChapterInput, 0, len(chapters))
 	for _, chapter := range chapters {
