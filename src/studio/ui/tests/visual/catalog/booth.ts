@@ -330,6 +330,11 @@ export const boothStates: StateEntry[] = [
     state: 'back-to-top-button',
     description: 'Booth with the chapter read past its first screen: Back to top floats at the lower right of the text, with its Home key',
     ...REFLOW,
+    sameAs: {
+      of: 'booth/setup',
+      reason:
+        'The mock opens chapter 1 where its recording ends, past its first screen, so the ready Booth already shows the button: the driver only makes sure of it.',
+    },
   },
   {
     page: 'booth',
