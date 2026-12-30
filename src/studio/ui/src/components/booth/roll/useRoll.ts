@@ -15,7 +15,7 @@ import { rollPlan } from './rollPlan';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import { createTakeHold, type TakeControls } from './takeHold';
 import { clamp } from '../../../clamp';
-import { LOOKUP_FAILED, LOOKUP_SLOW, NOT_KNOWN, ROLL_REFUSED } from '../toastSentences';
+import { ROLL_REFUSED } from '../toastSentences';
 
 /** The roll itself, typed here until `DawClient.roll` exists (SN-D6x). `confirmed` is true when the narrator answered the question. */
 type RollFn = (phrase: number, options: { confirmed: boolean }) => Promise<DawResult>;
@@ -35,6 +35,8 @@ export type RollSession = {
   chosen?: () => number | null;
   /** The paragraph (0-based) a phrase belongs to. */
   paragraphOf: (phrase: number) => number;
+  /** Whether the chapter has audio: with none there is nothing a take could be said to go after. */
+  hasAudio?: () => boolean;
   /** Where the phrase was recorded before (the host reads it from the recording check and the DAW's items), on which track. */
   punchTarget: (phrase: number) => Promise<BoothPunch>;
   /** Seconds into the running take. */
@@ -45,7 +47,8 @@ export type RollSession = {
 export type RollActions = TakeControls & {
   roll: RollFn;
   /** Starts a take, at `punchAt` seconds when it is a punch. */
-  beginTake: (punchAt?: number) => void | Promise<void>;
+  /** `'end'` takes from after the last audio wherever the DAW's cursor stands: a plain start may go on from a cursor with later audio after it. */
+  beginTake: (punchAt?: number | 'end') => void | Promise<void>;
   /** True when a start pressed now is the echo of a Stop (#3633): the press ends here, before the lookup of a chosen phrase or any other wait. */
   echoesStop?: () => boolean;
   /** Makes the voice the passage was recorded on the one the take records on; false (with the reason said) when it could not. */
@@ -67,13 +70,19 @@ export type RollActions = TakeControls & {
   logPunch: (punch: { paragraph: number; seconds: number }) => void;
   notify: (sentence: string, topic?: string) => void;
   /** Says why the press ended without a take (a refusal, a lookup that failed or ran out): one message that stays until dismissed or its 20 s are up and takes the press's notes away. */
-  refuse: (sentence: string, offerEnd?: boolean) => void;
+  refuse: (sentence: string) => void;
   /** A chosen start is being asked about again: the refusal before it goes, with its button. */
   dropRefusal?: () => void;
 };
 
-/** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then it says so and starts nothing. */
+/** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then the take goes after the last audio. */
 export const LOOKUP_MS = 8000;
+
+/** What a press at a chosen start says when the take goes after the audio instead. No reason: the take has started, and there is nothing to do
+ * about it now. The built-in recorder writes a take of its own file, so there is no audio it goes after (#5039). */
+function afterTheAudio(capabilities: DawCapabilities | null, paragraph: number): string {
+  return recordsInApp(capabilities?.daw) ? NEW_TAKE_INSTEAD : `Recording a new take of ¶ ${paragraph}, after the last audio.`;
+}
 
 /** Said on the built-in recorder for a press at a chosen start: it cannot punch, and each take is its own file (#5039). */
 const NEW_TAKE_INSTEAD = 'Recording a new take; the old takes are kept.';
@@ -187,13 +196,12 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
     if (joined) return joined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const slow = new Promise<BoothPunch>((resolve) => {
-      timer = setTimeout(() => resolve({ outcome: 'refused', reason: 'timeout', message: LOOKUP_SLOW }), LOOKUP_MS);
+      timer = setTimeout(() => resolve({ outcome: 'refused', reason: 'timeout' }), LOOKUP_MS);
     });
     // An async wrapper: a `punchTarget` that throws at once is a failed read like any other.
     const asked = (async () => sessionRef.current.punchTarget(phrase))().catch((): BoothPunch => ({
       outcome: 'refused',
       reason: 'failed',
-      message: LOOKUP_FAILED,
     }));
     const answer: Promise<BoothPunch> = Promise.race([asked, slow]).finally(() => {
       clearTimeout(timer);
@@ -344,35 +352,41 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         const target = await lookUp(at);
         // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record) or the Booth was left: this answer is out of date.
         if (outdated(mine)) return;
+        // With no audio there is nothing to speak of: the take just starts.
+        const newTake = () => {
+          if (s.hasAudio?.() ?? true) actionsRef.current.notify(afterTheAudio(s.capabilities, s.paragraphOf(at) + 1), PRESS_NOTE_TOPIC);
+        };
         if (target.outcome === 'never_recorded') {
-          // Not a punch: said, so a narrator never thinks earlier work is being recorded over.
-          actionsRef.current.notify(
-            `¶ ${s.paragraphOf(at) + 1} was not recorded before, so the take goes on from the end of the chapter's audio.`,
-            PRESS_NOTE_TOPIC,
-          );
-          return await actionsRef.current.beginTake();
+          newTake();
+          return await actionsRef.current.beginTake('end');
         }
         if (target.outcome !== 'found' || target.start === undefined) {
-          // The chosen start stays, so the next press asks again: a take never records somewhere else than the marked word (#3320, #3858). A DAW that
-          // does not answer would refuse the take from the end too, so it is not offered there.
-          actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN), target.reason !== 'no_daw');
-          return;
+          // Where the passage was recorded cannot be told (no check, an old one, the words not in it, no answer). The narrator can always start a
+          // take (#5045): it goes after the last audio, which records over nothing, and the mark is let go so no press asks the same again. A DAW
+          // that cannot record refuses the start itself, with its own sentence; with the DAW not read the mark is kept, so the press after it is
+          // opened asks again, and that one is never refused for the place either.
+          newTake();
+          if (target.reason !== 'no_daw') actionsRef.current.clearStart?.();
+          return await actionsRef.current.beginTake('end');
         }
         const plan = rollPlan(s.capabilities);
         if (plan.kind === 'refused') {
-          // A punch the DAW cannot do must not leave the narrator unable to record at all: the chosen start is let go, the take starts at the end of
-          // what is recorded, and the sentence says why.
-          // The built-in recorder writes a take of its own file: there is no "end" of the old audio for it to go to, and the capability's reason
-          // (what it cannot do) told a narrator nothing (#5039).
-          const line = recordsInApp(s.capabilities?.daw) ? NEW_TAKE_INSTEAD : `${plan.reason} Recording from the end of what is already there instead.`;
-          actionsRef.current.notify(line, PRESS_NOTE_TOPIC);
+          // A punch the DAW cannot do must not leave the narrator unable to record at all: the chosen start is let go and the take goes after the
+          // last audio.
+          newTake();
           actionsRef.current.clearStart?.();
-          return await actionsRef.current.beginTake();
+          return await actionsRef.current.beginTake('end');
         }
         if (plan.kind === 'confirm' && !(await ask(`Punch in at ¶ ${s.paragraphOf(at) + 1}?`, 'Punch in', plan.dawName))) return;
         if (outdated(mine)) return;
-        if (target.trackGuid && actionsRef.current.chooseVoice && !(await actionsRef.current.chooseVoice(target.trackGuid))) return;
+        const voiced = !target.trackGuid || !actionsRef.current.chooseVoice || (await actionsRef.current.chooseVoice(target.trackGuid));
         if (outdated(mine)) return;
+        if (!voiced) {
+          // The voice that read it cannot be set: the take still starts, on the voice chosen now, after the last audio.
+          newTake();
+          actionsRef.current.clearStart?.();
+          return await actionsRef.current.beginTake('end');
+        }
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
           // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).

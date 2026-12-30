@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -33,6 +34,8 @@ type fakeRecorder struct {
 	startOpts dawport.RecordOptions
 	started   bridge.RecordStarted
 	startErr  error
+	// startErrOnce is answered to the first RecordStart only.
+	startErrOnce error
 
 	// calls is every command in the order it was sent: "ArmOnly", "RecordStart", "RecordStop".
 	calls []string
@@ -60,6 +63,10 @@ func (f *fakeRecorder) ArmOnly(_ context.Context, guid string) (bridge.Armed, er
 func (f *fakeRecorder) RecordStart(_ context.Context, guid string, opts dawport.RecordOptions) (bridge.RecordStarted, error) {
 	f.calls = append(f.calls, "RecordStart")
 	f.startGUID, f.startOpts = guid, opts
+	if err := f.startErrOnce; err != nil {
+		f.startErrOnce = nil
+		return bridge.RecordStarted{}, err
+	}
 	if f.startErr != nil {
 		return bridge.RecordStarted{}, f.startErr
 	}
@@ -846,7 +853,7 @@ func TestClosingTheAppWhileReaperIsFrozenLeavesTheStop(t *testing.T) {
 	}
 }
 
-func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testing.T) {
+func TestRecordFromTheEndSendsItsOwnRule(t *testing.T) {
 	host, ids := newReadAloudReaperHost(t)
 	start := func(fake *fakeRecorder) ReadAloudRecording {
 		t.Helper()
@@ -861,10 +868,52 @@ func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testi
 	if result := start(fake); result.Outcome != "started" || fake.startOpts.Start != bridge.AtEndOnly {
 		t.Fatalf("result = %+v with %+v; want a start from the end only", result, fake.startOpts)
 	}
+}
 
-	old := start(&fakeRecorder{startErr: bridge.ErrScriptOutdated, armed: bridge.Armed{Changed: true}})
-	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || old.Message != "The app's script in REAPER is out of date. Restart REAPER, then try again." {
-		t.Fatalf("an older script answered %+v", old)
+// #5045: a script from before the end-only rules still records from the end: the cursor is moved off the last stop, then the plain end rule is
+// sent. A second refusal is said, and the arms go back.
+func TestRecordFromTheEndStartsOnAnOlderScript(t *testing.T) {
+	for name, at := range map[string]struct {
+		chapterEnd bool
+		want       []bridge.StartRule
+	}{
+		"one track":      {false, []bridge.StartRule{bridge.AtEndOnly, bridge.AtEnd}},
+		"a voice folder": {true, []bridge.StartRule{bridge.ChapterEndOnly, bridge.ChapterEnd}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := dawport.RecordOptions{Start: at.want[0]}
+			if at.chapterEnd {
+				first.Folder, first.NotVoice = "{F}", []string{"{M}"}
+			}
+			recorder := &fakeRecorder{started: bridge.RecordStarted{Position: 20}}
+			moved := &movingPuncher{recorder: recorder}
+			if _, err := recordFromTheEndWithAnOlderScript(context.Background(), recorder, moved, "{T}", first); err != nil {
+				t.Fatal(err)
+			}
+			want := first
+			want.Start = at.want[1]
+			if !reflect.DeepEqual(recorder.startOpts, want) || strings.Join(recorder.calls, ",") != "PunchTo,RecordStart" {
+				t.Fatalf("sent %+v after %v", recorder.startOpts, recorder.calls)
+			}
+		})
+	}
+
+	host, ids := newReadAloudReaperHost(t)
+	start := func(recorder *fakeRecorder) ReadAloudRecording {
+		t.Helper()
+		result, err := readAloudRecordStartFrom(context.Background(), host.services(), recorder, nil, &fakeTrackStates{}, ids[0], nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	once := &fakeRecorder{startErrOnce: bridge.ErrScriptOutdated, started: bridge.RecordStarted{Position: 20}}
+	if result := start(once); result.Outcome != "started" || once.startOpts.Start != bridge.AtEnd {
+		t.Fatalf("result = %+v with %+v", result, once.startOpts)
+	}
+	always := &fakeRecorder{startErr: bridge.ErrScriptOutdated, armed: bridge.Armed{Changed: true}}
+	if result := start(always); result.Outcome != "refused" || result.Reason != refusedScriptOutdated || always.stopCalls != 1 {
+		t.Fatalf("result = %+v, stops %d", result, always.stopCalls)
 	}
 }
 
@@ -895,4 +944,14 @@ type fakeTakeStopper struct{ err error }
 
 func (f *fakeTakeStopper) StopAnyRecording(context.Context) (dawport.RecordStopped, error) {
 	return dawport.RecordStopped{}, f.err
+}
+
+type movingPuncher struct {
+	fakePuncherRole
+	recorder *fakeRecorder
+}
+
+func (m *movingPuncher) PunchTo(context.Context, float64, float64) (float64, error) {
+	m.recorder.calls = append(m.recorder.calls, "PunchTo")
+	return 0, nil
 }

@@ -57,7 +57,7 @@ import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingc
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
-import { START_BUSY_MOVE, useRoll, RECORD_FROM_END } from '../roll/useRoll';
+import { START_BUSY_MOVE, useRoll } from '../roll/useRoll';
 import { rollPlan } from '../roll/rollPlan';
 import { listeningSessionEpoch, type TeleprompterSession } from '../useTeleprompterSession';
 import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript, scriptWordAt, suspectedFrom, wordRangeOf } from './readingSource';
@@ -101,12 +101,10 @@ import {
   TOP_APPENDS,
   TOP_ASKS,
   TOP_KEEPS_AUDIO,
-  TOP_NEEDS_CHECK,
   TOP_NEW_TAKE,
   TOP_ALREADY,
   NOTHING_TO_READ,
   TOP_ONLY,
-  TOP_REFUSED,
 } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
@@ -313,17 +311,15 @@ export function useBoothPage(options: BoothPageOptions) {
   const notify = useCallback((sentence: string, topic?: string) => overlay.toast(sentence, topic ? { topic } : undefined), [overlay]);
   // What ends a press without a take (a refusal, a lookup that failed or ran out) is one message that stays until dismissed or its 20 s are up (`PRESS_TOPIC`: a newer one replaces it),
   // and the press's notes ("Starting from ¶ 3") go with it (`PRESS_NOTE_TOPIC`).
-  const recordFromEndRef = useRef<() => void>(() => {});
   // True for the one press of Record from the end: the chosen start is not read.
   const ignoreStart = useRef(false);
   const pressRefusal = useCallback(
-    (sentence: string, offerEnd?: boolean) => {
+    (sentence: string) => {
       overlay.dismissTopic(PRESS_NOTE_TOPIC);
       // A host that refuses with no words still ends the press with a sentence: the toast service drops a blank one.
       overlay.toast(sentenceOr(sentence, 'The press was refused, so no take was started.'), {
         tone: 'error',
         topic: PRESS_TOPIC,
-        ...(offerEnd ? { action: { label: RECORD_FROM_END, onAction: () => recordFromEndRef.current() } } : {}),
       });
     },
     [overlay],
@@ -1095,6 +1091,7 @@ export function useBoothPage(options: BoothPageOptions) {
       punchAt: movedTo,
       chosen: () => (ignoreStart.current ? null : movedRef.current),
       paragraphOf: (phrase) => bodyParagraphIndex(paragraphs, units[phrase]?.paragraphIndex ?? 0),
+      hasAudio: () => recordedRef.current || tookThisRun(projectFolder, recordId),
       punchTarget: (phrase) => {
         // The word the narrator chose, in its paragraph: the take records exactly there, not at the start of its sentence. The word is asked for alone, so
         // where the host puts the end of a sentence never matters. `chosenAt` is read before `at`: a click and Record in one task see the click.
@@ -1104,10 +1101,10 @@ export function useBoothPage(options: BoothPageOptions) {
         const here = word && positionOf(text, phrases, word);
         // No word to start from is never guessed at (as the sentence's first word): the narrator is asked to choose one.
         if (!unit || !here || here.paragraphId !== unit.paragraphId) {
-          return Promise.resolve({ outcome: 'refused' as const, message: 'Choose the word to start from, then press Record.' });
+          return Promise.resolve({ outcome: 'refused' as const });
         }
         const range = wordRangeOf(text, unit, here.word);
-        if (!range) return Promise.resolve({ outcome: 'refused' as const, message: 'That phrase is not in the chapter.' });
+        if (!range) return Promise.resolve({ outcome: 'refused' as const });
         const ask = (from: number, to: number) => voiceTracks.boothPunchTarget(recordId, range.paragraphId, from, to);
         const asked = ask(range.from, range.from);
         if (range.from <= 0) return asked;
@@ -1223,22 +1220,12 @@ export function useBoothPage(options: BoothPageOptions) {
           'voiceChoice',
           voiceTracks.boothVoiceSet(recordId, trackGuid).catch(() => null),
         );
-        if (chosen.timedOut) {
-          if (token === pressToken.current) {
-            overlay.dismissTopic(PRESS_NOTE_TOPIC);
-            overlay.toast('The voice for this passage could not be set in time, so no take was started.', { tone: 'error', topic: PRESS_TOPIC });
-          }
-          return false;
-        }
+        if (chosen.timedOut) return false;
         const answer = chosen.value;
-        // The narrator has left (or changed chapter) since: the press is over, and a refusal is not said on whatever page they are on now.
+        // The narrator has left (or changed chapter) since: the press is over.
         if (token !== pressToken.current) return false;
-        // A flat chapter has one track and nothing to choose; anything else the host refused is said, and no take starts over the wrong voice.
-        if (!answer || (answer.outcome === 'refused' && answer.reason !== 'flat')) {
-          pressRefusal(answer?.message ?? 'The voice this passage was recorded on could not be chosen, so no take was started.');
-          return false;
-        }
-        return true;
+        // A flat chapter has one track and nothing to choose. Anything else not chosen: the take goes after the last audio instead (useRoll).
+        return Boolean(answer) && (answer!.outcome !== 'refused' || answer!.reason === 'flat');
       },
       clearStart: () => {
         letGoPhrase.current = movedRef.current;
@@ -1356,7 +1343,8 @@ export function useBoothPage(options: BoothPageOptions) {
       .catch((): BoothPunch => ({ outcome: 'refused' }))
       .then((target) => {
         if (ask !== topAsk.current || !mounted.current || latest.current.recording || pressUnderway()) return;
-        if (target.outcome === 'refused') return say(target.reason === 'no_alignment' || target.reason === 'stale' ? TOP_NEEDS_CHECK : TOP_REFUSED);
+        // Where the host cannot say where it was recorded, Record goes after the audio (#5045); with the DAW not read, nothing is claimed.
+        if (target.outcome === 'refused') return say(target.reason === 'no_daw' ? TOP_ONLY : TOP_APPENDS);
         if (target.outcome === 'never_recorded') return say(TOP_APPENDS);
         say(plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO);
       });
@@ -2181,7 +2169,6 @@ export function useBoothPage(options: BoothPageOptions) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (end && mounted.current && !latest.current.recording && movedRef.current !== null) moveTo(back);
   }, [moveBlocked, overlay, moveTo, toggleTake]);
-  recordFromEndRef.current = () => void recordFromEnd();
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
   const coldReadFromJump = useCallback(async () => {
     const now = latest.current;
