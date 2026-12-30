@@ -99,9 +99,13 @@ back-and-forth dialogue still shows many lines at the same text size. The word y
 are on is marked with a caret; the text scrolls to keep it in view as you read. The mouse wheel and Page Up and Page Down move
 the view without moving your place.
 
-### Back to the top
+### Back to top
 
-To record a chapter again from the start, press **Back to the top** (the arrow up to a line, beside the chapter arrows), press **Home**, or choose it in the right-click menu or the jump menu under **Transport**. The reading goes to the chapter's first word and that word is your chosen start, as if you had clicked it. Nothing records and no audio is removed. When the chapter already has audio the Booth says what **Record** will do next:
+To record a chapter again from the start, press **Home**, click **Back to top**, or choose it in the right-click menu or the jump menu under **Transport**. The reading goes to the chapter's first word and that word is your chosen start, as if you had clicked it. Nothing records and no audio is removed. When the chapter already has audio the Booth says what **Record** will do next:
+
+The **Back to top** button floats at the lower right of the text once the chapter's first paragraph has left the screen. It is not drawn during a take or a cold read, so nothing lies over the words you read aloud, and it hides while a menu would touch it; messages place themselves clear of it. Its key, **Home**, is in the key hints under the controls; during a take **R** **Roll again** stands there instead.
+
+![Booth - Back to top floating at the lower right of the chapter's text](../../images/ui/booth-back-to-top-button.webp)
 
 - On REAPER: **At the top. Record starts here, over the earlier audio.** The take records over from the start of the chapter's audio ("Recording over the chapter from the start of its audio."). On a chapter recorded on several voice tracks it records over the first paragraph on the voice that read it. What REAPER keeps of the audio underneath follows its own record mode.
 - With the built-in recorder: **At the top. Record makes a new take; the old takes are kept.** The text stays at the top while it records.
@@ -112,7 +116,7 @@ To record a chapter again from the start, press **Back to the top** (the arrow u
 
 **Go back** on the notice returns the reading, and your chosen start, to where they were; it is offered when the button took you there from somewhere else. It is off while a take records.
 
-![Booth - Back to the top: the reading is on the chapter's first word and a notice says what Record does next](../../images/ui/booth-back-to-top.webp)
+![Booth - Back to top: the reading is on the chapter's first word and a notice says what Record does next](../../images/ui/booth-back-to-top.webp)
 
 ### Finding text in the chapter
 

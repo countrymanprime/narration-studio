@@ -34,7 +34,7 @@ const RISE_STEP = 8;
 /** How far each step sideways moves the stack from the centre, in px. */
 const SLIDE_STEP = 24;
 
-const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+export const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /** The stack's box at `spot`. */
 const stackBox = (room: ToastRoom, spot: ToastSpot): Box => ({

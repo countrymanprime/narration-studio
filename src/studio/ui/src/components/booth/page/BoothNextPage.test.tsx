@@ -1675,7 +1675,7 @@ describe('the right-click menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Bookmark here', 'Read to here', 'Next phrase', 'Back one phrase', 'Back to the top', 'Larger text', 'Smaller text', 'Exit Booth']);
+    ).toEqual(['Bookmark here', 'Read to here', 'Next phrase', 'Back one phrase', 'Back to top', 'Larger text', 'Smaller text', 'Exit Booth']);
     const text = () => document.querySelector<HTMLElement>('[data-booth-text] > div')!.style.fontSize;
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Larger text' }));
     expect(text()).toBe('44px');
