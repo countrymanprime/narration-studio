@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Panel } from '../../primitives/Panel';
 import { Icon } from '../../primitives/Icon';
+import { Skeleton } from '../../primitives/Skeleton';
 import { CHEVRON_CLASS, ChapterNames } from '../ChapterNames';
 import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import type { CheckCounts } from './overviewFigures';
@@ -30,7 +31,14 @@ function Row({
 }) {
   const count = (
     <b className="font-mono" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
-      {reading ? '—' : ids.length}
+      {reading ? (
+        <>
+          <Skeleton className="h-3! w-4" />
+          <span className="sr-only">Reading…</span>
+        </>
+      ) : (
+        ids.length
+      )}
     </b>
   );
   if (ids.length) return <ChapterNames label={label} value={count} names={ids.map(nameOf)} listLabel={`${label} chapters`} />;

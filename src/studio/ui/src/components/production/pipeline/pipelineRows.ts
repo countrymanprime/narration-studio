@@ -101,6 +101,8 @@ export type PipelineSources = {
 };
 
 export const NOT_MEASURED = 'Not measured yet';
+/** The state of a cell whose source is not answered yet: the table draws it as a placeholder, never as the dash of "not started". */
+export const READING = 'reading…';
 const DASH = '—';
 const TICK = '✓';
 /** The text of an under-way cell (a stage with no measured percent): the table draws it as a shape, not as this glyph, which many fonts lack. */
@@ -117,7 +119,7 @@ const cell = (column: PipelineColumn, target: GoTarget, kind: CellKind, text: st
 });
 
 /** A cell whose source is asked for and not answered yet. */
-const readingCell = (column: PipelineColumn, target: GoTarget): PipelineCell => cell(column, target, 'none', DASH, 'reading…', 'Reading…');
+const readingCell = (column: PipelineColumn, target: GoTarget): PipelineCell => cell(column, target, 'none', DASH, READING, 'Reading…');
 const notStarted = (column: PipelineColumn, target: GoTarget): PipelineCell => cell(column, target, 'none', DASH, 'not started', 'Not started');
 const done = (column: PipelineColumn, target: GoTarget, tip: string): PipelineCell => cell(column, target, 'done', TICK, 'done', tip);
 const underWay = (column: PipelineColumn, target: GoTarget, tip: string): PipelineCell => cell(column, target, 'progress', UNDER_WAY, 'in progress', tip);

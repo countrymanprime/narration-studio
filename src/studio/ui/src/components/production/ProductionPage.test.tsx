@@ -1129,9 +1129,9 @@ describe('first paint without the overview', () => {
   });
 
   it('keeps the page when the overview cannot be read, and says so once with a Retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const real = createMockApi();
     let failing = true;
-    const notify = vi.fn();
     await renderPage({
       overrides: {
         productionOverview: async () => {
@@ -1142,12 +1142,15 @@ describe('first paint without the overview', () => {
     });
     expect(await pipeline()).toBeTruthy();
     const start = await screen.findByRole('button', { name: /^Start timer on / });
+    // It is read again by itself before anything is said.
+    expect(start.getAttribute('aria-description')).toBe('Reading the timer…');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)));
     await waitFor(() => expect(start.getAttribute('aria-description')).toBe('The timer could not be read.'));
     expect(screen.queryByText('This page could not be loaded')).toBeNull();
     failing = false;
     await userEvent.click(screen.getByRole('button', { name: 'Read again what could not be read' }));
     await waitFor(() => expect(start.getAttribute('aria-disabled')).not.toBe('true'));
-    expect(notify).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it('claims no figure whose read is still out', async () => {

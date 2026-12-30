@@ -71,6 +71,9 @@ import { usePipelineSources } from './usePipelineSources';
 import { addressPath } from '../../navigation/address';
 import { useJustChanged } from '../primitives/changeHighlight';
 
+/** How long after each failed read of the overview it is read again, before the failure is said: at about 2 s and 10 s. */
+const OVERVIEW_RETRY_MS = [2000, 8000];
+
 /** The chapters' numbers while the overview is out or could not be read: none (no hours, no rate, no running timer). */
 const NO_NUMBERS: { chapters: ProductionOverview['chapters'] } = { chapters: [] };
 
@@ -193,17 +196,27 @@ export function ProductionPage({
   const today = useMemo(() => new Date(), []);
 
   const overviewAsk = useRef(0);
-  const readOverview = useCallback(async () => {
-    // With no manuscript the page is the import: there is nothing to read.
-    if (!found) return;
-    const ask = ++overviewAsk.current;
-    try {
-      const value = await production.productionOverview();
-      if (ask === overviewAsk.current) setOverviewRead({ key: manuscriptKey, value, hadTimer: hasTimerFigures(value) });
-    } catch (error) {
-      if (ask === overviewAsk.current) setOverviewRead((last) => ({ key: manuscriptKey, failure: apiErrorMessage(error), hadTimer: last.hadTimer }));
-    }
-  }, [found, manuscriptKey, production]);
+  const overviewRetry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A failed overview is read again by itself, after each of `retries`, before anything is said (#5046). A newer read ends the chain.
+  const readOverview = useCallback(
+    async function attempt(retries: readonly number[] = OVERVIEW_RETRY_MS): Promise<void> {
+      // With no manuscript the page is the import: there is nothing to read.
+      if (!found) return;
+      clearTimeout(overviewRetry.current);
+      const ask = ++overviewAsk.current;
+      try {
+        const value = await production.productionOverview();
+        if (ask === overviewAsk.current) setOverviewRead({ key: manuscriptKey, value, hadTimer: hasTimerFigures(value) });
+      } catch (error) {
+        if (ask !== overviewAsk.current) return;
+        const [wait, ...rest] = retries;
+        if (wait !== undefined) overviewRetry.current = setTimeout(() => void attempt(rest), wait);
+        // The old figures go with the first failure; the failure is said when no try is left.
+        setOverviewRead((last) => ({ key: manuscriptKey, failure: wait === undefined ? apiErrorMessage(error) : undefined, hadTimer: last.hadTimer }));
+      }
+    },
+    [found, manuscriptKey, production],
+  );
   const planAsk = useRef(0);
   const readPlan = useCallback(async () => {
     if (!found) return;
@@ -223,6 +236,7 @@ export function ProductionPage({
 
   useEffect(() => {
     void read();
+    return () => clearTimeout(overviewRetry.current);
   }, [read]);
 
   // The DAW is the app's one session (`useDawStatus`) and its one connection mark (`useDawConnection`): this page keeps no copy of the capability report.
@@ -468,7 +482,8 @@ export function ProductionPage({
   const listFailure = found && !retryingList && shared.error ? apiErrorMessage(shared.error) : undefined;
   const readListAgain = () => (store?.load('chapters') ?? Promise.resolve()).then(() => undefined);
   // What could not be read while the page stays drawn, each said once with its Retry (issue 3749).
-  const overviewAgain = useBusyUntilAnswered(readOverview);
+  // A press answers at once: it does not wait out the automatic tries.
+  const overviewAgain = useBusyUntilAnswered(() => readOverview([]));
   useErrorToast(overviewFailure && composed ? `The stage timer and hours could not be read: ${overviewFailure}` : '', overviewAgain.run);
   const planAgain = useBusyUntilAnswered(readPlan);
   useErrorToast(planFailure && composed ? `The plan could not be read: ${planFailure}` : '', planAgain.run);
