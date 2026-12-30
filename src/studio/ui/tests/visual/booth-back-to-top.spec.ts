@@ -57,7 +57,7 @@ for (const width of [960, 1280, 1440]) {
 }
 
 for (const [with_, query] of [
-  ['voice folders', '&mockVoiceFolders=1'],
+  ['voice folders at 1280', '&mockVoiceFolders=1'],
   ['a narrow window', ''],
 ] as const) {
   test(`Record stays at one height before and during a take with ${with_}`, async ({ page }) => {
