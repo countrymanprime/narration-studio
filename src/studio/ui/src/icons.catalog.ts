@@ -258,6 +258,7 @@ export const CATALOG = {
   previous: action(faChevronUp, 'previous item', 'Go to the previous item'),
   next: action(faChevronDown, 'next item', 'Go to the next item'),
   backToTop: action(faArrowUp, 'show what is above', 'Go back to the top of the chapter', 'booth.top'),
+  recordingEnd: action(faArrowDown, 'show what is below', 'Go to where the recording ends', 'booth.end'),
   previousChapter: action(faBackwardStep, 'previous chapter', 'Go to the previous chapter', 'editing.chapter.prev'),
   nextChapter: action(faForwardStep, 'next chapter', 'Go to the next chapter', 'editing.chapter.next'),
   goTo: action(faArrowRight, 'go on', 'Go to the next step'),

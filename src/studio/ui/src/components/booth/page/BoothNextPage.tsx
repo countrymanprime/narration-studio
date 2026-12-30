@@ -49,6 +49,8 @@ import { PageBreaks } from '../pages/PageBreaks';
 import { pageBreaks } from '../pages/pageBreakLayout';
 import { useWordsPerPage } from '../pages/useWordsPerPage';
 import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
+import { recordPlaceWords } from '../roll/recordPlace';
+import { voiceName } from '../voices/whoIsIn';
 import { BackToTop } from './BackToTop';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
@@ -589,6 +591,7 @@ function BoothSession({
   // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed or a choice is still out.
   const dropOwedTake = useRef<() => 'none' | 'ignored' | 'dropped'>(() => 'none');
   const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
+  const voiceChoiceNames = useRef<() => { asked?: string; kept?: string }>(() => ({}));
   const dropVoiceWait = useRef<() => void>(() => undefined);
   const voiceTakeQueued = useRef(false);
   const page = useBoothPage({
@@ -623,6 +626,8 @@ function BoothSession({
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
     voiceChoiceOut: () => voiceChoiceOut.current(),
+    voiceChoiceNames: () => voiceChoiceNames.current(),
+    recordedThrough: chapter ? data.recorded[chapter.id] : undefined,
     voiceTakeQueued: () => voiceTakeQueued.current,
   });
   const { control, at, units } = page;
@@ -916,6 +921,7 @@ function BoothSession({
   const voiceUnread = useHeldInTake(taking, voices.unread) && voices.unread;
   dropOwedTake.current = voices.dropOwedTake;
   voiceChoiceOut.current = voices.whenChosen;
+  voiceChoiceNames.current = () => ({ asked: voices.current && voiceName(voices.current), kept: voices.confirmed && voiceName(voices.confirmed) });
   dropVoiceWait.current = voices.dropWaiting;
   // A voice key's take that waits long says so, as a start the DAW has does (#4355).
   const held = useHeldToast(overlay);
@@ -1035,9 +1041,10 @@ function BoothSession({
     hasText: units.length > 0,
     toggleTake: page.toggleTake,
     punchAndRoll: page.punchAndRoll,
-    recordFromEnd: page.recordFromEnd,
     movePhrase: page.movePhrase,
     backToTop: page.backToTop,
+    goToEnd: page.goToEnd,
+    endOff: page.endOff,
     exit: page.exit,
     pickups: { active: pickups.active, lines: pickups.lines.length, notRead: pickups.notRead, step: pickups.step },
     keymap,
@@ -1501,11 +1508,13 @@ function BoothSession({
                 cold={{ mode: page.coldRead.mode, on: page.coldRead.on, starting: page.coldRead.out }}
                 keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                 takeKeys={takeKeyChords(keymap)}
+                placeSaid={!control.recording && !!page.recordPlace}
               />
             }
             seconds={page.seconds}
             recording={control.recording}
             why={footerWhy || undefined}
+            place={!control.recording && page.recordPlace ? recordPlaceWords(page.recordPlace, voices.voices.length > 0) : undefined}
             quietWhy={quietWhy}
             onCheckAgain={checkWhyAgain}
             checking={checking}

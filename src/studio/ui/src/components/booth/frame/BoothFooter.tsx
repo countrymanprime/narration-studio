@@ -80,6 +80,7 @@ export function BoothFooter({
   quietWhy = false,
   onCheckAgain,
   checking = false,
+  place,
   listenWhy,
   listenFailed = false,
   mic,
@@ -108,6 +109,8 @@ export function BoothFooter({
   onCheckAgain?: () => void;
   /** That read is out. */
   checking?: boolean;
+  /** Where the next press of Record puts the take, when it will not simply go on (#5061). A refusal's reason stands there instead. */
+  place?: string;
   /** Why the text cannot follow the voice (no microphone, the session's error); the take itself is not affected. */
   listenWhy?: string;
   /** `listenWhy` is news (the listening failed), not a standing condition: it is said as a toast too. */
@@ -212,6 +215,12 @@ export function BoothFooter({
         <div className="order-3 ml-auto flex-none">
           <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
         </div>
+        {/* What Record will do, in the room the reason takes; part of Record's description, so it is not announced on every move of the start. */}
+        {place && !why ? (
+          <span id="brec-place" data-record-place="" className="order-2 min-w-0 flex-1 basis-0 text-sm text-[var(--text)]">
+            {place}
+          </span>
+        ) : null}
         {shownWhy ? (
           <div data-record-why="" className="order-2 flex min-w-0 flex-1 basis-0 items-center gap-2 text-sm max-lg:sr-only">
             <TooltipTarget text={shortened(shownWhy, TOAST_ERROR_MAX_CHARS)} className="min-w-0">

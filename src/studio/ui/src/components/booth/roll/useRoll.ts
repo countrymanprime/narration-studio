@@ -1,8 +1,5 @@
 import { STOP_FIRST_TO_ROLL } from '../../../input/hints';
 import { recordsInApp } from '../../../studio/dawNames';
-import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
-import { shortName } from '../../../studio/drafts/draftSentence';
-import { trackName as readable } from '../../tracks/trackName';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
 import type { BoothPunch } from '../../../api/contracts/voiceTracks';
@@ -12,6 +9,7 @@ import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { sentenceOr } from '../record/sentenceOr';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
+import type { RecordPlace } from './recordPlace';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import { createTakeHold, type TakeControls } from './takeHold';
 import { clamp } from '../../../clamp';
@@ -37,6 +35,10 @@ export type RollSession = {
   paragraphOf: (phrase: number) => number;
   /** Whether the chapter has audio: with none there is nothing a take could be said to go after. */
   hasAudio?: () => boolean;
+  /** Names the chosen word as the host would now be asked about it: it changes with the word, and whenever an earlier answer may be out of date. */
+  placeKey?: (phrase: number) => { word: string; stamp: number };
+  /** The main button reads cold: it records nothing, so nothing is said of where a take would go. */
+  cold?: boolean;
   /** Where the phrase was recorded before (the host reads it from the recording check and the DAW's items), on which track. */
   punchTarget: (phrase: number) => Promise<BoothPunch>;
   /** Seconds into the running take. */
@@ -77,11 +79,15 @@ export type RollActions = TakeControls & {
   dropRefusal?: () => void;
 };
 
-/** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then the take goes after the last audio. */
-export const LOOKUP_MS = 8000;
+/** How long a press waits for the host to say where a passage was recorded (#5061): then the take goes after the last audio. */
+export const LOOKUP_MS = 1000;
+/** A lookup still unanswered after this is forgotten, so the next ask reaches the host again. */
+export const LOOKUP_FORGET_MS = 8000;
+/** The narrator's choice settles this long before the line beside Record asks, so a held arrow asks once. */
+export const LOOKUP_SETTLE_MS = 250;
 
-/** What a press at a chosen start says when the take goes after the audio instead. No reason: the take has started, and there is nothing to do
- * about it now. The built-in recorder writes a take of its own file, so there is no audio it goes after (#5039). */
+/** What a press says when the take goes after the audio and the line beside Record had not said so before it (a press before the lookup answered, or a
+ * voice that could not be set). No reason: the take has started, and there is nothing to do about it now. The built-in recorder writes a take of its own file, so there is no audio it goes after (#5039). */
 function afterTheAudio(capabilities: DawCapabilities | null, paragraph: number): string {
   return recordsInApp(capabilities?.daw) ? NEW_TAKE_INSTEAD : `Recording a new take of ¶ ${paragraph}, after the last audio.`;
 }
@@ -89,8 +95,6 @@ function afterTheAudio(capabilities: DawCapabilities | null, paragraph: number):
 /** Said on the built-in recorder for a press at a chosen start: it cannot punch, and each take is its own file (#5039). */
 const NEW_TAKE_INSTEAD = 'Recording a new take; the old takes are kept.';
 
-/** Said for a punch at the start of the chapter's audio, found with no recording check (#5039). */
-export const RECORDING_OVER_FROM_START = 'Recording over the chapter from the start of its audio.';
 /** Said when a press (R, Punch and roll, Space, a marked start) is not the one already under way before a take; nothing is changed. */
 export const START_BUSY = 'A take is already starting, so that press was ignored.';
 
@@ -100,9 +104,6 @@ export const START_BUSY_MOVE = 'A take is already starting, so the reading stays
 /** How long after a roll went through another is ignored (milliseconds). */
 
 const ROLL_PAUSE_MS = 700;
-
-/** The one button on a refused start (#3320): it lets the chosen start go and takes from where the recording ends. */
-export const RECORD_FROM_END = 'Record from the end';
 
 /**
  * Roll again and a punch-in over the DAW's roll. One plan (`rollPlan`) decides every path: a roll the DAW keeps as a
@@ -188,31 +189,93 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   );
 
   /**
-   * The host's answer for a phrase, or a refusal that says why there is none: a failed read and one that never comes back are both sentences.
-   * A second ask for a phrase whose answer is still out joins it (one host call per phrase, however many presses); the entry ends with the
-   * answer or at LOOKUP_MS, so a retry after a call that never came asks the host again.
+   * The host's answer for the chosen word, one call for the line beside Record and the press that follows it. An answer that found the place
+   * (or that nothing was recorded there) is kept while the word and its stamp stand; a refusal, a failed read and a call that never comes
+   * back are forgotten, so the next ask reaches the host again.
    */
-  const inFlight = useRef(new Map<number, Promise<BoothPunch>>());
-  const lookUp = useCallback((phrase: number): Promise<BoothPunch> => {
-    const joined = inFlight.current.get(phrase);
+  const asks = useRef(new Map<string, Promise<BoothPunch>>());
+  const askHost = useCallback((phrase: number): Promise<BoothPunch> => {
+    const at = sessionRef.current.placeKey?.(phrase);
+    const key = at ? `${at.stamp}:${at.word}` : `${phrase}`;
+    const joined = asks.current.get(key);
     if (joined) return joined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const slow = new Promise<BoothPunch>((resolve) => {
-      timer = setTimeout(() => resolve({ outcome: 'refused', reason: 'timeout' }), LOOKUP_MS);
-    });
     // An async wrapper: a `punchTarget` that throws at once is a failed read like any other.
-    const asked = (async () => sessionRef.current.punchTarget(phrase))().catch((): BoothPunch => ({
-      outcome: 'refused',
-      reason: 'failed',
-    }));
-    const answer: Promise<BoothPunch> = Promise.race([asked, slow]).finally(() => {
-      clearTimeout(timer);
-      // Only its own entry: a cancel may have cleared the map and a newer ask for this phrase may be there now.
-      if (inFlight.current.get(phrase) === answer) inFlight.current.delete(phrase);
-    });
-    inFlight.current.set(phrase, answer);
+    const answer: Promise<BoothPunch> = (async () => sessionRef.current.punchTarget(phrase))()
+      .catch((): BoothPunch => ({ outcome: 'refused', reason: 'failed' }))
+      .then((target) => {
+        clearTimeout(timer);
+        // An answer is kept only while something can say it is out of date (`placeKey`). Only its own entry: a cancel may have cleared the map
+        // and a newer ask for this word may be there now.
+        if ((!at || target.outcome === 'refused') && asks.current.get(key) === answer) asks.current.delete(key);
+        return target;
+      });
+    asks.current.set(key, answer);
+    const timer = setTimeout(() => {
+      if (asks.current.get(key) === answer) asks.current.delete(key);
+    }, LOOKUP_FORGET_MS);
     return answer;
   }, []);
+  /** `askHost` as a press asks: past `LOOKUP_MS` the place is not known. */
+  const lookUp = useCallback(
+    (phrase: number): Promise<BoothPunch> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<BoothPunch>((resolve) => {
+        timer = setTimeout(() => resolve({ outcome: 'refused', reason: 'timeout' }), LOOKUP_MS);
+      });
+      return Promise.race([askHost(phrase), slow]).finally(() => clearTimeout(timer));
+    },
+    [askHost],
+  );
+
+  // The line beside Record (#5061): what the next press will do with the chosen word, looked up when it is chosen, not at the press.
+  const chosen = !session.recording && !session.cold && session.punchAt !== null && session.punchAt < session.phraseCount ? session.punchAt : null;
+  const word = chosen === null ? null : (session.placeKey?.(chosen).word ?? `${chosen}`);
+  const stamp = chosen === null ? 0 : (session.placeKey?.(chosen).stamp ?? 0);
+  const kind = session.capabilities?.daw;
+  const plan = rollPlan(session.capabilities).kind;
+  // Nothing to say where the chapter has no audio, or while what records is not read.
+  const said = word !== null && session.capabilities !== null && (session.hasAudio?.() ?? true);
+  const fixed: RecordPlace | null = !said ? null : recordsInApp(kind) ? { kind: 'new' } : null;
+  const asksHost = said && !fixed && plan !== 'refused';
+  const [answered, setAnswered] = useState<{ word: string; place: RecordPlace | null } | null>(null);
+  useEffect(() => {
+    if (!asksHost || chosen === null || word === null) return;
+    let live = true;
+    let slow: ReturnType<typeof setTimeout> | undefined;
+    const settle = setTimeout(() => {
+      slow = setTimeout(() => live && setAnswered({ word, place: { kind: 'after' } }), LOOKUP_MS);
+      void askHost(chosen).then((target) => {
+        clearTimeout(slow);
+        if (!live) return;
+        const s = sessionRef.current;
+        const place: RecordPlace | null =
+          target.outcome === 'found' && target.start !== undefined
+            ? // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).
+              target.reason === 'chapter_start'
+              ? { kind: 'top' }
+              : { kind: 'over', paragraph: s.paragraphOf(chosen) + 1, trackName: target.trackName }
+            : // A DAW that is not there says so at the press; nothing is claimed of it here.
+              target.reason === 'no_daw'
+              ? null
+              : { kind: 'after' };
+        setAnswered({ word, place });
+      });
+    }, LOOKUP_SETTLE_MS);
+    return () => {
+      live = false;
+      clearTimeout(settle);
+      clearTimeout(slow);
+    };
+  }, [askHost, asksHost, chosen, word, stamp]);
+  // A DAW that is not there says so at the press, with its own way out: nothing is claimed of it here.
+  const cannot = plan === 'refused' && session.capabilities?.reachable;
+  const looked = asksHost && answered?.word === word ? answered.place : null;
+  const place: RecordPlace | null = fixed ?? (!said ? null : cannot ? { kind: 'after' } : looked);
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  // The line's own answer that the place is not known: a press then asks nothing again, so it does what the line said.
+  const toldAfter = useRef(false);
+  toldAfter.current = looked?.kind === 'after';
   /** Each start gets a number; an answer that comes back after a newer start (or after a take began, or after the Booth was left) is dropped, so a slow lookup never starts a take. */
   const latestStart = useRef(0);
   /** True from a start's press until its take is handed to the Booth, or it is refused or dropped: Record shows it. */
@@ -223,7 +286,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   /** Drops every start still waiting: the Booth was left, or the chapter changed. Nothing they were waiting for may begin a take. */
   const cancelStart = useCallback(() => {
     latestStart.current += 1;
-    inFlight.current.clear();
+    asks.current.clear();
+    setAnswered(null);
     pressing.current = null;
     setLookingUp(false);
     questionOver.current.abort();
@@ -231,7 +295,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   }, []);
   useEffect(() => {
     alive.current = true;
-    const lookups = inFlight.current;
+    const lookups = asks.current;
     return () => {
       alive.current = false;
       latestStart.current += 1;
@@ -350,12 +414,16 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       pressing.current = { mine, at };
       setLookingUp(true);
       actionsRef.current.dropRefusal?.();
+      // What the line beside Record says now is what this press does: where it said the take goes after the audio, nothing is asked again.
+      const told = placeRef.current?.kind;
+      const settled = toldAfter.current;
       try {
-        const target = await lookUp(at);
+        const target: BoothPunch = settled ? { outcome: 'refused' } : await lookUp(at);
         // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record) or the Booth was left: this answer is out of date.
         if (outdated(mine)) return;
         // With no audio there is nothing to speak of: the take just starts.
         const newTake = () => {
+          if (told === 'after' || told === 'new') return;
           if (s.hasAudio?.() ?? true) actionsRef.current.notify(afterTheAudio(s.capabilities, s.paragraphOf(at) + 1), PRESS_NOTE_TOPIC);
         };
         if (target.outcome === 'never_recorded') {
@@ -389,15 +457,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
           actionsRef.current.clearStart?.();
           return await actionsRef.current.beginTake('end');
         }
-        // The narrator is told which track is recorded over before the take starts, never only after.
-        actionsRef.current.notify(
-          // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).
-          target.reason === 'chapter_start'
-            ? RECORDING_OVER_FROM_START
-            : `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
-          PRESS_NOTE_TOPIC,
-        );
-        // Over the note that named the place, when nothing is recorded over there.
+        // The line said it records over: where the DAW appends instead, that is said.
         actionsRef.current.whenAppended?.(() => actionsRef.current.notify(afterTheAudio(s.capabilities, s.paragraphOf(at) + 1), PRESS_NOTE_TOPIC));
         await actionsRef.current.beginTake(target.start);
         return;
@@ -412,5 +472,5 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   startTakeRef.current = startTake;
 
   /** `hold` is the one switch for the take: the page holds it for an open menu too, so neither resumes what the other still holds. */
-  return { punchAndRoll, startTake, cancelStart, pressUnderway, lookingUp, hold: hold.current };
+  return { punchAndRoll, startTake, cancelStart, pressUnderway, lookingUp, place, hold: hold.current };
 }

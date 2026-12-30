@@ -1,5 +1,4 @@
-// #5039, #5048: back to the top of a chapter in one step, from the floating button, Home or the menus. It starts nothing, shifts no layout and can
-// be taken back; the button is drawn only once the top has left the screen, never over words being read, and gives way to what is opened over the page.
+// #5039, #5048: back to the top of a chapter in one step, from the floating button, Home or the menus. It starts nothing and shifts no layout; the button is drawn only once the top has left the screen, never over words being read, and gives way to what is opened over the page.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
@@ -10,7 +9,7 @@ const floating = (page: Page) => page.getByRole('button', { name: 'Back to top',
 const current = (page: Page) => page.locator('[data-booth-text] [data-state="cur"]').first().getAttribute('data-unit');
 const box = async (locator: ReturnType<typeof floating>) => (await locator.boundingBox())!;
 const starts = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => /^readAloudRecordStart/.test(call.name)).length);
-const notice = (page: Page) => page.locator('[data-toast-text]', { hasText: 'At the top.' });
+const line = (page: Page) => page.locator('[data-record-place]');
 
 async function booth(page: Page, query = ''): Promise<void> {
   await page.goto(`/?mockCallLog=1${query}`);
@@ -46,7 +45,8 @@ for (const width of [960, 1280, 1440]) {
     expect(Math.round(text.x + text.width - (button.x + button.width))).toBe(16);
     expect(Math.round(text.y + text.height - (button.y + button.height))).toBe(8);
     await floating(page).click();
-    await expect(notice(page)).toBeVisible();
+    await expect(line(page)).toBeVisible();
+    expect((await box(record(page))).y, 'the line moves nothing').toBe(bar.y);
     await expect(floating(page)).toBeHidden();
     await record(page).click();
     await expect(stop(page)).toBeVisible();
@@ -150,16 +150,14 @@ test('a click on it leaves the keyboard on the text', async ({ page }) => {
   await expect(text(page)).toBeFocused();
 });
 
-test('Home takes the reading there, and Go back returns it without starting a take', async ({ page }) => {
+test('Home takes the reading there and says so beside Record; End goes back to where the recording ends, and neither starts a take', async ({ page }) => {
   await booth(page);
-  await leaveTheTop(page);
-  const before = await current(page);
+  const opened = await current(page);
   await page.keyboard.press('Home');
-  await expect(notice(page)).toBeVisible();
-  expect(await current(page)).not.toBe(before);
-  await page.getByRole('button', { name: 'Go back', exact: true }).click();
-  await expect(notice(page)).toHaveCount(0);
-  expect(await current(page)).toBe(before);
+  await expect(line(page)).toHaveText('Records over, from the top');
+  await page.keyboard.press('End');
+  await expect(line(page)).toHaveCount(0);
+  expect(await current(page)).toBe(opened);
   expect(await starts(page)).toBe(0);
 });
 
@@ -169,6 +167,6 @@ test('the right-click menu has it too', async ({ page }) => {
   const before = await current(page);
   await page.locator('[data-booth-text]').click({ button: 'right', position: { x: 5, y: 5 } });
   await page.getByRole('menuitem', { name: 'Back to top' }).click();
-  await expect(notice(page)).toBeVisible();
+  await expect(line(page)).toBeVisible();
   expect(await current(page)).not.toBe(before);
 });

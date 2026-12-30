@@ -154,7 +154,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
     // Where R Roll again stands during a take, so the strip is as long either way (#5048, #5030).
-    { id: 'booth.top', label: 'Back to top', when: 'noTake' },
+    { id: 'booth.top', with: ['booth.end'], label: 'Top / where the recording ends', when: 'noTake' },
     { id: 'bookmark.here', label: 'Bookmark' },
     { id: 'bookmark.prev', with: ['bookmark.next'], label: 'Bookmarks' },
     { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession' },

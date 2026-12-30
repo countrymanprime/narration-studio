@@ -681,10 +681,10 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
   });
 
-  it.each([false, true])('starts no take when the choice is refused (a chosen word: %s)', async (chosenWord) => {
+  it.each([false, true])('still starts the take when the choice is refused, on the voice the project has (a chosen word: %s, #5055)', async (chosenWord) => {
     const page = await pressed(chosenWord);
     await page.answered(false);
-    expect(page.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
   });
 
   // Cold read cannot be chosen once a take is starting (#4380): the choice is locked, and the mode switch changes nothing.
