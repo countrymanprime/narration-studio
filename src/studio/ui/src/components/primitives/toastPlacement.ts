@@ -278,8 +278,7 @@ function controlBoxes(region: HTMLElement): Box[] {
   for (const el of found) {
     // Behind a dialog the page is out of reach (`[aria-hidden]`); but a menu or popover hides the page from a screen reader too while its controls stay in sight and in
     // reach of the pointer, so they are kept clear (#4246: a toast stood over Editing's toolbar while its chapter menu was open).
-    // A control that gives way to a message (`data-gives-way`) is not kept clear of: it hides while one would touch it.
-    if (region.contains(el) || el.closest(layer ? '[inert], [aria-hidden="true"], [data-gives-way]' : '[inert], [data-gives-way]') || !isControl(el)) continue;
+    if (region.contains(el) || el.closest(layer ? '[inert], [aria-hidden="true"]' : '[inert]') || !isControl(el)) continue;
     const box = visibleBox(el, clips);
     // A label or a row that is pressed anywhere is a control whatever its size (Pickups' "Include 00:02:11 in the session" row at 960x400).
     if (box && (el.matches(CLICKABLE_ROW) || (box.right - box.left) * (box.bottom - box.top) <= area * AREA_MAX_SHARE)) boxes.push(box);

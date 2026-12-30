@@ -103,7 +103,7 @@ the view without moving your place.
 
 To record a chapter again from the start, press **Home**, click **Back to top**, or choose it in the right-click menu or the jump menu under **Transport**. The reading goes to the chapter's first word and that word is your chosen start, as if you had clicked it. Nothing records and no audio is removed. When the chapter already has audio the Booth says what **Record** will do next:
 
-The **Back to top** button floats at the lower right of the text once the chapter's first paragraph has left the screen. It is not drawn during a take or a cold read, so nothing lies over the words you read aloud, and it hides while a message or menu would touch it. Its key, **Home**, is in the key hints under the controls; during a take **R** **Roll again** stands there instead.
+The **Back to top** button floats at the lower right of the text once the chapter's first paragraph has left the screen. It is not drawn during a take or a cold read, so nothing lies over the words you read aloud, and it hides while a menu would touch it; messages place themselves clear of it. Its key, **Home**, is in the key hints under the controls; during a take **R** **Roll again** stands there instead.
 
 ![Booth - Back to top floating at the lower right of the chapter's text](../../images/ui/booth-back-to-top-button.webp)
 

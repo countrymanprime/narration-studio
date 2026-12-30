@@ -7,8 +7,8 @@ import { KeyCap } from '../../primitives/KeyCap';
 import { overlaps } from '../../primitives/toastPlacement';
 import { BACK_TO_TOP } from '../toastSentences';
 
-/** What the button never lies over: a message, and anything opened over the page. */
-const OVER_THE_PAGE = '[data-toast-region] [data-tone], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-popover-popup]';
+/** What is opened over the page, which the button never lies on. A message is not listed: the toasts keep off it as off any control. */
+const OVER_THE_PAGE = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-popover-popup]';
 const LEAVING = '[hidden], [data-ending-style], [data-closed]';
 
 /** Whether the button may show: the chapter's first paragraph has left the screen, and nothing it would lie on is where it stands. */
@@ -29,8 +29,8 @@ function mayShow(root: HTMLElement, button: HTMLElement): boolean {
 
 /**
  * "Back to top", floating at the lower right of the chapter's text once the reader has left the top (#5048). It moves nothing on the page, and it
- * gives way: it hides while a message, a menu or an editor would touch it, and while the word being read or the focused control is where it stands.
- * The page does not draw it while a take or a cold read runs or starts. `data-gives-way` keeps the toasts from moving around it.
+ * gives way: it hides while a menu or an editor would touch it, and while the word being read or the focused control is where it stands. A toast
+ * places itself clear of it (`toastPlacement`). The page does not draw it while a take or a cold read runs or starts.
  */
 export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLElement | null>; keymap: Keymap; onPress: () => void }) {
   const holder = useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLEleme
   }, [page]);
   const first = keymap['booth.top']?.[0];
   return (
-    <div ref={holder} data-gives-way="" className={`absolute right-4 bottom-2 z-[3] ${shown ? '' : 'invisible'}`}>
+    <div ref={holder} className={`absolute right-4 bottom-2 z-[3] ${shown ? '' : 'invisible'}`}>
       <Button
         variant="secondary"
         size="lg"
