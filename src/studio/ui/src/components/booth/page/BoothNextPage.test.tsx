@@ -4475,27 +4475,43 @@ describe('End, then Record: the take goes after the last audio (#5041, #3320)', 
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 12));
   });
 
-  it.each([
-    ['nothing recorded', { recordedSeconds: 0, recordedThrough: undefined }, END_NOTHING],
-    [
-      'recorded to the end',
-      { recordedSeconds: 60, recordedThrough: { paragraphId: 'p1', word: 1, percent: 100, complete: true, source: 'daw' as const, confident: true } },
-      END_COMPLETE,
-    ],
-  ])('a chapter with %s has no end to go to: End says why and the text stays', async (_name, change, sentence) => {
+  it.each([['nothing recorded', { recordedSeconds: 0, recordedThrough: undefined }, END_NOTHING]])(
+    'a chapter with %s has no end to go to: End says why and the text stays',
+    async (_name, change, sentence) => {
+      const manuscriptChapters = async () => {
+        const list = await pageApi().manuscriptChapters();
+        return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, ...change })) };
+      };
+      const page = renderPage({ api: { manuscriptChapters } as unknown as Partial<NarrationApi> });
+      await ready();
+      await settle();
+      await press('ArrowDown');
+      const word = current();
+      await end();
+      expect(current()).toBe(word);
+      expect(notes(page)).toContain(sentence);
+      expect(currentPageContext()!.items.find((each) => each.id === 'transport.end')?.disabledReason).toBe(sentence);
+    },
+  );
+
+  it('in a chapter recorded to the end, lets a chosen start go and puts the text back where the chapter opened (#5061)', async () => {
     const manuscriptChapters = async () => {
       const list = await pageApi().manuscriptChapters();
-      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, ...change })) };
+      const complete = { paragraphId: 'p1', word: 1, percent: 100, complete: true, source: 'daw' as const, confident: true };
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedSeconds: 60, recordedThrough: complete })) };
     };
-    const page = renderPage({ api: { manuscriptChapters } as unknown as Partial<NarrationApi> });
+    const page = renderPage({ api: { boothPunchTarget: stale, manuscriptChapters } as unknown as Partial<NarrationApi> });
     await ready();
     await settle();
+    const opened = current();
+    const row = () => currentPageContext()!.items.find((each) => each.id === 'transport.end');
+    expect(row()?.disabledReason).toBe(END_COMPLETE);
     await press('ArrowDown');
-    const word = current();
+    await waitFor(() => expect(row()?.disabledReason).toBeUndefined());
     await end();
-    expect(current()).toBe(word);
-    expect(notes(page)).toContain(sentence);
-    expect(currentPageContext()!.items.find((each) => each.id === 'transport.end')?.disabledReason).toBe(sentence);
+    expect(current()).toBe(opened);
+    expect(notes(page)).toContain(END_COMPLETE);
+    await startsAtEnd(page);
   });
 
   it('during a take moves nothing', async () => {

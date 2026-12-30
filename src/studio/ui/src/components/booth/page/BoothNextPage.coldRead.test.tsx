@@ -722,6 +722,8 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     skipStartGuard();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
     await settle();
+    // What was said of that take's voice goes with the take.
+    expect(said(page).map(plain)).not.toContain('Recording on Narrator. Hero could not be set.');
     skipStartGuard();
     await act(async () => void fireEvent.click(main()));
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(2));

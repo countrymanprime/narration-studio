@@ -128,8 +128,6 @@ export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiti
 export const startedCalledOffSentence = (daw: DawKind | undefined): string => `${recorderNameCapital(daw)} started the take you called off. Stopping it…`;
 /** A voice chosen while a take is starting: it changes nothing, calls nothing off and starts nothing (#4355, #4380). The host says the same. */
 export const VOICE_KEY_START_OUT = 'A take is starting. Choose the voice once it has started.';
-/** A voice key's take that is not started, since the DAW never confirmed the voice (#4355). */
-export const NO_TAKE_UNCONFIRMED_VOICE = 'No take was started, because the voice was not confirmed in time.';
 /** The take key called off a start the DAW did not have yet: nothing will be recorded. */
 export const START_CALLED_OFF = 'Take called off.';
 /** The take key called off a start the DAW already has. */

@@ -1138,6 +1138,8 @@ export function useBoothPage(options: BoothPageOptions) {
     takeSeq.current += 1;
     // The roll's timeout advice (press R again) is stale once the take is over.
     if (!recording) overlay.dismissTopic(ROLL_TIMEOUT_TOPIC);
+    // What was said of the voice a take started on goes with that take (#5055).
+    if (!recording) overlay.dismissTopic(VOICE_UNSET_TOPIC);
     // A new take is under way: the sentence about a past roll has been read.
     else overlay.dismissTopic(ROLL_LANDED_TOPIC);
   }, [recording, overlay]);
@@ -1368,8 +1370,11 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [notify, moveBlocked, moveReading, projectFolder, recordId]);
   // Where the recording ends (#5041): why there is nowhere to go, or null.
   const through = options.recordedThrough;
+  // A chapter recorded to the end has no end to go to, but End still lets a start chosen there go: the one key back (#5061).
   const endOff = through?.complete
-    ? END_COMPLETE
+    ? movedTo === null
+      ? END_COMPLETE
+      : null
     : recordedRef.current || through || endRef.current || tookThisRun(projectFolder, recordId)
       ? null
       : END_NOTHING;
@@ -1390,6 +1395,15 @@ export function useBoothPage(options: BoothPageOptions) {
     if (now.recording) return notify(NOT_WHILE_RECORDING, TOP_TOPIC);
     if (now.units.length === 0) return notify(NOTHING_TO_READ, TOP_TOPIC);
     if (moveBlocked()) return;
+    if (through?.complete) {
+      // Back to where the chapter opened, with nothing chosen.
+      if (movedRef.current !== null) {
+        const unit = opened && unitAtPosition(now.paragraphs, now.units, { paragraphId: opened.paragraphId, word: opened.word });
+        moveReading(unit ?? START, false, true);
+      }
+      fromEnd.current = true;
+      return notify(END_COMPLETE, TOP_TOPIC);
+    }
     if (endOff) return notify(endOff, TOP_TOPIC);
     const end = endOfRecording();
     const there = movedRef.current === null && end !== null && end.cur === now.at.cur && end.wcur === now.at.wcur;

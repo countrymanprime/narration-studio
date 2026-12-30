@@ -1,8 +1,8 @@
 import { uncheckedList, type Unchecked } from '../../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../../visibleText';
 import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
-import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
-import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
+import { VOICE_KEY_START_OUT } from '../toastSentences';
+import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
 import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
@@ -405,6 +405,14 @@ export function useBoothVoices({
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
+  // A key's take that stopped waiting for its voice (#5055): the press it makes waits no longer and says which voice the take is on.
+  const keyGaveUp = useRef(false);
+  const keyWait = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(keyWait.current), []);
+  const startWithoutChoice = useCallback(() => {
+    keyGaveUp.current = true;
+    void Promise.resolve(startTake?.()).finally(() => (keyGaveUp.current = false));
+  }, [startTake]);
   const owedAt = useRef(0);
   // The chapter the voices are of now, '' once the page is left: a choice answered after that starts nothing (a queued voice is still sent).
   const chapterNow = useRef(chapterId);
@@ -428,8 +436,6 @@ export function useBoothVoices({
       sending.current = voice;
       localChanges.current += 1;
       let accepted = false;
-      // The DAW never confirmed the choice (#4355): the take the key asked for is not started however late the answer is.
-      let unconfirmed = false;
       setChoosing(true);
       setEpoch((n) => n + 1);
       voiceTracks
@@ -438,11 +444,12 @@ export function useBoothVoices({
           if (mine !== sent.current) return;
           const gaveUp = abandoned.current === voice;
           accepted = answer.outcome !== 'refused';
-          unconfirmed = answer.reason === 'timeout';
           armUnconfirmed.current = answer.outcome === 'selected' && !answer.armed;
           if (answer.outcome === 'refused') {
             // A press waiting on this choice, or one that gave it up, says one message of its own (#5055).
-            if (!gaveUp && waiting.current.length === 0) notify(answer.message ?? 'The voice was not changed.', 'error');
+            // A key about to start its take says its own one message (#5055).
+            if (!gaveUp && !(recordOnChoice.current && startTake) && waiting.current.length === 0)
+              notify(answer.message ?? 'The voice was not changed.', 'error');
             // The voices this page lists are not the saved project's any more: read them again.
             if (answer.reason === 'not_a_voice' || answer.reason === 'track_missing') refreshAll();
           } else if (answer.trackGuid) {
@@ -475,21 +482,20 @@ export function useBoothVoices({
           setChoosing(false);
           setPressed(null);
           setEpoch((n) => n + 1);
-          // A voice the DAW never confirmed starts no take, a waiting press's included (#4355); it is said once.
-          // A voice the DAW never confirmed is still the voice chosen: a waiting press records on it (#5055). A voice key's own take does not start
-          // (#4355), below.
+          // A voice the DAW never confirmed is still the voice chosen: a waiting press records on it (#5055).
           for (const done of waiting.current.splice(0)) done(accepted);
           // A key pressed with no take running: the take starts on the voice the host now records on, unless a take began meanwhile.
           const start = recordOnChoice.current;
           recordOnChoice.current = false;
           setTakeQueued(false);
           // Nor once the page is left or another chapter is drawn (nobody there asked for this take), or in Cold read mode, chosen since the key.
-          if (!start || !accepted || !here || coldNow.current || recordingNow.current || startOutNow.current?.()) return;
-          if (unconfirmed) notify(NO_TAKE_UNCONFIRMED_VOICE, 'error');
-          else void startTake?.();
+          if (!start || !here || coldNow.current || recordingNow.current || startOutNow.current?.()) return;
+          // Refused: the key still starts its take, on the voice the project has, and says so (#5055).
+          if (accepted) void startTake?.();
+          else startWithoutChoice();
         });
     },
-    [voiceTracks, chapterId, notify, refreshAll, startTake, voiceChanged],
+    [voiceTracks, chapterId, notify, refreshAll, startTake, startWithoutChoice, voiceChanged],
   );
 
   const choose = useCallback(
@@ -503,6 +509,15 @@ export function useBoothVoices({
         recordOnChoice.current = true;
         owedAt.current = Date.now();
         setTakeQueued(true);
+        // The key is a press like Record: it waits one second for the voice, then starts its take without it (#5055).
+        window.clearTimeout(keyWait.current);
+        const of = chapterId;
+        keyWait.current = window.setTimeout(() => {
+          if (!recordOnChoice.current) return;
+          recordOnChoice.current = false;
+          setTakeQueued(false);
+          if (chapterNow.current === of && !coldNow.current && !recordingNow.current && !startOutNow.current?.()) startWithoutChoice();
+        }, PRESS_LIMITS_MS.voiceChoice);
       }
       // A voice chosen is the voice recorded: the stand-in for a character with no track ends.
       setStandIn(null);
@@ -511,7 +526,7 @@ export function useBoothVoices({
       if (sending.current && abandoned.current !== sending.current) queued.current = voice;
       else send(voice);
     },
-    [send, notify, chapterId, refusedForStart, echoesStop],
+    [send, notify, chapterId, refusedForStart, echoesStop, startWithoutChoice],
   );
 
   // The key a stop is being answered for, and the voices as they are now (the stop's answer comes after a render).
@@ -717,6 +732,10 @@ export function useBoothVoices({
   );
 
   const whenChosen = useCallback(() => {
+    if (keyGaveUp.current) {
+      keyGaveUp.current = false;
+      return Promise.resolve(false);
+    }
     if (!sending.current || abandoned.current === sending.current) return null;
     recordOnChoice.current = false;
     setTakeQueued(false);
