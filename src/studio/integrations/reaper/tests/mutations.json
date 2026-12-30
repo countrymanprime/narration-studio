@@ -4723,5 +4723,11 @@
     "file": "narration_media_file.lua",
     "find": "    if position ~= current.sent and now - current.sent_at >= HEAD_SECONDS then",
     "replace": "    if true then"
+  },
+  {
+    "name": "the overlap setting is read where REAPER cannot report it",
+    "file": "narration_bridge_core.lua",
+    "find": "  if not reaper.APIExists('get_config_var_string') then\n    return false\n  end\n  local ok, text = reaper.get_config_var_string('autoxfade')",
+    "replace": "  local ok, text = reaper.get_config_var_string('autoxfade')"
   }
 ]

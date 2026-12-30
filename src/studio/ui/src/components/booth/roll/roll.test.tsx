@@ -1203,7 +1203,9 @@ describe('R on a take the DAW started (#3666)', () => {
 describe('a start at a place the DAW would not keep (#5060)', () => {
   it.each([true, false])('says where the take went only when it went to the end (appended: %s)', async (went) => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
-    (actions as RollActions).wentToTheEnd = () => went;
+    (actions as RollActions).whenAppended = (say) => {
+      if (went) actions.beginTake.mockImplementationOnce(async () => void say());
+    };
     await act(() => hook.result.current.startTake());
     expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith(10);
     const after = 'Recording a new take of ¶ 1, after the last audio.';

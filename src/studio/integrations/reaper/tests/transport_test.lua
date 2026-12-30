@@ -138,6 +138,19 @@ H.test('record_start here_kept records at the cursor only where REAPER keeps the
   end
 end)
 
+H.test('record_start here_kept refuses, with an answer, where REAPER cannot report its overlap setting (#5060)', function()
+  local s, chapter = new_session()
+  -- The setting itself would keep the audio: only that REAPER cannot be asked refuses the press.
+  s.fake.config.autoxfade = '0'
+  s.fake:remove_api('get_config_var_string')
+  s:send('arm_only', 'a1', chapter.guid)
+  s:events()
+  s:send('record_start', 'r1', chapter.guid, 'here_kept')
+  s:tick()
+  H.eq(s:events()[1], { 'ERROR', 'r1', 'REAPER would not keep the audio at that place.' })
+  H.eq(s.fake.play_state, 0)
+end)
+
 H.test('record_stop keeps the arms moved for a start the watch gave up on, so a late start records on the app track only', function()
   local s, chapter, other = new_session()
   other.armed = true
