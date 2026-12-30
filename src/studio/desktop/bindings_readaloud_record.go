@@ -536,7 +536,12 @@ func (h *Host) ReadAloudRecordStopDawTake() (string, error) {
 		return encodeBinding(builtinRecordStop(svc), nil)
 	}
 	name := readAloudAdapterName(svc)
-	stopper, ok := recorderFrom(svc).(dawport.TakeStopper)
+	recorder := recorderFrom(svc)
+	if recorder == nil {
+		// A DAW that stopped answering resolves as no recorder for a moment: it is said as not answering, not as one that cannot stop.
+		return encodeBinding(readAloudRecordRefusal(name, bridge.ErrNoAnswer), nil)
+	}
+	stopper, ok := recorder.(dawport.TakeStopper)
 	if !ok {
 		return encodeBinding(readAloudUnsupportedRefusal(name), nil)
 	}

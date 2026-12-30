@@ -933,7 +933,7 @@ func TestStopOfATakeStartedInTheDaw(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			result := stopDawTake(&fakeTakeStopper{err: at.err}, "REAPER", func() (bool, bool) { return at.recording, true })
-			if result.Outcome != at.outcome || (at.reason != "" && at.reason != reaperNotRunning && result.Reason != at.reason) {
+			if result.Outcome != at.outcome || result.Reason != at.reason {
 				t.Fatalf("got %+v", result)
 			}
 		})

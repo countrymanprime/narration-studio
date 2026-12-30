@@ -4723,5 +4723,11 @@
     "file": "narration_media_file.lua",
     "find": "    if position ~= current.sent and now - current.sent_at >= HEAD_SECONDS then",
     "replace": "    if true then"
+  },
+  {
+    "name": "a REAPER take stopped by Stop is stopped without becoming a record",
+    "file": "narration_transport.lua",
+    "find": "    started = true,\n  }\nend",
+    "replace": "    started = false,\n  }\nend"
   }
 ]

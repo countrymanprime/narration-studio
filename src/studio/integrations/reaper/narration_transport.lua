@@ -1011,16 +1011,31 @@ local function switch_voice(session_dir, state, run_id, guid_text)
   event(session_dir, 'VOICE_SWITCHED', run_id, guid, string.format('%.6f', at))
 end
 
+-- A take the narrator started in REAPER, as a record of ours, so that stopping it goes the way every stop goes: the cursor at its end,
+-- where the next take goes on, one undo and the arms. It began where the edit cursor is while REAPER records (REAPER's Stop puts it
+-- there); a cursor the narrator moved during the take is not found as an item's start, and the play position is used.
+local function taken_over()
+  local track = ''
+  for _, candidate in ipairs(tracks()) do
+    if armed(candidate) then
+      track = track_guid(candidate)
+      break
+    end
+  end
+  return {
+    track = track,
+    position = reaper.GetCursorPosition(),
+    changes_before = reaper.GetProjectStateChangeCount(0),
+    started = true,
+  }
+end
+
 -- `any` is the narrator's own press on Stop: it stops whatever records, also a take started in REAPER (#5052). Every other stop (a cleanup
 -- after a refused start, the app closing) comes without it and stops only what this bridge started.
 local function record_stop(session_dir, state, run_id, any)
   if not state.recording and any and recording() then
-    local changes = reaper.GetProjectStateChangeCount(0)
-    reaper.OnStopButton()
-    local restored, kept = restore_arms(state)
+    state.recording = taken_over()
     state.start_gave_up = nil
-    event(session_dir, 'RECORD_STOPPED', run_id, restored, kept, math.max(0, reaper.GetProjectStateChangeCount(0) - changes))
-    return
   end
   if not state.recording then
     -- A press that armed and was then refused (record_start found REAPER playing, punch_to failed) leaves no recording of ours to stop,
