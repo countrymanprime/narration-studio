@@ -204,8 +204,11 @@ test('a move during a plain press with a slow model check is refused and changes
   await expect(record(page)).toBeEnabled();
   await pastStartGuard(page);
   await showChapterTop(page);
+  // Moving to the chapter's top chose a start, which the line beside Record looks up (#5061).
+  await expect(page.locator('[data-record-place]')).toBeVisible({ timeout: LOOKUP_DELAY_MS + 2000 });
+  const before = await lookups(page);
   await startFromHere(page, 40);
   await expect(stop(page)).toBeVisible({ timeout: LOOKUP_DELAY_MS + 2000 });
-  expect(await lookups(page)).toBe(1);
+  expect(await lookups(page)).toBe(before + 1);
   expect(await reading()).not.toBe(first);
 });

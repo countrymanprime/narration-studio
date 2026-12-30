@@ -1,6 +1,6 @@
 // While a press is under way (lookup, checks, record start) the reading stays where the press chose, so the take records where the text shows
-// (#3338). The arrow keys and the phrase menu are ignored with one sentence; the lookup is held through `__NARRATION_MOCK_OVERRIDES__`
-// as in booth-start-lookup.spec.ts, and the controls work again once the take has begun.
+// (#3338). The arrow keys and the phrase menu are ignored with one sentence; the press is held through `__NARRATION_MOCK_OVERRIDES__`
+// (the model check: a lookup is over within a second), and the controls work again once the take has begun.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
@@ -16,13 +16,25 @@ const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const reading = (page: Page) => page.locator('[data-booth-text] [data-state="cur"]').first().getAttribute('data-unit');
 const toasts = (page: Page) => page.getByText(BUSY_MOVE);
 
-async function openWithHeldLookup(page: Page): Promise<void> {
+/** Holds every press on the model check for HELD_MS: a lookup is over within a second (#5061), so it cannot hold a press. */
+async function holdThePress(page: Page): Promise<void> {
   await page.addInitScript((ms) => {
     const w = window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> };
     w.__NARRATION_MOCK_OVERRIDES__ = {
-      boothPunchTarget: () => new Promise((resolve) => setTimeout(() => resolve({ outcome: 'found', start: 12, end: 20 }), ms)),
+      boothPunchTarget: async () => ({ outcome: 'found', start: 12, end: 20 }),
+      assetsList: () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ cacheRoot: '', defaultRoot: '', custom: false, previousRoot: '', folderNote: '', totalInstalledBytes: 0, assets: [] }),
+            ms,
+          ),
+        ),
     };
   }, HELD_MS);
+}
+
+async function openWithHeldLookup(page: Page): Promise<void> {
+  await holdThePress(page);
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Booth');
@@ -35,7 +47,7 @@ async function startFromHere(page: Page): Promise<void> {
   await page.keyboard.press('Space'); // marking sends nothing (#3319): Record starts the take, from the mark
 }
 
-test('ArrowDown and the phrase menu during the held lookup are ignored, and work again once the take has begun', async ({ page }) => {
+test('ArrowDown and the phrase menu during the held press are ignored, and work again once the take has begun', async ({ page }) => {
   await openWithHeldLookup(page);
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true', { timeout: 500 });
@@ -50,13 +62,8 @@ test('ArrowDown and the phrase menu during the held lookup are ignored, and work
   expect(await reading(page)).not.toBe(chosen);
 });
 
-test('Next pickup (N) during the held lookup moves neither the reading nor the current pickup card', async ({ page }) => {
-  await page.addInitScript((ms) => {
-    const w = window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> };
-    w.__NARRATION_MOCK_OVERRIDES__ = {
-      boothPunchTarget: () => new Promise((resolve) => setTimeout(() => resolve({ outcome: 'found', start: 12, end: 20 }), ms)),
-    };
-  }, HELD_MS);
+test('Next pickup (N) during the held press moves neither the reading nor the current pickup card', async ({ page }) => {
+  await holdThePress(page);
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Pickups');

@@ -126,7 +126,7 @@ test('a take the Booth took back (its listening failed): going back to the phras
   expect(await lookups(page)).toBe(before + 1);
 });
 
-test('a chosen start survives a take the Booth took back: Record looks it up again (#3858)', async ({ page }) => {
+test('a chosen start survives a take the Booth took back: it is looked up again, and Record records there (#3858, #5061)', async ({ page }) => {
   await failListeningOnce(page);
   await page.goto('/?mockCallLog=1');
   await settlePage(page);
@@ -140,7 +140,9 @@ test('a chosen start survives a take the Booth took back: Record looks it up aga
   const before = await lookups(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible();
-  expect(await lookups(page)).toBe(before + 1);
+  // The line beside Record had looked the kept start up again before the retry, which uses that answer (#5061).
+  expect(before).toBeGreaterThan(1);
+  expect(await lookups(page)).toBe(before);
 });
 
 /** A host whose lookup always finds the phrase and whose listening throws while `window.__failListen` is set. */
@@ -167,7 +169,7 @@ const failNextPress = (page: Page) =>
 const failedPress = (page: Page) =>
   expect(page.getByText(/Recording did not start: the text cannot follow|Disk full/).first()).toBeVisible({ timeout: 10_000 });
 
-test('a press whose listening fails and whose DAW start is refused keeps the chosen start: the retry looks it up (#3858)', async ({ page }) => {
+test('a press whose listening fails and whose DAW start is refused keeps the chosen start: the retry records there (#3858, #5061)', async ({ page }) => {
   await listeningFailsOnDemand(page);
   await page.goto('/?mockCallLog=1');
   await settlePage(page);
@@ -182,7 +184,8 @@ test('a press whose listening fails and whose DAW start is refused keeps the cho
   const before = await lookups(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible({ timeout: 10_000 });
-  expect(await lookups(page)).toBe(before + 1);
+  // Nothing was recorded, so the answer the line beside Record has is still good: the retry uses it (#5061).
+  expect(await lookups(page)).toBe(before);
 });
 
 test("a failed press after a take does not bring back that take's start: Record continues with no lookup (#3858)", async ({ page }) => {

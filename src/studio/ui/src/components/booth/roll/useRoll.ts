@@ -194,27 +194,33 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
    * back are forgotten, so the next ask reaches the host again.
    */
   const asks = useRef(new Map<string, Promise<BoothPunch>>());
-  const askHost = useCallback((phrase: number): Promise<BoothPunch> => {
+  const keyOf = useCallback((phrase: number) => {
     const at = sessionRef.current.placeKey?.(phrase);
-    const key = at ? `${at.stamp}:${at.word}` : `${phrase}`;
-    const joined = asks.current.get(key);
-    if (joined) return joined;
-    // An async wrapper: a `punchTarget` that throws at once is a failed read like any other.
-    const answer: Promise<BoothPunch> = (async () => sessionRef.current.punchTarget(phrase))()
-      .catch((): BoothPunch => ({ outcome: 'refused', reason: 'failed' }))
-      .then((target) => {
-        clearTimeout(timer);
-        // An answer is kept only while something can say it is out of date (`placeKey`). Only its own entry: a cancel may have cleared the map
-        // and a newer ask for this word may be there now.
-        if ((!at || target.outcome === 'refused') && asks.current.get(key) === answer) asks.current.delete(key);
-        return target;
-      });
-    asks.current.set(key, answer);
-    const timer = setTimeout(() => {
-      if (asks.current.get(key) === answer) asks.current.delete(key);
-    }, LOOKUP_FORGET_MS);
-    return answer;
+    return { key: at ? `${at.stamp}:${at.word}` : `${phrase}`, kept: !!at };
   }, []);
+  const askHost = useCallback(
+    (phrase: number): Promise<BoothPunch> => {
+      const { key, kept } = keyOf(phrase);
+      const joined = asks.current.get(key);
+      if (joined) return joined;
+      // An async wrapper: a `punchTarget` that throws at once is a failed read like any other.
+      const answer: Promise<BoothPunch> = (async () => sessionRef.current.punchTarget(phrase))()
+        .catch((): BoothPunch => ({ outcome: 'refused', reason: 'failed' }))
+        .then((target) => {
+          clearTimeout(timer);
+          // An answer is kept only while something can say it is out of date (`placeKey`). Only its own entry: a cancel may have cleared the map
+          // and a newer ask for this word may be there now.
+          if ((!kept || target.outcome === 'refused') && asks.current.get(key) === answer) asks.current.delete(key);
+          return target;
+        });
+      asks.current.set(key, answer);
+      const timer = setTimeout(() => {
+        if (asks.current.get(key) === answer) asks.current.delete(key);
+      }, LOOKUP_FORGET_MS);
+      return answer;
+    },
+    [keyOf],
+  );
   /** `askHost` as a press asks: past `LOOKUP_MS` the place is not known. */
   const lookUp = useCallback(
     (phrase: number): Promise<BoothPunch> => {
