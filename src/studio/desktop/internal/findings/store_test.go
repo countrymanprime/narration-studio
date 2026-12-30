@@ -823,3 +823,29 @@ func failWrites(t *testing.T) {
 	writeFile = func(string, []byte, os.FileMode) error { return errors.New("disk full") }
 	t.Cleanup(func() { writeFile = previous })
 }
+
+// A snapshot answers every query of one pass from one reading of the files (issue 3749).
+func TestSnapshotWhenAskedReadsTheFindingsOnce(t *testing.T) {
+	store := NewStore(t.TempDir())
+	save := func(chapterID, id string) {
+		t.Helper()
+		if _, err := store.SaveAnalyzerFindings("transcript_compare", chapterID, []Finding{testFinding(id, chapterID, "v1")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("c-0001", "f1")
+	snapshot := store.SnapshotWhenAsked()
+	first, err := snapshot(Query{ChapterID: "c-0001"})
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first ask = %d findings, %v; want 1", len(first), err)
+	}
+	save("c-0002", "f2")
+	later, err := snapshot(Query{ChapterID: "c-0002"})
+	if err != nil || len(later) != 0 {
+		t.Fatalf("a file written after the reading = %d findings, %v; want none", len(later), err)
+	}
+	fresh, err := store.SnapshotWhenAsked()(Query{ChapterID: "c-0002"})
+	if err != nil || len(fresh) != 1 {
+		t.Fatalf("the next pass = %d findings, %v; want 1", len(fresh), err)
+	}
+}

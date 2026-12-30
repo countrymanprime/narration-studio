@@ -81,7 +81,7 @@ func (p *SignalProvider) Signals(ctx context.Context, chapter stages.ChapterCont
 	}
 
 	running := p.service.Busy() && p.service.State().ChapterID == chapter.ChapterID
-	candidates, err := p.service.gatherCandidates(chapter.ChapterID)
+	candidates, err := p.service.gatherCandidates(chapter.ChapterID, view)
 	if err != nil {
 		return nil, err
 	}
@@ -185,12 +185,12 @@ func (s *Service) gatherCoverage(chapter stages.ChapterContext, view stages.Evid
 // findings (the scan's own output) and turns them into open/closed statuses
 // per class (dismissed is the only status that is not open), keyed by
 // evidence.class: silence, click or breath.
-func (s *Service) gatherCandidates(chapterID string) (map[string][]CandidateStatus, error) {
+func (s *Service) gatherCandidates(chapterID string, view stages.EvidenceView) (map[string][]CandidateStatus, error) {
 	byClass := map[string][]CandidateStatus{}
 	if s.findings == nil {
 		return byClass, nil
 	}
-	found, err := s.findings.List(findings.Query{Analyzer: analyzerName, ChapterID: chapterID})
+	found, err := s.findingsIn(view)(findings.Query{Analyzer: analyzerName, ChapterID: chapterID})
 	if err != nil {
 		return nil, err
 	}
@@ -208,16 +208,32 @@ func (s *Service) gatherCandidates(chapterID string) (map[string][]CandidateStat
 	return byClass, nil
 }
 
+// findingsIn is the evaluation's one reading of the findings, or the store itself outside an evaluation.
+func (s *Service) findingsIn(view stages.EvidenceView) func(findings.Query) ([]findings.Finding, error) {
+	if view.Findings != nil {
+		return view.Findings
+	}
+	return s.findings.List
+}
+
+// FindingsSnapshot is the store's one reading for a whole evaluation (stages.EvidenceView.Findings), nil without a store.
+func (s *Service) FindingsSnapshot() func(findings.Query) ([]findings.Finding, error) {
+	if s == nil || s.findings == nil {
+		return nil
+	}
+	return s.findings.SnapshotWhenAsked()
+}
+
 // gatherRenderCandidates is gatherCandidates' render-path counterpart:
 // the same already-persisted findings, filtered to the render-sourced ones a
 // render scan wrote (composeAndPersistRender, render_service.go), keyed by
 // class the same way gatherCandidates itself is.
-func (s *Service) gatherRenderCandidates(chapterID string) (map[string][]CandidateStatus, error) {
+func (s *Service) gatherRenderCandidates(chapterID string, view stages.EvidenceView) (map[string][]CandidateStatus, error) {
 	byClass := map[string][]CandidateStatus{}
 	if s.findings == nil {
 		return byClass, nil
 	}
-	found, err := s.findings.List(findings.Query{Analyzer: analyzerName, ChapterID: chapterID})
+	found, err := s.findingsIn(view)(findings.Query{Analyzer: analyzerName, ChapterID: chapterID})
 	if err != nil {
 		return nil, err
 	}
