@@ -1,6 +1,6 @@
 // How to reach each `booth` state in STATE_CATALOG (see app.drivers.ts): the Booth page, reached through the nav as a narrator would.
 // It opens on Chapter 1 (the mock's last chapter read) unless a state picks otherwise. The Companion rows open `/companion`.
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { boothChapterReady, readFromStart, showChapterTop } from '../helpers/viewTop';
 import { type Driver, chooseMicrophone, openCheckingLink, chooseTheme, clickNav, goToPage, openBooth, selectReaderWord, openWithoutManuscript } from './shared';
@@ -193,12 +193,17 @@ export const boothDrivers: Record<string, Driver> = {
   setup: (page) => readyToRecord(page),
   // Home takes the reading to the chapter's first word and chooses it; the notice says what Record does next (#5039).
   'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here, over the earlier audio.'),
-  // The floating button, once the chapter's first paragraph has left the screen (#5048).
+  // The floating button, once the chapter's first paragraph has left the screen (#5048). The Booth opens where the recording ends, where the button
+  // already shows (that is `setup`), so this goes to the top first, where it does not, and reads on until it comes.
   'back-to-top-button': async (page) => {
     await readyToRecord(page);
     const button = page.getByRole('button', { name: 'Back to top', exact: true });
-    for (let i = 0; i < 40 && !(await button.isVisible()); i++) await page.keyboard.press('ArrowDown');
-    await button.waitFor();
+    await page.keyboard.press('Home');
+    await expect(button).toBeHidden();
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown');
+      await expect(button).toBeVisible({ timeout: 250 });
+    }).toPass();
   },
   'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. Record makes a new take; the old takes are kept.'),
   'refused-start': (page) => refusedStart(page),
