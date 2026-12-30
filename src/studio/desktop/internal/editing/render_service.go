@@ -215,7 +215,7 @@ func (s *Service) renderSignals(chapter stages.ChapterContext, view stages.Evide
 	}
 
 	running := s.Busy() && s.State().ChapterID == chapter.ChapterID
-	renderCandidates, err := s.gatherRenderCandidates(chapter.ChapterID)
+	renderCandidates, err := s.gatherRenderCandidates(chapter.ChapterID, view)
 	if err != nil {
 		return nil, err
 	}
