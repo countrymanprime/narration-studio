@@ -59,7 +59,7 @@ export type MockBibleRead = (typeof MOCK_BIBLE_READS)[number];
 
 /** The reads `?mockHold=name:3s` delays or fails, by the name the switch uses. */
 export const SLOW_READS = ['overview', 'plan', 'chapters', 'pickups', 'checks', 'delivery', 'notes', 'prep'] as const;
-export type SlowRead = (typeof SLOW_READS)[number];
+type SlowRead = (typeof SLOW_READS)[number];
 
 export type MockApiSeed = {
   projectFolder?: string;
