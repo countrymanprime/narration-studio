@@ -15,7 +15,6 @@ import type { DawClient, DawRecordStart } from '../../../ports/daw';
 import { noAnswerSentence, unreachedSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
 import {
   backInDaw,
-  heldInDawSentence,
   lostInDaw,
   START_GUARD_SENTENCE,
   stoppedInDaw,
@@ -30,7 +29,7 @@ import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
 import { useHeldToast } from '../useHeldToast';
 import { takeEndedIn } from './takeWords';
-import { NOT_WHILE_RECORDING, stopSample } from '../../voicesamples/samplePlayerStore';
+import { stopSample } from '../../voicesamples/samplePlayerStore';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { limited, PRESS_LIMITS_MS, PRESS_NOTE_TOPIC, PRESS_TOPIC, recordStartLimit, START_GUARD_MS } from './pressLimits';
 import { calledOffOut, calledOffRecording, endCalledOff, subscribeCalledOff } from './calledOffStart';
@@ -51,9 +50,6 @@ export const READY_FOLLOWING_POLL_MS = 60_000;
 export { START_GUARD_MS };
 export { STOP_GUARD_MS } from '../../../input/stopGuard';
 import { STOP_GUARD_MS } from '../../../input/stopGuard';
-/** Why a change that waits for the take to end is off while one runs: a take the DAW started is stopped there, not here. The one place this sentence is written for the Booth. */
-export const notWhileRecording = (daw: DawKind | undefined, followedInDaw: boolean) =>
-  followedInDaw ? heldInDawSentence(daw, 'stop it') : NOT_WHILE_RECORDING;
 /** The topic of the sentence above: gone when the take ends. */
 export const HELD_TOPIC = 'daw-held';
 /** The topic a refused Record's message used before it joined the press's (`PRESS_TOPIC`, which also goes when the Booth does); still dismissed on leaving. */
@@ -814,6 +810,8 @@ export function useRecordControl({
       return;
     }
     setStartedInDaw(true);
+    // A press aimed at Record as the narrator started the take in the DAW must not end it: the same short guard as after a start of the app's.
+    justStarted.start();
     // Where the take began, as a press's answer gives it: the roll and the passage map count from there: the transport event's position when there was one. A take
     // found already running has no known start: the DAW's play position is where it is now, and the clock counts from here.
     const position = seenStart.current ?? projectRef.current?.playPosition;
@@ -1328,11 +1326,9 @@ export function useRecordControl({
       }
       const asked = unanswered.current;
       const mayBeOurs = !how?.automatic && asked?.chapterId === chapterId && within(asked.at, UNCONFIRMED_MS);
-      if (recordingRef.current && startedInDawRef.current && !mayBeOurs) {
-        // A take the DAW started is stopped there, never from here; the end of the chapter ends only the listening (#3666).
-        if (!how?.automatic) notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
-        return false;
-      }
+      // Stop stops a take the narrator started in the DAW too (#5052). Only their own press does: the end of the chapter ends the listening alone (#3666).
+      const dawTake = recordingRef.current && startedInDawRef.current && !mayBeOurs;
+      if (dawTake && how?.automatic) return false;
       if (recordingRef.current && !how?.automatic && justStarted.quiet()) {
         notify(START_GUARD_SENTENCE, START_GUARD_TOPIC);
         return false;
@@ -1478,7 +1474,9 @@ export function useRecordControl({
         } else {
           // A stop the DAW never answers does not hold Record for good: past the limit the press ends with the failure sentence below (the take may still be
           // recording, and pressing Stop again asks once more). An answer that comes later changes nothing here.
-          const stopAsked = await limited('recordStop', daw.recordStop());
+          let stopAsked = await limited('recordStop', daw.recordStop(dawTake));
+          // Held as the DAW's after all (a start never confirmed, a claim another page lost): the narrator's press stops it all the same.
+          if (!dawTake && startedInDawRef.current && !stopAsked.timedOut && !stopAsked.value.ok) stopAsked = await limited('recordStop', daw.recordStop(true));
           if (stopAsked.timedOut) throw new Error(noAnswerSentence(recorderName(capabilitiesRef.current?.daw)));
           result = stopAsked.value;
         }
@@ -1575,12 +1573,6 @@ export function useRecordControl({
             setRefused(null);
             setReads((n) => n + 1);
             overlay.toast(CALLED_OFF_NOT_STARTED, { topic: PRESS_NOTE_TOPIC });
-            return false;
-          }
-          if (!starting && startedInDawRef.current) {
-            // The host would not stop it: it is not the take the app asked for.
-            unanswered.current = null;
-            notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
             return false;
           }
           if (unknown) unanswered.current = { chapterId, at: now() };

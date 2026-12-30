@@ -867,3 +867,32 @@ func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testi
 		t.Fatalf("an older script answered %+v", old)
 	}
 }
+
+// #5052: Stop on a take started in the DAW stops it; with nothing recording any more it is simply stopped, and a script too old to stop it
+// says so.
+func TestStopOfATakeStartedInTheDaw(t *testing.T) {
+	for name, at := range map[string]struct {
+		err       error
+		recording bool
+		outcome   string
+		reason    string
+	}{
+		"stopped":                 {nil, true, "stopped", ""},
+		"already over":            {bridge.ErrNotOurRecording, false, "stopped", ""},
+		"a script that cannot":    {bridge.ErrNotOurRecording, true, "refused", refusedScriptOutdated},
+		"the DAW does not answer": {bridge.ErrNoAnswer, true, "refused", reaperNotRunning},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := stopDawTake(&fakeTakeStopper{err: at.err}, "REAPER", func() (bool, bool) { return at.recording, true })
+			if result.Outcome != at.outcome || (at.reason != "" && at.reason != reaperNotRunning && result.Reason != at.reason) {
+				t.Fatalf("got %+v", result)
+			}
+		})
+	}
+}
+
+type fakeTakeStopper struct{ err error }
+
+func (f *fakeTakeStopper) StopAnyRecording(context.Context) (dawport.RecordStopped, error) {
+	return dawport.RecordStopped{}, f.err
+}

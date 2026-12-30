@@ -1011,7 +1011,17 @@ local function switch_voice(session_dir, state, run_id, guid_text)
   event(session_dir, 'VOICE_SWITCHED', run_id, guid, string.format('%.6f', at))
 end
 
-local function record_stop(session_dir, state, run_id)
+-- `any` is the narrator's own press on Stop: it stops whatever records, also a take started in REAPER (#5052). Every other stop (a cleanup
+-- after a refused start, the app closing) comes without it and stops only what this bridge started.
+local function record_stop(session_dir, state, run_id, any)
+  if not state.recording and any and recording() then
+    local changes = reaper.GetProjectStateChangeCount(0)
+    reaper.OnStopButton()
+    local restored, kept = restore_arms(state)
+    state.start_gave_up = nil
+    event(session_dir, 'RECORD_STOPPED', run_id, restored, kept, math.max(0, reaper.GetProjectStateChangeCount(0) - changes))
+    return
+  end
   if not state.recording then
     -- A press that armed and was then refused (record_start found REAPER playing, punch_to failed) leaves no recording of ours to stop,
     -- but its arms are still the app's to put back: the host's stop after a refusal is how they come back. Not while REAPER records, which
@@ -1059,7 +1069,7 @@ return function(registry)
     record_start(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '', registry.navigation_release_loop)
   end)
   registry.register('record_stop', function(ctx, args)
-    record_stop(ctx.session_dir, state, args[1] or '')
+    record_stop(ctx.session_dir, state, args[1] or '', args[2] == 'any')
   end)
   registry.register('switch_voice', function(ctx, args)
     switch_voice(ctx.session_dir, state, args[1] or '', args[2] or '')

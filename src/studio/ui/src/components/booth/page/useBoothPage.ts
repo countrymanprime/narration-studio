@@ -44,7 +44,6 @@ import {
   holdLeftTake,
   clearAppTakeRunWritten,
   markAppTakeRunWritten,
-  notWhileRecording,
   START_GUARD_MS,
   TAKE_TOPIC,
   useRecordControl,
@@ -57,6 +56,7 @@ import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
+import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { START_BUSY_MOVE, useRoll, RECORD_FROM_END } from '../roll/useRoll';
 import { rollPlan } from '../roll/rollPlan';
 import { listeningSessionEpoch, type TeleprompterSession } from '../useTeleprompterSession';
@@ -1308,7 +1308,7 @@ export function useBoothPage(options: BoothPageOptions) {
   // audio. A chapter with audio is told what Record does next, with the way back: a stray Home must not lose "continue from where the recording ends".
   const backToTop = useCallback(() => {
     const now = latest.current;
-    if (now.recording) return notify(notWhileRecording(control.capabilities?.daw, !control.startedByApp), TOP_TOPIC);
+    if (now.recording) return notify(NOT_WHILE_RECORDING, TOP_TOPIC);
     if (now.units.length === 0) return notify(NOTHING_TO_READ, TOP_TOPIC);
     if (moveBlocked()) return;
     // Pressed again at the top, the way back is still the one from before the first press. A reading the narrator took there has none.
@@ -1360,20 +1360,7 @@ export function useBoothPage(options: BoothPageOptions) {
         if (target.outcome === 'never_recorded') return say(TOP_APPENDS);
         say(plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO);
       });
-  }, [
-    notify,
-    moveBlocked,
-    moveReading,
-    pressUnderway,
-    projectFolder,
-    recordId,
-    control.capabilities,
-    control.startedByApp,
-    overlay,
-    moveTo,
-    setMovedTo,
-    voiceTracks,
-  ]);
+  }, [notify, moveBlocked, moveReading, pressUnderway, projectFolder, recordId, control.capabilities, overlay, moveTo, setMovedTo, voiceTracks]);
   // The notice is about the next press at this chapter, so a take that starts or ends, another chapter and leaving the Booth take it away
   // ("Not while recording" goes with its take).
   useEffect(
@@ -1677,7 +1664,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const latestDaw = useRef(control.capabilities?.daw);
   latestDaw.current = control.capabilities?.daw;
   const stopRecording = useCallback(
-    async (options?: { deferTell?: boolean }): Promise<DawResult> => {
+    async (options?: { deferTell?: boolean; dawTake?: boolean }): Promise<DawResult> => {
       const hold = options?.deferTell ? later : undefined;
       if (hold) {
         arrival.current = [];
@@ -1686,7 +1673,8 @@ export function useBoothPage(options: BoothPageOptions) {
       // A stop that throws (the bridge is down) is a stop that did not go through, not an unhandled error.
       const stopAsked = await limited(
         'recordStop',
-        appStop(() => daw.recordStop()).catch((): DawResult => ({
+        // `dawTake`: the narrator's own yes to stopping a take they started in the DAW (#5052).
+        appStop(() => daw.recordStop(options?.dawTake)).catch((): DawResult => ({
           ok: false,
           changed: false,
           undoSteps: 0,
@@ -1900,7 +1888,7 @@ export function useBoothPage(options: BoothPageOptions) {
 
   // Cold read (#2251 item 13): listen and follow with the ghost, record nothing. Off by default, unavailable during a take; only this
   // toggle, a take or leaving the Booth ends it (it never stops itself).
-  const coldWhy = notWhileRecording(control.capabilities?.daw, recording && !control.startedByApp);
+  const coldWhy = NOT_WHILE_RECORDING;
   const coldWhyRef = useRef(coldWhy);
   coldWhyRef.current = coldWhy;
   const coldReadReason = recording ? coldWhy : undefined;
@@ -2324,7 +2312,7 @@ export function useBoothPage(options: BoothPageOptions) {
             key: 'top',
             label: BACK_TO_TOP,
             onSelect: run(backToTop),
-            ...(latest.current.recording ? { unavailable: notWhileRecording(control.capabilities?.daw, !control.startedByApp) } : {}),
+            ...(latest.current.recording ? { unavailable: NOT_WHILE_RECORDING } : {}),
           },
           // Before a take Record is the press that starts one, so the roll is offered only while a take runs (#3858).
           ...(latest.current.recording ? [{ key: 'roll', label: 'Roll again', onSelect: run(punchAndRoll) }] : []),
@@ -2334,7 +2322,7 @@ export function useBoothPage(options: BoothPageOptions) {
         ];
       },
     }),
-    [hold, punchAndRoll, moveReading, backToTop, exit, setSize, control.capabilities?.daw, control.startedByApp],
+    [hold, punchAndRoll, moveReading, backToTop, exit, setSize],
   );
   useContextProvider(menu);
 

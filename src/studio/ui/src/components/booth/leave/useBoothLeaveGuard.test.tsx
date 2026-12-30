@@ -322,11 +322,11 @@ describe('useBoothLeaveGuard', () => {
     });
     act(() => dialog()!.answer(true));
     await act(() => done);
-    expect(stop).toHaveBeenCalledWith({ deferTell: true });
+    expect(stop).toHaveBeenCalledWith({ deferTell: true, dawTake: false });
     expect(order).toEqual(['stop', 'flush', 'arrived', 'go']);
   });
 
-  it('a-leave-mid-take-flushes-the-run: nothing is flushed when the stop is refused, the question is declined, or the app did not start the take', async () => {
+  it('a-leave-mid-take-flushes-the-run: nothing is flushed when the stop is refused or the question is declined', async () => {
     const refusal: DawResult = { ok: false, changed: false, message: 'No.', undoSteps: 0, refused: 'No.' };
     const refused = setup({ flush: vi.fn(async () => {}) }, async () => refusal);
     let a: Promise<unknown> = Promise.resolve();
@@ -339,16 +339,6 @@ describe('useBoothLeaveGuard', () => {
     act(() => refused.dialog()!.answer(false));
     await act(() => a);
     expect(refused.session.flush).not.toHaveBeenCalled();
-
-    const foreign = setup({ startedByApp: false, flush: vi.fn(async () => {}) });
-    let b: Promise<unknown> = Promise.resolve();
-    act(() => {
-      b = foreign.hook.result.current.leave('/script', foreign.go);
-    });
-    act(() => foreign.dialog()!.answer(true));
-    await act(() => b);
-    expect(foreign.go).toHaveBeenCalledWith('/script');
-    expect(foreign.session.flush).not.toHaveBeenCalled();
   });
 
   it('a refused stop keeps the question open with the host sentence and does not leave', async () => {
@@ -588,16 +578,16 @@ describe('useBoothLeaveGuard', () => {
     expect(store.checkLeave('/x')).toBe('allow');
   });
 
-  it('only-the-app-started-recording-is-stopped', async () => {
+  it('a take started in the DAW is asked about and stopped like any other (#5052)', async () => {
     const { store, stopRecording, go, hook, dialog } = setup({ startedByApp: false });
-    expect(store.checkLeave('/x')).toMatchObject({ ask: { body: expect.stringContaining('keeps recording') } });
+    expect(store.checkLeave('/x')).toMatchObject({ ask: { title: 'Stop recording?', stopsTake: true } });
     let done: Promise<unknown> = Promise.resolve();
     act(() => {
       done = hook.result.current.leave('/x', go);
     });
     act(() => dialog()!.answer(true));
     await act(() => done);
-    expect(stopRecording).not.toHaveBeenCalled();
+    expect(stopRecording).toHaveBeenCalledExactlyOnceWith({ deferTell: true, dawTake: true });
     expect(go).toHaveBeenCalledWith('/x');
   });
 
@@ -630,13 +620,6 @@ describe('useBoothLeaveGuard', () => {
   it('with no new take the answered take is handled', async () => {
     const { hook, dialog } = setup();
     await decideYes(hook, dialog);
-    expect(hook.result.current.handled()).toBe(true);
-  });
-
-  it('a take the app did not start is left running with no stop, and is handled', async () => {
-    const { hook, dialog, stopRecording } = setup({ startedByApp: false });
-    await decideYes(hook, dialog);
-    expect(stopRecording).not.toHaveBeenCalled();
     expect(hook.result.current.handled()).toBe(true);
   });
 
@@ -1231,31 +1214,6 @@ describe('useBoothLeaveGuard', () => {
   });
 });
 
-describe('a take the DAW started (#3666)', () => {
-  it('asks Leave the Booth? with Stay (both answers leave the DAW recording) and stops nothing', () => {
-    const { store } = setup({ startedByApp: false });
-    expect(store.checkLeave('/script')).toMatchObject({ ask: { title: 'Leave the Booth?', cancelLabel: 'Stay', confirmLabel: 'Leave' } });
-  });
-
-  it('the foreign claim wins over an unconfirmed end: a take ended in a quiet DAW is still not the one the app stops', () => {
-    const { store } = setup({ startedByApp: false, recording: false, endUnconfirmed: () => true });
-    expect(store.checkLeave('/script')).toMatchObject({ ask: { title: 'Leave the Booth?' } });
-  });
-
-  it('the question goes when that take ends: the DAW no longer keeps recording after the narrator leaves', async () => {
-    const { overlay, go, hook, session, dialog } = setup({ startedByApp: false });
-    let done: Promise<unknown> = Promise.resolve();
-    act(() => {
-      done = hook.result.current.leave('/script', go);
-    });
-    expect(dialog()?.spec.title).toBe('Leave the Booth?');
-    hook.rerender({ ...session, recording: false });
-    await act(() => done);
-    expect(overlay.getSnapshot().dialogs).toHaveLength(0);
-    expect(go).not.toHaveBeenCalled();
-  });
-});
-
 // #4769: closing the window is the leave question with "close" as one more destination.
 describe('closing the window from the Booth', () => {
   it.each([
@@ -1272,8 +1230,8 @@ describe('closing the window from the Booth', () => {
     expect(store.checkLeave(TO_CLOSE)).toMatchObject({ ask: { title, body, cancelLabel, confirmLabel: 'Stop and close' } });
   });
 
-  it('asks nothing for a take started in REAPER, or with no take', () => {
-    expect(setup({ startedByApp: false }).store.checkLeave(TO_CLOSE)).toBe('allow');
+  it('asks to stop a take started in REAPER too, and asks nothing with no take (#5052)', () => {
+    expect(setup({ startedByApp: false }).store.checkLeave(TO_CLOSE)).toMatchObject({ ask: { title: 'Stop recording?' } });
     expect(setup({ recording: false }).store.checkLeave(TO_CLOSE)).toBe('allow');
   });
 

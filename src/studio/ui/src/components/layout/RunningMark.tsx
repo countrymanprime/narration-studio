@@ -52,7 +52,7 @@ let saveStopped: ((stopped: LeftTakeStopped, chapterId: string | undefined) => P
 export async function stopLeftTakeAndSave(daw: DawClient): Promise<Awaited<ReturnType<DawClient['recordStop']>> | undefined> {
   const chapterId = leftTakeChapter();
   let answer: Awaited<ReturnType<DawClient['recordStop']>> | undefined;
-  const heard = { ...daw, recordStop: () => daw.recordStop().then((result) => (answer = result)) };
+  const heard = { ...daw, recordStop: (dawTake?: boolean) => daw.recordStop(dawTake).then((result) => (answer = result)) };
   const stopped = await stopLeftTake(heard, (late) => void saveStopped?.(late, chapterId));
   if (stopped && stopped !== NOT_OURS && saveStopped) await within(saveStopped(stopped, chapterId), LEAVE_WAIT_MS);
   return answer;

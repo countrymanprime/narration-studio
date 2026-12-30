@@ -456,3 +456,22 @@ func TestAScriptThatDoesNotKnowAStartRuleReadsAsOutdated(t *testing.T) {
 		t.Fatalf("err = %v, want ErrScriptOutdated", err)
 	}
 }
+
+// #5052: only the narrator's own Stop asks REAPER to stop a take the app did not start.
+func TestStopAnyRecordingSendsTheWordRecordStopDoesNot(t *testing.T) {
+	actions, client, dir := newActionsSession(t, true)
+	fake := startFakeReaper(t, client, dir, func(command []string) [][]string {
+		return [][]string{{"RECORD_STOPPED", run(command), "0", "0", "1"}}
+	})
+	if _, err := actions.RecordStop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := actions.StopAnyRecording(context.Background())
+	if err != nil || got != (RecordStopped{UndoPoints: 1}) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	commands := fake.commands()
+	if len(commands[0]) != 3 || commands[1][1] != "record_stop" || commands[1][3] != "any" {
+		t.Fatalf("commands = %v", commands)
+	}
+}

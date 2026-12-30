@@ -31,7 +31,7 @@ type Args = {
   /** The chapter list in order, the credits included. */
   chapters: readonly { id: string }[];
   toast: (text: string, topic?: string) => void;
-  /** Why the chapter does not change while a take records (`notWhileRecording`: a take the DAW started is stopped there). */
+  /** Why the chapter does not change while a take records. */
   whileRecording?: string;
 };
 

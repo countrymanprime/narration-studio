@@ -1,3 +1,4 @@
+import { STOP_FIRST_TO_ROLL } from '../../../input/hints';
 import { recordsInApp } from '../../../studio/dawNames';
 import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
 import { shortName } from '../../../studio/drafts/draftSentence';
@@ -14,7 +15,7 @@ import { rollPlan } from './rollPlan';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import { createTakeHold, type TakeControls } from './takeHold';
 import { clamp } from '../../../clamp';
-import { heldInDawSentence, LOOKUP_FAILED, LOOKUP_SLOW, NOT_KNOWN, ROLL_REFUSED } from '../toastSentences';
+import { LOOKUP_FAILED, LOOKUP_SLOW, NOT_KNOWN, ROLL_REFUSED } from '../toastSentences';
 
 /** The roll itself, typed here until `DawClient.roll` exists (SN-D6x). `confirmed` is true when the narrator answered the question. */
 type RollFn = (phrase: number, options: { confirmed: boolean }) => Promise<DawResult>;
@@ -162,7 +163,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const rollFrom = useCallback(
     async (from: number) => {
       const s = sessionRef.current;
-      if (s.recording && s.startedByApp === false) return actionsRef.current.notify(heldInDawSentence(s.capabilities?.daw, 'roll again'), HELD_TOPIC);
+      if (s.recording && s.startedByApp === false) return actionsRef.current.notify(STOP_FIRST_TO_ROLL, HELD_TOPIC);
       const to = clamp(from, 0, s.phraseCount - 1);
       const plan = rollPlan(s.capabilities);
       if (plan.kind === 'refused') return actionsRef.current.refuse(plan.reason);

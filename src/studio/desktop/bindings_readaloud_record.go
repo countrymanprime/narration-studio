@@ -500,6 +500,46 @@ func (h *Host) ReadAloudRecordStop() (string, error) {
 	return encodeBinding(result, err)
 }
 
+// ReadAloudRecordStopDawTake is Stop on a take the app did not start, one the narrator started in the DAW (#5052). Only the narrator's own
+// press reaches it. The app's own recorder has no such take.
+func (h *Host) ReadAloudRecordStopDawTake() (string, error) {
+	svc := h.services()
+	if h.recordsInApp(svc) {
+		return encodeBinding(builtinRecordStop(svc), nil)
+	}
+	name := readAloudAdapterName(svc)
+	stopper, ok := recorderFrom(svc).(dawport.TakeStopper)
+	if !ok {
+		return encodeBinding(readAloudUnsupportedRefusal(name), nil)
+	}
+	result := stopDawTake(stopper, name, func() (bool, bool) {
+		_, recording, known := heartbeatTransport(svc)
+		return recording, known
+	})
+	if result.Outcome == "stopped" {
+		h.clearReadAloudRecording()
+	}
+	return encodeBinding(result, nil)
+}
+
+// stopDawTake asks stopper to stop whatever the DAW records. recording reads the DAW's own word on whether it still does.
+func stopDawTake(stopper dawport.TakeStopper, name string, recording func() (on, known bool)) ReadAloudRecording {
+	stopped, err := stopper.StopAnyRecording(context.Background())
+	if errors.Is(err, bridge.ErrNotOurRecording) {
+		// Either nothing records any more (stopped in the DAW meanwhile), or an older script, which stops only the takes the app started.
+		if on, known := recording(); known && !on {
+			points := 0
+			return ReadAloudRecording{Outcome: "stopped", UndoPoints: &points}
+		}
+		return readAloudRecordRefusal(name, bridge.ErrScriptOutdated)
+	}
+	if err != nil {
+		return readAloudRecordRefusal(name, err)
+	}
+	restored, kept, points := stopped.Restored, stopped.Kept, stopped.UndoPoints
+	return ReadAloudRecording{Outcome: "stopped", Restored: &restored, Kept: &kept, UndoPoints: &points}
+}
+
 // setReadAloudRecording remembers that this app started a recording for chapterID, so ServiceShutdown can stop it if
 // the app quits first, and registers the handler for a recording REAPER's own Stop button ends without
 // ReadAloudRecordStop (the narrator's arms still come back; the bar picks up the change on its next ask).

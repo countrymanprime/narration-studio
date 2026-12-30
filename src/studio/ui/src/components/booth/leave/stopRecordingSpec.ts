@@ -47,9 +47,8 @@ export const CHAPTER_OPEN_ANYWAY = 'Open anyway';
 export const IGNORE_ENTER_MS = 400;
 
 /**
- * The question asked when the narrator leaves the Booth while a take records. `dawName` comes from the capability report
- * (the name `recorderName` gives), never hard-coded. A recording the app did not start is never stopped
- * so that question says the DAW keeps recording and offers no stop. `destination` is the rail page the move goes to, named in the sentence when there is one. `endUnconfirmed`: the
+ * The question asked when the narrator leaves the Booth while a take records, whoever started it (#5052). `dawName` comes from the capability report
+ * (the name `recorderName` gives), never hard-coded. `destination` is the rail page the move goes to, named in the sentence when there is one. `endUnconfirmed`: the
  * take is over as far as the Booth can tell, but the DAW went quiet before it said so, so the question says it may still be recording and names the page in its title.
  */
 /** The keys as a screen reader should hear them in a sentence: "Space", "Space or Enter", "Space, Enter or Num Enter". */
@@ -59,14 +58,7 @@ const spokenKeys = (chords: string[][]): string => {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 };
 
-export function stopRecordingSpec(
-  dawName: string,
-  startedByApp: boolean,
-  startPending = false,
-  destination?: string,
-  endUnconfirmed = false,
-  takeKeys: string[][] = [],
-): ConfirmSpec {
+export function stopRecordingSpec(dawName: string, startPending = false, destination?: string, endUnconfirmed = false, takeKeys: string[][] = []): ConfirmSpec {
   const subject = dawName.charAt(0).toUpperCase() + dawName.slice(1);
   // Where the move goes, when a page of the rail owns it: "Leaving the Booth for Script ..." (#3529).
   // A destination that is the Booth itself is another chapter of it: the take stops, but the narrator does not leave.
@@ -85,22 +77,6 @@ export function stopRecordingSpec(
   const opens = destination === 'Booth';
   const stopLabel = closing ? 'Stop and close' : opens ? CHAPTER_STOP_LABEL : 'Stop and leave';
   const returnFocus = opens ? () => document.querySelector<HTMLElement>('[data-chapter-picker]') : undefined;
-  if (!startedByApp) {
-    return {
-      // Another chapter is not leaving the Booth, and the take is one only REAPER can stop.
-      title: opens ? 'Open another chapter?' : 'Leave the Booth?',
-      // A take whose end was not confirmed (REAPER went quiet after it) is not known to run: the question says so.
-      body: endUnconfirmed
-        ? `${subject} may still be recording, and keeps recording after you ${opens ? 'open another chapter' : 'leave'} if it is. The app did not start this take, so it will not stop it; stop it in ${dawName}.`
-        : `${subject} is recording and keeps recording after you ${opens ? 'open another chapter' : 'leave'}. The app did not start this take, so it will not stop it; stop it in ${dawName}.`,
-      confirmLabel: opens ? 'Open' : 'Leave',
-      // Both answers leave REAPER recording, so "Keep recording" would promise something Stay does not.
-      cancelLabel: 'Stay',
-      safeDefault: true,
-      ignoreEnterAfterMs: IGNORE_ENTER_MS,
-      returnFocus,
-    };
-  }
   if (startPending) {
     // The DAW has not said it records: the question never claims it does. It closes by itself if the start ends with no take.
     return {

@@ -20,7 +20,7 @@ export type BoothLeaveSession = {
   /** The keys the take key is bound to (a key's caps, the first and then the others): the question for a running take names them (`stopRecordingSpec`). Absent: it names none. */
   takeKeys?: string[][];
   /** `deferTell`: the narrator's Stop and leave: what says the take is saved waits for `arrived`, so it is up when the next page is, not while the run is still being written. */
-  stopRecording: (options?: { deferTell?: boolean }) => Promise<DawResult>;
+  stopRecording: (options?: { deferTell?: boolean; dawTake?: boolean }) => Promise<DawResult>;
   /** Whether the take that just ended ended with the DAW answering (true) or because the DAW went quiet (false). Absent: confirmed. A take of a DAW that went quiet may still record, so it is not taken for over. */
   endConfirmed?: () => Promise<boolean>;
   /** Whether the take that just ended is known to be saved. Absent: not known, and the question says only that it has ended. */
@@ -48,8 +48,8 @@ const unconfirmedEnd = (session: BoothLeaveSession): boolean => !session.recordi
  * What the open question claims about the take: it is running and the app stops it, it may still be running (the DAW went quiet before saying it ended), the DAW
  * records a take the app did not start, or it is over. A question whose claim stopped being true is asked again with the true one (#3555 item 2, #4770).
  */
-type Claim = 'running' | 'unconfirmed' | 'foreign' | 'over';
-const claimOf = (session: BoothLeaveSession): Claim => (!(session.startedByApp ?? true) ? 'foreign' : unconfirmedEnd(session) ? 'unconfirmed' : 'running');
+type Claim = 'running' | 'unconfirmed' | 'over';
+const claimOf = (session: BoothLeaveSession): Claim => (unconfirmedEnd(session) ? 'unconfirmed' : 'running');
 
 /** How long the wait for a start, the end check and the passage map's run are each given after the narrator said yes (the host's own deadlines are of this order); a Stop already pressed and the stop have `LEAVE_STOP_WAIT_MS`. */
 export const LEAVE_WAIT_MS = 8000;
@@ -163,11 +163,6 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
     reask.current = 'over';
     asked.close.abort();
   }, [kept]);
-  // The question about a take the app did not start says the DAW keeps recording: once that take has ended it is not true, and the narrator is no longer asked.
-  useEffect(() => {
-    const asked = open.current;
-    if (asked && asked.claim === 'foreign' && !recording && !asked.refusal) asked.close.abort();
-  }, [recording]);
   useEffect(() => {
     const asked = open.current;
     // A refusal already reports the DAW's last answer to a stop: it stays as it is.
@@ -177,7 +172,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       asked.close.abort();
     };
     if (!sessionRef.current.recording) {
-      if (asked.claim === 'foreign' || asked.claim === 'over') return;
+      if (asked.claim === 'over') return;
       // Every end is unconfirmed until the DAW has been read once. An end the read vouches for is said as one; one it cannot (the DAW quiet) keeps the quiet DAW's words.
       let current = true;
       void confirmedWithin(sessionRef.current.endConfirmed?.()).then((confirmed) => {
@@ -216,7 +211,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       const run = async (): Promise<boolean> => {
         const mine = take.current;
         let startedByApp = now.startedByApp ?? true;
-        let spec = stopRecordingSpec(now.daw.name, startedByApp, now.startPending, destination, unconfirmedEnd(now), now.takeKeys);
+        let spec = stopRecordingSpec(now.daw.name, now.startPending, destination, unconfirmedEnd(now), now.takeKeys);
         let refusedOnce = false;
         // The question now open says the take is over: its yes moves and stops nothing.
         let over = false;
@@ -224,8 +219,6 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
         let startAsked = !!now.startPending;
         const overSpec = () => takeOverSpec(spec, sessionRef.current.takeKept?.() ?? false, destination);
         for (;;) {
-          // Closing the window does not touch a take the app did not start: there is nothing to ask (#4769).
-          if (destination === CLOSE_APP && !startedByApp) return true;
           const closing = new AbortController();
           open.current = { close: closing, pending: startAsked && !refusedOnce, refusal: refusedOnce, claim: over ? 'over' : claimOf(sessionRef.current) };
           const yes = gone.current
@@ -238,9 +231,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           if (why && !gone.current) {
             over = why === 'over';
             startedByApp = sessionRef.current.startedByApp ?? true;
-            spec = over
-              ? overSpec()
-              : stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current), sessionRef.current.takeKeys);
+            spec = over ? overSpec() : stopRecordingSpec(now.daw.name, false, destination, unconfirmedEnd(sessionRef.current), sessionRef.current.takeKeys);
             startAsked = false;
             continue;
           }
@@ -250,7 +241,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             // The DAW records after all: the narrator said Leave to a saved take, not Stop, so they are asked about this one.
             if (await recordingInDaw()) {
               over = false;
-              spec = stopRecordingSpec(now.daw.name, startedByApp, false, destination, false, sessionRef.current.takeKeys);
+              spec = stopRecordingSpec(now.daw.name, false, destination, false, sessionRef.current.takeKeys);
               continue;
             }
             answeredFor.current = mine;
@@ -259,7 +250,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             return !gone.current;
           }
           // The stop was refused and the narrator chose to leave anyway: a DAW that does not answer must not hold them in the Booth.
-          if (!startedByApp || refusedOnce) {
+          if (refusedOnce) {
             answeredFor.current = mine;
             answered.current = true;
             return true;
@@ -311,7 +302,10 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
               });
               const stopped = takeEnded
                 ? null
-                : await within(Promise.race<DawResult | 'ended'>([sessionRef.current.stopRecording({ deferTell: true }), endWait]), LEAVE_STOP_WAIT_MS);
+                : await within(
+                    Promise.race<DawResult | 'ended'>([sessionRef.current.stopRecording({ deferTell: true, dawTake: !startedByApp }), endWait]),
+                    LEAVE_STOP_WAIT_MS,
+                  );
               wakeOnEnd.current = null;
               if (takeEnded || stopped?.value === 'ended' || (endSeen && stopped && !stopped.value.ok)) {
                 await within(sessionRef.current.flush?.() ?? Promise.resolve(), LEAVE_WAIT_MS);
@@ -340,7 +334,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           // The stop was refused or never answered: nothing changed that this app knows of, so the take may still run. The question stays, now with a way out.
           refusedOnce = true;
           // The labels of the question as the DAW is now: a take that went quiet after "Keep recording" was offered offers "Stay", as the unconfirmed question does.
-          spec = stopRefusedSpec(stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current)), sentence, destination);
+          spec = stopRefusedSpec(stopRecordingSpec(now.daw.name, false, destination, unconfirmedEnd(sessionRef.current)), sentence, destination);
         }
       };
       const pending = run().finally(() => {
@@ -364,9 +358,8 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
     guard.setLeaveGuard((next) => {
       const now = sessionRef.current;
       if (!now.recording && !asking.current && !now.endUnconfirmed?.()) return 'allow';
-      if (next === TO_CLOSE && !(now.startedByApp ?? true)) return 'allow';
       return {
-        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, destinationName(next), unconfirmedEnd(now), now.takeKeys),
+        ask: stopRecordingSpec(now.daw.name, now.startPending, destinationName(next), unconfirmedEnd(now), now.takeKeys),
         decide: () => decide(next),
       };
     });

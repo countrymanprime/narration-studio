@@ -43,7 +43,7 @@ export async function askTakeBeforeClose({ journal, overlay, daw, dawKind, takin
   // The page's claim can outlive its take; the host's word does not (it checks the DAW). A DAW that answers it records nothing has no take to ask about.
   if (!taking && answering && read.value[1].playState !== 'recording') return true;
   const name = recorderName(dawKind);
-  const spec = stopRecordingSpec(name, true, starting === true, CLOSE_APP, !answering);
+  const spec = stopRecordingSpec(name, starting === true, CLOSE_APP, !answering);
   // No Booth is here to hear the take key, so the question does not say it stops the take.
   const asked = { ...spec, stopsTake: false };
   // The take can end while this is up (#4770): the question is then asked again as one about a take that is over.

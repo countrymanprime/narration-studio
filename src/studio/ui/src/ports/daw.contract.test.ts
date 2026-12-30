@@ -272,6 +272,10 @@ function hostApi(): DawHostApi {
       takesOnTop += 1;
       return Promise.resolve(recording('ready.stop'));
     },
+    readAloudRecordStopDawTake: () => {
+      takesOnTop += 1;
+      return Promise.resolve(recording('ready.stop'));
+    },
     workspaceUseTake: (chapterId, _first, _last, candidateId) =>
       Promise.resolve(
         read(

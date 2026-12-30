@@ -797,6 +797,12 @@ export function createTeleprompterMock(deps: Deps): TeleprompterApi {
       if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
       return mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
     },
+    readAloudRecordStopDawTake: async () => {
+      await deps.ready;
+      const gate = deps.dawRecord?.('stop');
+      if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
+      return mockReadAloudRecording(deps.reaper ?? 'ready', 'stop', '');
+    },
     teleprompterLocate: async (chapterId, options) => {
       await deps.ready;
       if (deps.resume === 'error') throw new Error('The app could not read Alice.rpp: the file is locked by another program.');

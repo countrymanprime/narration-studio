@@ -13,7 +13,7 @@ import { PortOverrides } from '../../../ports/usePort';
 import { OverlayProvider } from '../../../overlay/OverlayProvider';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { dawClientFor } from './fixtures';
-import { heldInDawSentence, START_GUARD_SENTENCE } from '../toastSentences';
+import { START_GUARD_SENTENCE } from '../toastSentences';
 import { PRESS_LIMITS_MS } from './pressLimits';
 import { CALLED_OFF_NOT_STARTED, CALLED_OFF_STOPPED, forgetAppTake, useRecordControl } from './useRecordControl';
 
@@ -37,7 +37,7 @@ async function mount() {
   let answer: (result: DawRecordStart) => void = () => {};
   const start = vi.fn(() => new Promise<DawRecordStart>((resolve) => (answer = resolve)));
   let recording = false;
-  const stops = vi.fn(async (): Promise<DawResult> => {
+  const stops = vi.fn(async (_dawTake?: boolean): Promise<DawResult> => {
     recording = false;
     return STOPPED;
   });
@@ -268,22 +268,20 @@ describe('a start whose outcome is not known', () => {
     expect(view.onStopped).toHaveBeenCalled();
   });
 
-  it('a take the narrator started by hand after a called-off unknown start is sent no stop by itself, and a refused Stop says where to stop it', async () => {
+  it('a take the narrator started by hand after a called-off unknown start is sent no stop by itself, and their Stop stops it (#5052)', async () => {
     const { view } = await unknown(true);
+    // The app's own stop is refused for a take it did not start, so the press is asked again as a stop of the DAW's take.
     const no = 'REAPER is not recording anything this app started, so nothing was stopped.';
-    view.stops.mockResolvedValue({ ok: false, changed: false, message: no, refused: no, undoSteps: 0 });
+    view.stops.mockImplementation(async (dawTake?: boolean) =>
+      dawTake ? { ok: true, changed: true, message: '', undoSteps: 0 } : { ok: false, changed: false, message: no, refused: no, undoSteps: 0 },
+    );
     await view.dawRecords();
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(view.stops).not.toHaveBeenCalled();
     expect(view.result.current.recording).toBe(true);
     await act(async () => void (await view.result.current.toggle()));
-    expect(view.stops).toHaveBeenCalledTimes(1);
-    expect(view.notify).toHaveBeenCalledWith(heldInDawSentence('REAPER'), expect.any(String));
+    expect(view.stops.mock.calls).toEqual([[false], [true]]);
     expect(view.onBlocked).not.toHaveBeenCalled();
-    expect(view.result.current.recording).toBe(true);
-    // Refused once, it is the DAW's take: no second ask.
-    await act(async () => void (await view.result.current.toggle()));
-    expect(view.stops).toHaveBeenCalledTimes(1);
   });
 
   it('the unknown sentence stays for screen readers without a footer line, and the message and its Check again stay until answered', async () => {

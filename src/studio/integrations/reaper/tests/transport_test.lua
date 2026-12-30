@@ -111,6 +111,26 @@ H.test('after a refused press, even a paused one, the arms come back but an arm 
   H.eq(third.armed, true)
 end)
 
+H.test('record_stop with any stops a take the narrator started in REAPER and keeps their arms (#5052)', function()
+  local s, _, other = new_session()
+  other.armed = true
+  s.fake.play_state = 5
+  s:send('record_stop', 's1')
+  H.eq(s:events(), { { 'RECORD_NOT_OURS', 's1' } })
+  H.eq(s.fake.play_state, 5)
+  s:send('record_stop', 's2', 'any')
+  local events = s:events()
+  H.eq({ events[1][1], events[1][2] }, { 'RECORD_STOPPED', 's2' })
+  H.eq(s.fake.play_state, 0)
+  H.eq(arms(s), { 0, 1, 0 })
+end)
+
+H.test('record_stop with any and nothing recording stops nothing', function()
+  local s = new_session()
+  s:send('record_stop', 's1', 'any')
+  H.eq(s:events(), { { 'RECORD_NOT_OURS', 's1' } })
+end)
+
 H.test('record_stop keeps the arms moved for a start the watch gave up on, so a late start records on the app track only', function()
   local s, chapter, other = new_session()
   other.armed = true

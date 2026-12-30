@@ -97,6 +97,7 @@ export const dawFeedback = {
   'src/ports/daw.ts::readAloudRecordStartAt#1': adapter("Forwards Record from the narrator's punch."),
   'src/ports/daw.ts::readAloudRecordStartAtEnd#1': adapter('Forwards Record from the end.'),
   'src/ports/daw.ts::readAloudRecordStop#1': adapter('Forwards Stop recording.'),
+  'src/ports/daw.ts::readAloudRecordStopDawTake#1': adapter('Forwards Stop on a take started in the DAW.'),
   'src/ports/daw.ts::workspaceUseTake#1': adapter('Forwards Use this take.'),
   'src/ports/daw.ts::workspaceHideTakes#1': adapter('Forwards Hide other takes; the binding already answers a DawResult.'),
   'src/ports/daw.ts::workspacePreviewTake#1': adapter(

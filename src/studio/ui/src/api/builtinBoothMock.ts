@@ -10,7 +10,7 @@ import type { DawMockControl } from './dawMock';
 
 type Deps = {
   /** The REAPER-shaped answers, for every project that does not record in the app. */
-  delegate: Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop'>;
+  delegate: Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop' | 'readAloudRecordStopDawTake'>;
   capabilities: () => Promise<DawCapabilities>;
   control: Pick<DawMockControl, 'record'>;
   recorder: Pick<RecordingApi, 'recorderState' | 'recorderDevices'> & Pick<RecorderMockControl, 'startTake' | 'stopTake'>;
@@ -32,7 +32,7 @@ const wireReason = (reason: DawCapabilityReason | undefined): ReadAloudRecordRea
 
 export function createBuiltinBoothRecordMock(
   deps: Deps,
-): Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop'> {
+): Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop' | 'readAloudRecordStopDawTake'> {
   const inApp = async () => (await deps.capabilities()).daw === 'Built-in';
   // The host's order: the capability's own refusal, then the microphone, then the device.
   const microphone = async (): Promise<{ device: string } | ReadAloudRecording> => {
@@ -72,6 +72,15 @@ export function createBuiltinBoothRecordMock(
       if (!(await inApp())) return deps.delegate.readAloudRecordStartAt(chapterId, at);
       if (!Number.isFinite(at) || at < 0) return refused('bad_time', 'The record start time is not a usable number of seconds.');
       return refused('not_yet', 'Not available with the built-in recorder yet.');
+    },
+    readAloudRecordStopDawTake: async () => {
+      if (!(await inApp())) return deps.delegate.readAloudRecordStopDawTake();
+      // The app's own recorder has no take started elsewhere: the host stops its take as ever.
+      if ((await deps.recorder.recorderState()).phase !== 'recording')
+        return refused('not_recording', 'The built-in recorder is not recording, so nothing was stopped.');
+      await deps.recorder.stopTake();
+      deps.control.record('stop');
+      return { outcome: 'stopped' };
     },
     readAloudRecordStop: async () => {
       if (!(await inApp())) return deps.delegate.readAloudRecordStop();

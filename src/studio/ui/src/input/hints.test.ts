@@ -103,17 +103,10 @@ describe('footerHints', () => {
     );
   });
 
-  it('the-record-and-roll-hints-are-struck-for-a-take-the-DAW-started (#3666): Space and R cannot stop or roll it from here, and the tooltip says where', () => {
+  it('the roll hint alone is struck for a take the DAW started (#5052): Stop works from here, rolling waits for the take to end', () => {
     const held = footerHints('booth', keymap, undefined, undefined, new Set(['take' as const, 'takeInDaw' as const]), 'REAPER');
-    for (const id of ['hint-reading.toggle', 'hint-booth.roll']) {
-      expect(held.find((hint) => hint.id === id)).toMatchObject({ off: true, offReason: 'This take was started in REAPER, so it stops and rolls there' });
-    }
-    // The DAW is named as the page words it, not typed here.
-    expect(
-      footerHints('booth', keymap, undefined, undefined, new Set(['takeInDaw' as const]), 'Audacity').find((hint) => hint.id === 'hint-reading.toggle'),
-    ).toMatchObject({
-      offReason: 'This take was started in Audacity, so it stops and rolls there',
-    });
+    expect(held.find((hint) => hint.id === 'hint-booth.roll')).toMatchObject({ off: true, offReason: 'Stop this take first, then roll again.' });
+    expect(held.find((hint) => hint.id === 'hint-reading.toggle')?.off).toBeUndefined();
     expect(footerHints('booth', keymap).filter((hint) => hint.off)).toEqual([]);
   });
 
@@ -128,7 +121,7 @@ describe('footerHints', () => {
     expect(voice).toHaveLength(3);
     // Num . still opens the list during a followed take (only picking a voice is refused), so its hint is not struck through.
     for (const hint of voice.filter((each) => each.label !== 'Voices'))
-      expect(hint).toMatchObject({ off: true, offReason: 'This take was started in REAPER, so the voice is changed there' });
+      expect(hint).toMatchObject({ off: true, offReason: 'Stop this take first, then change the voice.' });
     expect(voice.find((hint) => hint.label === 'Voices')?.off).toBeUndefined();
     // A cold read says its own reason, and wins when both hold: it is the first condition listed.
     const both = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'takeInDaw' as const, 'coldRead' as const]));

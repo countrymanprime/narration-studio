@@ -235,7 +235,8 @@ describe("a host that still names a take whose end it never heard: the next take
     skipStartGuard();
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
-    expect(recordStop).not.toHaveBeenCalled();
+    // Stopped as the DAW's take, not as the app's.
+    await waitFor(() => expect(recordStop).toHaveBeenCalledExactlyOnceWith(true));
   };
 
   it('after a take pressed here ends unheard', async () => {
@@ -332,16 +333,16 @@ describe('around a take REAPER started (QA B4, A4)', () => {
     expect(screen.queryByText('Leave the Booth?')).toBeNull();
   });
 
-  it("the chapter controls say a followed take is stopped in REAPER, not 'Stop the take first' (A1)", async () => {
+  it('the chapter controls say a followed take is stopped first, as for any take (A1, #5052)', async () => {
     const { inDaw } = mount('recording_here');
     await ready();
     await inDaw(true);
     await stopShown();
-    expect(screen.getByRole('group', { name: 'REAPER started this take, so stop it in REAPER.' }).tabIndex).toBe(0);
-    expect(screen.queryByRole('group', { name: 'Not while recording. Stop the take first.' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Not while recording. Stop the take first.' }).tabIndex).toBe(0);
+    expect(screen.queryByRole('group', { name: /started this take/ })).toBeNull();
   });
 
-  it('a chapter link during a followed take asks "Open another chapter?"; Open shows the next chapter and sends REAPER nothing (A2)', async () => {
+  it('a chapter link during a followed take asks to stop it; "Stop and open" stops it and shows the next chapter (A2, #5052)', async () => {
     const { inDaw, recordStop, dawGoToChapter, dawArmBoothVoice, dawReleaseBoothMonitor } = mount('recording_here');
     await ready();
     await inDaw(true);
@@ -350,12 +351,11 @@ describe('around a take REAPER started (QA B4, A4)', () => {
     dawArmBoothVoice.mockClear();
 
     await act(async () => driver.go('/booth?chapter=c2'));
-    expect(await screen.findByText('Open another chapter?')).toBeTruthy();
-    expect(screen.getByText(/stop it in REAPER\./)).toBeTruthy();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Open' })));
+    skipStartGuard();
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stop and open' })));
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
 
-    expect(recordStop).not.toHaveBeenCalled();
+    expect(recordStop).toHaveBeenCalledExactlyOnceWith(true);
     expect(dawGoToChapter).not.toHaveBeenCalled();
     expect(dawArmBoothVoice).not.toHaveBeenCalled();
     expect(dawReleaseBoothMonitor).not.toHaveBeenCalled();
@@ -424,58 +424,47 @@ describe('a take started in the DAW', () => {
     expect(teleprompterStart).not.toHaveBeenCalled();
   });
 
-  it('leaving asks Leave the Booth? with Stay, the DAW keeps recording, and the question goes when the take ends', async () => {
+  it('leaving asks "Stop recording?"; Stay sends the DAW nothing (#5052)', async () => {
     const { inDaw, recordStop } = mount('recording_here');
     await ready();
     await inDaw(true);
     await stopShown();
 
     await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
-    expect(await screen.findByText('Leave the Booth?')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Stay' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Keep recording' })).toBeNull();
-
-    await inDaw(false);
-    await waitFor(() => expect(screen.queryByText('Leave the Booth?')).toBeNull());
+    expect(await screen.findByText('Stop recording?')).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Stay|Keep recording/ })));
     expect(recordStop).not.toHaveBeenCalled();
   });
 
-  it('Leave on that question leaves and sends REAPER no stop, though the page goes away mid-take (#3666)', async () => {
-    const { inDaw, recordStop, navigate, dawReleaseBoothMonitor } = mount('recording_here');
+  it('"Stop and leave" on that question stops the take, once, and leaves (#5052)', async () => {
+    const { inDaw, recordStop, navigate } = mount('recording_here');
     await ready();
     await inDaw(true);
     await stopShown();
 
     await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Leave' })));
+    skipStartGuard();
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stop and leave' })));
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     cleanup();
-    expect(recordStop).not.toHaveBeenCalled();
-    // Nothing else is sent to REAPER while it records a take the app did not start: not the monitoring release either (the host keeps what is owed).
-    expect(dawReleaseBoothMonitor).not.toHaveBeenCalled();
+    expect(recordStop).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it('R asks the DAW nothing and says where to roll; Space says where to stop', async () => {
+  it('R asks the DAW nothing and says where to roll; Stop stops the take (#5052)', async () => {
     const { inDaw, roll, recordStop } = mount('recording_here');
     await ready();
     await inDaw(true);
     await stopShown();
 
     await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
-    expect(await screen.findByText('REAPER started this take, so roll again in REAPER.')).toBeTruthy();
+    expect(await screen.findByText('Stop this take first, then roll again.')).toBeTruthy();
     expect(roll).not.toHaveBeenCalled();
 
+    skipStartGuard();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
-    expect(await screen.findByText('REAPER started this take, so stop it in REAPER.')).toBeTruthy();
-    expect(recordStop).not.toHaveBeenCalled();
-    // One topic: the refusals replace each other, they do not stack (UX U1), and all go when the take ends.
-    expect(screen.queryByText('REAPER started this take, so roll again in REAPER.')).toBeNull();
-    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
-    expect(await screen.findByText('REAPER started this take, so roll again in REAPER.')).toBeTruthy();
-    expect(screen.queryByText('REAPER started this take, so stop it in REAPER.')).toBeNull();
-
+    await waitFor(() => expect(recordStop).toHaveBeenCalledExactlyOnceWith(true));
     await inDaw(false);
-    await waitFor(() => expect(screen.queryByText(/started this take, so/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Stop this take first, then roll again.')).toBeNull());
   });
 
   it('opened while REAPER already records: the DAW is not moved and no stop-first refusal shows (QA B6)', async () => {

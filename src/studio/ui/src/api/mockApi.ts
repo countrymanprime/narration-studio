@@ -765,6 +765,10 @@ export function createMockApi(
       takeChapterId = undefined;
       return withAudacityFacts.readAloudRecordStop();
     },
+    readAloudRecordStopDawTake: async () => {
+      takeChapterId = undefined;
+      return withAudacityFacts.readAloudRecordStopDawTake();
+    },
   };
   const undone: NarrationApi = { ...withTake, ...recordingUndo(withTake, undoHistory) };
   // The Booth's voice choice over the mock's own voice setup, links and tracks; a record start in a voice folder answers its voice.
@@ -1195,6 +1199,7 @@ function recordingUndo(
   | 'dawReduceRangeGain'
   | 'dawRepairClick'
   | 'readAloudRecordStop'
+  | 'readAloudRecordStopDawTake'
   | 'dawReplaceRange'
   | 'dawRestoreReplacement'
 > {
@@ -1230,6 +1235,11 @@ function recordingUndo(
     // A stopped take leaves REAPER's own points (one per stop), which record_take undoes.
     readAloudRecordStop: async () => {
       const result = await api.readAloudRecordStop();
+      if (result.outcome === 'stopped') history.push(labels.recordedMedia, result.undoPoints ?? 0);
+      return result;
+    },
+    readAloudRecordStopDawTake: async () => {
+      const result = await api.readAloudRecordStopDawTake();
       if (result.outcome === 'stopped') history.push(labels.recordedMedia, result.undoPoints ?? 0);
       return result;
     },
