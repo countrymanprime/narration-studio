@@ -48,6 +48,7 @@ import { PageBreaks } from '../pages/PageBreaks';
 import { pageBreaks } from '../pages/pageBreakLayout';
 import { useWordsPerPage } from '../pages/useWordsPerPage';
 import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
+import { BackToTop } from './BackToTop';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
 import { PickupSessionProvider, registerPickupSession } from '../pickups/PickupSession';
@@ -68,15 +69,7 @@ import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import {
-  NOTHING_TO_READ,
-  COLD_READ_CHAPTER_CHANGED,
-  heldInDawSentence,
-  startWaitingSentence,
-  TEXT_NOT_READ,
-  WAITING_FOR_MICROPHONE,
-  WAITING_FOR_TEXT,
-} from '../toastSentences';
+import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -1311,13 +1304,6 @@ function BoothSession({
                     disabled={control.recording ? whileRecording : control.starting ? NOT_WHILE_STARTING : undefined}
                     onChange={(id) => changeChapter({ chapter: id })}
                     onStep={step}
-                    after={
-                      <IconButton
-                        action="backToTop"
-                        disabledReason={control.recording ? whileRecording : units.length === 0 ? NOTHING_TO_READ : undefined}
-                        onClick={page.backToTop}
-                      />
-                    }
                   />
                 </fieldset>
               }
@@ -1395,57 +1381,61 @@ function BoothSession({
                     <Skeleton className="h-9 w-4/5" />
                   </LoadingRegion>
                 ) : (
-                  <BoothText
-                    pressKey={pressKey}
-                    quiet={dawRecording || control.starting}
-                    paragraphs={paragraphs}
-                    position={page.position}
-                    ghost={page.ghost}
-                    browse={page.browse}
-                    onBrowse={page.setBrowse}
-                    onSeek={(paragraphId, word) => {
-                      page.seek(paragraphId, word);
-                      // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
-                      const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
-                      const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
-                      const noteIds = marksAtWord(paragraphs, marks, paragraphId, word).map((mark) => mark.id);
-                      if (entryId || noteIds.length) referenced.show({ entryId, noteIds });
-                      else referenced.clear();
-                    }}
-                    onNote={(noteId) => referenced.show({ noteIds: [noteId] })}
-                    onBackground={referenced.clear}
-                    speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
-                    speakerColour={colourOf}
-                    onSetSpeaker={setSpeaker}
-                    decorations={textDecorations}
-                    notes={decorated.notes}
-                    pickupLines={pickups.bars}
-                    size={page.text.size}
-                    font={page.text.fontFamily}
-                    width={page.text.column}
-                    viewRef={page.view}
-                    pageStarts={pageStarts}
-                    margin={
-                      chapter ? (
-                        <>
-                          <PageBreaks breaks={breaks} />
-                          {bookmarks.bookmarks ? (
-                            <EditorKeysContext.Provider value={editorKeys}>
-                              <BookmarkRibbons
-                                chapterId={chapter.id}
-                                bookmarks={bookmarks.bookmarks}
-                                paragraphs={paragraphs}
-                                units={units}
-                                flashId={bookmarks.flashId}
-                                onUpdate={bookmarks.update}
-                                onRemove={bookmarks.remove}
-                              />
-                            </EditorKeysContext.Provider>
-                          ) : null}
-                        </>
-                      ) : undefined
-                    }
-                  />
+                  <div className="relative min-h-0 min-w-0">
+                    <BoothText
+                      pressKey={pressKey}
+                      quiet={dawRecording || control.starting}
+                      paragraphs={paragraphs}
+                      position={page.position}
+                      ghost={page.ghost}
+                      browse={page.browse}
+                      onBrowse={page.setBrowse}
+                      onSeek={(paragraphId, word) => {
+                        page.seek(paragraphId, word);
+                        // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
+                        const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
+                        const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
+                        const noteIds = marksAtWord(paragraphs, marks, paragraphId, word).map((mark) => mark.id);
+                        if (entryId || noteIds.length) referenced.show({ entryId, noteIds });
+                        else referenced.clear();
+                      }}
+                      onNote={(noteId) => referenced.show({ noteIds: [noteId] })}
+                      onBackground={referenced.clear}
+                      speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
+                      speakerColour={colourOf}
+                      onSetSpeaker={setSpeaker}
+                      decorations={textDecorations}
+                      notes={decorated.notes}
+                      pickupLines={pickups.bars}
+                      size={page.text.size}
+                      font={page.text.fontFamily}
+                      width={page.text.column}
+                      viewRef={page.view}
+                      pageStarts={pageStarts}
+                      margin={
+                        chapter ? (
+                          <>
+                            <PageBreaks breaks={breaks} />
+                            {bookmarks.bookmarks ? (
+                              <EditorKeysContext.Provider value={editorKeys}>
+                                <BookmarkRibbons
+                                  chapterId={chapter.id}
+                                  bookmarks={bookmarks.bookmarks}
+                                  paragraphs={paragraphs}
+                                  units={units}
+                                  flashId={bookmarks.flashId}
+                                  onUpdate={bookmarks.update}
+                                  onRemove={bookmarks.remove}
+                                />
+                              </EditorKeysContext.Provider>
+                            ) : null}
+                          </>
+                        ) : undefined
+                      }
+                    />
+                    {/* Over the text, outside it: nothing may lie over words being read aloud, so it is not drawn while they are. */}
+                    {!reading && !inTake && <BackToTop page={page.root} keymap={keymap} onPress={page.backToTop} />}
+                  </div>
                 )}
                 <NoticeSlot.Provider value={noticeSlot}>
                   {linkProblem && capabilities ? (

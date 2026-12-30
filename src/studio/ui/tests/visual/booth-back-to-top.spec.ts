@@ -1,41 +1,102 @@
-// #5039: back to the top of a chapter in one step, from the button, Home or the menus. It starts nothing, shifts no layout and can be taken back.
+// #5039, #5048: back to the top of a chapter in one step, from the floating button, Home or the menus. It starts nothing, shifts no layout and can
+// be taken back; the button is drawn only once the top has left the screen, never over words being read, and gives way to what is opened over the page.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
+const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
+const floating = (page: Page) => page.getByRole('button', { name: 'Back to top', exact: true });
 const current = (page: Page) => page.locator('[data-booth-text] [data-state="cur"]').first().getAttribute('data-unit');
-const barHeight = (page: Page) =>
-  page.evaluate(() => Math.round(document.querySelector('[data-booth-side-keep]')!.firstElementChild!.getBoundingClientRect().height));
+const box = async (locator: ReturnType<typeof floating>) => (await locator.boundingBox())!;
 const starts = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => /^readAloudRecordStart/.test(call.name)).length);
 const notice = (page: Page) => page.locator('[data-toast-text]', { hasText: 'At the top.' });
 
-async function booth(page: Page): Promise<void> {
-  await page.goto('/?mockCallLog=1');
+async function booth(page: Page, query = ''): Promise<void> {
+  await page.goto(`/?mockCallLog=1${query}`);
   await settlePage(page);
   await goToPage(page, 'Booth');
   await expect(record(page)).toBeEnabled();
   await expect(page.locator('[data-booth-text] [data-state="cur"]').first()).toBeVisible();
 }
 
-for (const width of [960, 1024, 1440]) {
-  test(`at ${width} the button keeps the top bar one row, idle and in a take`, async ({ page }) => {
+/** The mock's chapter opens where its recording ends, below the top: Home first. */
+async function goToTheTop(page: Page): Promise<void> {
+  await page.keyboard.press('Home');
+  await expect(floating(page)).toBeHidden();
+}
+
+/** Steps down the chapter until its first paragraph has left the screen and the button shows. */
+async function leaveTheTop(page: Page): Promise<void> {
+  for (let i = 0; i < 40 && !(await floating(page).isVisible()); i++) await page.keyboard.press('ArrowDown');
+  await expect(floating(page)).toBeVisible();
+}
+
+for (const width of [960, 1280, 1440]) {
+  test(`at ${width} it floats at the lower right of the text once the top has gone, and Record does not move in a take`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await booth(page);
-    const idle = await barHeight(page);
-    expect(idle).toBeLessThan(70);
-    await page.getByRole('button', { name: 'Go back to the top of the chapter' }).click();
+    await goToTheTop(page);
+    const bar = await box(record(page));
+    await leaveTheTop(page);
+    expect((await box(record(page))).y, 'showing it moves nothing').toBe(bar.y);
+    const text = await box(page.locator('[data-booth-text]'));
+    const button = await box(floating(page));
+    expect(text.x + text.width, 'the text stays in the window').toBeLessThanOrEqual(width);
+    expect(Math.round(text.x + text.width - (button.x + button.width))).toBe(16);
+    expect(Math.round(text.y + text.height - (button.y + button.height))).toBe(8);
+    await floating(page).click();
     await expect(notice(page)).toBeVisible();
-    expect(await barHeight(page)).toBe(idle);
+    await expect(floating(page)).toBeHidden();
     await record(page).click();
-    await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
-    expect(await barHeight(page)).toBe(idle);
-    await expect(page.getByRole('button', { name: 'Go back to the top of the chapter' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(stop(page)).toBeVisible();
+    for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown');
+    await expect(floating(page)).toHaveCount(0);
+    expect((await box(stop(page))).y, 'the take keeps the controls where they were').toBe(bar.y);
   });
 }
 
-test('Home goes to the first word and Go back returns, with no take started', async ({ page }) => {
+for (const [with_, query] of [
+  ['voice folders', '&mockVoiceFolders=1'],
+  ['a narrow window', ''],
+] as const) {
+  test(`Record stays at one height before and during a take with ${with_}`, async ({ page }) => {
+    await page.setViewportSize(query ? { width: 1280, height: 700 } : { width: 960, height: 640 });
+    await booth(page, query);
+    const before = (await box(record(page))).y;
+    await record(page).click();
+    await expect(stop(page)).toBeVisible();
+    expect((await box(stop(page))).y).toBe(before);
+  });
+}
+
+// Menus, messages and dialogs place themselves; a box of each kind is put where the button stands, so the case does not depend on where they land.
+for (const [kind, attribute] of [
+  ['a menu', 'role="menu"'],
+  ['an editor', 'data-popover-popup'],
+] as const) {
+  test(`it gives way to ${kind} that would lie on it and comes back`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await booth(page);
+    await leaveTheTop(page);
+    const at = await box(floating(page));
+    await page.evaluate(
+      ([attribute, x, y]) =>
+        document.body.insertAdjacentHTML(
+          'beforeend',
+          `<div id="probe" ${attribute} style="position:fixed;left:${x}px;top:${y}px;width:80px;height:20px"></div>`,
+        ),
+      [attribute, at.x + 4, at.y + 4] as const,
+    );
+    await expect(floating(page)).toBeHidden();
+    await page.evaluate(() => document.getElementById('probe')!.remove());
+    await expect(floating(page)).toBeVisible();
+  });
+}
+
+test('Home takes the reading there, and Go back returns it without starting a take', async ({ page }) => {
   await booth(page);
+  await leaveTheTop(page);
   const before = await current(page);
   await page.keyboard.press('Home');
   await expect(notice(page)).toBeVisible();
@@ -48,9 +109,10 @@ test('Home goes to the first word and Go back returns, with no take started', as
 
 test('the right-click menu has it too', async ({ page }) => {
   await booth(page);
+  await page.keyboard.press('ArrowDown');
   const before = await current(page);
   await page.locator('[data-booth-text]').click({ button: 'right', position: { x: 5, y: 5 } });
-  await page.getByRole('menuitem', { name: 'Back to the top' }).click();
+  await page.getByRole('menuitem', { name: 'Back to top' }).click();
   await expect(notice(page)).toBeVisible();
   expect(await current(page)).not.toBe(before);
 });

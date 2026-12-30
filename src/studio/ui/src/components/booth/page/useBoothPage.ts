@@ -137,7 +137,7 @@ const MENU_GRACE_MS = 1000;
 /** A punch in the take: the paragraph rolled from and the seconds into the take. */
 type Punch = { paragraph: number; seconds: number };
 
-/** What "Back to the top" says; a newer one replaces it. */
+/** What "Back to top" says; a newer one replaces it. */
 const TOP_TOPIC = 'booth-top';
 /** A press the narrator moved away from before the DAW had it: it outlives the page that took it. */
 const DROPPED_PRESS_TOPIC = 'booth-press-dropped';
@@ -1274,7 +1274,7 @@ export function useBoothPage(options: BoothPageOptions) {
     notify(START_BUSY_MOVE);
     return true;
   }, [pressUnderway, notify]);
-  // The "Back to the top" notice still being worked out: any later move makes it untrue.
+  // The "Back to top" notice still being worked out: any later move makes it untrue.
   const topAsk = useRef(0);
   // Where "Go back" returns to; a move of the narrator's own forgets it.
   const topReturn = useRef<{ at: UnitPosition; movedTo: Phrase; chosenAt: UnitPosition | null } | null>(null);

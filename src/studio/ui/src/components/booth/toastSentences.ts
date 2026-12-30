@@ -77,7 +77,7 @@ export const dawStoppedSentence = (name: string): string => `${name} stopped rec
 /** The take the DAW held turned out to be this chapter's. */
 export const dawFollowedSentence = (name: string): string => `${name} is already recording this chapter’s take, so the Booth is following it.`;
 /** The button, the menu rows and Home that take the reading to the chapter's first word (#5039). */
-export const BACK_TO_TOP = 'Back to the top';
+export const BACK_TO_TOP = 'Back to top';
 /** What Record does next, said once back at the top of a chapter that has audio. */
 export const TOP_KEEPS_AUDIO = 'At the top. Record starts here, over the earlier audio.';
 /** The built-in recorder writes each take as its own file. */
@@ -92,7 +92,7 @@ export const TOP_ONLY = 'At the top.';
  * with it here, the notice was cut off at 960. */
 export const TOP_NEEDS_CHECK = 'At the top. Record needs a new recording check to start here.';
 export const TOP_REFUSED = 'At the top, but Record cannot start here.';
-/** "Back to the top" with the reading already there and nothing recorded: the press is answered all the same. */
+/** "Back to top" with the reading already there and nothing recorded: the press is answered all the same. */
 export const TOP_ALREADY = 'Already at the top.';
 export const NOTHING_TO_READ = 'There is nothing to read here yet.';
 /** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */

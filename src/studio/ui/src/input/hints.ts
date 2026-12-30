@@ -94,7 +94,7 @@ export function takeKeyChords(keymap: Keymap): string[][] {
 }
 
 /** A fact about the screen that decides whether a conditional hint shows. */
-type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take' | 'narratorOff';
+type FooterCondition = 'noTake' | 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take' | 'narratorOff';
 
 /**
  * One footer's hints: the command whose first gesture is drawn, any `with` commands whose caps follow it in one chord
@@ -152,6 +152,8 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.roll', label: 'Roll again', when: 'take', off: [TAKE_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
+    // Where R Roll again stands during a take, so the strip is as long either way (#5048, #5030).
+    { id: 'booth.top', label: 'Back to top', when: 'noTake' },
     { id: 'bookmark.here', label: 'Bookmark' },
     { id: 'bookmark.prev', with: ['bookmark.next'], label: 'Bookmarks' },
     { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession' },

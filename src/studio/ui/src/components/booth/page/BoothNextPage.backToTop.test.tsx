@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nameFor } from '../../../icons.catalog';
 import { createMockDawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createOverlayService } from '../../../overlay/overlayService';
@@ -61,8 +60,8 @@ async function booth({ setup = 'reaper', recorded = false, asks = false }: Optio
   return { api, daw, recordStart, overlay, press, home, current, toast };
 }
 
-// The button is the catalogue's action, so its name is the catalogue's; the menus say BACK_TO_TOP.
-const TOP_BUTTON = nameFor('backToTop');
+// The floating button and the menus say the same words.
+const TOP_BUTTON = BACK_TO_TOP;
 const down = { key: 'ArrowDown', code: 'ArrowDown' };
 
 describe('Back to the top (#5039)', () => {
@@ -178,13 +177,13 @@ describe('Back to the top (#5039)', () => {
     expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
   });
 
-  it('is off during a take: the button gives the reason, Home says it once and the reading stays', async () => {
+  it('is not drawn during a take, over words being read; Home says why once and the reading stays', async () => {
     const page = await booth({ recorded: true });
     await page.press(down);
     await page.press({ key: ' ', code: 'Space' });
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
     const during = page.current();
-    expect(screen.getByRole('button', { name: TOP_BUTTON }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByRole('button', { name: TOP_BUTTON })).toBeNull();
     await page.home();
     await page.home();
     expect(page.current()).toBe(during);

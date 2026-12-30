@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { ariaKeyShortcuts, gestureKeys } from '../../../input/hints';
+import type { Keymap } from '../../../input/keymap';
+import { Button } from '../../primitives/Button';
+import { Icon } from '../../primitives/Icon';
+import { KeyCap } from '../../primitives/KeyCap';
+import { overlaps } from '../../primitives/toastPlacement';
+import { BACK_TO_TOP } from '../toastSentences';
+
+/** What the button never lies over: a message, and anything opened over the page. */
+const OVER_THE_PAGE = '[data-toast-region] [data-tone], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-popover-popup]';
+const LEAVING = '[hidden], [data-ending-style], [data-closed]';
+
+/** Whether the button may show: the chapter's first paragraph has left the screen, and nothing it would lie on is where it stands. */
+function mayShow(root: HTMLElement, button: HTMLElement): boolean {
+  const text = root.querySelector('[data-booth-text]');
+  const first = text?.querySelector('[data-paragraph]');
+  if (!text || !first || first.getBoundingClientRect().bottom > text.getBoundingClientRect().top) return false;
+  const at = button.getBoundingClientRect();
+  // One word at most, found only once the top has gone: a selector over a huge chapter is not run for nothing.
+  const reading = text.querySelector('[data-current]');
+  const focused = document.activeElement;
+  // A box that holds the button (the page, <main>) has the keyboard without being under it, and so has the text box it lies over.
+  const held = focused instanceof HTMLElement && !focused.contains(button) && !button.contains(focused) && focused !== text ? [focused] : [];
+  return ![...document.querySelectorAll(OVER_THE_PAGE), ...(reading ? [reading] : []), ...held].some(
+    (other) => !other.closest(LEAVING) && overlaps(at, other.getBoundingClientRect()),
+  );
+}
+
+/**
+ * "Back to top", floating at the lower right of the chapter's text once the reader has left the top (#5048). It moves nothing on the page, and it
+ * gives way: it hides while a message, a menu or an editor would touch it, and while the word being read or the focused control is where it stands.
+ * The page does not draw it while a take or a cold read runs or starts. `data-gives-way` keeps the toasts from moving around it.
+ */
+export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLElement | null>; keymap: Keymap; onPress: () => void }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  // What was last drawn: the page is looked at on every change, and only a different answer draws again.
+  const drawn = useRef(false);
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const root = page.current;
+      const at = holder.current;
+      const next = !!root && !!at && mayShow(root, at);
+      if (next === drawn.current) return;
+      drawn.current = next;
+      setShown(next);
+    };
+    const later = () => {
+      frame ||= requestAnimationFrame(look);
+    };
+    look();
+    // The text moves by a transform and messages come and go with no event of their own: every change of the page is looked at, once a frame.
+    const changes = new MutationObserver(later);
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true });
+    const events = ['resize', 'transitionend', 'animationend', 'focusin', 'focusout', 'scroll'] as const;
+    for (const name of events) window.addEventListener(name, later, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+      for (const name of events) window.removeEventListener(name, later, true);
+    };
+  }, [page]);
+  const first = keymap['booth.top']?.[0];
+  return (
+    <div ref={holder} data-gives-way="" className={`absolute right-4 bottom-2 z-[3] ${shown ? '' : 'invisible'}`}>
+      <Button
+        variant="secondary"
+        size="lg"
+        className="shadow-[var(--shadow-lg)]"
+        aria-keyshortcuts={first ? ariaKeyShortcuts([first]) : undefined}
+        onClick={() => {
+          // The button goes once the top is on screen: a keyboard press would fall to <body>, so the text takes it.
+          if (holder.current?.contains(document.activeElement)) page.current?.querySelector<HTMLElement>('[data-booth-text]')?.focus({ preventScroll: true });
+          onPress();
+        }}
+      >
+        <Icon name="backToTop" />
+        {BACK_TO_TOP}
+        {first && (
+          <span aria-hidden="true" className="inline-flex gap-1 normal-case">
+            {gestureKeys(first).map((key) => (
+              <KeyCap key={key} k={key} />
+            ))}
+          </span>
+        )}
+      </Button>
+    </div>
+  );
+}
