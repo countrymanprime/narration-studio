@@ -24,8 +24,10 @@ export const rollLandedSentence = (daw: DawKind | undefined): string =>
 export const rollTimeoutSentence = (daw: DawKind | undefined): string =>
   `${recorderNameCapital(daw)} did not answer the roll. The take may still run; check ${lookIn(daw)}, then roll again.`;
 
-/** Where a passage was recorded is not known, could not be read, or did not come back in time: nothing was started. */
-export const NOT_KNOWN = 'Where this passage was recorded is not known, so no take was started.';
+/** Ends the reason a press at a chosen start gives when the take goes after the audio instead (#5045). */
+export const FROM_THE_END_INSTEAD = 'Recording from the end instead.';
+
+/** Where a passage was recorded could not be read, or did not come back in time. */
 export const LOOKUP_FAILED = 'The earlier recording could not be read.';
 export const LOOKUP_SLOW = 'The earlier recording could not be read in time.';
 
@@ -88,10 +90,6 @@ export const TOP_APPENDS = 'At the top. The new take goes after the old audio.';
 export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
 /** At the top, where what Record will do cannot be known (the DAW is off or not read yet). */
 export const TOP_ONLY = 'At the top.';
-/** At the top, where the host says Record would refuse the start: for want of a recording check, or for anything else. The press gives the reason:
- * with it here, the notice was cut off at 960. */
-export const TOP_NEEDS_CHECK = 'At the top. Record needs a new recording check to start here.';
-export const TOP_REFUSED = 'At the top, but Record cannot start here.';
 /** "Back to the top" with the reading already there and nothing recorded: the press is answered all the same. */
 export const TOP_ALREADY = 'Already at the top.';
 export const NOTHING_TO_READ = 'There is nothing to read here yet.';
