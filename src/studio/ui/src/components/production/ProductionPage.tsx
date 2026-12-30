@@ -92,23 +92,21 @@ const proofAt = (chapterId?: string) => addressPath({ page: 'proof', chapter: ch
 /** Master & QC at a chapter's file (a link names the chapter, so it opens there and keeps it as the project's last chapter); the page itself with no chapter. */
 const masterAt = (chapterId?: string) => (chapterId ? addressPath({ page: 'master', file: chapterId }) : '/master');
 
-/** The strip after a later read of the hours failed: it was drawn, so it stays, without the old figures. */
-function UnreadTimerFigures() {
-  return (
-    <StatStrip
-      label="Stage timer figures"
-      items={['Work time logged', 'Hours per finished hour', 'Effective rate'].map((label) => ({ key: label, label, value: '—', hint: 'Not read' }))}
-    />
-  );
-}
-
 /**
  * The stage timer's three figures, kept as built (SN0-Q4: the mock has no timer, PFH or effective rate, so they stay). Drawn only once
  * time is logged or a timer runs, so the page is the mock's until then.
  */
-function TimerFigures({ overview }: { overview: ProductionOverview }) {
+function TimerFigures({ read: { value: overview, hadTimer } }: { read: Read<ProductionOverview> }) {
+  // A later read of the hours failed: the strip was drawn, so it stays, without the old figures.
+  if (!overview && hadTimer)
+    return (
+      <StatStrip
+        label="Stage timer figures"
+        items={['Work time logged', 'Hours per finished hour', 'Effective rate'].map((label) => ({ key: label, label, value: '—', hint: 'Not read' }))}
+      />
+    );
+  if (!overview || !hasTimerFigures(overview)) return null;
   const totals: ProductionTotals = overview.totals;
-  if (!hasTimerFigures(overview)) return null;
   const rateHint =
     totals.effectiveRate !== null
       ? `${formatRate(totals.contractedAmount)} contracted ÷ hours logged`
@@ -707,7 +705,7 @@ export function ProductionPage({
             </div>
           </div>
           {/* At the foot: it arrives with the overview, after the page is drawn, and must move nothing. */}
-          {overviewValue ? <TimerFigures overview={overviewValue} /> : overviewFailure && overviewRead.hadTimer && <UnreadTimerFigures />}
+          {overviewRead.key === manuscriptKey && <TimerFigures read={overviewRead} />}
         </>
       )}
     </div>

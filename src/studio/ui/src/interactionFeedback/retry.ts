@@ -408,6 +408,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ProductionPage.tsx#1': yes('A read of the pickup list; Retry reads it again.'),
   'src/components/production/ProductionPage.tsx#2': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
   'src/components/production/ProductionPage.tsx#3': yes('A read of the credits; Retry reads them again.'),
+  'src/components/production/ProductionPage.tsx#4': yes('A read of the stage timer and hours; Retry reads them again.'),
+  'src/components/production/ProductionPage.tsx#5': yes('A later read of the plan; Retry reads it again.'),
+  'src/components/production/ProductionPage.tsx#6': yes('A later read of the chapter list; Retry reads it again.'),
   'src/components/production/useChapterSyncToast.ts#1': na(NA),
   'src/components/production/useChapterTools.tsx#1': no(ED),
   'src/components/production/useChapterTools.tsx#2': yes(
