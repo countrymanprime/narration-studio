@@ -32,10 +32,14 @@ function Row({
   const count = (
     <b className="font-mono" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
       {reading ? (
-        <>
-          <Skeleton className="h-3! w-4" />
+        // Over an unseen digit, so the row keeps its line height and baseline and nothing moves when the count arrives.
+        <span className="relative inline-block">
+          <span className="invisible" aria-hidden="true">
+            0
+          </span>
+          <Skeleton className="absolute inset-x-0 top-1/2 h-3! w-4 -translate-y-1/2" />
           <span className="sr-only">Reading…</span>
-        </>
+        </span>
       ) : (
         ids.length
       )}
