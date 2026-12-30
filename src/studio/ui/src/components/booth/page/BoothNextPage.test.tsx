@@ -4486,6 +4486,40 @@ describe('End, then Record: the take goes after the last audio (#5041, #3320)', 
     expect(current()).toBe(reached);
   });
 
+  it('after the take is undone, goes back to where the recording ended, not where that take stopped (#5041)', async () => {
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((chapter) => ({
+          ...chapter,
+          recordedThrough: { paragraphId: 'p1', word: 1, percent: 40, complete: false, source: 'daw' as const, confident: true },
+        })),
+      };
+    };
+    const teleprompterLocate = () => new Promise<never>(() => {});
+    const page = renderPage({
+      api: { boothPunchTarget: stale, manuscriptChapters, teleprompterLocate } as unknown as Partial<NarrationApi>,
+      journal: (daw) =>
+        createJournal({ dawName: () => 'REAPER', dawLastAction: async (action) => (action ? daw.lastAction(action.kind as DawActionKind) : 'unknown') }),
+    });
+    await ready();
+    await settle();
+    const opened = current();
+    await record(page);
+    for (let i = 0; i < 4; i++) await press('ArrowDown');
+    expect(current()).not.toBe(opened);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    const saved = () => page.overlay.getSnapshot().toasts.find((toast) => toast.text === 'Take saved');
+    await waitFor(() => expect(saved()?.action).toBeDefined());
+    await act(async () => void saved()!.action!.onAction());
+    await settle();
+    await end();
+    expect(current()).toBe(opened);
+  });
+
   it('a start chosen after End wins again', async () => {
     const page = renderPage({
       api: {

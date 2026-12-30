@@ -533,7 +533,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const { seconds } = takeClock;
   const [paused, setPaused] = useState(false);
   // The takes this visit recorded, each with the journal entry that can take it back: a take undone by any route leaves This session's figure.
-  const [takes, setTakes] = useState<{ seconds: number; entry: number | null }[]>([]);
+  const [takes, setTakes] = useState<{ seconds: number; entry: number | null; stop?: KeptResume }[]>([]);
   const [, journalChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => options.journal?.subscribe?.(journalChanged), [options.journal]);
   useEffect(() => options.journal?.subscribe?.(bumpPlaceStamp), [options.journal]);
@@ -731,22 +731,26 @@ export function useBoothPage(options: BoothPageOptions) {
   model.current = session.model;
   // How many takes this visit has seen begin: a lookup answered before the last of them says where the audio used to end.
   const adoptedTakes = useRef(0);
-  const [located, setLocated] = useState<{ id: string; takes: number; result: TeleprompterLocateResult } | null>(null);
+  const [located, setLocated] = useState<{ id: string; takes: number; takenBack: number; result: TeleprompterLocateResult } | null>(null);
+  const standing = takes.filter((take) => take.entry === null || options.journal?.has?.(take.entry) !== false);
+  const takenBack = takes.length - standing.length;
   useEffect(() => {
     if (recording || credits) return;
     let live = true;
     const takes = adoptedTakes.current;
     void teleprompter
       .teleprompterLocate(recordId, { model: model.current })
-      .then((result) => live && setLocated({ id: recordId, takes, result }))
+      .then((result) => live && setLocated({ id: recordId, takes, takenBack, result }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [teleprompter, recordId, recording, credits]);
-  const result = located?.id === recordId ? located.result : null;
+  }, [teleprompter, recordId, recording, credits, takenBack]);
+  // A take taken back leaves nothing behind it: neither where it stopped nor an end of the audio looked up while it was there (#5041).
+  const keptStanding = lastTakeUndone ? (standing.at(-1)?.stop ?? null) : kept;
+  const result = located?.id === recordId && located.takenBack === takenBack ? located.result : null;
   const recordedEnd = result && 'recordedEnd' in result ? (result.recordedEnd?.projectTime ?? 0) : 0;
-  const resume = resumeOfferFor({ spans, recording, kept, result, opened });
+  const resume = resumeOfferFor({ spans, recording, kept: keptStanding, result, opened });
   // Where End takes the text (#5041), with the chapter's recorded words: where the DAW's audio ends, as the lookup answered since the last take; with no such answer, where the
   // chapter opened, if its recording ends there and no take was made since. The reading place is not the end, so it never moves the text.
   const takesBegun = adoptedTakes.current;
@@ -1387,7 +1391,9 @@ export function useBoothPage(options: BoothPageOptions) {
     // With no take since the chapter opened, the recorded words say it, as they chose where it opened; after one, whichever reaches furthest, where
     // that take stopped included: it may have read on past the old end while the audio's end is still being looked up.
     const recorded = through && !through.complete ? afterRecorded(text, through) : null;
-    const places = recorded && adoptedTakes.current === 0 ? [recorded] : [recorded, endRef.current, kept];
+    // Every take of this visit taken back: where the chapter opened, whatever was followed since (the host still counts the words followed).
+    const before = takes.length > 0 && standing.length === 0 && opened?.why === 'recording' ? opened : null;
+    const places = before ? [before] : recorded && adoptedTakes.current === 0 ? [recorded] : [recorded, endRef.current, keptStanding];
     return places.reduce<UnitPosition | null>((furthest, place) => {
       const unit = place && unitAtPosition(text, phrases, { paragraphId: place.paragraphId, word: place.word });
       return unit && (!furthest || unit.cur > furthest.cur || (unit.cur === furthest.cur && unit.wcur > furthest.wcur)) ? unit : furthest;
@@ -1641,9 +1647,10 @@ export function useBoothPage(options: BoothPageOptions) {
     const seconds = now.elapsed();
     // The notes of the press that started the take are about the running take: they go with it, so none covers what the stop says (#4455).
     if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
+    const stop = now.position && { paragraphId: now.position.paragraphId, word: now.position.word };
     void tellStopped(false)
       .then(({ marked, take }) => {
-        setTakes((all) => [...all, { seconds, entry: take.entry ?? null }]);
+        setTakes((all) => [...all, { seconds, entry: take.entry ?? null, stop }]);
         // A take that marked or added pickups says so in that toast, with its Undo; else the take says so here. For a take the DAW started that toast says it ended, so the
         // record control's own sentence that it ended goes: one message, not two saying the same.
         if (marked > 0) {
