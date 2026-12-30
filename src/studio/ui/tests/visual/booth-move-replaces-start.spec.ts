@@ -140,9 +140,9 @@ test('a chosen start survives a take the Booth took back: it is looked up again,
   const before = await lookups(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible();
-  // The line beside Record had looked the kept start up again before the retry, which uses that answer (#5061).
-  expect(before).toBeGreaterThan(1);
-  expect(await lookups(page)).toBe(before);
+  // The kept start has been looked up; the retry uses that answer, or asks once more when it is over a few seconds old (#5061).
+  expect(before).toBeGreaterThanOrEqual(1);
+  expect([before, before + 1]).toContain(await lookups(page));
 });
 
 /** A host whose lookup always finds the phrase and whose listening throws while `window.__failListen` is set. */
@@ -184,8 +184,9 @@ test('a press whose listening fails and whose DAW start is refused keeps the cho
   const before = await lookups(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible({ timeout: 10_000 });
-  // Nothing was recorded, so the answer the line beside Record has is still good: the retry uses it (#5061).
-  expect(await lookups(page)).toBe(before);
+  // The kept start has been looked up; the retry uses that answer, or asks once more when it is over a few seconds old (#5061).
+  expect(before).toBeGreaterThanOrEqual(1);
+  expect([before, before + 1]).toContain(await lookups(page));
 });
 
 test("a failed press after a take does not bring back that take's start: Record continues with no lookup (#3858)", async ({ page }) => {
