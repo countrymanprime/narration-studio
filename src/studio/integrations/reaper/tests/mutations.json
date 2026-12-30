@@ -576,6 +576,12 @@
     "replace": "  if false then\n    -- A press that armed"
   },
   {
+    "name": "a take at a chosen place records over audio REAPER would not keep",
+    "file": "narration_transport.lua",
+    "find": "  if kept_only and (core.overlap_refusal()",
+    "replace": "  if false and (core.overlap_refusal()"
+  },
+  {
     "name": "an arm the narrator changed during the take is overwritten",
     "file": "narration_transport.lua",
     "find": "        if now == left then",
@@ -1213,7 +1219,7 @@
   },
   {
     "name": "roll: tape mode or lanes are not refused",
-    "file": "narration_roll.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  if mode == 0 then\n    return nil",
     "replace": "  if true then\n    return nil"
   },

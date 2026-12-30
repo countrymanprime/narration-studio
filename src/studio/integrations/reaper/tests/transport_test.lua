@@ -111,6 +111,33 @@ H.test('after a refused press, even a paused one, the arms come back but an arm 
   H.eq(third.armed, true)
 end)
 
+H.test('record_start here_kept records at the cursor only where REAPER keeps the audio as a take, without lanes (#5060)', function()
+  for _, case in ipairs({
+    { name = 'splits and creates new takes', autoxfade = '0', lanes = 0, kept = true },
+    { name = 'trims (tape mode)', autoxfade = '4', lanes = 0, kept = false },
+    { name = 'lanes setting', autoxfade = '8', lanes = 0, kept = false },
+    { name = 'not reported', autoxfade = nil, lanes = 0, kept = false },
+    { name = 'fixed item lanes on the track', autoxfade = '0', lanes = 2, kept = false },
+  }) do
+    local s, chapter = new_session()
+    s.fake.config.autoxfade = case.autoxfade
+    chapter.free_mode = case.lanes
+    s:send('arm_only', 'a1', chapter.guid)
+    s:events()
+    s:send('record_start', 'r1', chapter.guid, 'here_kept')
+    for _ = 1, 3 do
+      s:tick()
+    end
+    local first = s:events()[1]
+    if case.kept then
+      H.eq({ case.name, first[1] }, { case.name, 'RECORD_STARTED' })
+    else
+      H.eq({ case.name, first }, { case.name, { 'ERROR', 'r1', 'REAPER would not keep the audio at that place.' } })
+      H.eq({ case.name, s.fake.play_state }, { case.name, 0 })
+    end
+  end
+end)
+
 H.test('record_stop keeps the arms moved for a start the watch gave up on, so a late start records on the app track only', function()
   local s, chapter, other = new_session()
   other.armed = true

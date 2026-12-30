@@ -426,9 +426,12 @@ export function useBoothPage(options: BoothPageOptions) {
   const takeAt = useRef(0);
   // Where the take began in the DAW, when it says: the roll counts from there. A plain take starts where the last one stopped, which
   // is not the end of the recording when later audio follows it.
+  // Whether the take that last started went after the last audio instead of at its chosen place (#5060).
+  const appended = useRef(false);
   const startedAt = useCallback(
     (result: DawRecordStart) => {
       if (result.position !== undefined) takeAt.current = result.position;
+      appended.current = !!result.appended;
       // A take is running: what an earlier press said about not starting one (and its Retry, which would stop this take) is no longer true.
       overlay.dismissTopic(PRESS_TOPIC);
     },
@@ -1179,6 +1182,7 @@ export function useBoothPage(options: BoothPageOptions) {
         const mine = new Promise<boolean>((resolve) => (kept = resolve));
         starting.current = mine;
         calledOff.current = false;
+        appended.current = false;
         setBeginning(true);
         try {
           kept(await beginOnce(punch ?? (ignoreStart.current ? 'end' : undefined), () => token === pressToken.current));
@@ -1192,6 +1196,7 @@ export function useBoothPage(options: BoothPageOptions) {
           }
         }
       },
+      wentToTheEnd: () => appended.current,
       releaseVoice: () => {
         passageVoiceHeld.current = null;
       },

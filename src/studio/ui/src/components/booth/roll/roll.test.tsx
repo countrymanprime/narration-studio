@@ -9,7 +9,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
 import { createTakeHold } from './takeHold';
-import { LOOKUP_MS, START_BUSY, useRoll, type RollSession } from './useRoll';
+import { LOOKUP_MS, START_BUSY, useRoll, type RollSession, type RollActions } from './useRoll';
 
 // The mock's setups: a roll REAPER keeps as a take, Audacity without backups (destructive), Audacity with backups (not).
 const withRoll = (base: DawCapabilities, punch: DawCapabilities['capabilities'][string]): DawCapabilities => ({
@@ -1197,5 +1197,16 @@ describe('R on a take the DAW started (#3666)', () => {
     expect(actions.logPunch).not.toHaveBeenCalled();
     expect(dialog()).toBeUndefined();
     expect(actions.notify).toHaveBeenCalledWith('REAPER started this take, so roll again in REAPER.', 'daw-held');
+  });
+});
+
+describe('a start at a place the DAW would not keep (#5060)', () => {
+  it.each([true, false])('says where the take went only when it went to the end (appended: %s)', async (went) => {
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
+    (actions as RollActions).wentToTheEnd = () => went;
+    await act(() => hook.result.current.startTake());
+    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith(10);
+    const after = 'Recording a new take of ¶ 1, after the last audio.';
+    expect(actions.notify.mock.calls.some((call) => call[0] === after)).toBe(went);
   });
 });
