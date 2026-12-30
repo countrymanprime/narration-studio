@@ -74,7 +74,7 @@ export type RollActions = TakeControls & {
   dropRefusal?: () => void;
 };
 
-/** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then it says so and starts nothing. */
+/** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then the take goes after the last audio. */
 export const LOOKUP_MS = 8000;
 
 /** What a press at a chosen start says when the take goes after the audio instead. No reason: the take has started, and there is nothing to do
@@ -362,9 +362,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (target.outcome !== 'found' || target.start === undefined) {
           // Where the passage was recorded cannot be told (no check, an old one, the words not in it, no answer). The narrator can always start a
           // take (#5045): it goes after the last audio, which records over nothing, and the mark is let go so no press asks the same again. A DAW
-          // that cannot record refuses the start itself, with its own sentence.
+          // that cannot record refuses the start itself, with its own sentence; with the DAW not read the mark is kept, so the press after it is
+          // opened asks again, and that one is never refused for the place either.
           newTake();
-          actionsRef.current.clearStart?.();
+          if (target.reason !== 'no_daw') actionsRef.current.clearStart?.();
           return await actionsRef.current.beginTake('end');
         }
         const plan = rollPlan(s.capabilities);
@@ -377,8 +378,14 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         }
         if (plan.kind === 'confirm' && !(await ask(`Punch in at ¶ ${s.paragraphOf(at) + 1}?`, 'Punch in', plan.dawName))) return;
         if (outdated(mine)) return;
-        if (target.trackGuid && actionsRef.current.chooseVoice && !(await actionsRef.current.chooseVoice(target.trackGuid))) return;
+        const voiced = !target.trackGuid || !actionsRef.current.chooseVoice || (await actionsRef.current.chooseVoice(target.trackGuid));
         if (outdated(mine)) return;
+        if (!voiced) {
+          // The voice that read it cannot be set: the take still starts, on the voice chosen now, after the last audio.
+          newTake();
+          actionsRef.current.clearStart?.();
+          return await actionsRef.current.beginTake('end');
+        }
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
           // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).

@@ -254,11 +254,20 @@ describe('useRoll', () => {
     expect(releaseVoice).not.toHaveBeenCalled();
   });
 
-  it('a voice that cannot be chosen starts no take', async () => {
+  it('a voice that cannot be chosen takes after the last audio on the voice chosen now (#5045)', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
     actions.chooseVoice.mockResolvedValue(false);
     await act(() => hook.result.current.startTake());
-    expect(actions.beginTake).not.toHaveBeenCalled();
+    expect(actions.notify).toHaveBeenCalledExactlyOnceWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
+    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
+  });
+
+  it('keeps the mark while the DAW is not read, so the press after it is opened asks again (#5045)', async () => {
+    const punchTarget = async (): Promise<BoothPunch> => ({ outcome: 'refused', reason: 'no_daw', message: 'Not answering.' });
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget });
+    await act(() => hook.result.current.startTake());
+    expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
+    expect(actions.clearStart).not.toHaveBeenCalled();
   });
 
   // The narrator can always start a take (#5045): where the passage was recorded cannot be told, it goes after the audio and the note says why.
@@ -269,7 +278,7 @@ describe('useRoll', () => {
       const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
       await act(() => hook.result.current.startTake());
       expect(actions.notify).toHaveBeenCalledExactlyOnceWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
-      expect(actions.clearStart).toHaveBeenCalledTimes(1);
+      expect(actions.clearStart).toHaveBeenCalledTimes(reason === 'no_daw' ? 0 : 1);
       expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
       expect(actions.refuse).not.toHaveBeenCalled();
     },

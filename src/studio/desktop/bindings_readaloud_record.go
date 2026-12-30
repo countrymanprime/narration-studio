@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"time"
 
@@ -306,6 +307,9 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 		return readAloudNotStarted(name), nil
 	}
 	started, err := recorder.RecordStart(ctx, guid, opts)
+	if endOnly && errors.Is(err, bridge.ErrScriptOutdated) {
+		started, err = recordFromTheEndWithAnOlderScript(ctx, recorder, puncher, guid, opts)
+	}
 	// RecordStart answers once REAPER reports recording, which with its pre-roll on record is when the pre-roll begins.
 	timeline.Mark("recording")
 	if errors.Is(err, bridge.ErrAnswerLate) {
@@ -323,6 +327,25 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	}
 	position := started.Position
 	return ReadAloudRecording{Outcome: "started", Message: message, TrackGUID: started.TrackGUID, Position: &position}, nil
+}
+
+// recordFromTheEndWithAnOlderScript starts a take after the last item on a script from before the end-only rules, which refused opts without
+// sending REAPER a record command. Its plain end rule goes on from the cursor while the cursor still stands where the last take stopped, later
+// audio or not, so the cursor is moved off that spot first and the rule then goes to the end itself. A take is never refused for this (#5045):
+// with no puncher, or a move that did not go through, the plain start is sent all the same.
+func recordFromTheEndWithAnOlderScript(ctx context.Context, recorder dawport.Recorder, puncher dawport.Puncher, guid string, opts dawport.RecordOptions) (bridge.RecordStarted, error) {
+	if puncher != nil {
+		if _, err := puncher.PunchTo(ctx, 0, 0); err != nil {
+			log.Printf("record from the end: the cursor could not be moved before a start on an older script: %v", err)
+		}
+	}
+	switch opts.Start {
+	case bridge.ChapterEndOnly:
+		opts.Start = bridge.ChapterEnd
+	case bridge.AtEndOnly:
+		opts.Start = bridge.AtEnd
+	}
+	return recorder.RecordStart(ctx, guid, opts)
 }
 
 // readAloudNotStarted is the refusal of a start whose arm or cursor move REAPER did not confirm: the record command was never sent.
@@ -371,7 +394,12 @@ func (h *Host) readAloudRecordStart(chapterID string, endOnly bool) (string, err
 	ctx, cancel := context.WithTimeout(presstimeline.With(context.Background(), h.timeline), readAloudVoiceStartTimeout)
 	defer cancel()
 	defer h.startingRecording(cancel, recorder)()
-	result, err := readAloudRecordStartFrom(ctx, h.services(), recorder, nil, trackStateReaderFrom(svc), chapterID, nil, endOnly)
+	// From the end only, the puncher is for an older script (recordFromTheEndWithAnOlderScript).
+	var puncher dawport.Puncher
+	if endOnly {
+		puncher = puncherFrom(svc)
+	}
+	result, err := readAloudRecordStartFrom(ctx, h.services(), recorder, puncher, trackStateReaderFrom(svc), chapterID, nil, endOnly)
 	if err == nil && result.Outcome == "started" {
 		h.setReadAloudRecording(chapterID, recorder)
 	}

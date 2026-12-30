@@ -1220,22 +1220,12 @@ export function useBoothPage(options: BoothPageOptions) {
           'voiceChoice',
           voiceTracks.boothVoiceSet(recordId, trackGuid).catch(() => null),
         );
-        if (chosen.timedOut) {
-          if (token === pressToken.current) {
-            overlay.dismissTopic(PRESS_NOTE_TOPIC);
-            overlay.toast('The voice for this passage could not be set in time, so no take was started.', { tone: 'error', topic: PRESS_TOPIC });
-          }
-          return false;
-        }
+        if (chosen.timedOut) return false;
         const answer = chosen.value;
-        // The narrator has left (or changed chapter) since: the press is over, and a refusal is not said on whatever page they are on now.
+        // The narrator has left (or changed chapter) since: the press is over.
         if (token !== pressToken.current) return false;
-        // A flat chapter has one track and nothing to choose; anything else the host refused is said, and no take starts over the wrong voice.
-        if (!answer || (answer.outcome === 'refused' && answer.reason !== 'flat')) {
-          pressRefusal(answer?.message ?? 'The voice this passage was recorded on could not be chosen, so no take was started.');
-          return false;
-        }
-        return true;
+        // A flat chapter has one track and nothing to choose. Anything else not chosen: the take goes after the last audio instead (useRoll).
+        return Boolean(answer) && (answer!.outcome !== 'refused' || answer!.reason === 'flat');
       },
       clearStart: () => {
         letGoPhrase.current = movedRef.current;

@@ -4202,8 +4202,6 @@ describe('a refusal is said once (#3322)', () => {
 
   describe('a refusal on the way to a take is the one message, an error that stays (#3322)', () => {
     const FOUND = { outcome: 'found' as const, start: 12, end: 20, trackGuid: 'T', trackName: 'Narrator' };
-    const alone = (page: ReturnType<typeof renderPage>, sentence: string) =>
-      expect(page.overlay.getSnapshot().toasts.map((t) => [t.text, t.tone])).toEqual([[sentence, 'error']]);
     it.each([
       ['the host refuses', { message: 'The recording check is out of date.' }],
       ['gave up at its limit', { reason: 'failed', message: 'The earlier recording could not be read in time.' }],
@@ -4216,7 +4214,7 @@ describe('a refusal is said once (#3322)', () => {
       await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
       expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual([expect.stringMatching(/^Recording a new take of ¶ \d+, after the last audio\.$/)]);
     });
-    it('a voice the host refuses to choose says the refusal alone', async () => {
+    it('a voice the host refuses to choose takes after the last audio (#5045)', async () => {
       const sentence = 'That voice is not on this chapter any more.';
       const page = renderPage({
         api: {
@@ -4226,9 +4224,8 @@ describe('a refusal is said once (#3322)', () => {
       });
       await ready();
       await startFromUnit(3);
-      await waitFor(() => expect(page.overlay.getSnapshot().toasts.some((t) => t.text === sentence)).toBe(true));
-      alone(page, sentence);
-      expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledExactlyOnceWith('c1', 'end'));
+      expect(page.overlay.getSnapshot().toasts.filter((t) => t.tone === 'error')).toEqual([]);
     });
   });
 
@@ -4271,7 +4268,7 @@ describe('a chosen start whose place cannot be told starts the take from the end
   });
 
   it('a second press after a start the DAW refused asks nothing again: the mark is gone', async () => {
-    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'no_daw', message: 'Why.' }));
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'stale', message: 'Why.' }));
     const page = renderPage({ api: { boothPunchTarget } as never });
     await ready();
     page.daw.recordStart.mockImplementationOnce(
