@@ -31,6 +31,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/booth/CompanionShell.tsx`
 - `src/components/booth/ResumePrompt.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
+- `src/components/booth/page/BackToTop.tsx`
 - `src/components/booth/page/BoothUnavailable.tsx`
 - `src/components/booth/record/RecordSetup.tsx`
 - `src/components/booth/side/VoicesInChapter.tsx`
