@@ -109,6 +109,7 @@ end
 -- latest when several start there), else the last play position read while it recorded (auto-punch records only the
 -- time selection, so its item starts elsewhere), else nil.
 local STOP_EPSILON = 0.0005
+local TAKEN_OVER_END_SECONDS = 1
 -- After switch_voice the last voice's item starts just after the switch (64 ms later in REAPER 7.82 at a 1024-frame device,
 -- section 6a row 7 of docs/research/2026-10-30-booth-sub-track-recording.md; the delay grows with the device's buffer), so on
 -- that voice it is the earliest item starting at or after the switch: audio already on that track later in the project
@@ -134,6 +135,10 @@ local function stopped_at(record)
         found = math.max(found or stop, stop)
       end
     end
+  end
+  -- A take taken over has no sure start (see taken_over), so an item's end counts only when it is where REAPER was recording.
+  if record.taken_over and found and record.last_play and math.abs(found - record.last_play) > TAKEN_OVER_END_SECONDS then
+    found = nil
   end
   return found or record.last_play
 end
@@ -1013,7 +1018,8 @@ end
 
 -- A take the narrator started in REAPER, as a record of ours, so that stopping it goes the way every stop goes: the cursor at its end,
 -- where the next take goes on, one undo and the arms. It began where the edit cursor is while REAPER records (REAPER's Stop puts it
--- there); a cursor the narrator moved during the take is not found as an item's start, and the play position is used.
+-- there) unless the narrator moved it during the take, maybe onto another item's start: the item found there is believed only when it
+-- ends where REAPER was recording, else the play position is the end.
 local function taken_over()
   local track = ''
   for _, candidate in ipairs(tracks()) do
@@ -1027,6 +1033,7 @@ local function taken_over()
     position = reaper.GetCursorPosition(),
     changes_before = reaper.GetProjectStateChangeCount(0),
     started = true,
+    taken_over = true,
   }
 end
 

@@ -210,7 +210,6 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       const fromPicker = !!document.activeElement?.closest(CHAPTER_PICKER_OR_ROW);
       const run = async (): Promise<boolean> => {
         const mine = take.current;
-        let startedByApp = now.startedByApp ?? true;
         let spec = stopRecordingSpec(now.daw.name, now.startPending, destination, unconfirmedEnd(now), now.takeKeys);
         let refusedOnce = false;
         // The question now open says the take is over: its yes moves and stops nothing.
@@ -230,7 +229,6 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           reask.current = false;
           if (why && !gone.current) {
             over = why === 'over';
-            startedByApp = sessionRef.current.startedByApp ?? true;
             spec = over ? overSpec() : stopRecordingSpec(now.daw.name, false, destination, unconfirmedEnd(sessionRef.current), sessionRef.current.takeKeys);
             startAsked = false;
             continue;
@@ -303,7 +301,11 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
               const stopped = takeEnded
                 ? null
                 : await within(
-                    Promise.race<DawResult | 'ended'>([sessionRef.current.stopRecording({ deferTell: true, dawTake: !startedByApp }), endWait]),
+                    Promise.race<DawResult | 'ended'>([
+                      // Whose take it is now, not when the question was asked: it can change under an open question (#5052).
+                      sessionRef.current.stopRecording({ deferTell: true, dawTake: !(sessionRef.current.startedByApp ?? true) }),
+                      endWait,
+                    ]),
                     LEAVE_STOP_WAIT_MS,
                   );
               wakeOnEnd.current = null;

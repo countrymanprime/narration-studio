@@ -495,7 +495,10 @@ export interface DawMockControl {
   /** The project's recording engine changed (`dawChoose`). */
   engineChosen(engine: 'daw' | 'builtin'): void;
   /** A record start or stop as the host answers it (a start names the chapter being recorded, when the caller knows it): a refusal sentence and its reason, or null once the transport changed. */
-  record(kind: 'start' | 'stop' | 'stopAny', chapterId?: string): { reason: 'standalone' | 'unlinked' | 'unavailable'; message: string } | null;
+  record(
+    kind: 'start' | 'stop' | 'stopAny',
+    chapterId?: string,
+  ): { reason: 'standalone' | 'unlinked' | 'unavailable' | 'not_our_recording'; message: string } | null;
   /** The facts the host puts in bootstrap. */
   facts(): { reachable: boolean; projectMatches: boolean; bridge: boolean };
 }
@@ -801,7 +804,7 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
       if (kind === 'stop' || kind === 'stopAny') {
         // The bridge stops only a take it started, unless the narrator's own press on Stop asks for any (#5052).
         if (kind === 'stop' && isRecording() && appTake === null)
-          return { reason: 'unavailable', message: 'REAPER is not recording anything this app started, so nothing was stopped.' };
+          return { reason: 'not_our_recording', message: 'REAPER is not recording anything this app started, so nothing was stopped.' };
         if (!isRecording() && !caps.reachable) return { reason: 'standalone', message: record?.message ?? MESSAGE_NOT_RUNNING_REAPER };
         live.transport = { playing: false, recording: false };
         later(HEARTBEAT_MS, publish);

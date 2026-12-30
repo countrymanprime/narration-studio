@@ -159,6 +159,21 @@ H.test('undo_last after that stop takes the REAPER take away and leaves the app 
   H.eq(#chapter.items, 1)
 end)
 
+H.test('a REAPER take stopped by Stop ends at its own end when the cursor was moved onto another item (#5052)', function()
+  local s, chapter = new_session()
+  s.fake:add_item(chapter, { position = 0, length = 10, source = 'first.wav' })
+  s.fake:add_item(chapter, { position = 10, length = 10, source = 'second.wav' })
+  chapter.armed = true
+  s.fake.cursor, s.fake.record_seconds = 20, 5
+  s.fake:begin_recording()
+  s.fake.cursor, s.fake.play_position = 0, 25
+  s:send('record_stop', 's1', 'any')
+  H.eq(s.fake.cursor, 25)
+  s:events()
+  s:send('record_start', 'r1', chapter.guid, 'end')
+  H.eq(s:events()[1], { 'RECORD_STARTED', 'r1', chapter.guid, '25.000000' })
+end)
+
 H.test('record_stop with any and nothing recording stops nothing', function()
   local s = new_session()
   s:send('record_stop', 's1', 'any')

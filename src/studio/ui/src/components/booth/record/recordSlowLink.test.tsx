@@ -273,7 +273,7 @@ describe('a start whose outcome is not known', () => {
     // The app's own stop is refused for a take it did not start, so the press is asked again as a stop of the DAW's take.
     const no = 'REAPER is not recording anything this app started, so nothing was stopped.';
     view.stops.mockImplementation(async (dawTake?: boolean) =>
-      dawTake ? { ok: true, changed: true, message: '', undoSteps: 0 } : { ok: false, changed: false, message: no, refused: no, undoSteps: 0 },
+      dawTake ? { ok: true, changed: true, message: '', undoSteps: 0 } : { ok: false, changed: false, message: no, refused: no, undoSteps: 0, notOurs: true },
     );
     await view.dawRecords();
     await act(() => vi.advanceTimersByTimeAsync(5000));

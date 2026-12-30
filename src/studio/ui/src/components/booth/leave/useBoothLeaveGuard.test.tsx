@@ -591,6 +591,18 @@ describe('useBoothLeaveGuard', () => {
     expect(go).toHaveBeenCalledWith('/x');
   });
 
+  it('stops the take by whose it is at the yes, not when the question was asked (#5052)', async () => {
+    const { stopRecording, go, hook, dialog, session } = setup({ startedByApp: true });
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = hook.result.current.leave('/x', go);
+    });
+    hook.rerender({ ...session, startedByApp: false });
+    act(() => dialog()!.answer(true));
+    await act(() => done);
+    expect(stopRecording).toHaveBeenCalledExactlyOnceWith({ deferTell: true, dawTake: true });
+  });
+
   // #3325: the page's own stop is skipped only for the take the narrator answered for.
   const decideYes = async (hook: ReturnType<typeof setup>['hook'], dialog: ReturnType<typeof setup>['dialog']) => {
     let result: boolean | undefined;

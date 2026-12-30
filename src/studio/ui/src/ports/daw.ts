@@ -463,6 +463,15 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
 /** Maps today's host results to `DawResult`. A record start or stop is a transport action, not an edit, so it adds no undo point.
  * A host refusal whose `reason` is `stale` (or, for a record start, `track_missing`: the linked track is gone) answers code
  * `stale` with the host's own sentence. */
+/**
+ * The stop of the narrator's own press or answer (the Booth's Stop, "Stop and leave", the header's mark): it stops whatever records, also
+ * when the take was not the app's to the host's mind after all, such as a start it never confirmed (#5052). Never for an automatic stop.
+ */
+export async function stopForNarrator(daw: Pick<DawClient, 'recordStop'>, dawTake?: boolean): ReturnType<DawClient['recordStop']> {
+  const result = await daw.recordStop(dawTake);
+  return !dawTake && !result.ok && result.notOurs ? daw.recordStop(true) : result;
+}
+
 export function createHostDawClient(api: DawHostApi): DawClient {
   return {
     capabilities: () => api.dawCapabilities(),

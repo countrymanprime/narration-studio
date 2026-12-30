@@ -4727,7 +4727,13 @@
   {
     "name": "a REAPER take stopped by Stop is stopped without becoming a record",
     "file": "narration_transport.lua",
-    "find": "    started = true,\n  }\nend",
-    "replace": "    started = false,\n  }\nend"
+    "find": "    started = true,\n    taken_over = true,",
+    "replace": "    started = false,\n    taken_over = true,"
+  },
+  {
+    "name": "a taken-over take ends at whatever item starts where the cursor was",
+    "file": "narration_transport.lua",
+    "find": "  if record.taken_over and found and record.last_play",
+    "replace": "  if false and found and record.last_play"
   }
 ]

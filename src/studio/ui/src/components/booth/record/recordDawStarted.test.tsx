@@ -371,7 +371,6 @@ describe('a take found again after the Booth was left (QA B1)', () => {
     await tick();
     expect(second.hook.result.current.recording).toBe(true);
     expect(second.hook.result.current.startedByApp).toBe(false);
-    skipStartGuard();
     await act(async () => void (await second.hook.result.current.toggle()));
     expect(second.recordStop).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -467,7 +466,6 @@ const appRecords = async (view: Awaited<ReturnType<typeof open>>) => {
     return { ok: true, changed: true, undoSteps: 0, message: 'started' };
   });
   // A press right after a take the DAW ended is inside the stop window and starts nothing (#4261): the narrator here waits a moment.
-  skipStartGuard();
   skipStartGuard();
   await act(async () => void (await view.hook.result.current.toggle()));
   expect(view.hook.result.current.startedByApp).toBe(true);
@@ -579,7 +577,6 @@ describe('who started the take (QA B4, B5)', () => {
     expect(view.hook.result.current.startedByApp).toBe(true);
     expect(view.recordStop).not.toHaveBeenCalled();
     vi.setSystemTime(Date.now() + 2000);
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     expect(view.recordStop).toHaveBeenCalledTimes(1);
   });
@@ -673,7 +670,6 @@ describe('a take is followed only on a read made after it was seen (QA B6, B7, B
     await view.quiet(false);
     await tick();
     expect(view.hook.result.current.recording).toBe(false);
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     expect(view.recordStop).not.toHaveBeenCalled();
   });
@@ -687,7 +683,6 @@ describe('a take is followed only on a read made after it was seen (QA B6, B7, B
     expect(second.hook.result.current.recording).toBe(true);
     expect(second.hook.result.current.startedByApp).toBe(true);
     vi.setSystemTime(Date.now() + 2000);
-    skipStartGuard();
     await act(async () => void (await second.hook.result.current.toggle()));
     expect(second.recordStop).toHaveBeenCalledTimes(1);
   });
@@ -846,7 +841,6 @@ describe("the app's claim on its own take is dropped only on a positive answer; 
     expect(view.hook.result.current.recording).toBe(true);
     expect(view.hook.result.current.startedByApp, "the app's own take was read as REAPER's").toBe(true);
     skipGuard();
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     expect(view.recordStop).toHaveBeenCalledTimes(1);
   };
@@ -933,7 +927,6 @@ describe("the app's claim on its own take is dropped only on a positive answer; 
     await tick();
     await tick();
     expect(view.hook.result.current.startedByApp).toBe(false);
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     expect(view.recordStop).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -967,7 +960,6 @@ describe('the claim is ended outside any Booth, and what is only a stop of liste
       await tick();
       expect(later.hook.result.current.recording, chapter).toBe(true);
       expect(later.hook.result.current.startedByApp, `a take REAPER started is read as the app's (${chapter})`).toBe(false);
-      skipStartGuard();
       await act(async () => void (await later.hook.result.current.toggle()));
       expect(later.recordStop, chapter).toHaveBeenCalledExactlyOnceWith(true);
       later.hook.unmount();
@@ -1028,7 +1020,6 @@ describe('the claim is ended outside any Booth, and what is only a stop of liste
 describe('one press of Record starts a take (#5019)', () => {
   const stopped = async (lane: World['lane'] = 'live') => {
     const view = await open();
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     view.world.recording = true;
     act(() => skipStartGuard());
@@ -1036,7 +1027,6 @@ describe('one press of Record starts a take (#5019)', () => {
     view.world.recording = false;
     view.world.stale = true;
     view.world.lane = lane;
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     act(() => skipStartGuard());
     await settle();
@@ -1180,7 +1170,6 @@ describe('one press of Record starts a take (#5019)', () => {
 
   it("the DAW's late 'stopped' for the app's own stop does not call a press off (the issue's own case)", async () => {
     const view = await open();
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     view.world.recording = true;
     act(() => skipStartGuard());
@@ -1188,7 +1177,6 @@ describe('one press of Record starts a take (#5019)', () => {
     view.world.recording = false;
     view.world.stale = true;
     view.world.lane = 'hang';
-    skipStartGuard();
     await act(async () => void (await view.hook.result.current.toggle()));
     await settle();
     // A second after the stop: past the double-click guard, inside the tail in which a "stopped" is that stop's.

@@ -10,7 +10,7 @@ import { claimFocusForPage } from '../releaseFocusToPage';
 import { pageTakesFocusFromLeavingPopups } from '../../primitives/focusReturn';
 import { useCommand } from '../../../input/useCommand';
 import type { OverlayService } from '../../../overlay/overlayService';
-import type { DawClient, DawRecordStart } from '../../../ports/daw';
+import { stopForNarrator, type DawClient, type DawRecordStart } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
 import { useContextProvider } from '../../../registries/context';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
@@ -1666,14 +1666,14 @@ export function useBoothPage(options: BoothPageOptions) {
         arrival.current = [];
         released.current = false;
       }
-      // Set before the stop is asked, as the DAW's word that it ended can come first; put back if the stop did not go through.
+      // Set before the stop is asked, as the DAW's word that it ended can come first; put back if the stop is refused.
       const byDaw = takeByDaw.current;
       takeByDaw.current = false;
       // A stop that throws (the bridge is down) is a stop that did not go through, not an unhandled error.
       const stopAsked = await limited(
         'recordStop',
         // `dawTake`: the narrator's own yes to stopping a take they started in the DAW (#5052).
-        appStop(() => daw.recordStop(options?.dawTake)).catch((): DawResult => ({
+        appStop(() => stopForNarrator(daw, options?.dawTake)).catch((): DawResult => ({
           ok: false,
           changed: false,
           undoSteps: 0,

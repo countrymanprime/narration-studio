@@ -11,7 +11,7 @@ import { ECHO_WINDOW_MS, forgetEchoClicks, handledPress, pressAgeMs, pressIsClic
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
 import { usePort } from '../../../ports/usePort';
-import type { DawClient, DawRecordStart } from '../../../ports/daw';
+import { stopForNarrator, type DawClient, type DawRecordStart } from '../../../ports/daw';
 import { noAnswerSentence, unreachedSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
 import {
   backInDaw,
@@ -1474,9 +1474,7 @@ export function useRecordControl({
         } else {
           // A stop the DAW never answers does not hold Record for good: past the limit the press ends with the failure sentence below (the take may still be
           // recording, and pressing Stop again asks once more). An answer that comes later changes nothing here.
-          let stopAsked = await limited('recordStop', daw.recordStop(dawTake));
-          // Held as the DAW's after all (a start never confirmed, a claim another page lost): the narrator's press stops it all the same.
-          if (!dawTake && startedInDawRef.current && !stopAsked.timedOut && !stopAsked.value.ok) stopAsked = await limited('recordStop', daw.recordStop(true));
+          const stopAsked = await limited('recordStop', how?.automatic ? daw.recordStop(dawTake) : stopForNarrator(daw, dawTake));
           if (stopAsked.timedOut) throw new Error(noAnswerSentence(recorderName(capabilitiesRef.current?.daw)));
           result = stopAsked.value;
         }
