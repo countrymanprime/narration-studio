@@ -83,6 +83,8 @@ const CHART_MAX_HEIGHT = 'max-h-[28rem]';
 
 /** One read the page makes, tagged with the manuscript it was made for: its answer, or why the latest one failed. */
 type Read<T> = { key: string; value?: T; failure?: string; hadTimer?: boolean };
+/** The overview's read, which also keeps the last word on the running timer: a timer that logs hours can always be stopped, whatever a later read does. */
+type OverviewRead = Read<ProductionOverview> & { running?: ProductionOverview['running'] };
 
 const hasTimerFigures = (overview: ProductionOverview) => overview.totals.hoursLogged > 0 || Boolean(overview.running);
 
@@ -183,12 +185,13 @@ export function ProductionPage({
   const manuscriptImport = useManuscriptImport({ data, go, notify, refreshBootstrap });
   // The overview and the plan are read apart (issue 3749): the page draws on the chapter list and the plan, and the overview, which only the timer's
   // figures come from, joins when it answers. A later read's answer is never replaced by an older one.
-  const [overviewRead, setOverviewRead] = useState<Read<ProductionOverview>>({ key: manuscriptKey });
+  const [overviewRead, setOverviewRead] = useState<OverviewRead>({ key: manuscriptKey });
   const [planRead, setPlanRead] = useState<Read<ProductionPlan>>({ key: manuscriptKey });
   // Retry on a list that could not be read: the old failure stays in the store until a read succeeds, so the page shows its skeleton while this read runs.
   const [retryingList, setRetryingList] = useState(false);
   const overviewValue = overviewRead.key === manuscriptKey ? overviewRead.value : undefined;
   const overviewFailure = overviewRead.key === manuscriptKey ? overviewRead.failure : undefined;
+  const running = overviewRead.key === manuscriptKey ? overviewRead.running : undefined;
   const plan = planRead.key === manuscriptKey ? planRead.value : undefined;
   const planFailure = planRead.key === manuscriptKey ? planRead.failure : undefined;
   const rateBasis = useRateBasis(plan?.rateBasis);
@@ -206,13 +209,18 @@ export function ProductionPage({
       const ask = ++overviewAsk.current;
       try {
         const value = await production.productionOverview();
-        if (ask === overviewAsk.current) setOverviewRead({ key: manuscriptKey, value, hadTimer: hasTimerFigures(value) });
+        if (ask === overviewAsk.current) setOverviewRead({ key: manuscriptKey, value, hadTimer: hasTimerFigures(value), running: value.running });
       } catch (error) {
         if (ask !== overviewAsk.current) return;
         const [wait, ...rest] = retries;
         if (wait !== undefined) overviewRetry.current = setTimeout(() => void attempt(rest), wait);
         // The old figures go with the first failure; the failure is said when no try is left.
-        setOverviewRead((last) => ({ key: manuscriptKey, failure: wait === undefined ? apiErrorMessage(error) : undefined, hadTimer: last.hadTimer }));
+        setOverviewRead((last) => ({
+          key: manuscriptKey,
+          failure: wait === undefined ? apiErrorMessage(error) : undefined,
+          hadTimer: last.hadTimer,
+          running: last.key === manuscriptKey ? last.running : undefined,
+        }));
       }
     },
     [found, manuscriptKey, production],
@@ -235,8 +243,13 @@ export function ProductionPage({
   }, [readOverview, readPlan]);
 
   useEffect(() => {
+    const asked = overviewAsk;
     void read();
-    return () => clearTimeout(overviewRetry.current);
+    return () => {
+      // A read still out answers nobody and sets no further try.
+      asked.current++;
+      clearTimeout(overviewRetry.current);
+    };
   }, [read]);
 
   // The DAW is the app's one session (`useDawStatus`) and its one connection mark (`useDawConnection`): this page keeps no copy of the capability report.
@@ -283,7 +296,12 @@ export function ProductionPage({
   const wph = effectiveWph(rateBasis, paceChapters(composed?.chapters ?? []), chapterLengthsOf(shared.chapters));
   const pipelineSources = usePipelineSources(found, manuscriptKey);
   const lengthLimit = useFileLengthLimit();
-  const timer = useStageTimer(production, read);
+  // The start's and the stop's own answers say whether a timer runs, before and whether or not the next overview read does.
+  const sayRunning = useCallback(
+    (session: ProductionOverview['running']) => setOverviewRead((last) => ({ ...last, key: manuscriptKey, running: session })),
+    [manuscriptKey],
+  );
+  const timer = useStageTimer(production, read, sayRunning);
 
   const overview = found ? composed : undefined;
   const narrated = useMemo(() => (overview ? overview.chapters.filter(isNarrationChapter) : []), [overview]);
@@ -519,7 +537,7 @@ export function ProductionPage({
     stages: { reading: stages.state.phase === 'loading', refresh: () => void refreshStages() },
     report: () => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) }),
     session: { run: () => goToBooth(recordingChapter?.id), disabledReason: record.ok ? undefined : record.reason },
-    timer: { running: Boolean(overviewValue?.running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
+    timer: { running: Boolean(running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
     importing: { open: manuscriptImport.open, busy: manuscriptImport.busy },
   });
 
@@ -576,8 +594,8 @@ export function ProductionPage({
         today={today}
         due={due}
         record={record}
-        timerRunning={Boolean(overviewValue?.running)}
-        timer={overview && overviewValue ? runningTimerOf({ ...overviewValue, chapters: overview.chapters }) : null}
+        timerRunning={Boolean(running)}
+        timer={overview && running ? runningTimerOf({ running, chapters: overview.chapters }) : null}
         stopping={timer.stopping}
         onStopTimer={() => void timer.stop(nameOf)}
         onStartSession={() => goToBooth(recordingChapter?.id)}
@@ -592,7 +610,7 @@ export function ProductionPage({
           {timer.problem}
         </p>
       )}
-      {timer.notice && !overviewValue?.running && (
+      {timer.notice && !running && (
         <p role="status" className="text-sm">
           {timer.notice}
         </p>
@@ -695,7 +713,7 @@ export function ProductionPage({
                   }}
                   onGo={(target, chapterId) => onGo(target, chapterId)}
                   timer={{
-                    running: Boolean(overviewValue?.running),
+                    running: Boolean(running),
                     // Whether a timer already runs comes with the overview: none is started before that is known.
                     unavailable: overviewValue ? undefined : overviewFailure ? 'The timer could not be read.' : 'Reading the timer…',
                     starting: timer.starting,

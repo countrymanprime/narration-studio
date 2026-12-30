@@ -1155,12 +1155,103 @@ describe('first paint without the overview', () => {
 
   it('claims no figure whose read is still out', async () => {
     const never = () => new Promise<never>(() => {});
+    // Every chapter proofed, so no recording item fills Next up before the pickups and the delivery check answer.
+    const list = (await createMockApi().manuscriptChapters()).chapters.map((chapter) => ({ ...chapter, status: 'finalized' as const }));
     await renderPage({
-      overrides: { chapterSyncState: never, pickupsList: never, measureState: never, findingsSummary: never, scriptPrepList: never },
+      overrides: {
+        manuscriptChapters: async () => chaptersOf(list),
+        chapterSyncState: never,
+        pickupsList: never,
+        measureState: never,
+        findingsSummary: never,
+        scriptPrepList: never,
+        recorderState: never,
+      },
     });
     const table = await pipeline();
-    expect(await screen.findByText('Reading what is next…').catch(() => null)).toBeDefined();
+    expect(await screen.findByText('Reading what is next…')).toBeTruthy();
     expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
+    const week = screen.getByRole('heading', { name: 'This week' }).closest('section')!;
+    expect(within(week).getAllByText('Reading…')).toHaveLength(2);
+    const checks = screen.getByRole('heading', { name: 'Recording check' }).closest('section')!;
+    expect(within(checks).getAllByText('Reading…')).toHaveLength(3);
+    expect(
+      within(checks)
+        .getByRole('button', { name: /Check recordings/ })
+        .getAttribute('aria-description'),
+    ).toBe('Reading the recording checks…');
+    expect(screen.getByRole('button', { name: /Delivery check.*Reading…/ })).toBeTruthy();
     expect(within(table).getAllByRole('button', { name: /reading…$/ }).length).toBeGreaterThan(0);
+  });
+
+  it('never replaces a newer answer of the overview or the plan with an older one', async () => {
+    const base = createMockApi();
+    const overview = await base.productionOverview();
+    const plan = await base.productionPlan();
+    const held: { overview: ((hours: number) => void)[]; plan: ((deadline: string) => void)[] } = { overview: [], plan: [] };
+    await renderPage({
+      overrides: {
+        productionOverview: () =>
+          new Promise((resolve) => held.overview.push((hours) => resolve({ ...overview, totals: { ...overview.totals, hoursLogged: hours } }))),
+        productionPlan: () => new Promise((resolve) => held.plan.push((deadline) => resolve({ ...plan, deadline }))),
+      },
+    });
+    await waitFor(() => expect(held.plan).toHaveLength(1));
+    // A second read of both, as when the window is returned to.
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(held.plan).toHaveLength(2));
+    await act(async () => {
+      held.plan[1]!('2031-03-05');
+      held.overview[1]!(7);
+    });
+    await act(async () => {
+      held.plan[0]!('2032-04-06');
+      held.overview[0]!(3);
+    });
+    const figures = await screen.findByLabelText('Stage timer figures');
+    expect(figures.textContent).toContain('7');
+    expect(figures.textContent).not.toContain('3h');
+    expect(document.body.textContent).toContain('Mar 5');
+    expect(document.body.textContent).not.toContain('Apr 6');
+  });
+
+  it('keeps the drawn plan when a later read of it fails, and says so with a Retry', async () => {
+    const base = createMockApi();
+    const plan = await base.productionPlan();
+    let failing = false;
+    await renderPage({
+      overrides: {
+        productionPlan: async () => {
+          if (failing) throw new Error('the manifest is locked');
+          return { ...plan, deadline: '2031-03-05' };
+        },
+      },
+    });
+    await pipeline();
+    failing = true;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The plan could not be read: the manifest is locked'));
+    expect(overlay.getSnapshot().toasts.find((toast) => toast.text.startsWith('The plan'))?.action?.label).toBe('Retry');
+    expect(await pipeline()).toBeTruthy();
+    expect(document.body.textContent).toContain('Mar 5');
+  });
+
+  it('keeps Stop timer for a timer it started when the overview read after it fails', async () => {
+    const real = createMockApi();
+    let failing = false;
+    await renderPage({
+      overrides: {
+        productionOverview: async () => {
+          if (failing) throw new Error('The production log is unreadable.');
+          return real.productionOverview();
+        },
+        productionStartTimer: real.productionStartTimer,
+      },
+    });
+    const start = await screen.findByRole('button', { name: /^Start timer on / });
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).not.toBe('true'));
+    failing = true;
+    await userEvent.click(start);
+    expect(await screen.findByRole('button', { name: 'Stop timer' })).toBeTruthy();
   });
 });
