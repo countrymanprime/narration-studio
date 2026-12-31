@@ -910,7 +910,7 @@ function BoothSession({
     readCharacters: storyBible.readNames,
     stopTake: page.stopTake,
     // In Cold read mode the hook chooses nothing (`coldRead` above), so a voice choice never starts a take there; the guard keeps it from starting a cold read.
-    startTake: () => (coldMode ? Promise.resolve() : page.pressMain()),
+    startTake: (keyPressedAt) => (coldMode ? Promise.resolve() : page.pressFromKey(keyPressedAt)),
     echoesStop: control.echoesStop,
     onNoTrack: (key) => setWhoAsk({ kind: 'key', key }),
     asking: whoAsk !== null,

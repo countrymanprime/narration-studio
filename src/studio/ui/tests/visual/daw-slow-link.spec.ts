@@ -457,26 +457,38 @@ test('a voice key while a start is out changes nothing and says so; the take sti
   await expect(voiceButton(page)).toContainText('Narrator');
 });
 
-test('a click on the busy Record button calls off a take a voice key asked for, and nothing records', async ({ page }) => {
-  await collectErrorToasts(page);
-  await page.goto('/?mockVoiceFolders=1');
-  await settlePage(page);
-  await goToPage(page, 'Booth');
-  await boothChapterReady(page);
-  await expect(voiceButton(page)).toContainText('Narrator');
-  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('5s'));
-  await page.keyboard.press('Numpad2');
-  await page.waitForTimeout(1_500);
-  await page.getByRole('button', { name: 'Record, starting. Press to call it off' }).click();
-  await expect(said(page, /^Take called off\./)).toBeVisible();
-  // The second tap of a double tap starts nothing.
-  await page.waitForTimeout(150);
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(12_000);
-  expect(await dawRecording(page)).toBe(false);
-  await expect(record(page)).toBeVisible();
-  expect(await errorToasts(page)).toEqual([]);
-});
+// The second the double-tap guard takes counts from the key, not from the take the page then starts for it (#5082). That take is asked of the DAW
+// one second after the key (#5055), so a call-off then stops it as the DAW answers.
+for (const [way, after] of [
+  ['a click on the busy Record button', 1_100],
+  ['a click on the busy Record button', 1_500],
+  ['the take key', 1_100],
+] as const) {
+  test(`${way} ${after} ms after a voice key calls its take off, and nothing records`, async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/?mockVoiceFolders=1');
+    await settlePage(page);
+    await goToPage(page, 'Booth');
+    await boothChapterReady(page);
+    await expect(voiceButton(page)).toContainText('Narrator');
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('5s'));
+    await page.keyboard.press('Numpad2');
+    await page.waitForTimeout(after);
+    if (way === 'the take key') await page.keyboard.press('Space');
+    else await page.getByRole('button', { name: 'Record, starting. Press to call it off' }).click();
+    await expect(said(page, /^Take called off\./)).toBeVisible();
+    // The second tap of a double tap starts nothing.
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Space');
+    // Past the start and the stop behind it on this link; nothing records then, and nothing starts after.
+    await page.waitForTimeout(12_000);
+    await expect.poll(() => dawRecording(page), { timeout: 30_000 }).toBe(false);
+    await page.waitForTimeout(3_000);
+    expect(await dawRecording(page)).toBe(false);
+    await expect(record(page)).toBeVisible();
+    expect(await errorToasts(page)).toEqual([]);
+  });
+}
 
 test('a voice key and then the take key: the message says the take is called off, not that one is starting', async ({ page }) => {
   await page.goto('/?mockVoiceFolders=1');
