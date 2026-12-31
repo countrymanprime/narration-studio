@@ -210,7 +210,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'recording-in-daw',
     description:
-      "Booth, a take the narrator started in REAPER itself (this chapter's track armed, the mock's default; the page clock paused): the Booth follows it, so Stop and the REC pill show, the footer's Record / stop and Punch and roll hints are struck through, and Stop was pressed once: \"REAPER started this take, so stop it in REAPER.\" (#3666)",
+      "Booth, a take the narrator started in REAPER itself (this chapter's track armed, the mock's default; the page clock paused): the Booth follows it, so Stop and the REC pill show, the footer's Punch and roll hint is struck through; Stop stops it (#5052)",
     ...FREEZES_THE_CLOCK,
     ...REFLOW,
   },
@@ -322,7 +322,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'back-to-top',
     description:
-      "Booth, Home pressed on a chapter with audio: the reading is on the chapter's first word, chosen as the start, and one notice says Record starts there over the earlier audio, with Go back",
+      "Booth, Home pressed on a chapter with audio: the reading is on the chapter's first word, chosen as the start, and the line beside Record says it records over, from the top",
     ...REFLOW,
   },
   {
@@ -334,8 +334,7 @@ export const boothStates: StateEntry[] = [
   {
     page: 'booth',
     state: 'back-to-top-builtin',
-    description:
-      'Booth with the built-in recorder (?mockEngine=builtin), Home pressed on a chapter with audio: the notice says Record makes a new take and the old takes are kept, with Go back',
+    description: 'Booth with the built-in recorder (?mockEngine=builtin), Home pressed on a chapter with audio: the line beside Record says New take',
     ...REFLOW,
   },
   {

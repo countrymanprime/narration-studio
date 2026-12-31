@@ -109,6 +109,7 @@ end
 -- latest when several start there), else the last play position read while it recorded (auto-punch records only the
 -- time selection, so its item starts elsewhere), else nil.
 local STOP_EPSILON = 0.0005
+local TAKEN_OVER_END_SECONDS = 1
 -- After switch_voice the last voice's item starts just after the switch (64 ms later in REAPER 7.82 at a 1024-frame device,
 -- section 6a row 7 of docs/research/2026-10-30-booth-sub-track-recording.md; the delay grows with the device's buffer), so on
 -- that voice it is the earliest item starting at or after the switch: audio already on that track later in the project
@@ -134,6 +135,10 @@ local function stopped_at(record)
         found = math.max(found or stop, stop)
       end
     end
+  end
+  -- A take taken over has no sure start (see taken_over), so an item's end counts only when it is where REAPER was recording.
+  if record.taken_over and found and record.last_play and math.abs(found - record.last_play) > TAKEN_OVER_END_SECONDS then
+    found = nil
   end
   return found or record.last_play
 end
@@ -1021,7 +1026,34 @@ local function switch_voice(session_dir, state, run_id, guid_text)
   event(session_dir, 'VOICE_SWITCHED', run_id, guid, string.format('%.6f', at))
 end
 
-local function record_stop(session_dir, state, run_id)
+-- A take the narrator started in REAPER, as a record of ours, so that stopping it goes the way every stop goes: the cursor at its end,
+-- where the next take goes on, one undo and the arms. It began where the edit cursor is while REAPER records (REAPER's Stop puts it
+-- there) unless the narrator moved it during the take, maybe onto another item's start: the item found there is believed only when it
+-- ends where REAPER was recording, else the play position is the end.
+local function taken_over()
+  local track = ''
+  for _, candidate in ipairs(tracks()) do
+    if armed(candidate) then
+      track = track_guid(candidate)
+      break
+    end
+  end
+  return {
+    track = track,
+    position = reaper.GetCursorPosition(),
+    changes_before = reaper.GetProjectStateChangeCount(0),
+    started = true,
+    taken_over = true,
+  }
+end
+
+-- `any` is the narrator's own press on Stop: it stops whatever records, also a take started in REAPER (#5052). Every other stop (a cleanup
+-- after a refused start, the app closing) comes without it and stops only what this bridge started.
+local function record_stop(session_dir, state, run_id, any)
+  if not state.recording and any and recording() then
+    state.recording = taken_over()
+    state.start_gave_up = nil
+  end
   if not state.recording then
     -- A press that armed and was then refused (record_start found REAPER playing, punch_to failed) leaves no recording of ours to stop,
     -- but its arms are still the app's to put back: the host's stop after a refusal is how they come back. Not while REAPER records, which
@@ -1069,7 +1101,7 @@ return function(registry)
     record_start(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '', registry.navigation_release_loop)
   end)
   registry.register('record_stop', function(ctx, args)
-    record_stop(ctx.session_dir, state, args[1] or '')
+    record_stop(ctx.session_dir, state, args[1] or '', args[2] == 'any')
   end)
   registry.register('switch_voice', function(ctx, args)
     switch_voice(ctx.session_dir, state, args[1] or '', args[2] or '')

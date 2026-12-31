@@ -5,8 +5,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { BACK_TO_TOP, TOP_NEW_TAKE, TOP_ALREADY, TOP_APPENDS, TOP_ASKS, TOP_KEEPS_AUDIO, TOP_ONLY } from '../toastSentences';
-import { RECORDING_OVER_FROM_START } from '../roll/useRoll';
+import { BACK_TO_TOP, TOP_ALREADY } from '../toastSentences';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
@@ -57,7 +56,9 @@ async function booth({ setup = 'reaper', recorded = false, asks = false }: Optio
   const home = () => press({ key: 'Home', code: 'Home' });
   const current = () => document.querySelector('[data-booth-text] [data-state="cur"]')?.getAttribute('data-unit');
   const toast = (text: string) => overlay.getSnapshot().toasts.find((item) => item.text === text);
-  return { api, daw, recordStart, overlay, press, home, current, toast };
+  const said = () => overlay.getSnapshot().toasts.map((item) => item.text);
+  const line = () => document.getElementById('brec-place')?.textContent ?? null;
+  return { api, daw, recordStart, overlay, press, home, current, toast, said, line };
 }
 
 // The floating button and the menus say the same words.
@@ -77,19 +78,12 @@ describe('Back to the top (#5039)', () => {
     expect(page.recordStart).not.toHaveBeenCalled();
   });
 
-  it('says what Record does next where the chapter has audio, and Go back puts the reading and the unchosen start back', async () => {
+  it('says nothing in a message: what Record does next is the line beside Record (#5061)', async () => {
     const page = await booth({ recorded: true });
     await page.press(down);
-    await page.press(down);
-    const before = page.current();
     await page.home();
-    // Pressed again at the top, the way back is still the one from before the first press.
     await page.home();
-    const notice = page.toast(TOP_KEEPS_AUDIO);
-    expect(notice?.action?.label).toBe('Go back');
-    await act(async () => void notice!.action!.onAction());
-    expect(page.current()).toBe(before);
-    expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
+    expect(page.said()).toEqual([]);
     expect(page.recordStart).not.toHaveBeenCalled();
   });
 
@@ -100,61 +94,7 @@ describe('Back to the top (#5039)', () => {
     expect(page.toast(TOP_ALREADY)).toBeUndefined();
     await page.home();
     expect(page.toast(TOP_ALREADY)).toBeDefined();
-    expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
-    expect(page.toast(TOP_NEW_TAKE)).toBeUndefined();
-  });
-
-  it('where the recorder cannot punch in, says Record makes a new take', async () => {
-    const page = await booth({ setup: 'builtin', recorded: true });
-    await page.home();
-    expect(page.toast(TOP_NEW_TAKE)).toBeDefined();
-  });
-
-  it.each([
-    ['refused', { outcome: 'refused' as const, reason: 'stale', message: 'Old check.' }, TOP_APPENDS],
-    ['never_recorded', { outcome: 'never_recorded' as const }, TOP_APPENDS],
-    ['not read by the DAW', { outcome: 'refused' as const, reason: 'no_daw', message: 'Not answering.' }, TOP_ONLY],
-  ])('promises no start over audio where the host answers %s', async (_name, answer, sentence) => {
-    const page = await booth({ recorded: true });
-    vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue(answer);
-    await page.home();
-    expect(page.toast(sentence)).toBeDefined();
-    expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
-  });
-
-  it('says nothing late: a move made while the host is still answering keeps the notice away', async () => {
-    const page = await booth({ recorded: true });
-    let answer = (_: { outcome: 'never_recorded' }) => {};
-    vi.spyOn(page.api, 'boothPunchTarget').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    await page.home();
-    await page.press(down);
-    await act(async () => answer({ outcome: 'never_recorded' }));
-    expect(page.toast(TOP_APPENDS)).toBeUndefined();
-  });
-
-  it('says Record asks where the punch replaces audio', async () => {
-    const page = await booth({ recorded: true, asks: true });
-    await page.home();
-    expect(page.toast(TOP_ASKS)).toBeDefined();
-  });
-
-  it('claims nothing about the audio while the DAW is off', async () => {
-    const page = await booth({ setup: 'reaper-off', recorded: true });
-    await page.press(down);
-    await page.home();
-    expect(page.toast(TOP_ONLY)?.action?.label).toBe('Go back');
-    expect(page.toast(TOP_APPENDS)).toBeUndefined();
-  });
-
-  it('offers no Go back once the narrator has moved to the top themselves, and keeps none from before', async () => {
-    const page = await booth({ recorded: true });
-    await page.press(down);
-    await page.home();
-    await page.press(down);
-    await page.press({ key: 'ArrowUp', code: 'ArrowUp' });
-    await page.home();
-    expect(page.toast(TOP_KEEPS_AUDIO)).toBeDefined();
-    expect(page.toast(TOP_KEEPS_AUDIO)?.action).toBeUndefined();
+    expect(page.line()).toBeNull();
   });
 
   it('greys its right-click row during a take', async () => {
@@ -164,17 +104,6 @@ describe('Back to the top (#5039)', () => {
     const word = document.querySelector('[data-booth-text] [data-word]')!;
     await act(async () => void fireEvent.contextMenu(word, { button: 2, clientX: 10, clientY: 10 }));
     expect(screen.getByRole('menuitem', { name: new RegExp(BACK_TO_TOP) }).getAttribute('aria-disabled')).toBe('true');
-  });
-
-  it('a move after it takes the notice away, and so does a take', async () => {
-    const page = await booth({ recorded: true });
-    await page.home();
-    await page.press(down);
-    expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
-    await page.home();
-    await page.press({ key: ' ', code: 'Space' });
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
-    expect(page.toast(TOP_KEEPS_AUDIO)).toBeUndefined();
   });
 
   it('is not drawn during a take, over words being read; Home says why once and the reading stays', async () => {
@@ -205,12 +134,14 @@ describe('Record after Back to the top (#5039)', () => {
     expect(asked.mock.calls[0]!.slice(1, 3)).toEqual(['chapter-heading-title', 0]);
   });
 
-  it('records over the start with the line that says so', async () => {
+  it('records over the start, as the line said before the press', async () => {
     const page = await booth({ recorded: true });
     vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue({ outcome: 'found', reason: 'chapter_start', start: 0, end: 5 });
     await page.home();
+    await waitFor(() => expect(page.line()).toBe('Records over, from the top'));
     await page.press({ key: ' ', code: 'Space' });
-    await waitFor(() => expect(page.toast(RECORDING_OVER_FROM_START)).toBeDefined());
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledWith('c1', 0));
+    expect(page.said()).toEqual([]);
   });
 
   it('never takes the start of the audio for the words before a chosen one that nobody recorded', async () => {
@@ -226,35 +157,11 @@ describe('Record after Back to the top (#5039)', () => {
     await page.press({ key: ' ', code: 'Space' });
     await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
     expect(asked).toHaveBeenCalledTimes(2);
-    expect(page.toast(RECORDING_OVER_FROM_START)).toBeUndefined();
-  });
-
-  it('takes the notice away at the press on Record', async () => {
-    const page = await booth({ recorded: true });
-    vi.spyOn(page.api, 'boothPunchTarget').mockResolvedValue({ outcome: 'refused', reason: 'no_alignment', message: 'No check.' });
-    await page.home();
-    expect(page.toast(TOP_APPENDS)).toBeDefined();
-    await page.press({ key: ' ', code: 'Space' });
-    await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
-    expect(page.toast(TOP_APPENDS)).toBeUndefined();
+    expect(page.recordStart).not.toHaveBeenCalledWith('c1', 0);
   });
 
   it('names its key on the button', async () => {
     await booth();
     expect(screen.getByRole('button', { name: TOP_BUTTON }).getAttribute('aria-keyshortcuts')).toBe('Home');
-  });
-
-  it('offers Go back on a chapter that opened at the top with nothing chosen, and puts "nothing chosen" back', async () => {
-    const page = await booth({ recorded: true });
-    const asked = vi.spyOn(page.api, 'boothPunchTarget');
-    await page.home();
-    const back = page.toast(TOP_KEEPS_AUDIO)?.action;
-    expect(back?.label).toBe('Go back');
-    await act(async () => void back!.onAction());
-    asked.mockClear();
-    await page.press({ key: ' ', code: 'Space' });
-    await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
-    // No start is chosen again, so Record looks nothing up and takes from the end.
-    expect(asked).not.toHaveBeenCalled();
   });
 });

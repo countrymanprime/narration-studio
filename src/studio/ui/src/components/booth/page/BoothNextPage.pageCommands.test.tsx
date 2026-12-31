@@ -283,12 +283,12 @@ describe('Booth page commands', () => {
     await waitFor(() => expect(reasons()).toEqual(['The pickups could not be read.', 'The pickups could not be read.']));
   });
 
-  it('offers Record from the end only while a start is marked (#3320)', async () => {
+  it('offers Go to where the recording ends after Back to top, with its key (#5041)', async () => {
     renderPage();
     await ready();
-    expect(items('Transport').map((i) => i.id)).not.toContain('transport.recordFromEnd');
-    await act(async () => void fireEvent.keyDown(document.body, { key: 'ArrowDown', code: 'ArrowDown' }));
-    await waitFor(() => expect(item('transport.recordFromEnd').label).toBe('Record from the end'));
+    const ids = items('Transport').map((i) => i.id);
+    expect(ids.indexOf('transport.end')).toBe(ids.indexOf('transport.top') + 1);
+    expect(item('transport.end')).toMatchObject({ label: 'Go to where the recording ends', hint: 'End' });
   });
 
   it('leaves-the-Booth-from-the-menu', async () => {

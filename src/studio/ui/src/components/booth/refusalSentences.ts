@@ -1,4 +1,4 @@
-import { RECORDING_OVER_FROM_START } from './roll/useRoll';
+import { STOP_FIRST_FOR_VOICE, STOP_FIRST_TO_ROLL } from '../../input/hints';
 // The Booth's own sentences that a narrator reads in a toast as plain messages or beside Retry or Check again, with the button each comes with, for the guard
 // (`refusalSentences.test.ts`) and the layout check (`tests/visual/booth-refusals-two-lines.spec.ts`), for every recorder. The sentences are in `toastSentences.ts`,
 // `recordCheck.ts` and `destination.ts`. Not listed: a sentence the DAW or the host words and the Booth shows as it came; `wrongProjectReason` (`dawNames.ts`, 122 characters for REAPER; the Booth
@@ -12,7 +12,6 @@ import { NOT_FOLLOWED_WHYS, recordCheck, type NotFollowedWhy } from './record/re
 import {
   backInDaw,
   CHECK_OFFER,
-  heldInDawSentence,
   listeningFailedSentence,
   LISTENING_STILL_OPEN,
   LISTENING_STOP_FAILED,
@@ -25,12 +24,12 @@ import {
   DROPPED_BY_CHAPTER,
   DROPPED_BY_LEAVING,
   TAKE_JUST_ENDED,
-  TOP_APPENDS,
-  TOP_ASKS,
-  TOP_KEEPS_AUDIO,
   TOP_ALREADY,
-  TOP_NEW_TAKE,
-  TOP_ONLY,
+  END_ALREADY,
+  END_COMPLETE,
+  END_NOTHING,
+  END_UNKNOWN,
+  voiceUnsetSentence,
   dawFollowedSentence,
   dawNoAnswerSentence,
   dawStoppedSentence,
@@ -69,20 +68,20 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'plain', name: 'the DAW was stopped while a press waited', text: dawStoppedSentence('REAPER') },
   { button: 'plain', name: "the DAW already records this chapter's take", text: dawFollowedSentence('REAPER') },
   { button: 'plain', name: 'a press waits for the microphone', text: WAITING_FOR_MICROPHONE },
-  { button: 'plain', name: "recording over from the start of the chapter's audio", text: RECORDING_OVER_FROM_START },
-  { button: 'checkAgain', name: 'back at the top of a recorded chapter', text: TOP_KEEPS_AUDIO },
-  { button: 'checkAgain', name: 'back at the top, a recorder that cannot punch', text: TOP_APPENDS },
-  { button: 'checkAgain', name: 'back at the top, a punch that asks first', text: TOP_ASKS },
-  { button: 'checkAgain', name: 'back at the top, the built-in recorder', text: TOP_NEW_TAKE },
-  { button: 'checkAgain', name: 'back at the top, a DAW that is off', text: TOP_ONLY },
   { button: 'plain', name: 'already at the top', text: TOP_ALREADY },
+  { button: 'plain', name: 'already where the recording ends', text: END_ALREADY },
+  { button: 'plain', name: 'no end to go to: nothing recorded', text: END_NOTHING },
+  { button: 'plain', name: 'no end to go to: recorded to the end', text: END_COMPLETE },
+  { button: 'plain', name: 'no end to go to: not known yet', text: END_UNKNOWN },
+  { button: 'plain', name: 'a voice that could not be set', text: voiceUnsetSentence('A'.repeat(18), 'B'.repeat(18)) },
+  { button: 'plain', name: 'a voice that could not be set, with no voice to name', text: voiceUnsetSentence(undefined, undefined) },
   { button: 'plain', name: 'a press just after a take ended by itself', text: TAKE_JUST_ENDED },
   { button: 'plain', name: 'a press was dropped by a chapter change', text: DROPPED_BY_CHAPTER },
   { button: 'plain', name: 'a press was dropped by leaving the Booth', text: DROPPED_BY_LEAVING },
   { button: 'plain', name: 'a chosen start whose place cannot be told', text: 'Recording a new take of ¶ 9999, after the last audio.' },
   {
     button: 'checkAgain',
-    name: 'Record from the end with a script older than the app',
+    name: 'a take after the last audio with a script older than the app',
     text: "The app's script in REAPER is out of date. Restart REAPER, then try again.",
   },
   {
@@ -120,13 +119,8 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'checkAgain', name: 'the offer to check a take against the script', text: CHECK_OFFER },
   { button: 'plain', name: 'the tracks are still being read', text: TRACKS_UNREAD },
   { button: 'plain', name: 'the chapter’s track is gone from the project', text: LINK_GONE },
-  ...DAW_KINDS.flatMap((daw): BoothToastSentence[] =>
-    (['stop it', 'roll again', 'change the voice'] as const).map((what) => ({
-      button: 'plain',
-      name: `${what} in the recorder that started the take (${daw})`,
-      text: heldInDawSentence(daw, what),
-    })),
-  ),
+  { button: 'plain', name: 'R during a take the DAW started', text: STOP_FIRST_TO_ROLL },
+  { button: 'plain', name: 'a voice key during a take the DAW started', text: STOP_FIRST_FOR_VOICE },
   // A voice key pressed where no voice is listed, for every layout and what the chapter is linked to (`unknown` and `unread` are `LINK_GONE` and `TRACKS_UNREAD` above).
   ...(['flat', 'folders'] as const).flatMap((layout) =>
     (['none', 'track', 'empty', 'marked'] as const).map((link): BoothToastSentence => ({

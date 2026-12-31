@@ -42,7 +42,9 @@ The timer's figures and the header's timer come last; until then **Start timer**
 If the chapter list or the plan cannot be read when the page opens, Production keeps its title and
 says "This page could not be loaded" with the reason (a chapter list nobody answers for is given up on after about 15 seconds) and a **Retry** button, which reads both again. Once the page is drawn it stays:
 a later failure says what could not be read in a message with **Retry**. A failed read of the timer and hours is first tried again by itself, after about 2 and 10 seconds. When it is the timer and hours, **Start timer** stays off and
-**Read again what could not be read**, in the title row of **Chapter pipeline**, reads them too. The chapter list is
+**Read again what could not be read**, in the title row of **Chapter pipeline**, reads them too. A chapter list that failed
+after the page was drawn (also on another page, such as the Booth) is read again by itself: when you open Production, after about 2 seconds, then once a minute. Only when
+it keeps failing does a message say so, with no button, and the same **Read again** icon appears. The chapter list is
 the same one the Booth, Editing and the other pages use, so a rename or a re-split shows here too.
 
 ## Common tasks

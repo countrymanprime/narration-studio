@@ -1,3 +1,4 @@
+import { STOP_FIRST_FOR_VOICE } from '../../../input/hints';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
@@ -48,6 +49,8 @@ import { PageBreaks } from '../pages/PageBreaks';
 import { pageBreaks } from '../pages/pageBreakLayout';
 import { useWordsPerPage } from '../pages/useWordsPerPage';
 import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
+import { recordPlaceWords } from '../roll/recordPlace';
+import { voiceName } from '../voices/whoIsIn';
 import { BackToTop } from './BackToTop';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
@@ -68,8 +71,9 @@ import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
-import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
+import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
+import { HELD_TOPIC, type RecordBlock } from '../record/useRecordControl';
+import { COLD_READ_CHAPTER_CHANGED, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -109,7 +113,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
-import { MODE_SETTLED, useBoothPage } from './useBoothPage';
+import { MODE_SETTLED, useBoothPage, type VoiceChoiceNames } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, tookThisRun, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
@@ -587,6 +591,8 @@ function BoothSession({
   // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed or a choice is still out.
   const dropOwedTake = useRef<() => 'none' | 'ignored' | 'dropped'>(() => 'none');
   const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
+  const voiceChoiceNames = useRef<() => VoiceChoiceNames>(() => ({ nameOf: () => undefined }));
+  const voiceChoiceEnds = useRef({ giveUp: () => {}, tookOn: (_trackGuid: string | undefined) => {} });
   const dropVoiceWait = useRef<() => void>(() => undefined);
   const voiceTakeQueued = useRef(false);
   const page = useBoothPage({
@@ -621,12 +627,16 @@ function BoothSession({
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
     voiceChoiceOut: () => voiceChoiceOut.current(),
+    voiceChoiceNames: () => voiceChoiceNames.current(),
+    voiceGivenUp: () => voiceChoiceEnds.current.giveUp(),
+    takeOnVoice: (trackGuid) => voiceChoiceEnds.current.tookOn(trackGuid),
+    recordedThrough: chapter ? data.recorded[chapter.id] : undefined,
     voiceTakeQueued: () => voiceTakeQueued.current,
   });
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
   const stoppingCalledOff = useSyncExternalStore(subscribeCalledOff, calledOffStopping);
-  const whileRecording = notWhileRecording(control.capabilities?.daw, control.recording && !control.startedByApp);
+  const whileRecording = NOT_WHILE_RECORDING;
 
   const chapterLabels = useMemo(() => (data.chapters ?? []).map((item) => ({ id: item.id, name: chapterName(item, 'short') })), [data.chapters]);
   const chapterLabel = useCallback((id: string) => chapterLabels.find((item) => item.id === id)?.name ?? id, [chapterLabels]);
@@ -891,7 +901,7 @@ function BoothSession({
   const voices = useBoothVoices({
     chapterId: recordId,
     recording: control.recording,
-    heldInDaw: control.recording && !control.startedByApp ? heldInDawSentence(control.capabilities?.daw, 'change the voice') : undefined,
+    heldInDaw: control.recording && !control.startedByApp ? STOP_FIRST_FOR_VOICE : undefined,
     hush: storyBible.hush,
     punchStarting: page.passageVoiceHeld,
     coldRead: coldMode,
@@ -900,7 +910,7 @@ function BoothSession({
     readCharacters: storyBible.readNames,
     stopTake: page.stopTake,
     // In Cold read mode the hook chooses nothing (`coldRead` above), so a voice choice never starts a take there; the guard keeps it from starting a cold read.
-    startTake: () => (coldMode ? Promise.resolve() : page.pressMain()),
+    startTake: (keyPressedAt) => (coldMode ? Promise.resolve() : page.pressFromKey(keyPressedAt)),
     echoesStop: control.echoesStop,
     onNoTrack: (key) => setWhoAsk({ kind: 'key', key }),
     asking: whoAsk !== null,
@@ -914,6 +924,16 @@ function BoothSession({
   const voiceUnread = useHeldInTake(taking, voices.unread) && voices.unread;
   dropOwedTake.current = voices.dropOwedTake;
   voiceChoiceOut.current = voices.whenChosen;
+  voiceChoiceNames.current = () => ({
+    asked: voices.current && voiceName(voices.current),
+    askedGuid: voices.current?.guid,
+    kept: voices.confirmed && voiceName(voices.confirmed),
+    nameOf: (guid) => {
+      const found = voices.voices.find((voice) => voice.guid.toLowerCase() === guid.toLowerCase());
+      return found && voiceName(found);
+    },
+  });
+  voiceChoiceEnds.current = { giveUp: voices.giveUp, tookOn: voices.tookOn };
   dropVoiceWait.current = voices.dropWaiting;
   // A voice key's take that waits long says so, as a start the DAW has does (#4355).
   const held = useHeldToast(overlay);
@@ -1033,9 +1053,10 @@ function BoothSession({
     hasText: units.length > 0,
     toggleTake: page.toggleTake,
     punchAndRoll: page.punchAndRoll,
-    recordFromEnd: page.recordFromEnd,
     movePhrase: page.movePhrase,
     backToTop: page.backToTop,
+    goToEnd: page.goToEnd,
+    endOff: page.endOff,
     exit: page.exit,
     pickups: { active: pickups.active, lines: pickups.lines.length, notRead: pickups.notRead, step: pickups.step },
     keymap,
@@ -1499,11 +1520,13 @@ function BoothSession({
                 cold={{ mode: page.coldRead.mode, on: page.coldRead.on, starting: page.coldRead.out }}
                 keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                 takeKeys={takeKeyChords(keymap)}
+                placeSaid={!control.recording && !!page.recordPlace}
               />
             }
             seconds={page.seconds}
             recording={control.recording}
             why={footerWhy || undefined}
+            place={!control.recording && page.recordPlace ? recordPlaceWords(page.recordPlace, voices.voices.length > 0) : undefined}
             quietWhy={quietWhy}
             onCheckAgain={checkWhyAgain}
             checking={checking}

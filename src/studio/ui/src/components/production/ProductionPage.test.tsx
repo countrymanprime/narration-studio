@@ -8,6 +8,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
+import { useChapters } from '../../studio/useChapters';
+import { useOptionalStoreHandle } from '../../studio/StudioProvider';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -1253,5 +1255,93 @@ describe('first paint without the overview', () => {
     failing = true;
     await userEvent.click(start);
     expect(await screen.findByRole('button', { name: 'Stop timer' })).toBeTruthy();
+  });
+});
+
+// #5070: a list that failed to read on another page (the Booth) is read again on arrival, and nothing is said while that can help.
+describe('a chapter list that failed to read before the page was opened', () => {
+  async function arrive(failures: number) {
+    const real = createMockApi();
+    let failing = 0;
+    let readsOnLeaving = 0;
+    const manuscriptChapters = vi.fn(async () => {
+      if (failing > 0) {
+        failing--;
+        throw new Error('The manuscript could not be read.');
+      }
+      return real.manuscriptChapters();
+    });
+    const api = createMockApi({ manuscriptChapters });
+    const data = await api.bootstrap();
+    // The other page: it holds the list, then a re-read of it fails and leaves the failure in the shared store.
+    function Elsewhere() {
+      const [left, setLeft] = useState(false);
+      const store = useOptionalStoreHandle()!;
+      useChapters();
+      if (left)
+        return (
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+            <ProductionPage
+              data={data}
+              go={vi.fn()}
+              notify={vi.fn()}
+              goToScript={vi.fn()}
+              goToBooth={vi.fn()}
+              refreshBootstrap={async () => {}}
+              dawConnectGraceMs={0}
+            />
+          </ChapterTrackStateProvider>
+        );
+      return (
+        <button
+          type="button"
+          onClick={async () => {
+            failing = 1;
+            await store.load('chapters').catch(() => undefined);
+            failing = failures - 1;
+            readsOnLeaving = manuscriptChapters.mock.calls.length;
+            setLeft(true);
+          }}
+        >
+          Leave
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <StudioProvider>
+            <TooltipProvider>
+              <Elsewhere />
+            </TooltipProvider>
+          </StudioProvider>
+          <OverlayHost />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(manuscriptChapters).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    await pipeline();
+    return { newReads: () => manuscriptChapters.mock.calls.length - readsOnLeaving };
+  }
+  const said = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The chapters could not be read'));
+
+  it('reads it once more and says nothing when that works', async () => {
+    const { newReads } = await arrive(1);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(newReads()).toBe(1);
+    expect(said()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Read again what could not be read' })).toBeNull();
+  });
+
+  it('reports it only after it has failed twice more, with no button in the message and the Retry on the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await arrive(20);
+    expect(said()).toEqual([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['The chapters could not be read. The app keeps trying.']));
+    expect(said()[0]!.action).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Read again what could not be read' })).toBeTruthy();
+    vi.useRealTimers();
   });
 });

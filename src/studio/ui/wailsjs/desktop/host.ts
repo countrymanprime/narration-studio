@@ -2805,6 +2805,14 @@ export function ReadAloudRecordStop(): $CancellablePromise<string> {
     return $Call.ByID(3415830820);
 }
 
+/**
+ * ReadAloudRecordStopDawTake is Stop on a take the app did not start, one the narrator started in the DAW (#5052). Only the narrator's own
+ * press reaches it. The app's own recorder has no such take.
+ */
+export function ReadAloudRecordStopDawTake(): $CancellablePromise<string> {
+    return $Call.ByID(4029252543);
+}
+
 export function Ready(): $CancellablePromise<{ [_ in string]?: any }> {
     return $Call.ByID(3393741589).then(($result: any) => {
         return $$createType0($result);

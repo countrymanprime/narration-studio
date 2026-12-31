@@ -191,7 +191,17 @@ func (a *Actions) RecordStart(ctx context.Context, trackGUID string, opts Record
 // RecordStop stops the recording the app started and puts the narrator's arms back. A recording the app did not start
 // is never stopped: that is ErrNotOurRecording.
 func (a *Actions) RecordStop(ctx context.Context) (RecordStopped, error) {
-	events, err := a.request(ctx, "record_stop", []string{"RECORD_STOPPED", "RECORD_NOT_OURS"})
+	return a.recordStop(ctx)
+}
+
+// StopAnyRecording is RecordStop for the narrator's own press on Stop: it also stops a take started in REAPER (#5052). A script from before
+// this ignores the word and answers ErrNotOurRecording for such a take.
+func (a *Actions) StopAnyRecording(ctx context.Context) (RecordStopped, error) {
+	return a.recordStop(ctx, "any")
+}
+
+func (a *Actions) recordStop(ctx context.Context, args ...string) (RecordStopped, error) {
+	events, err := a.request(ctx, "record_stop", []string{"RECORD_STOPPED", "RECORD_NOT_OURS"}, args...)
 	if err != nil {
 		return RecordStopped{}, err
 	}

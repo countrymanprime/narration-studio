@@ -51,8 +51,9 @@ export const PRESS_LIMITS_MS = {
   undoLast: 29_000,
   /** Rolling again in a take (R, Punch and roll): the host's own limit is `rollTimeout`, 5 s (the stop, the cursor move and the DAW recording again). */
   roll: 8_000,
-  /** Making the voice a passage was recorded on the take's track (a punch). */
-  voiceChoice: 45_000,
+  /** Waiting for a voice choice, the narrator's or a passage's own (#5055): the take then starts without it. Not a bound on the host's call,
+   * which answers in its own time and never moves a take that started without it. */
+  voiceChoice: 1_000,
 } as const;
 
 /** How long after a start, or a press for one, that a further press is not taken: a double click or a key repeat changes nothing. */
@@ -85,8 +86,7 @@ export const PRESS_LIMIT_BASIS: Record<PressStage, string> = {
   recordStop: "host limit: the bridge's DefaultAnswerTimeout plus LateAnswerWait for a stop the DAW has read (read from the Go source by the guard)",
   undoLast: 'host limit: undoLastTimeout, which is writeCommandTimeout (read from the Go source by the guard)',
   roll: 'host limit: rollTimeout (read from the Go source by the guard)',
-  voiceChoice:
-    'host limit: BoothVoiceSet runs under laneCommandTimeout: the arm wait, the late wait for a command the DAW has read and two live list reads (read from the Go source by the guard)',
+  voiceChoice: "the designer's limit on #5055: a press waits one second for a voice, then starts without it",
 };
 
 /** The limit of the DAW's start of the take: the app's own recorder takes longer than a DAW engine to answer. */

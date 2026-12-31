@@ -1,6 +1,6 @@
 // How to reach each `booth` state in STATE_CATALOG (see app.drivers.ts): the Booth page, reached through the nav as a narrator would.
 // It opens on Chapter 1 (the mock's last chapter read) unless a state picks otherwise. The Companion rows open `/companion`.
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { boothChapterReady, readFromStart, showChapterTop } from '../helpers/viewTop';
 import { type Driver, chooseMicrophone, openCheckingLink, chooseTheme, clickNav, goToPage, openBooth, selectReaderWord, openWithoutManuscript } from './shared';
@@ -61,7 +61,7 @@ async function readyToRecord(page: Page, query = ''): Promise<void> {
 async function backToTop(page: Page, query: string, said: string): Promise<void> {
   await readyToRecord(page, query);
   await page.keyboard.press('Home');
-  await page.locator('[data-toast-text]', { hasText: said }).waitFor();
+  await page.locator('[data-record-place]', { hasText: said }).waitFor();
 }
 
 // Record pressed with the mock DAW's link turned slow under a Booth that is up, the page clock paused and run `ms` on.
@@ -191,16 +191,21 @@ export const boothDrivers: Record<string, Driver> = {
     for (const dismiss of await page.getByRole('button', { name: 'Dismiss message' }).all()) await dismiss.click();
   },
   setup: (page) => readyToRecord(page),
-  // Home takes the reading to the chapter's first word and chooses it; the notice says what Record does next (#5039).
-  'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here, over the earlier audio.'),
-  // The floating button, once the chapter's first paragraph has left the screen (#5048).
+  // Home takes the reading to the chapter's first word and chooses it; the line beside Record says what Record does there (#5061).
+  'back-to-top': (page) => backToTop(page, '', 'Records over, from the top'),
+  // The floating button, once the chapter's first paragraph has left the screen (#5048). The Booth opens where the recording ends, where the button
+  // already shows (that is `setup`), so this goes to the top first, where it does not, and reads on until it comes.
   'back-to-top-button': async (page) => {
     await readyToRecord(page);
     const button = page.getByRole('button', { name: 'Back to top', exact: true });
-    for (let i = 0; i < 40 && !(await button.isVisible()); i++) await page.keyboard.press('ArrowDown');
-    await button.waitFor();
+    await page.keyboard.press('Home');
+    await expect(button).toBeHidden();
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown');
+      await expect(button).toBeVisible({ timeout: 250 });
+    }).toPass();
   },
-  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. Record makes a new take; the old takes are kept.'),
+  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'New take'),
   'refused-start': (page) => refusedStart(page),
   voices: async (page) => {
     await readyToRecord(page, '?mockVoiceFolders=1');
@@ -428,7 +433,7 @@ export const boothDrivers: Record<string, Driver> = {
     await record(page).and(page.locator(':enabled:not([aria-disabled="true"])')).waitFor();
   },
   recording: (page) => startTake(page),
-  // A take started in REAPER itself with this chapter's track the one armed: the Booth follows it, and Stop says where to stop it.
+  // A take started in REAPER itself with this chapter's track the one armed: the Booth follows it, with Stop and R's hint off.
   'recording-in-daw': async (page) => {
     await readyToRecord(page);
     await page.clock.install({ time: REC_START });
@@ -436,9 +441,6 @@ export const boothDrivers: Record<string, Driver> = {
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw());
     await page.getByRole('button', { name: /^Stop$/ }).waitFor();
     await page.getByText('REC · REAPER', { exact: true }).waitFor();
-    await page.getByRole('button', { name: /^Stop$/ }).click();
-    await page.locator('[data-toast-stack]').getByText('REAPER started this take, so stop it in REAPER.').waitFor();
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   },
   // Stopped through Stop once the start guard has passed: the take is in the history, and the message offers its Undo.
   'take-saved': async (page) => {

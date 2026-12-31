@@ -329,6 +329,23 @@ func TestAVoiceChosenDuringATakeSwitchesItLive(t *testing.T) {
 	}
 }
 
+// #5055: the Booth gave a slow choice up and started the take on the voice the project had; the late choice must not move it.
+func TestAVoiceChosenBeforeATakeNeverMovesTheTakeThatStartedWithoutIt(t *testing.T) {
+	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	fake := &fakeVoiceRecorder{}
+	host.setReadAloudRecording(ids[0], fake)
+	got, err := host.boothVoiceChoose(context.Background(), host.services(), fake, ids[0], voiceQueenTrack, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Outcome != "refused" || got.Reason != "starting" {
+		t.Fatalf("got %+v", got)
+	}
+	if len(fake.switched) != 0 || len(fake.calls) != 0 {
+		t.Fatalf("the running take was touched: %v %v", fake.switched, fake.calls)
+	}
+}
+
 func TestASwitchAfterTheTakeEndedOnlyChoosesTheVoice(t *testing.T) {
 	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
 	fake := &fakeVoiceRecorder{switchErr: bridge.ErrNotOurRecording}

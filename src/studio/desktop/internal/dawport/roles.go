@@ -434,6 +434,12 @@ type StopQueuer interface {
 	QueueRecordStop() error
 }
 
+// TakeStopper is a Recorder that can stop a take it did not start, such as one the narrator started in the engine: only ever for their own
+// press on Stop (#5052). RecordStop stays for the take the app started, so no cleanup stops the narrator's.
+type TakeStopper interface {
+	StopAnyRecording(ctx context.Context) (RecordStopped, error)
+}
+
 // VoiceSwitcher is a Recorder that can move the recording the app started to another voice track while the engine keeps
 // recording (a chapter folder of voices, docs/prds/booth-voice-tracks.prd.md). Only an engine with folder tracks (REAPER) has it. A
 // recording the app did not start is an error the caller tells apart (the take is over); a track that is gone is a stale error, the

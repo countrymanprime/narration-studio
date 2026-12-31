@@ -15,7 +15,7 @@ import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
 import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { useBoothLeaveGuard } from '../leave/useBoothLeaveGuard';
-import { forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
+import { AFTER_STOP_READ_MS, forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
 import { PRESS_LIMITS_MS } from './pressLimits';
 import { createHeldToast } from '../useHeldToast';
 
@@ -161,6 +161,32 @@ async function open(init: Partial<World> = {}, chapterId = 'c1') {
   return { world, hook, notify, onStarted, recordStop, recordStart, dawTake, quiet, reads, overlay, wrapper, api, renders, sendTransport, sendCaps };
 }
 
+describe('a take the DAW starts right after the app stopped one (#5029)', () => {
+  it('is followed though the DAW pushed nothing about it: it is read once more, a beat after the stop', async () => {
+    const t = await open();
+    t.recordStart.mockImplementation(async () => {
+      t.world.recording = true;
+      return { ok: true, changed: true, undoSteps: 0, message: 'started' };
+    });
+    t.recordStop.mockImplementation(async () => {
+      t.world.recording = false;
+      return { ok: true, changed: true, undoSteps: 0, message: 'stopped' };
+    });
+    await act(async () => void (await t.hook.result.current.toggle()));
+    await settle();
+    skipStartGuard();
+    await act(async () => void (await t.hook.result.current.toggle()));
+    await settle();
+    expect(t.hook.result.current.recording).toBe(false);
+    // Record in the DAW inside the same heartbeat: no edge for any push to carry.
+    t.world.recording = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(AFTER_STOP_READ_MS + 100)));
+    await settle();
+    expect(t.hook.result.current.recording).toBe(true);
+    expect(t.hook.result.current.startedByApp).toBe(false);
+  });
+});
+
 describe('a take started in the DAW (#3666)', () => {
   it("is the Booth's running take when the right project is open and the chapter's lane is the one armed, and the DAW is not touched", async () => {
     const { hook, dawTake, recordStop, recordStart, onStarted } = await open();
@@ -246,18 +272,26 @@ describe('a take started in the DAW (#3666)', () => {
     world.lane = 'live';
   });
 
-  it('Stop on it asks the DAW nothing and says it stops there; the end of the chapter ends nothing in the DAW and says nothing', async () => {
+  it('Stop stops it; the end of the chapter ends nothing in the DAW and says nothing (#5052)', async () => {
     const { hook, dawTake, recordStop, notify } = await open();
     await dawTake(true);
-
-    let stopped = true;
-    await act(async () => void (stopped = await hook.result.current.toggle()));
-    expect(stopped).toBe(false);
-    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/started this take.*stop it in REAPER/i), HELD_TOPIC);
-    notify.mockClear();
+    skipStartGuard();
 
     await act(async () => void (await hook.result.current.toggle(undefined, { automatic: true })));
+    expect(recordStop).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
+    expect(hook.result.current.recording).toBe(true);
+
+    await act(async () => void (await hook.result.current.toggle()));
+    expect(recordStop).toHaveBeenCalledExactlyOnceWith(true);
+    await dawTake(false);
+    expect(hook.result.current.recording).toBe(false);
+  });
+
+  it('a press in the first moment of it stops nothing: it may have been aimed at Record (#5052)', async () => {
+    const { hook, dawTake, recordStop } = await open();
+    await dawTake(true);
+    await act(async () => void (await hook.result.current.toggle()));
     expect(recordStop).not.toHaveBeenCalled();
     expect(hook.result.current.recording).toBe(true);
   });
@@ -364,7 +398,7 @@ describe('a take found again after the Booth was left (QA B1)', () => {
     expect(second.hook.result.current.recording).toBe(true);
     expect(second.hook.result.current.startedByApp).toBe(false);
     await act(async () => void (await second.hook.result.current.toggle()));
-    expect(second.recordStop).not.toHaveBeenCalled();
+    expect(second.recordStop).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it.each<[string, Partial<World>]>([
@@ -740,7 +774,7 @@ describe('a take is followed only on a read made after it was seen (QA B6, B7, B
     expect(view.onStarted).toHaveBeenCalledTimes(2);
   });
 
-  it('the hook and the leave guard together: a take REAPER started whose end is not confirmed is never asked about as one the app stops (intent B2)', async () => {
+  it('the hook and the leave guard together: a take REAPER started whose end is not confirmed is asked about as one that may still record (#5052)', async () => {
     const view = await open();
     await view.dawTake(true);
     expect(view.hook.result.current.recording).toBe(true);
@@ -768,7 +802,7 @@ describe('a take is followed only on a read made after it was seen (QA B6, B7, B
     expect(view.hook.result.current.recording).toBe(false);
     const verdict = guard.checkLeave('/script');
     expect(verdict).not.toBe('allow');
-    expect(verdict).toMatchObject({ ask: { title: 'Leave the Booth?', confirmLabel: 'Leave', cancelLabel: 'Stay' } });
+    expect(verdict).toMatchObject({ ask: { title: 'Leave for Script?', confirmLabel: 'Stop and leave', cancelLabel: 'Stay' } });
   });
 
   it('leaving the Booth takes its take messages and a refused Record with it (walkthrough 13)', async () => {
@@ -911,7 +945,7 @@ describe("the app's claim on its own take is dropped only on a positive answer; 
     await takenBack(back);
   });
 
-  it("a lane that says recording elsewhere for the claim's own chapter ends the claim: that take is REAPER's and gets no stop", async () => {
+  it("a lane that says recording elsewhere for the claim's own chapter ends the claim: that take is REAPER's and is stopped as REAPER's", async () => {
     const view = await reopened({ status: 'recording_elsewhere' });
     await tick();
     expect(view.hook.result.current.recording).toBe(false);
@@ -920,7 +954,7 @@ describe("the app's claim on its own take is dropped only on a positive answer; 
     await tick();
     expect(view.hook.result.current.startedByApp).toBe(false);
     await act(async () => void (await view.hook.result.current.toggle()));
-    expect(view.recordStop).not.toHaveBeenCalled();
+    expect(view.recordStop).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('a press waiting on its project check, overtaken by a REAPER take whose lane is not read yet, sends no start (R2)', async () => {
@@ -953,7 +987,7 @@ describe('the claim is ended outside any Booth, and what is only a stop of liste
       expect(later.hook.result.current.recording, chapter).toBe(true);
       expect(later.hook.result.current.startedByApp, `a take REAPER started is read as the app's (${chapter})`).toBe(false);
       await act(async () => void (await later.hook.result.current.toggle()));
-      expect(later.recordStop).not.toHaveBeenCalled();
+      expect(later.recordStop, chapter).toHaveBeenCalledExactlyOnceWith(true);
       later.hook.unmount();
     }
   });

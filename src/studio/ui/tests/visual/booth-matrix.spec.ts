@@ -426,18 +426,18 @@ test.describe('with a take running', () => {
   });
 
   // #3666: with this chapter's track the one armed (the mock's default) a take started in the DAW is the Booth's to follow; with another track armed it is not.
-  test('a take the narrator started in the DAW itself with the chapter armed is followed: Stop is shown, and the DAW is never asked to stop it', async ({
-    page,
-  }) => {
+  test('a take the narrator started in the DAW itself with the chapter armed is followed, and Stop stops it (#5052)', async ({ page }) => {
     const errors = watch(page);
     await openBooth(page, '?mockCallLog=1');
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw());
     await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+    // Past the guard that ignores a press aimed at Record as the take appears.
+    await page.waitForTimeout(1500);
     await stop(page).click();
-    await expect(page.locator('[data-toast-stack]').getByText('REAPER started this take, so stop it in REAPER.')).toBeVisible();
-    expect(await page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStop').length)).toBe(0);
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
+    await expect.poll(() => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStopDawTake').length)).toBe(1);
+    // That press alone ends the take: nothing is stopped in the DAW by hand.
     await expect(record(page)).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByText('Take saved').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 

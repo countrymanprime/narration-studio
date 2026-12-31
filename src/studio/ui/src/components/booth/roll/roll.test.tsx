@@ -9,7 +9,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
 import { createTakeHold } from './takeHold';
-import { LOOKUP_MS, START_BUSY, useRoll, type RollSession, type RollActions } from './useRoll';
+import { LOOKUP_FORGET_MS, LOOKUP_MS, START_BUSY, useRoll, type RollSession, type RollActions } from './useRoll';
 
 // The mock's setups: a roll REAPER keeps as a take, Audacity without backups (destructive), Audacity with backups (not).
 const withRoll = (base: DawCapabilities, punch: DawCapabilities['capabilities'][string]): DawCapabilities => ({
@@ -203,8 +203,8 @@ describe('useRoll', () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
     await act(() => hook.result.current.startTake());
     expect(actions.chooseVoice).toHaveBeenCalledExactlyOnceWith('T');
-    expect(actions.notify).toHaveBeenCalledWith('Recording over ¶ 1 on Narrator.', PRESS_NOTE_TOPIC);
-    expect(actions.notify.mock.invocationCallOrder[0]).toBeLessThan(actions.beginTake.mock.invocationCallOrder[0]);
+    // Where it records is the line beside Record's to say, before the press: the press says nothing (#5061).
+    expect(actions.notify).not.toHaveBeenCalled();
     expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith(10);
   });
 
@@ -336,16 +336,6 @@ describe('useRoll', () => {
     await act(() => hook.result.current.startTake());
     expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
     expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith('end');
-  });
-
-  it.each([
-    ['A'.repeat(10_000), `Recording over ¶ 1 on ${'A'.repeat(39)}…. `],
-    ['  ', 'Recording over ¶ 1.'],
-  ])('a huge or blank track name is cut or left out of the Recording over message (#3323)', async (trackName, said) => {
-    const punchTarget = async (): Promise<BoothPunch> => ({ outcome: 'found', trackGuid: 'T', trackName, start: 10, end: 15 });
-    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget });
-    await act(() => hook.result.current.startTake());
-    expect(actions.notify.mock.calls.at(-1)![0]).toBe(said.trim());
   });
 
   describe('a lookup that is slow, never comes or comes late (the host is the other side)', () => {
@@ -613,11 +603,11 @@ describe('a start waits for the host: shown, joined, and dropped when the Booth 
     expect(actions.beginTake).toHaveBeenCalledTimes(1);
   });
 
-  it('a call that never settles is joined until the lookup limit, then a retry asks the host again', async () => {
+  it('a call that never settles is joined until it is forgotten, then a retry asks the host again', async () => {
     vi.useFakeTimers();
     try {
       const punchTarget = vi.fn(() => new Promise<BoothPunch>(() => {}));
-      const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget });
+      const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget, cold: true });
       act(() => void hook.result.current.startTake());
       await act(async () => {
         await vi.advanceTimersByTimeAsync(LOOKUP_MS - 100);
@@ -627,8 +617,11 @@ describe('a start waits for the host: shown, joined, and dropped when the Booth 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(200);
       });
-      // The first press ended with its sentence at the limit: the next one is a new press and asks the host again.
+      // The first press ended with its sentence at the limit (#5061: one second); a call still out is not asked twice.
       expect(actions.notify).toHaveBeenCalledWith('Recording a new take of ¶ 1, after the last audio.', PRESS_NOTE_TOPIC);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LOOKUP_FORGET_MS);
+      });
       act(() => void hook.result.current.startTake());
       expect(punchTarget).toHaveBeenCalledTimes(2);
     } finally {
@@ -654,7 +647,7 @@ describe('a start waits for the host: shown, joined, and dropped when the Booth 
     });
     expect(punchTarget).toHaveBeenCalledTimes(1);
     expect(actions.chooseVoice).toHaveBeenCalledTimes(1);
-    expect(actions.notify).toHaveBeenCalledTimes(1);
+    expect(actions.notify).not.toHaveBeenCalled();
     take.resolve(found(1));
     await act(() => first);
   });
@@ -1196,7 +1189,7 @@ describe('R on a take the DAW started (#3666)', () => {
     expect(actions.roll).not.toHaveBeenCalled();
     expect(actions.logPunch).not.toHaveBeenCalled();
     expect(dialog()).toBeUndefined();
-    expect(actions.notify).toHaveBeenCalledWith('REAPER started this take, so roll again in REAPER.', 'daw-held');
+    expect(actions.notify).toHaveBeenCalledWith('Stop this take first, then roll again.', 'daw-held');
   });
 });
 

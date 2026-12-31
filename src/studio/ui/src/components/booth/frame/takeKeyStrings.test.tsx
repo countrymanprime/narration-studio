@@ -52,7 +52,6 @@ describe.each(KEYMAPS)('under the $name keymap', ({ keymap, named, unnamed, spok
   it("the question's spoken line names the bound keys, and a rebound key only generically", () => {
     const spoken = stopRecordingSpec(
       'REAPER',
-      true,
       false,
       'Script',
       false,

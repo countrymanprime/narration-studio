@@ -103,6 +103,8 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/studio/useChapters.ts#2':
     "The chapter list read again because the caller asked (a dialog's Check again): the failure is recorded in the store's `errors` for the page that shows it.",
   'src/components/production/ProductionPage.tsx#1':
+    "The quiet re-read of a list kept from before (#5046): the failure is recorded in the store's `errors`, counted, and reported once the tries are spent.",
+  'src/components/production/ProductionPage.tsx#2':
     "Retry reads the shared chapter list again beside the overview: the failure is recorded in the store's `errors` and is the page's error card (with this Retry), so the rejection of the read has nobody left to tell.",
   'src/hooks/useDawGoesToChapter.ts#1':
     "The DAW's move to the chapter the page opened (Booth.follow_chapter_in_daw, Editing and Pickups): a failed call leaves the DAW where it was, which is where the narrator put it, and the page's own DAW notices say whether the DAW answers. A refusal (a chapter with no linked track) is the same: nothing moved, nothing lost.",

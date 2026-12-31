@@ -135,12 +135,13 @@ export type FooterSurface = 'booth' | 'proof';
 /** Why the Booth's voice keys do nothing in a cold read: the hints' tooltip, and the start of the sentence the keys answer with. */
 export const COLD_READ_NO_VOICE_REASON = 'A cold read needs no voice';
 
-/** Why Space and R do nothing to a take the DAW started: the hints' tooltip. */
-const TAKE_IN_DAW_REASON = (dawName: string) => `This take was started in ${dawName}, so it stops and rolls there`;
-const TAKE_IN_DAW = { when: 'takeInDaw', reason: TAKE_IN_DAW_REASON } as const;
+/** Why R does nothing to a take the DAW started: the hint's tooltip and the sentence its key answers with (#5053 will bring it into the app). */
+export const STOP_FIRST_TO_ROLL = 'Stop this take first, then roll again.';
+const ROLL_IN_DAW = { when: 'takeInDaw', reason: STOP_FIRST_TO_ROLL } as const;
 const COLD_READ = { when: 'coldRead', reason: COLD_READ_NO_VOICE_REASON } as const;
-/** Why the voice keys do nothing to a take the DAW started: the tooltip of their struck hints. */
-const VOICE_IN_DAW = { when: 'takeInDaw', reason: (dawName: string) => `This take was started in ${dawName}, so the voice is changed there` } as const;
+/** Why the voice keys do nothing to a take the DAW started: the tooltip of their struck hints, the voice control and the keys' answer. */
+export const STOP_FIRST_FOR_VOICE = 'Stop this take first, then change the voice.';
+const VOICE_IN_DAW = { when: 'takeInDaw', reason: STOP_FIRST_FOR_VOICE } as const;
 
 /** Why Num 0 chooses no Narrator (#3581): the struck hint's tooltip and the "Who is in" dialog say it. */
 export const NARRATOR_OFF_REASON = 'The Narrator track is turned off as not a voice';
@@ -148,12 +149,12 @@ const NARRATOR_OFF = { when: 'narratorOff', reason: NARRATOR_OFF_REASON } as con
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
-    { id: 'reading.toggle', label: 'Record / stop', coldLabel: 'Cold read / stop', every: true, off: [TAKE_IN_DAW] },
-    { id: 'booth.roll', label: 'Roll again', when: 'take', off: [TAKE_IN_DAW] },
+    { id: 'reading.toggle', label: 'Record / stop', coldLabel: 'Cold read / stop', every: true },
+    { id: 'booth.roll', label: 'Roll again', when: 'take', off: [ROLL_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
     // Where R Roll again stands during a take, so the strip is as long either way (#5048, #5030).
-    { id: 'booth.top', label: 'Back to top', when: 'noTake' },
+    { id: 'booth.top', with: ['booth.end'], label: 'Top / recording end', when: 'noTake' },
     { id: 'bookmark.here', label: 'Bookmark' },
     { id: 'bookmark.prev', with: ['bookmark.next'], label: 'Bookmarks' },
     { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession' },

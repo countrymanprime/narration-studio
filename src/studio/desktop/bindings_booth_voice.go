@@ -439,6 +439,13 @@ func (h *Host) readAloudRecordingFor(chapterID string) bool {
 // boothVoiceSetIn chooses the voice guid names for chapterID: while this app records the chapter it switches the take live with
 // recorder, otherwise the next record start arms it. guid must be a direct child of the chapter's one linked folder.
 func (h *Host) boothVoiceSetIn(ctx context.Context, svc hostServices, recorder dawport.Recorder, chapterID, guid string) (BoothVoice, error) {
+	return h.boothVoiceChoose(ctx, svc, recorder, chapterID, guid, h.readAloudRecordingFor(chapterID))
+}
+
+// boothVoiceChoose is boothVoiceSetIn for a choice made while a take of the chapter ran (duringTake), or before one. A choice made before
+// a take that began before the DAW answered for it never moves that take: the Booth gave the choice up and started the take on the voice
+// the project had (#5055).
+func (h *Host) boothVoiceChoose(ctx context.Context, svc hostServices, recorder dawport.Recorder, chapterID, guid string, duringTake bool) (BoothVoice, error) {
 	link, refused, err := readAloudTrackGUID(svc, chapterID)
 	if err != nil {
 		return BoothVoice{}, err
@@ -449,7 +456,7 @@ func (h *Host) boothVoiceSetIn(ctx context.Context, svc hostServices, recorder d
 	// One read of REAPER's list serves the voices and the vanished-link check, so they see one snapshot and one wait. A choice made during
 	// a take moves the take (switch_voice), so it waits for REAPER's own list; an idle choice only arms, and may use the list being re-read.
 	liveRead := liveSelectedTracksForLane
-	if h.readAloudRecordingFor(chapterID) {
+	if duringTake {
 		liveRead = liveSelectedTracks
 	}
 	project, err := liveRead(svc)
@@ -501,6 +508,9 @@ func (h *Host) boothVoiceSetIn(ctx context.Context, svc hostServices, recorder d
 			chosen.Message = fmt.Sprintf("%s is not answering, so its armed track did not change. The Booth records on the voice you chose.", name)
 		}
 		return chosen, nil
+	}
+	if !duringTake {
+		return boothVoiceRefused("starting", "A take started before the voice was set, so it goes on with the voice it had."), nil
 	}
 	switcher, ok := recorder.(dawport.VoiceSwitcher)
 	if recorder == nil || !ok {

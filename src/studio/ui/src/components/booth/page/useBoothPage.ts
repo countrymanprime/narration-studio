@@ -1,7 +1,9 @@
-import type { BoothPunch } from '../../../api/contracts/voiceTracks';
+import { isolatedIfRtl } from '../../../visibleText';
+import { shortName } from '../../../studio/drafts/draftSentence';
 import type { RecordFrom } from '../../../ports/daw';
+import type { RecordedThrough } from '../../../api/contracts/manuscript';
+import { afterRecorded } from '../resume/resumeStart';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { takeKeyChords } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
@@ -10,7 +12,7 @@ import { claimFocusForPage } from '../releaseFocusToPage';
 import { pageTakesFocusFromLeavingPopups } from '../../primitives/focusReturn';
 import { useCommand } from '../../../input/useCommand';
 import type { OverlayService } from '../../../overlay/overlayService';
-import type { DawClient, DawRecordStart } from '../../../ports/daw';
+import { stopForNarrator, type DawClient, type DawRecordStart } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
 import { useContextProvider } from '../../../registries/context';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
@@ -44,7 +46,6 @@ import {
   holdLeftTake,
   clearAppTakeRunWritten,
   markAppTakeRunWritten,
-  notWhileRecording,
   START_GUARD_MS,
   TAKE_TOPIC,
   useRecordControl,
@@ -57,8 +58,8 @@ import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
+import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { START_BUSY_MOVE, useRoll } from '../roll/useRoll';
-import { rollPlan } from '../roll/rollPlan';
 import { listeningSessionEpoch, type TeleprompterSession } from '../useTeleprompterSession';
 import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript, scriptWordAt, suspectedFrom, wordRangeOf } from './readingSource';
 import type { BoothStart } from './boothQuery';
@@ -98,13 +99,14 @@ import {
   DROPPED_BY_CHAPTER,
   DROPPED_BY_LEAVING,
   BACK_TO_TOP,
-  TOP_APPENDS,
-  TOP_ASKS,
-  TOP_KEEPS_AUDIO,
-  TOP_NEW_TAKE,
   TOP_ALREADY,
+  END_ALREADY,
+  END_COMPLETE,
+  END_NOTHING,
+  END_UNKNOWN,
+  GO_TO_END,
+  voiceUnsetSentence,
   NOTHING_TO_READ,
-  TOP_ONLY,
 } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
@@ -131,6 +133,12 @@ const stopReading = (destination: string | undefined) => ({
 });
 /** How long a menu has to appear after it is asked for before its hold is let go. */
 const MENU_GRACE_MS = 1000;
+
+/** The voice a press asked for and the one the project has, read while the choice is out; `nameOf` names the track a take started on. */
+export type VoiceChoiceNames = { asked?: string; askedGuid?: string; kept?: string; nameOf: (trackGuid: string) => string | undefined };
+
+/** Its own topic: what a press says of the place must not take its place. */
+const VOICE_UNSET_TOPIC = 'booth-voice-unset';
 
 /** A punch in the take: the paragraph rolled from and the seconds into the take. */
 type Punch = { paragraph: number; seconds: number };
@@ -200,6 +208,13 @@ export type BoothPageOptions = {
   dropOwedTake?: () => 'none' | 'ignored' | 'dropped';
   /** The voice choice not yet answered (`BoothVoices.whenChosen`), or null: a take waits for it. */
   voiceChoiceOut?: () => Promise<boolean> | null;
+  /** While a choice is out: the voice asked for, and the one the project still has. */
+  voiceChoiceNames?: () => VoiceChoiceNames;
+  /** A press stopped waiting for that choice, and the track its take then started on (`BoothVoices.giveUp`, `tookOn`). */
+  voiceGivenUp?: () => void;
+  takeOnVoice?: (trackGuid: string | undefined) => void;
+  /** The chapter's recorded words (`recordedThrough`), which say where its recording ends. */
+  recordedThrough?: RecordedThrough;
   /** Ends a press that waits on that choice, which the take key called off. */
   dropVoiceWait?: () => void;
   /** True while a voice key is to start a take once the host answers: a take is starting, so the mode is settled. */
@@ -273,6 +288,9 @@ export function useBoothPage(options: BoothPageOptions) {
     onRecordBlocked: options.onRecordBlocked,
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
+    voiceChoiceNames: options.voiceChoiceNames,
+    voiceGivenUp: options.voiceGivenUp,
+    takeOnVoice: options.takeOnVoice,
     textRead: options.textRead,
     dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
@@ -286,6 +304,9 @@ export function useBoothPage(options: BoothPageOptions) {
     onRecordBlocked: options.onRecordBlocked,
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
+    voiceChoiceNames: options.voiceChoiceNames,
+    voiceGivenUp: options.voiceGivenUp,
+    takeOnVoice: options.takeOnVoice,
     textRead: options.textRead,
     dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
@@ -311,8 +332,9 @@ export function useBoothPage(options: BoothPageOptions) {
   const notify = useCallback((sentence: string, topic?: string) => overlay.toast(sentence, topic ? { topic } : undefined), [overlay]);
   // What ends a press without a take (a refusal, a lookup that failed or ran out) is one message that stays until dismissed or its 20 s are up (`PRESS_TOPIC`: a newer one replaces it),
   // and the press's notes ("Starting from ¶ 3") go with it (`PRESS_NOTE_TOPIC`).
-  // True for the one press of Record from the end: the chosen start is not read.
-  const ignoreStart = useRef(false);
+  // True once the narrator went to where the recording ends (End): the next take goes after the last audio, wherever the DAW's cursor stands. A
+  // start chosen since, or a take, lets it go.
+  const fromEnd = useRef(false);
   const pressRefusal = useCallback(
     (sentence: string) => {
       overlay.dismissTopic(PRESS_NOTE_TOPIC);
@@ -376,6 +398,13 @@ export function useBoothPage(options: BoothPageOptions) {
   // The word the start was chosen on (the cursor at the move), read by the lookup so a click and a Record pressed in the same task agree.
   const chosenAt = useRef<UnitPosition | null>(null);
   const [movedTo, setMovedToState] = useState<Phrase>(null);
+  // Counts what can make an answer about where a chosen word was recorded out of date (`placeKey`): the narrator was away (the DAW's items may
+  // have moved), a take started or ended, or one was taken back.
+  const [placeStamp, bumpPlaceStamp] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener('focus', bumpPlaceStamp);
+    return () => window.removeEventListener('focus', bumpPlaceStamp);
+  }, []);
   const setMovedTo = useCallback((value: Phrase) => {
     movedRef.current = value;
     if (value === null) chosenAt.current = null;
@@ -425,6 +454,8 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   // What to say if the take now starting goes after the last audio instead of at its chosen place; the next take that starts uses it up (#5060).
   const appendedNote = useRef<(() => void) | null>(null);
+  // What to say once the take now starting tells which track it is on, when the voice asked for could not be set in time (#5055).
+  const voiceNote = useRef<((trackGuid: string | undefined) => void) | null>(null);
   // Where the take began in the DAW, when it says: the roll counts from there. A plain take starts where the last one stopped, which
   // is not the end of the recording when later audio follows it.
   const takeAt = useRef(0);
@@ -435,12 +466,25 @@ export function useBoothPage(options: BoothPageOptions) {
       const say = appendedNote.current;
       appendedNote.current = null;
       if (result.appended && mounted.current) say?.();
+      const voice = voiceNote.current;
+      voiceNote.current = null;
+      if (mounted.current) voice?.(result.trackGuid);
       // A take is running: what an earlier press said about not starting one (and its Retry, which would stop this take) is no longer true.
       overlay.dismissTopic(PRESS_TOPIC);
     },
     [overlay],
   );
-  const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: keepTake, onStarted: startedAt });
+  // Whether the take that runs (or just ran) is one only the DAW had a hand in.
+  const takeByDaw = useRef(false);
+  // The narrator's own Stop ends the take here, whoever started it: what follows says saved, not that it ended in the DAW (#5052).
+  const stoppedHere = useCallback(
+    (result: DawResult) => {
+      takeByDaw.current = false;
+      return keepTake(result);
+    },
+    [keepTake],
+  );
+  const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: stoppedHere, onStarted: startedAt });
   useLayoutEffect(() => {
     if (!control.recording && (beginning || control.starting || control.calledOffElsewhere)) setStartOut(true);
     else if (!session.active) setStartOut(false);
@@ -477,7 +521,9 @@ export function useBoothPage(options: BoothPageOptions) {
   // The phrase a failed lookup let go: choosing it again (a click on it, though the reading is already there) is the retry the message offers.
   const letGoPhrase = useRef<number | null>(null);
   useEffect(() => {
+    bumpPlaceStamp();
     if (!recording) return;
+    fromEnd.current = false;
     startAtPress.current = movedRef.current;
     wordAtPress.current = chosenAt.current;
     setMovedTo(null);
@@ -487,9 +533,10 @@ export function useBoothPage(options: BoothPageOptions) {
   const { seconds } = takeClock;
   const [paused, setPaused] = useState(false);
   // The takes this visit recorded, each with the journal entry that can take it back: a take undone by any route leaves This session's figure.
-  const [takes, setTakes] = useState<{ seconds: number; entry: number | null }[]>([]);
+  const [takes, setTakes] = useState<{ seconds: number; entry: number | null; stop?: KeptResume }[]>([]);
   const [, journalChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => options.journal?.subscribe?.(journalChanged), [options.journal]);
+  useEffect(() => options.journal?.subscribe?.(bumpPlaceStamp), [options.journal]);
   // The note about the last take ("Stopped. Recorded 00:02.") goes once that take is undone, by any route (screen-reader walkthrough of #4253: it stayed after the take went).
   const lastTake = takes.at(-1);
   const lastTakeUndone = lastTake !== undefined && lastTake.entry !== null && options.journal?.has?.(lastTake.entry) === false;
@@ -514,8 +561,6 @@ export function useBoothPage(options: BoothPageOptions) {
     arrival.current = [];
     for (const say of raise) say();
   }, []);
-  // Whether the take that runs (or just ran) was started in the DAW.
-  const takeByDaw = useRef(false);
   const tellStopped = useCallback(
     async (
       quiet: boolean,
@@ -686,23 +731,27 @@ export function useBoothPage(options: BoothPageOptions) {
   model.current = session.model;
   // How many takes this visit has seen begin: a lookup answered before the last of them says where the audio used to end.
   const adoptedTakes = useRef(0);
-  const [located, setLocated] = useState<{ id: string; takes: number; result: TeleprompterLocateResult } | null>(null);
+  const [located, setLocated] = useState<{ id: string; takes: number; takenBack: number; result: TeleprompterLocateResult } | null>(null);
+  const standing = takes.filter((take) => take.entry === null || options.journal?.has?.(take.entry) !== false);
+  const takenBack = takes.length - standing.length;
   useEffect(() => {
     if (recording || credits) return;
     let live = true;
     const takes = adoptedTakes.current;
     void teleprompter
       .teleprompterLocate(recordId, { model: model.current })
-      .then((result) => live && setLocated({ id: recordId, takes, result }))
+      .then((result) => live && setLocated({ id: recordId, takes, takenBack, result }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [teleprompter, recordId, recording, credits]);
-  const result = located?.id === recordId ? located.result : null;
+  }, [teleprompter, recordId, recording, credits, takenBack]);
+  // A take taken back leaves nothing behind it: neither where it stopped nor an end of the audio looked up while it was there (#5041).
+  const keptStanding = lastTakeUndone ? (standing.at(-1)?.stop ?? null) : kept;
+  const result = located?.id === recordId && located.takenBack === takenBack ? located.result : null;
   const recordedEnd = result && 'recordedEnd' in result ? (result.recordedEnd?.projectTime ?? 0) : 0;
-  const resume = resumeOfferFor({ spans, recording, kept, result, opened });
-  // Where Record from the end takes the text: where the DAW's audio ends, as the lookup answered since the last take; with no such answer, where the
+  const resume = resumeOfferFor({ spans, recording, kept: keptStanding, result, opened });
+  // Where End takes the text (#5041), with the chapter's recorded words: where the DAW's audio ends, as the lookup answered since the last take; with no such answer, where the
   // chapter opened, if its recording ends there and no take was made since. The reading place is not the end, so it never moves the text.
   const takesBegun = adoptedTakes.current;
   const fromAudio = resumeOfferFor({ spans, recording, result: located?.takes === takesBegun ? result : null });
@@ -778,6 +827,28 @@ export function useBoothPage(options: BoothPageOptions) {
     return undone.ok;
   }, [daw, markTakeStopped, overlay, recorderLabel, appStop]);
 
+  /**
+   * Waits for the voice pressed and not yet answered, `VOICE_WAIT_MS` at most; the press goes on either way (#5055). A choice refused or not in
+   * time is given up, and what is said of it waits for the take's own answer: the host may have kept the choice after all, and the take is then
+   * on the voice asked for, so nothing is said.
+   */
+  const waitForVoice = async (choice: Promise<boolean>): Promise<void> => {
+    // Read before the answer puts the control back.
+    const names = extras.current.voiceChoiceNames?.();
+    const chosen = await limited('voiceChoice', choice);
+    if (!chosen.timedOut && chosen.value) return void (voiceNote.current = null);
+    extras.current.voiceGivenUp?.();
+    voiceNote.current = (trackGuid) => {
+      extras.current.takeOnVoice?.(trackGuid);
+      if (trackGuid && names?.askedGuid && trackGuid.toLowerCase() === names.askedGuid.toLowerCase()) return;
+      const name = (text: string | undefined) => (text ? isolatedIfRtl(shortName(text, 18)) : undefined);
+      const kept = (trackGuid ? names?.nameOf(trackGuid) : undefined) ?? names?.kept;
+      // In front too, unless a note about where the take goes already is: one answer takes another's place, and both are to be read.
+      const answer = !overlay.getSnapshot().toasts.some((toast) => toast.topic === PRESS_NOTE_TOPIC);
+      overlay.toast(voiceUnsetSentence(name(names?.asked), name(kept)), { tone: 'error', topic: VOICE_UNSET_TOPIC, answer });
+    };
+  };
+
   /** One press of Record: listening and the DAW together (or listening first for the app's own recorder). True when the take is running. */
   const beginOnce = async (punch: RecordFrom | undefined, current: () => boolean): Promise<boolean> => {
     // The echo of a Stop (the second click of a double click on it) is refused before anything else runs: the waits below (the model check, the listening
@@ -791,17 +862,8 @@ export function useBoothPage(options: BoothPageOptions) {
     // A voice just pressed is shown before the DAW has answered for it (#3657): the take waits for that answer.
     const choice = extras.current.voiceChoiceOut?.();
     if (choice) {
-      const chosen = await limited('voiceChoice', choice);
+      await waitForVoice(choice);
       if (!current()) return false;
-      if (chosen.timedOut) {
-        pressRefusal('The voice could not be set in time, so no take was started.');
-        return false;
-      }
-      // A refused choice has said why; the take the narrator asked for is not started on the voice they were leaving, so no note says it is.
-      if (!chosen.value) {
-        overlay.dismissTopic(PRESS_NOTE_TOPIC);
-        return false;
-      }
     }
     // The live speech model is checked before anything records: a missing one opens its install question here, and no take begins
     // behind it (the DAW would otherwise record while the narrator is still being asked, and while it downloads).
@@ -1080,6 +1142,8 @@ export function useBoothPage(options: BoothPageOptions) {
     takeSeq.current += 1;
     // The roll's timeout advice (press R again) is stale once the take is over.
     if (!recording) overlay.dismissTopic(ROLL_TIMEOUT_TOPIC);
+    // What was said of the voice a take started on goes with that take (#5055).
+    if (!recording) overlay.dismissTopic(VOICE_UNSET_TOPIC);
     // A new take is under way: the sentence about a past roll has been read.
     else overlay.dismissTopic(ROLL_LANDED_TOPIC);
   }, [recording, overlay]);
@@ -1095,7 +1159,12 @@ export function useBoothPage(options: BoothPageOptions) {
       phraseCount: units.length,
       phrase: at.cur,
       punchAt: movedTo,
-      chosen: () => (ignoreStart.current ? null : movedRef.current),
+      chosen: () => movedRef.current,
+      cold: coldMode,
+      placeKey: (phrase) => {
+        const word = chosenAt.current?.cur === phrase ? chosenAt.current : latest.current.at;
+        return { word: `${recordId}:${phrase}:${word.cur === phrase ? word.wcur : 0}`, stamp: placeStamp };
+      },
       paragraphOf: (phrase) => bodyParagraphIndex(paragraphs, units[phrase]?.paragraphIndex ?? 0),
       hasAudio: () => recordedRef.current || tookThisRun(projectFolder, recordId),
       punchTarget: (phrase) => {
@@ -1187,7 +1256,10 @@ export function useBoothPage(options: BoothPageOptions) {
         calledOff.current = false;
         setBeginning(true);
         try {
-          kept(await beginOnce(punch ?? (ignoreStart.current ? 'end' : undefined), () => token === pressToken.current));
+          const started = await beginOnce(punch ?? (fromEnd.current ? 'end' : undefined), () => token === pressToken.current);
+          // A press that started no take leaves nothing to say of its voice to a later one.
+          if (!started) voiceNote.current = null;
+          kept(started);
         } finally {
           kept(false);
           // A press called off before the DAW had it gave its place up: a newer one may hold it now.
@@ -1211,11 +1283,7 @@ export function useBoothPage(options: BoothPageOptions) {
         if (!out) return null;
         const token = pressToken.current;
         overlay.dismissTopic(PRESS_TOPIC);
-        return limited('voiceChoice', out).then((chosen) => {
-          if (token !== pressToken.current) return false;
-          if (chosen.timedOut) pressRefusal('The voice could not be set in time, so no take was started.');
-          return !chosen.timedOut && chosen.value;
-        });
+        return waitForVoice(out).then(() => token === pressToken.current);
       },
       chooseVoice: async (trackGuid) => {
         const token = pressToken.current;
@@ -1251,7 +1319,8 @@ export function useBoothPage(options: BoothPageOptions) {
         moveTo({ cur: phrase, wcur: keep });
       },
       logPunch: (punch) => setPunches((list) => [...list, punch]),
-      notify,
+      // What is said of the take that is starting stands in front of what the last take left, its "Take saved" and Undo included.
+      notify: (sentence, topic) => void overlay.toast(sentence, topic ? { topic, answer: topic === PRESS_NOTE_TOPIC } : undefined),
       refuse: pressRefusal,
       dropRefusal: () => overlay.dismissTopic(PRESS_TOPIC),
     },
@@ -1270,15 +1339,10 @@ export function useBoothPage(options: BoothPageOptions) {
     notify(START_BUSY_MOVE);
     return true;
   }, [pressUnderway, notify]);
-  // The "Back to top" notice still being worked out: any later move makes it untrue.
-  const topAsk = useRef(0);
-  // Where "Go back" returns to; a move of the narrator's own forgets it.
-  const topReturn = useRef<{ at: UnitPosition; movedTo: Phrase; chosenAt: UnitPosition | null } | null>(null);
   const moveReading = useCallback(
     (next: UnitPosition, choose = true, force = false, remember = true) => {
       if (moveBlocked()) return;
-      topAsk.current += 1;
-      topReturn.current = null;
+      fromEnd.current = false;
       overlay.dismissTopic(TOP_TOPIC);
       // One rule for where a take starts (#3858): before a take, a move that changes the reading's phrase IS the narrator's choice of start (a click,
       // an arrow, Next phrase, a find or bookmark jump, a pickup line), so Record starts where the text shows, also on the phrase where the
@@ -1301,82 +1365,72 @@ export function useBoothPage(options: BoothPageOptions) {
     [moveBlocked, moveTo, setMovedTo, rememberStart, overlay],
   );
   // Back to the top (#5039): the chapter's first word, chosen as a click on it chooses it, so Record starts there. It starts no take and touches no
-  // audio. A chapter with audio is told what Record does next, with the way back: a stray Home must not lose "continue from where the recording ends".
+  // audio; what Record will do there is the line beside Record.
   const backToTop = useCallback(() => {
     const now = latest.current;
-    if (now.recording) return notify(notWhileRecording(control.capabilities?.daw, !control.startedByApp), TOP_TOPIC);
+    if (now.recording) return notify(NOT_WHILE_RECORDING, TOP_TOPIC);
     if (now.units.length === 0) return notify(NOTHING_TO_READ, TOP_TOPIC);
     if (moveBlocked()) return;
-    // Pressed again at the top, the way back is still the one from before the first press. A reading the narrator took there has none.
     const atTop = now.at.cur === 0 && now.at.wcur === 0;
-    // At the top with nothing chosen is not that: Record would go on from the end of the audio, so this press changes it and has a way back.
-    const chosenTop = atTop && movedRef.current === 0;
-    const way = chosenTop ? topReturn.current : { at: now.at, movedTo: movedRef.current, chosenAt: chosenAt.current };
     moveReading(START, true, true);
-    topReturn.current = way;
-    if (!recordedRef.current && !tookThisRun(projectFolder, recordId)) return void (atTop && notify(TOP_ALREADY, TOP_TOPIC));
-    const say = (sentence: string) =>
-      overlay.toast(sentence, {
-        topic: TOP_TOPIC,
-        answer: true,
-        durationMs: TOAST_MAX_MS,
-        ...(way
-          ? {
-              action: {
-                label: 'Go back',
-                onAction: () => {
-                  if (latest.current.recording || !mounted.current || moveBlocked()) return;
-                  moveTo(way.at);
-                  setMovedTo(way.movedTo);
-                  chosenAt.current = way.chosenAt;
-                  topReturn.current = null;
-                  overlay.dismissTopic(TOP_TOPIC);
-                },
-              },
-            }
-          : {}),
-      });
-    const plan = rollPlan(control.capabilities);
-    if (plan.kind === 'refused') {
-      if (recordsInApp(control.capabilities?.daw)) return void say(TOP_NEW_TAKE);
-      // Only a DAW that cannot punch at all is told apart: one that is off, or not read yet, may well punch once it answers, so nothing is claimed.
-      const why = control.capabilities?.capabilities.punch?.reason;
-      return void say(why === 'unsupported' || why === 'not_yet' ? TOP_APPENDS : TOP_ONLY);
+    if (atTop && !recordedRef.current && !tookThisRun(projectFolder, recordId)) notify(TOP_ALREADY, TOP_TOPIC);
+  }, [notify, moveBlocked, moveReading, projectFolder, recordId]);
+  // Where the recording ends (#5041): why there is nowhere to go, or null.
+  const through = options.recordedThrough;
+  // A chapter recorded to the end has no end to go to, but End still lets a start chosen there go: the one key back (#5061).
+  const endOff = through?.complete
+    ? movedTo === null
+      ? END_COMPLETE
+      : null
+    : recordedRef.current || through || endRef.current || tookThisRun(projectFolder, recordId)
+      ? null
+      : END_NOTHING;
+  /** The furthest word known to be where the recording ends: the chapter's recorded words, and where the DAW's audio ends. */
+  const endOfRecording = (): UnitPosition | null => {
+    const { paragraphs: text, units: phrases } = latest.current;
+    // With no take since the chapter opened, the recorded words say it, as they chose where it opened; after one, whichever reaches furthest, where
+    // that take stopped included: it may have read on past the old end while the audio's end is still being looked up.
+    const recorded = through && !through.complete ? afterRecorded(text, through) : null;
+    // Every take of this visit taken back: where the chapter opened, whatever was followed since (the host still counts the words followed).
+    const before = takes.length > 0 && standing.length === 0 && opened?.why === 'recording' ? opened : null;
+    const places = before ? [before] : recorded && adoptedTakes.current === 0 ? [recorded] : [recorded, endRef.current, keptStanding];
+    return places.reduce<UnitPosition | null>((furthest, place) => {
+      const unit = place && unitAtPosition(text, phrases, { paragraphId: place.paragraphId, word: place.word });
+      return unit && (!furthest || unit.cur > furthest.cur || (unit.cur === furthest.cur && unit.wcur > furthest.wcur)) ? unit : furthest;
+    }, null);
+  };
+  // Go to where the recording ends (#5041, End): the text goes there with no start chosen, as when the chapter opens, so Record goes on from there.
+  const goToEnd = () => {
+    const now = latest.current;
+    if (now.recording) return notify(NOT_WHILE_RECORDING, TOP_TOPIC);
+    if (now.units.length === 0) return notify(NOTHING_TO_READ, TOP_TOPIC);
+    if (moveBlocked()) return;
+    if (through?.complete) {
+      // Back to where the chapter opened, with nothing chosen.
+      if (movedRef.current !== null) {
+        const unit = opened && unitAtPosition(now.paragraphs, now.units, { paragraphId: opened.paragraphId, word: opened.word });
+        moveReading(unit ?? START, false, true);
+      }
+      fromEnd.current = true;
+      return notify(END_COMPLETE, TOP_TOPIC);
     }
-    // What Record will do there is the host's to say (it refuses a voice folder with no usable check), so it is asked as the press will ask.
-    const paragraphId = positionOf(now.paragraphs, now.units, START)?.paragraphId;
-    if (!paragraphId) return;
-    const ask = topAsk.current;
-    void voiceTracks
-      .boothPunchTarget(recordId, paragraphId, 0, 0)
-      .catch((): BoothPunch => ({ outcome: 'refused' }))
-      .then((target) => {
-        if (ask !== topAsk.current || !mounted.current || latest.current.recording || pressUnderway()) return;
-        // Where the host cannot say where it was recorded, Record goes after the audio (#5045); with the DAW not read, nothing is claimed.
-        if (target.outcome === 'refused') return say(target.reason === 'no_daw' ? TOP_ONLY : TOP_APPENDS);
-        if (target.outcome === 'never_recorded') return say(TOP_APPENDS);
-        say(plan.kind === 'confirm' ? TOP_ASKS : TOP_KEEPS_AUDIO);
-      });
-  }, [
-    notify,
-    moveBlocked,
-    moveReading,
-    pressUnderway,
-    projectFolder,
-    recordId,
-    control.capabilities,
-    control.startedByApp,
-    overlay,
-    moveTo,
-    setMovedTo,
-    voiceTracks,
-  ]);
-  // The notice is about the next press at this chapter, so a take that starts or ends, another chapter and leaving the Booth take it away
-  // ("Not while recording" goes with its take).
+    if (endOff) return notify(endOff, TOP_TOPIC);
+    const end = endOfRecording();
+    const there = movedRef.current === null && end !== null && end.cur === now.at.cur && end.wcur === now.at.wcur;
+    moveReading(end ?? now.at, false, true);
+    // After the move, which lets it go: the next take goes after the last audio, never over what follows the DAW's cursor.
+    fromEnd.current = true;
+    if (there) notify(END_ALREADY, TOP_TOPIC);
+    else if (!end) notify(END_UNKNOWN, TOP_TOPIC);
+  };
+  const endOffNow = useRef(endOff);
+  endOffNow.current = endOff;
+  const endCommand = useRef(goToEnd);
+  endCommand.current = goToEnd;
+  // The notice is about this chapter, so a take that starts or ends, another chapter and leaving the Booth take it away ("Not while recording"
+  // goes with its take).
   useEffect(
     () => () => {
-      topAsk.current += 1;
-      topReturn.current = null;
       overlay.dismissTopic(TOP_TOPIC);
     },
     [overlay, recordId, recording],
@@ -1593,9 +1647,10 @@ export function useBoothPage(options: BoothPageOptions) {
     const seconds = now.elapsed();
     // The notes of the press that started the take are about the running take: they go with it, so none covers what the stop says (#4455).
     if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
+    const stop = now.position && { paragraphId: now.position.paragraphId, word: now.position.word };
     void tellStopped(false)
       .then(({ marked, take }) => {
-        setTakes((all) => [...all, { seconds, entry: take.entry ?? null }]);
+        setTakes((all) => [...all, { seconds, entry: take.entry ?? null, stop }]);
         // A take that marked or added pickups says so in that toast, with its Undo; else the take says so here. For a take the DAW started that toast says it ended, so the
         // record control's own sentence that it ended goes: one message, not two saying the same.
         if (marked > 0) {
@@ -1674,16 +1729,20 @@ export function useBoothPage(options: BoothPageOptions) {
   const latestDaw = useRef(control.capabilities?.daw);
   latestDaw.current = control.capabilities?.daw;
   const stopRecording = useCallback(
-    async (options?: { deferTell?: boolean }): Promise<DawResult> => {
+    async (options?: { deferTell?: boolean; dawTake?: boolean }): Promise<DawResult> => {
       const hold = options?.deferTell ? later : undefined;
       if (hold) {
         arrival.current = [];
         released.current = false;
       }
+      // Set before the stop is asked, as the DAW's word that it ended can come first; put back if the stop is refused.
+      const byDaw = takeByDaw.current;
+      takeByDaw.current = false;
       // A stop that throws (the bridge is down) is a stop that did not go through, not an unhandled error.
       const stopAsked = await limited(
         'recordStop',
-        appStop(() => daw.recordStop()).catch((): DawResult => ({
+        // `dawTake`: the narrator's own yes to stopping a take they started in the DAW (#5052).
+        appStop(() => stopForNarrator(daw, options?.dawTake)).catch((): DawResult => ({
           ok: false,
           changed: false,
           undoSteps: 0,
@@ -1693,6 +1752,7 @@ export function useBoothPage(options: BoothPageOptions) {
       const result: DawResult = stopAsked.timedOut
         ? { ok: false, changed: false, undoSteps: 0, message: noAnswerSentence(recorderName(latestDaw.current)) }
         : stopAsked.value;
+      if (!result.ok) takeByDaw.current = byDaw;
       // Undoable from the next page: a DAW's take is in the history before the page goes.
       if (result.ok && !recordsInApp(latestDaw.current)) await keepTake(result);
       // The take is over now: the leave guard that asked is waiting to go, and it must not see a take still running until the DAW's next heartbeat.
@@ -1897,7 +1957,7 @@ export function useBoothPage(options: BoothPageOptions) {
 
   // Cold read (#2251 item 13): listen and follow with the ghost, record nothing. Off by default, unavailable during a take; only this
   // toggle, a take or leaving the Booth ends it (it never stops itself).
-  const coldWhy = notWhileRecording(control.capabilities?.daw, recording && !control.startedByApp);
+  const coldWhy = NOT_WHILE_RECORDING;
   const coldWhyRef = useRef(coldWhy);
   coldWhyRef.current = coldWhy;
   const coldReadReason = recording ? coldWhy : undefined;
@@ -2130,11 +2190,12 @@ export function useBoothPage(options: BoothPageOptions) {
   }, []);
   /** A double tap or a key repeat: on the press that called a start off, or on one ignored while its take was being stopped. */
   const justCalledOff = useCallback(() => Date.now() - Math.max(calledOffAt.current, ignoredWhileStopping.current) < START_GUARD_MS, []);
-  // Record pressed: the top notice is about the press that has now come, and left up it hid a refusal and its button at 960 (#5039).
+  // Record pressed: what Back to the top or End said is about the narrator's last move, and left up it hid a refusal and its button at 960 (#5039).
   const dropTopNotice = useCallback(() => {
-    topAsk.current += 1;
     overlay.dismissTopic(TOP_TOPIC);
   }, [overlay]);
+  // When the voice key that asks for the press now being made was pressed, or null for every other press.
+  const keyAt = useRef<number | null>(null);
   const toggleTake = useCallback(
     async (byEnter?: unknown) => {
       if (!latest.current.recording) dropTopNotice();
@@ -2160,7 +2221,7 @@ export function useBoothPage(options: BoothPageOptions) {
         // A press that only joins the start already out (a double tap) leaves that start's time alone.
         if (!starting.current && !roll.lookingUp) {
           overlay.dismissTopic(DROPPED_PRESS_TOPIC);
-          startPressedAt.current = Date.now();
+          startPressedAt.current = keyAt.current ?? Date.now();
           overlay.dismissTopic(PRESS_NOTE_TOPIC);
         }
         await roll.startTake();
@@ -2170,26 +2231,6 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
-  // Record from the end (a refused start's button, and the jump menu while a start is marked): this one press ignores the chosen start, so the take
-  // starts after the chapter's last item wherever the DAW's cursor stands, and the text goes to where that is when it is known. The mark itself is let go by the take starting, so a press
-  // that starts none keeps it, and the text goes back to it.
-  const recordFromEnd = useCallback(async () => {
-    if (!mounted.current || latest.current.recording || moveBlocked()) return;
-    overlay.dismissTopic(PRESS_TOPIC);
-    const offer = endRef.current;
-    const { paragraphs: text, units: phrases, at: back } = latest.current;
-    const end = offer && unitAtPosition(text, phrases, { paragraphId: offer.paragraphId, word: offer.word });
-    ignoreStart.current = true;
-    if (end) flushSync(() => moveTo(end));
-    try {
-      await toggleTake();
-    } finally {
-      ignoreStart.current = false;
-    }
-    // What the press did to the take is drawn by the next task.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    if (end && mounted.current && !latest.current.recording && movedRef.current !== null) moveTo(back);
-  }, [moveBlocked, overlay, moveTo, toggleTake]);
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
   const coldReadFromJump = useCallback(async () => {
     const now = latest.current;
@@ -2279,6 +2320,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake, undefined, takeRunning);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.top', backToTop);
+  useCommand('booth.end', () => endCommand.current());
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));
   useCommand('booth.word.next', () => moveReading(stepWord(latest.current.units, latest.current.at, 1)));
@@ -2320,7 +2362,13 @@ export function useBoothPage(options: BoothPageOptions) {
             key: 'top',
             label: BACK_TO_TOP,
             onSelect: run(backToTop),
-            ...(latest.current.recording ? { unavailable: notWhileRecording(control.capabilities?.daw, !control.startedByApp) } : {}),
+            ...(latest.current.recording ? { unavailable: NOT_WHILE_RECORDING } : {}),
+          },
+          {
+            key: 'end',
+            label: GO_TO_END,
+            onSelect: run(() => endCommand.current()),
+            ...(latest.current.recording ? { unavailable: NOT_WHILE_RECORDING } : endOffNow.current ? { unavailable: endOffNow.current } : {}),
           },
           // Before a take Record is the press that starts one, so the roll is offered only while a take runs (#3858).
           ...(latest.current.recording ? [{ key: 'roll', label: 'Roll again', onSelect: run(punchAndRoll) }] : []),
@@ -2330,7 +2378,7 @@ export function useBoothPage(options: BoothPageOptions) {
         ];
       },
     }),
-    [hold, punchAndRoll, moveReading, backToTop, exit, setSize, control.capabilities?.daw, control.startedByApp],
+    [hold, punchAndRoll, moveReading, backToTop, exit, setSize],
   );
   useContextProvider(menu);
 
@@ -2413,6 +2461,16 @@ export function useBoothPage(options: BoothPageOptions) {
     leave,
     toggleTake,
     pressMain,
+    /** The press a voice key makes for its own take: a further press calls it off from a second after the key, not after the start (#5082). */
+    pressFromKey: (pressedAt: number) => {
+      keyAt.current = pressedAt;
+      try {
+        // The press reads it before its first wait.
+        return pressMain();
+      } finally {
+        keyAt.current = null;
+      }
+    },
     /** A press is starting a take and nothing has answered yet: Record shows it. */
     startPending: startPending || (control.calledOffElsewhere && !recording),
     /** No take runs and the last one's messages have been said. */
@@ -2422,9 +2480,12 @@ export function useBoothPage(options: BoothPageOptions) {
     takeStarting,
     /** R: roll again from the chosen phrase, or the current one; says why when no take runs. */
     punchAndRoll,
-    /** Record from the end, while a start is marked and no take runs; else undefined. */
-    recordFromEnd: movedTo !== null && !recording ? () => void recordFromEnd() : undefined,
     backToTop,
+    /** Go to where the recording ends (End), and why it has nowhere to go. */
+    goToEnd: () => endCommand.current(),
+    endOff,
+    /** Where the next press of Record puts the take, when it will not simply go on. */
+    recordPlace: roll.place,
     /** Moves the reading one phrase on or back, as the Down and Up keys do. */
     movePhrase: (direction: 1 | -1) => moveReading(direction === 1 ? nextPhrase(latest.current.units, latest.current.at) : backPhrase(latest.current.at)),
   };

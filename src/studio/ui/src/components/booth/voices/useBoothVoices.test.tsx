@@ -14,7 +14,7 @@ import { useMemo } from 'react';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
 import { useBoothStoryBible } from '../page/useBoothStoryBible';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
-import { NO_TAKE_UNCONFIRMED_VOICE, START_CALLED_OFF_SENT, VOICE_KEY_START_OUT } from '../toastSentences';
+import { START_CALLED_OFF_SENT, VOICE_KEY_START_OUT } from '../toastSentences';
 import { createOverlayService, overlay } from '../../../overlay/overlayService';
 import type { DawClient } from '../../../ports/daw';
 import { callOffSentStart, endCalledOff } from '../record/calledOffStart';
@@ -382,13 +382,14 @@ describe("the Booth's voices", () => {
     expect(startTake).not.toHaveBeenCalled();
   });
 
-  it('a voice key starts nothing when the host refuses the voice, or while a take runs', async () => {
+  it('a voice key starts its take when the host refuses the voice (#5055), and none while a take runs', async () => {
     const startTake = vi.fn(() => Promise.resolve());
     const refused = await mount({ voiceFolders: true }, false, undefined, { startTake });
     refused.api.boothVoiceSet = async () => ({ outcome: 'refused', reason: 'not_a_voice', message: 'No.' });
     await act(async () => refused.hook.current.byKey(1));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
-    expect(startTake).not.toHaveBeenCalled();
+    expect(startTake).toHaveBeenCalledTimes(1);
+    startTake.mockClear();
     cleanup();
     const recording = await mount({ voiceFolders: true }, true, undefined, { startTake });
     await act(async () => recording.hook.current.byKey(1));
@@ -528,26 +529,26 @@ describe("the Booth's voices", () => {
       return { ...view, answer };
     };
 
-    it('is not started when the DAW never confirmed the voice, however late the answer is', async () => {
+    // #5055 replaces #4355's "no take": a voice the DAW never confirmed is still the voice chosen, and the key is a press that starts a take.
+    it('is started on a voice the DAW never confirmed', async () => {
       const startTake = vi.fn(() => Promise.resolve());
-      const { hook, notify, answer } = await held({ armed: undefined, reason: 'timeout', message: 'REAPER did not confirm in time.' }, { startTake });
+      const { hook, answer } = await held({ armed: undefined, reason: 'timeout', message: 'REAPER did not confirm in time.' }, { startTake });
       expect(hook.current.takeQueued).toBe(true);
       await answer();
-      expect(startTake).not.toHaveBeenCalled();
+      expect(startTake).toHaveBeenCalledTimes(1);
       expect(hook.current.takeQueued).toBe(false);
-      expect(notify).toHaveBeenCalledWith(NO_TAKE_UNCONFIRMED_VOICE, 'error');
     });
 
-    it('is called off by the take key, a double tap aside', async () => {
+    // The one second a press waits for a voice is the double-tap guard too: after it the key's take is starting, and the take key calls off a start.
+    it('ignores a double tap, then starts without the voice after one second', async () => {
       const startTake = vi.fn(() => Promise.resolve());
       const { hook, answer } = await held({}, { startTake });
       expect(hook.current.dropOwedTake()).toBe('ignored');
-      await act(async () => new Promise((r) => setTimeout(r, START_GUARD_MS + 20)));
-      let dropped = '';
-      await act(async () => void (dropped = hook.current.dropOwedTake()));
-      expect(dropped).toBe('dropped');
+      await act(async () => new Promise((r) => setTimeout(r, START_GUARD_MS + 100)));
+      expect(startTake).toHaveBeenCalledTimes(1);
+      expect(hook.current.dropOwedTake()).toBe('none');
       await answer();
-      expect(startTake).not.toHaveBeenCalled();
+      expect(startTake).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -612,6 +613,97 @@ describe("the Booth's voices", () => {
       expect(hook.current.confirmed?.name).toBe('White Rabbit');
       expect(hook.current.current?.name).toBe('White Rabbit');
       expect(hook.current.arm.state).toBe('armed');
+    });
+
+    // #5055: a press waits one second, then starts its take without the choice; the late answer changes nothing of that take.
+    it('a choice a press gave up on is not waited for again, and a voice pressed behind it is not sent later', async () => {
+      const { api, hook, release } = await held();
+      const sent = vi.spyOn(api, 'boothVoiceSet');
+      await act(async () => hook.current.byKey(1));
+      await act(async () => hook.current.byKey(2));
+      act(() => hook.current.giveUp());
+      expect(hook.current.whenChosen()).toBeNull();
+      await release();
+      await release();
+      expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    it('a voice pressed after a choice was given up goes out at once', async () => {
+      const { api, hook } = await held();
+      const sent = vi.spyOn(api, 'boothVoiceSet');
+      await act(async () => hook.current.byKey(1));
+      act(() => hook.current.giveUp());
+      await act(async () => hook.current.byKey(2));
+      expect(sent).toHaveBeenCalledTimes(2);
+    });
+
+    it('says nothing more of a given-up choice that is refused late, and shows the voice the take is on', async () => {
+      const api = createMockApi({}, { voiceFolders: true });
+      let answer = () => {};
+      api.boothVoiceSet = () => new Promise((resolve) => (answer = () => resolve({ outcome: 'refused', reason: 'starting', message: 'Late.' })));
+      const { notify, hook } = await mount({ voiceFolders: true }, false, api);
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      await act(async () => hook.current.byKey(1));
+      const narrator = hook.current.confirmed!;
+      act(() => hook.current.giveUp());
+      act(() => hook.current.tookOn(narrator.guid));
+      expect(hook.current.current?.name).toBe('Narrator');
+      await act(async () => answer());
+      expect(hook.current.current?.name).toBe('Narrator');
+      expect(notify.mock.calls.map(([text]) => text)).not.toContain('Late.');
+    });
+
+    // The key is a press like Record (#5055): one second, then the take starts and the press it makes waits no longer.
+    it.each([
+      ['not answered in one second', false],
+      ['refused', true],
+    ])('a key starts its take on a voice %s, and the press is told not to wait', async (_name, refused) => {
+      const api = createMockApi({}, { voiceFolders: true });
+      let answer = () => {};
+      api.boothVoiceSet = () => new Promise((resolve) => (answer = () => resolve({ outcome: 'refused', message: 'No.' })));
+      const taken: boolean[] = [];
+      const hookRef: { current?: { whenChosen: () => Promise<boolean> | null } } = {};
+      const startTake = vi.fn(async () => void hookRef.current!.whenChosen()?.then((accepted) => taken.push(accepted)));
+      const mounted = await mount({ voiceFolders: true }, false, api, { startTake });
+      const { notify, hook } = mounted;
+      Object.defineProperty(hookRef, 'current', { get: () => hook.current });
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      await act(async () => hook.current.byKey(1));
+      expect(startTake).not.toHaveBeenCalled();
+      if (refused) await act(async () => answer());
+      await waitFor(() => expect(startTake).toHaveBeenCalledTimes(1), { timeout: 2000 });
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+      expect(taken).toEqual([false]);
+      expect(hook.current.takeQueued).toBe(false);
+      expect(notify.mock.calls.map(([text]) => text)).not.toContain('No.');
+    });
+
+    it('a refusal a press waits for is the press’s to say, not a second message', async () => {
+      const api = createMockApi({}, { voiceFolders: true });
+      let answer = () => {};
+      api.boothVoiceSet = () => new Promise((resolve) => (answer = () => resolve({ outcome: 'refused', message: 'No.' })));
+      const { notify, hook } = await mount({ voiceFolders: true }, false, api);
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      await act(async () => hook.current.byKey(1));
+      const taken: boolean[] = [];
+      void hook.current.whenChosen()?.then((accepted) => taken.push(accepted));
+      await act(async () => answer());
+      expect(taken).toEqual([false]);
+      expect(notify.mock.calls.map(([text]) => text)).not.toContain('No.');
+    });
+
+    it('a voice the DAW never confirmed is still the one a waiting press records on', async () => {
+      const api = createMockApi({}, { voiceFolders: true });
+      let answer = () => {};
+      api.boothVoiceSet = (_chapter, guid) =>
+        new Promise((resolve) => (answer = () => resolve({ outcome: 'selected', trackGuid: guid, reason: 'timeout', message: 'Not confirmed.' })));
+      const { hook } = await mount({ voiceFolders: true }, false, api);
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      await act(async () => hook.current.byKey(1));
+      const taken: boolean[] = [];
+      void hook.current.whenChosen()?.then((accepted) => taken.push(accepted));
+      await act(async () => answer());
+      expect(taken).toEqual([true]);
     });
 
     it('starts no take once the page is left, and still sends the last voice pressed', async () => {

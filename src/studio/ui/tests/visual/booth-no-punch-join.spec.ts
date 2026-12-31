@@ -8,8 +8,11 @@ import { chooseMicrophone, goToPage } from './drivers/shared';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const HELD_MS = 3000;
+// Inside the one second a press waits (#5061).
+const HELD_MS = 900;
+// The line beside Record had said this take is a new one, so the press says nothing more (#5061).
 const FROM_THE_END = /Recording a new take; the old takes are kept\./;
+const line = (page: Page) => page.locator('[data-record-place]');
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
@@ -43,43 +46,44 @@ async function startFromHere(page: Page): Promise<void> {
   await page.keyboard.press('Space'); // marking sends nothing (#3319): Record starts the take, from the mark
 }
 
-test('Space during the lookup of a start joins it: no take at once, one host call, then one take from the end and one sentence', async ({ page }) => {
+test('Space during the lookup of a start joins it: no take at once, one host call, then one take from the end', async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, HELD_MS, { outcome: 'found', start: 12, end: 20 });
   await startFromHere(page);
-  await expect(record(page)).toHaveAttribute('aria-busy', 'true', { timeout: 500 });
-  await page.waitForTimeout(600);
+  await expect(record(page)).toHaveAttribute('aria-busy', 'true', { timeout: 300 });
+  await page.waitForTimeout(200);
   await page.keyboard.press('Space');
   // Not recording while the lookup is out (on main the take began at once, from the end, and the answer was dropped unsaid).
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(200);
   await expect(stop(page)).toHaveCount(0);
-  // The answer: the sentence says where the take starts, and it starts, with no second Space.
+  // At the limit the take starts, with no second Space.
   await expect(stop(page)).toBeVisible({ timeout: HELD_MS + 3000 });
-  await expect(page.getByText(FROM_THE_END)).toHaveCount(1);
+  await expect(page.getByText(FROM_THE_END)).toHaveCount(0);
   expect(await lookups(page)).toBe(1);
 });
 
-test('a click alone on a recorded phrase looks nothing up and records nothing: the lookup waits for Record (#3858)', async ({ page }) => {
+test('a click alone on a recorded phrase records nothing, and the line says New take (#3858, #5061)', async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, 300, { outcome: 'found', start: 12, end: 20 });
   await page.locator('[data-booth-text] [data-word]').nth(5).click();
   await page.waitForTimeout(800);
   await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
   await expect(stop(page)).toHaveCount(0);
+  await expect(line(page)).toHaveText('New take');
   expect(await lookups(page)).toBe(0);
   await page.keyboard.press('Space');
-  await expect(page.getByText(FROM_THE_END)).toHaveCount(1, { timeout: 6000 });
+  await expect(page.getByText(FROM_THE_END)).toHaveCount(0);
   await expect(stop(page)).toBeVisible({ timeout: 6000 });
   expect(await lookups(page)).toBe(1);
 });
 
-test('a lookup that never answers ends once at the limit: one host call, one sentence, one take from the end (#5045)', async ({ page }) => {
+test('a lookup that never answers ends once at the limit: one host call, one take from the end (#5045)', async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, 0, {});
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
-  // The limit is 8 s: on main a second wait followed (about 16 s in all) and the host was asked twice.
-  await expect(page.getByText(FROM_THE_END)).toHaveCount(1, { timeout: 10_000 });
+  // The limit is one second (#5061).
+  await expect(page.getByText(FROM_THE_END)).toHaveCount(0);
   await expect(stop(page)).toBeVisible({ timeout: 5000 });
   await page.waitForTimeout(1500);
   expect(await lookups(page)).toBe(1);

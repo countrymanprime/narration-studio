@@ -125,13 +125,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/storybible/source/PronunciationCandidates.tsx#1': yes(
     'Asking for the candidates again changes nothing; the toast carries Retry (added by the pronunciation rework).',
   ),
-  'src/components/booth/voices/useBoothVoices.ts#9': no(ED),
-  'src/components/booth/voices/useBoothVoices.ts#10': no(RF),
-  'src/components/booth/voices/useBoothVoices.ts#11': no(RF),
-  'src/components/booth/voices/useBoothVoices.ts#12': yes('Reading the voice setup back after a track was added changes nothing; Retry reads it again.'),
-  'src/components/booth/voices/useBoothVoices.ts#13': no(ED),
-  'src/components/booth/voices/useBoothVoices.ts#14': no(ED),
-  'src/components/booth/voices/useBoothVoices.ts#15': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#7': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#8': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#9': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#10': yes('Reading the voice setup back after a track was added changes nothing; Retry reads it again.'),
+  'src/components/booth/voices/useBoothVoices.ts#11': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#12': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#13': no(RF),
   'src/components/master/MasteringChain.tsx#2': no(BT),
   'src/components/layout/JumpMenu.tsx#1': no(
     'A search run as the narrator types: the next change of the query runs it again, and one toast per group replaces the last, so a Retry button would add nothing.',
@@ -171,33 +171,36 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/page/useBoothPage.ts#2': no(RC),
   'src/components/booth/page/useBoothPage.ts#3': no(RC),
-  'src/components/booth/page/useBoothPage.ts#4': no(RF),
-  'src/components/booth/page/useBoothPage.ts#5': no(
+  'src/components/booth/page/useBoothPage.ts#4': no(
+    'Says that the voice the narrator asked for could not be set and the take started on the one the project has (#5055): the voice list is the control for choosing again, and a Retry would move a running take.',
+  ),
+  'src/components/booth/page/useBoothPage.ts#5': no(RF),
+  'src/components/booth/page/useBoothPage.ts#6': no(
     'Says that a take the narrator stopped while listening was still starting was kept without the text following it: nothing was lost and repeating changes nothing; Record is the control for the next take (#3321).',
   ),
-  'src/components/booth/page/useBoothPage.ts#6': yes(
+  'src/components/booth/page/useBoothPage.ts#7': yes(
     'Recording did not start because the text could not follow the voice and nothing was kept: Retry takes the same start again once the narrator has fixed the microphone or the model (there before this change).',
   ),
-  'src/components/booth/page/useBoothPage.ts#7': na(
+  'src/components/booth/page/useBoothPage.ts#8': na(
     'A status sentence, not a failed call: a roll the Booth stopped waiting for has landed and the narrator checks and stops the DAW there; the app does nothing to the DAW itself (#3409).',
   ),
-  'src/components/booth/page/useBoothPage.ts#8': no(
+  'src/components/booth/page/useBoothPage.ts#9': no(
     'A roll that lands after its limit and was refused (#3409): a roll is a DAW edit that applies to the take as it is now, and R on the page is the control for the next try.',
   ),
-  'src/components/booth/page/useBoothPage.ts#9': no(
+  'src/components/booth/page/useBoothPage.ts#10': no(
     'Ends a roll the DAW never answered (#3409): the take may still be recording, and R on the page is the control for the next try, so a Retry on the toast would be a second one.',
   ),
-  'src/components/booth/page/useBoothPage.ts#10': no(
+  'src/components/booth/page/useBoothPage.ts#11': no(
     'Says that a press the narrator moved away from started no take (#5027): a Retry would start a take on a page they did not press Record on; Record there is the control.',
   ),
-  'src/components/booth/page/useBoothPage.ts#11': no(
+  'src/components/booth/page/useBoothPage.ts#12': no(
     'Ends a cold read whose listening never answered (#3321): the cold read toggle stays on the page for the next try.',
   ),
-  'src/components/booth/page/useBoothPage.ts#12': no(RC),
+  'src/components/booth/page/useBoothPage.ts#13': no(RC),
   'src/components/booth/listening/useStopFailedSentence.ts#1': yes(
     'Stopping the listening session again is safe because the Retry is checked against its session first: it sends nothing unless that session is still the one running, with no start or take since and the Booth still there; the toast carries Retry (#3409).',
   ),
-  'src/components/booth/page/useBoothPage.ts#13': no(
+  'src/components/booth/page/useBoothPage.ts#14': no(
     "Says that a take left recording on purpose (Leave anyway) is not followed by the text (#3409): the take is the narrator's to end, Stop on the page is the control, and Record is the next try, so a Retry on the toast would be a second one.",
   ),
   'src/components/booth/passagemap/usePassageMapWriter.ts#1': no(AU),
@@ -221,8 +224,6 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/booth/voices/useBoothVoices.ts#4': no(RF),
   'src/components/booth/voices/useBoothVoices.ts#5': no(RF),
   'src/components/booth/voices/useBoothVoices.ts#6': no(ED),
-  'src/components/booth/voices/useBoothVoices.ts#7': no(RC),
-  'src/components/booth/voices/useBoothVoices.ts#8': no(RC),
   'src/components/credits/CreditsSetupBanner.tsx#1': no(BT),
   'src/components/credits/CreditsSetupDialog.tsx#1': no(BT),
   'src/components/credits/CreditsSetupDialog.tsx#2': no(BT),
@@ -407,7 +408,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ProductionPage.tsx#3': yes('A read of the credits; Retry reads them again.'),
   'src/components/production/ProductionPage.tsx#4': yes('A read of the stage timer and hours; Retry reads them again.'),
   'src/components/production/ProductionPage.tsx#5': yes('A later read of the plan; Retry reads it again.'),
-  'src/components/production/ProductionPage.tsx#6': yes('A later read of the chapter list; Retry reads it again.'),
+  'src/components/production/ProductionPage.tsx#6': no(
+    'A report only (#5046): the page reads the chapter list again by itself, and its Retry is in the pipeline title row.',
+  ),
   'src/components/production/useChapterSyncToast.ts#1': na(NA),
   'src/components/production/useChapterTools.tsx#1': no(ED),
   'src/components/production/useChapterTools.tsx#2': yes(
