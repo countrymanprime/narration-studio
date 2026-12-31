@@ -69,18 +69,19 @@ export const dawStoppedSentence = (name: string): string => `${name} stopped rec
 export const dawFollowedSentence = (name: string): string => `${name} is already recording this chapter’s take, so the Booth is following it.`;
 /** The button, the menu rows and Home that take the reading to the chapter's first word (#5039). */
 export const BACK_TO_TOP = 'Back to top';
-/** What Record does next, said once back at the top of a chapter that has audio. */
-export const TOP_KEEPS_AUDIO = 'At the top. Record starts here, over the earlier audio.';
-/** The built-in recorder writes each take as its own file. */
-export const TOP_NEW_TAKE = 'At the top. Record makes a new take; the old takes are kept.';
-/** Another DAW that cannot punch in. */
-export const TOP_APPENDS = 'At the top. The new take goes after the last audio.';
-/** A DAW whose punch replaces audio, and asks first. */
-export const TOP_ASKS = 'At the top. Record asks before it replaces any audio.';
-/** At the top, where what Record will do cannot be known (the DAW is off or not read yet). */
-export const TOP_ONLY = 'At the top.';
 /** "Back to top" with the reading already there and nothing recorded: the press is answered all the same. */
 export const TOP_ALREADY = 'Already at the top.';
+/** Go to where the recording ends (#5041): its name, and why it has nowhere to go. */
+export const GO_TO_END = 'Go to where the recording ends';
+export const END_ALREADY = 'Already where the recording ends.';
+export const END_NOTHING = 'Nothing is recorded in this chapter yet.';
+export const END_COMPLETE = 'This chapter is recorded to the end.';
+export const END_UNKNOWN = 'Where the recording ends is not known yet.';
+/** Said by a press whose voice the narrator had just asked for could not be set (#5055): the take starts on the one the project has. */
+export const voiceUnsetSentence = (asked: string | undefined, kept: string | undefined): string => {
+  if (!asked) return 'The voice could not be set, so the take is on the voice the project has.';
+  return kept ? `Recording on ${kept}. ${asked} could not be set.` : `${asked} could not be set.`;
+};
 export const NOTHING_TO_READ = 'There is nothing to read here yet.';
 /** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */
 export const TAKE_JUST_ENDED = 'The take had just ended, so that press started nothing. Press Record to start a new one.';
@@ -127,8 +128,6 @@ export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiti
 export const startedCalledOffSentence = (daw: DawKind | undefined): string => `${recorderNameCapital(daw)} started the take you called off. Stopping it…`;
 /** A voice chosen while a take is starting: it changes nothing, calls nothing off and starts nothing (#4355, #4380). The host says the same. */
 export const VOICE_KEY_START_OUT = 'A take is starting. Choose the voice once it has started.';
-/** A voice key's take that is not started, since the DAW never confirmed the voice (#4355). */
-export const NO_TAKE_UNCONFIRMED_VOICE = 'No take was started, because the voice was not confirmed in time.';
 /** The take key called off a start the DAW did not have yet: nothing will be recorded. */
 export const START_CALLED_OFF = 'Take called off.';
 /** The take key called off a start the DAW already has. */

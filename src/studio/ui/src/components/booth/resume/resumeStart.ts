@@ -30,6 +30,12 @@ function after(paragraphs: readonly ReadingParagraph[], place: ChapterPlace): Ch
   return next ? { paragraphId: next.id, word: 0 } : place;
 }
 
+/** The word after the last one recorded: where a chapter's recording ends (`recordedThrough`, the host's one value); null when the text no longer has it. */
+export function afterRecorded(paragraphs: readonly ReadingParagraph[], recorded: RecordedThrough): ChapterPlace | null {
+  const last = within(paragraphs, recorded);
+  return last ? after(paragraphs, last) : null;
+}
+
 /**
  * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then a start
  * the narrator chose by hand in a chapter with nothing recorded, while its paragraph's words are as they were (#3858); then the
@@ -54,10 +60,8 @@ export function resumeStart(args: {
   if (!recorded && chosen && paragraphs.some((item) => item.id === chosen.paragraphId && item.text === chosen.paragraph)) {
     return { place: { paragraphId: chosen.paragraphId, word: chosen.word }, reason: 'chosen' };
   }
-  if (recorded && !recorded.complete) {
-    const last = within(paragraphs, recorded);
-    if (last) return { place: after(paragraphs, last), reason: 'recorded' };
-  }
+  const end = recorded && !recorded.complete ? afterRecorded(paragraphs, recorded) : null;
+  if (end) return { place: end, reason: 'recorded' };
   // With nothing recorded the chapter starts at its beginning, wherever it was last read (#3858). Where the host cannot say, the kept place stands.
   const left = kept && !nothingRecorded ? within(paragraphs, kept) : null;
   if (left) return { place: left, reason: 'kept' };

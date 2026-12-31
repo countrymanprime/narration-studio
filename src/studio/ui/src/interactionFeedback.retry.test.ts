@@ -67,7 +67,7 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/booth/listening/useStopFailedSentence.ts#1': 'The microphone may still be open: the message has to be seen wherever the narrator is.',
   'src/components/booth/page/BoothNextPage.tsx#1': GONE_WITH_THE_BOOTH,
   'src/components/booth/page/BoothNextPage.tsx#5': GONE_WITH_THE_BOOTH,
-  'src/components/booth/page/useBoothPage.ts#6': GONE_WITH_THE_BOOTH,
+  'src/components/booth/page/useBoothPage.ts#7': GONE_WITH_THE_BOOTH,
   'src/components/booth/record/useRecordControl.ts#2': GONE_WITH_THE_BOOTH,
   'src/components/booth/suspected/SuspectedLines.tsx#1': A_WRITE,
   'src/components/chapterTracks/ChapterTrackState.tsx#1': SHELL_READ,

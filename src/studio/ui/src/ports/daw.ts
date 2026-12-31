@@ -160,6 +160,8 @@ export type DawRecordStart = DawResult & {
   position?: number;
   /** A start at a chosen place went after the last audio instead (#5060). */
   appended?: boolean;
+  /** The track the take is on, where the DAW says: what a press names when the voice asked for could not be set (#5055). */
+  trackGuid?: string;
   /** A refused start the DAW took and never confirmed: whether a take runs is not known, so it is not said to have failed (#4355). */
   unconfirmed?: boolean;
 };
@@ -495,6 +497,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
         ...done(true, 0, result.message),
         ...(result.position === undefined ? {} : { position: result.position }),
         ...(result.appended ? { appended: true } : {}),
+        ...(result.trackGuid ? { trackGuid: result.trackGuid } : {}),
       };
     },
     async recordStop(dawTake) {
@@ -609,6 +612,9 @@ function unavailable(capabilities: DawCapabilities, name: string, call: string):
   return support.message;
 }
 
+/** The track the mock says a take is on, as the host's golden start answers it. */
+const MOCK_CHAPTER_TRACK = '{11111111-1111-4111-8111-111111111111}';
+
 /** The mock, driven by one setup from `fixtures/daw.ts`. It refuses what the host refuses, with the host's sentences, and answers the rest as the host does.
  * `projectState` defaults to the setup's own from the fixtures. */
 export function createMockDawClient(
@@ -637,7 +643,8 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
       if (punch) return refused(punch, 'recordStart');
       if (!project.chapterIds.includes(chapterId)) return refused(DAW_ANSWERS.noTrack, 'recordStart', true);
       // The mock's track is empty, so a plain start begins at 0, as the host's golden does.
-      return at === undefined ? { ...done(true, 0), position: 0 } : { ...done(true, 0, recordingFromAnswer(at)), position: at };
+      const started = { position: at ?? 0, trackGuid: MOCK_CHAPTER_TRACK };
+      return at === undefined ? { ...done(true, 0), ...started } : { ...done(true, 0, recordingFromAnswer(at)), ...started };
     },
     async saveProject() {
       const sentence = unavailable(setup, 'save_project', 'saveProject');

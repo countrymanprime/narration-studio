@@ -20,6 +20,7 @@ export function RecordControl({
   control,
   cold,
   describedBy = 'brec-why',
+  placeSaid = false,
   keyShortcuts,
   takeKeys,
 }: {
@@ -35,6 +36,8 @@ export function RecordControl({
   /** The side menu picked Cold read: the button reads it and starts one (`on` while it listens: Stop); Record's own reasons do not apply. */
   cold?: { mode: boolean; on: boolean; starting?: boolean };
   describedBy?: string;
+  /** The line beside Record says where this press puts the take (#5061): part of Record's description. */
+  placeSaid?: boolean;
   /** The take keys, for `aria-keyshortcuts` (`ariaKeyShortcuts` over the narrator's keymap): a screen reader announces them with the button. */
   keyShortcuts?: string;
   /** The take keys as caps (`takeKeyChords`), named on the tooltip as the footer names them. */
@@ -75,7 +78,7 @@ export function RecordControl({
       pressableWhilePending={!stopOut}
       {...(pending ? { 'aria-label': busyName } : {})}
       {...(disabled && !pending ? { 'aria-disabled': true } : {})}
-      aria-describedby={reason ? describedBy : undefined}
+      aria-describedby={reason ? describedBy : placeSaid ? 'brec-place' : undefined}
       aria-keyshortcuts={keyShortcuts}
       onClick={() => void toggle()}
       // A held Enter repeats its keydown and the button turns each into a click: Record and Stop act once however long the key is held (#3633).

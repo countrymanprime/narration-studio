@@ -61,7 +61,7 @@ async function readyToRecord(page: Page, query = ''): Promise<void> {
 async function backToTop(page: Page, query: string, said: string): Promise<void> {
   await readyToRecord(page, query);
   await page.keyboard.press('Home');
-  await page.locator('[data-toast-text]', { hasText: said }).waitFor();
+  await page.locator('[data-record-place]', { hasText: said }).waitFor();
 }
 
 // Record pressed with the mock DAW's link turned slow under a Booth that is up, the page clock paused and run `ms` on.
@@ -191,8 +191,8 @@ export const boothDrivers: Record<string, Driver> = {
     for (const dismiss of await page.getByRole('button', { name: 'Dismiss message' }).all()) await dismiss.click();
   },
   setup: (page) => readyToRecord(page),
-  // Home takes the reading to the chapter's first word and chooses it; the notice says what Record does next (#5039).
-  'back-to-top': (page) => backToTop(page, '', 'At the top. Record starts here, over the earlier audio.'),
+  // Home takes the reading to the chapter's first word and chooses it; the line beside Record says what Record does there (#5061).
+  'back-to-top': (page) => backToTop(page, '', 'Records over, from the top'),
   // The floating button, once the chapter's first paragraph has left the screen (#5048). The Booth opens where the recording ends, where the button
   // already shows (that is `setup`), so this goes to the top first, where it does not, and reads on until it comes.
   'back-to-top-button': async (page) => {
@@ -205,7 +205,7 @@ export const boothDrivers: Record<string, Driver> = {
       await expect(button).toBeVisible({ timeout: 250 });
     }).toPass();
   },
-  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'At the top. Record makes a new take; the old takes are kept.'),
+  'back-to-top-builtin': (page) => backToTop(page, '?mockEngine=builtin', 'New take'),
   'refused-start': (page) => refusedStart(page),
   voices: async (page) => {
     await readyToRecord(page, '?mockVoiceFolders=1');
