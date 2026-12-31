@@ -2194,6 +2194,8 @@ export function useBoothPage(options: BoothPageOptions) {
   const dropTopNotice = useCallback(() => {
     overlay.dismissTopic(TOP_TOPIC);
   }, [overlay]);
+  // When the voice key that asks for the press now being made was pressed, or null for every other press.
+  const keyAt = useRef<number | null>(null);
   const toggleTake = useCallback(
     async (byEnter?: unknown) => {
       if (!latest.current.recording) dropTopNotice();
@@ -2219,7 +2221,7 @@ export function useBoothPage(options: BoothPageOptions) {
         // A press that only joins the start already out (a double tap) leaves that start's time alone.
         if (!starting.current && !roll.lookingUp) {
           overlay.dismissTopic(DROPPED_PRESS_TOPIC);
-          startPressedAt.current = Date.now();
+          startPressedAt.current = keyAt.current ?? Date.now();
           overlay.dismissTopic(PRESS_NOTE_TOPIC);
         }
         await roll.startTake();
@@ -2459,6 +2461,16 @@ export function useBoothPage(options: BoothPageOptions) {
     leave,
     toggleTake,
     pressMain,
+    /** The press a voice key makes for its own take: a further press calls it off from a second after the key, not after the start (#5082). */
+    pressFromKey: (pressedAt: number) => {
+      keyAt.current = pressedAt;
+      try {
+        // The press reads it before its first wait.
+        return pressMain();
+      } finally {
+        keyAt.current = null;
+      }
+    },
     /** A press is starting a take and nothing has answered yet: Record shows it. */
     startPending: startPending || (control.calledOffElsewhere && !recording),
     /** No take runs and the last one's messages have been said. */

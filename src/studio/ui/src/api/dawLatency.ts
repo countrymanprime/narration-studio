@@ -117,6 +117,8 @@ type HostCall = {
   overrun?: Fail;
   /** A call the host sends behind a last command it gave up on: it reaches the DAW after that command. */
   behind?: (api: NarrationApi) => Promise<unknown>;
+  /** The host settles the call's effect before its last command, which only makes the DAW show it: a slow DAW delays the answer, not the effect. */
+  settlesFirst?: boolean;
 };
 
 // The host's waits (src/studio/desktop/internal/bridge): 3 s for an answer, and 20 s more for a command REAPER has read that changes
@@ -214,12 +216,15 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   readAloudRecordStartAtEnd: RECORD_START,
   readAloudRecordStop: one(outcome('timeout', TOOK_NOT_CONFIRMED), LONG_MS),
   readAloudRecordStopDawTake: one(outcome('timeout', TOOK_NOT_CONFIRMED), LONG_MS),
-  boothVoiceSet: laneCommand((args) => ({
-    outcome: 'selected',
-    trackGuid: args[1],
-    reason: 'timeout',
-    message: 'REAPER did not confirm in time, so the armed track may not match the voice. The Booth records on the voice you chose.',
-  })),
+  boothVoiceSet: {
+    ...laneCommand((args) => ({
+      outcome: 'selected',
+      trackGuid: args[1],
+      reason: 'timeout',
+      message: 'REAPER did not confirm in time, so the armed track may not match the voice. The Booth records on the voice you chose.',
+    })),
+    settlesFirst: true,
+  },
   boothVoiceAdd: CREATE,
   chapterTrackCreate: CREATE,
   dawArmBoothVoice: laneCommand(answer(refused(TOOK_NOT_CONFIRMED))),
@@ -364,7 +369,18 @@ export function withDawLatency(api: NarrationApi, initial: DawLatency): Narratio
       return invoke();
     }
     const began = performance.now();
+    const takeRuns = () => window.__NARRATION_MOCK_DAW__?.state().recording === true;
+    const ranBefore = takeRuns();
+    let settled: { answer: unknown } | undefined;
     for (const [index, step] of call.steps.entries()) {
+      // As the host's `boothVoiceChoose`: with no take running it keeps the choice once it has the track list, before it arms the lane, so a take
+      // that starts meanwhile is on it (#5055). A choice that only gets that far once a take has started never moves it. During a take the choice
+      // is the DAW's command itself (the switch), held like any other.
+      if (call.settlesFirst && index === call.steps.length - 1 && !ranBefore) {
+        if (takeRuns())
+          return { outcome: 'refused', reason: 'starting', message: 'A take started before the voice was set, so it goes on with the voice it had.' };
+        settled = { answer: await invoke() };
+      }
       if (step === TRACKS || step === LANE_TRACKS) {
         const age = performance.now() - tracksReadAt;
         if (age < TRACKS_KEPT_MS) continue;
@@ -398,7 +414,7 @@ export function withDawLatency(api: NarrationApi, initial: DawLatency): Narratio
       const fail = limit < stepLimit ? (call.overrun ?? step.fail) : step.fail;
       if (!fail) continue;
       // The call's own command (its last) is on its way: it reaches the DAW when the link releases it, after the host has answered.
-      if (index === call.steps.length - 1 && Number.isFinite(release)) {
+      if (index === call.steps.length - 1 && Number.isFinite(release) && !settled) {
         setTimeout(
           () =>
             void Promise.resolve()
@@ -410,7 +426,7 @@ export function withDawLatency(api: NarrationApi, initial: DawLatency): Narratio
       }
       return fail(args, api);
     }
-    return invoke();
+    return settled ? settled.answer : invoke();
   }
 
   /** A REAPER event's handler that delivers nothing during a stall and everything it missed, in order, when the stall ends. */

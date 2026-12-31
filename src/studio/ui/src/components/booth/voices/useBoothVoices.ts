@@ -141,7 +141,8 @@ export function useBoothVoices({
   /** True while a punch is starting on the passage's own voice: no voice is chosen until it has started. */
   punchStarting?: () => boolean;
   /** Starts a take on the voice a key chose, once the host has accepted it: a voice key pressed with no take running records at once. */
-  startTake?: () => Promise<unknown>;
+  /** `keyPressedAt` is when the narrator pressed the key: the take's double-tap guard counts from there, not from when the page makes the press (#5082). */
+  startTake?: (keyPressedAt: number) => Promise<unknown>;
   /** Whether a start pressed now is the echo of a Stop. Asked at the key press: the take is started only once the host answers, when the press's time is gone (#4255). */
   echoesStop?: () => boolean;
   /** A key with no track behind it, pressed or answered once no take runs: the page asks who is in it. */
@@ -411,7 +412,7 @@ export function useBoothVoices({
   useEffect(() => () => window.clearTimeout(keyWait.current), []);
   const startWithoutChoice = useCallback(() => {
     keyGaveUp.current = true;
-    void Promise.resolve(startTake?.()).finally(() => (keyGaveUp.current = false));
+    void Promise.resolve(startTake?.(owedAt.current)).finally(() => (keyGaveUp.current = false));
   }, [startTake]);
   const owedAt = useRef(0);
   // The chapter the voices are of now, '' once the page is left: a choice answered after that starts nothing (a queued voice is still sent).
@@ -491,7 +492,7 @@ export function useBoothVoices({
           // Nor once the page is left or another chapter is drawn (nobody there asked for this take), or in Cold read mode, chosen since the key.
           if (!start || !here || coldNow.current || recordingNow.current || startOutNow.current?.()) return;
           // Refused: the key still starts its take, on the voice the project has, and says so (#5055).
-          if (accepted) void startTake?.();
+          if (accepted) void startTake?.(owedAt.current);
           else startWithoutChoice();
         });
     },
