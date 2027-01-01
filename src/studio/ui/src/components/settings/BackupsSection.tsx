@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { saveOrAsk } from '../layout/saveOrAsk';
 import type { DawCapabilities } from '../../api/contracts/daw';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { describeApiError } from '../../api/errorMessage';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
 import { useReadAgain } from '../layout/useReadAgain';
 import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../types';
 import { IconButton } from '../primitives/IconButton';
-import { retryAction } from '../primitives/Toast';
 import { numberProblem } from './numberSetting';
 import { ScopedSetting } from './ScopedSetting';
 import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
@@ -19,7 +19,6 @@ const WINDOW_KEY = 'backups.window_seconds';
 const RETENTION_KEY = 'backups.retention_days';
 const KEYS = [WINDOW_KEY, RETENTION_KEY];
 /** One toast topic for a refused save, so a newer answer replaces the older one. */
-const SAVE_TOPIC = 'backups-save';
 
 /** One backups setting at the layer in force: the project's override when it has one, else Global. */
 export type BackupsRow = { field: ScopedSettingField; scope: Scope };
@@ -164,52 +163,28 @@ export function BackupsSection() {
     return () => void (asked.current += 1);
   }, [reads, caps, readShown]);
 
-  const saveAgain = useRef<(scope: Scope, values: Record<string, string | null>) => Promise<void>>(async () => {});
-  // Which save of each key went out last: the Retry of an earlier one does nothing, so it cannot write an older value over a newer one.
-  const sent = useRef<Record<string, number>>({});
-  const sends = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    return () => {
-      mounted.current = false;
-      overlay.dismissTopic(SAVE_TOPIC);
-    };
+    return () => void (mounted.current = false);
   }, []);
+  // Which save of each key went out last: a failed earlier one is not asked about, so it cannot write an older value over a newer one.
+  const sent = useRef<Record<string, number>>({});
+  const sends = useRef(0);
   const save = useCallback(
     async (scope: Scope, values: Record<string, string | null>) => {
       const mine = ++sends.current;
       for (const key in values) sent.current[key] = mine;
-      // The same save again, with what the box holds now; a cleared override stays cleared.
-      const again = () => {
-        if (!mounted.current || Object.keys(values).some((key) => sent.current[key] !== mine)) return;
-        const held = latestDrafts.current;
-        const now = Object.entries(values).map(([key, value]) => [key, value !== null && held[key] !== undefined ? held[key] || null : value] as const);
-        const unsaveable = now.some(([key, value]) => {
-          const row = latestRows.current.find((candidate) => candidate.field.key === key);
-          return row !== undefined && value !== null && isNotANumber(row, value);
-        });
-        if (!unsaveable) void saveAgain.current(scope, Object.fromEntries(now));
-      };
-      try {
-        await system.saveSettings(TOOL, scope, values);
-        overlay.dismissTopic(SAVE_TOPIC);
-        await readSettings();
-        // Only what was saved leaves the form: what is being typed in the other box stays.
-        holdDrafts(Object.fromEntries(Object.entries(latestDrafts.current).filter(([key]) => !(key in values))));
-      } catch (error) {
-        // Saving again is safe, and the box keeps what was typed. A section that is gone says it with no Retry.
-        overlay.toast(`The change was not saved: ${apiErrorMessage(error)}.`, {
-          tone: 'error',
-          topic: SAVE_TOPIC,
-          action: mounted.current ? retryAction(again) : undefined,
-        });
-      }
+      const wanted = () => mounted.current && !Object.keys(values).some((key) => sent.current[key] !== mine);
+      // The box keeps what was typed.
+      if (!(await saveOrAsk(overlay, { failed: 'The change was not saved', save: () => system.saveSettings(TOOL, scope, values), wanted }))) return;
+      await readShown();
+      // Only what was saved leaves the form: what is being typed in the other box stays.
+      holdDrafts(Object.fromEntries(Object.entries(latestDrafts.current).filter(([key]) => !(key in values))));
     },
-    [readSettings, system, holdDrafts],
+    [readShown, system, holdDrafts],
   );
 
-  saveAgain.current = save;
   const latestRows = useRef(rows);
   latestRows.current = rows;
 

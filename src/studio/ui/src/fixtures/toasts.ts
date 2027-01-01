@@ -32,3 +32,14 @@ export const pressToastAction = (toast: ToastMessage): void => {
   toast.action.onAction();
   overlay.dismissToast(toast.id);
 };
+
+/** Waits for the question the app asks (a confirm, as a failed save raises one, #5046), by its title; answer it with `answer(true)` for its confirm button. */
+export const findQuestion = (title: string) =>
+  waitFor(() => {
+    const found = overlay.getSnapshot().dialogs.find((entry) => entry.kind === 'confirm' && entry.spec.title === title);
+    if (found?.kind !== 'confirm') throw new Error(`Nothing asks "${title}"`);
+    return found;
+  });
+export const questions = (): number => overlay.getSnapshot().dialogs.filter((entry) => entry.kind === 'confirm').length;
+/** Answers every open question with its decline button, so one test's question is not the next test's. */
+export const clearQuestions = (): void => overlay.getSnapshot().dialogs.forEach((entry) => entry.kind === 'confirm' && entry.answer(false));

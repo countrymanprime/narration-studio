@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from 'vitest';
+import { saveOrAsk } from './saveOrAsk';
+
+const overlayWith = (...answers: boolean[]) => ({ confirm: vi.fn(async () => answers.shift() ?? false), toast: vi.fn() });
+const failing = (times: number) => {
+  let left = times;
+  return vi.fn(async () => {
+    if (left-- > 0) throw new Error('the disk is full');
+  });
+};
+
+describe('saveOrAsk', () => {
+  it('saves without a word when the save works, also on the second try', async () => {
+    for (const times of [0, 1]) {
+      const overlay = overlayWith();
+      const save = failing(times);
+      expect(await saveOrAsk(overlay, { failed: 'Not saved', save })).toBe(true);
+      expect(save).toHaveBeenCalledTimes(times + 1);
+      expect(overlay.confirm).not.toHaveBeenCalled();
+      expect(overlay.toast).not.toHaveBeenCalled();
+    }
+  });
+
+  it('asks after two failures, saves again on Try again, and stops on Cancel', async () => {
+    const yes = overlayWith(true);
+    const save = failing(2);
+    expect(await saveOrAsk(yes, { failed: 'Not saved', save })).toBe(true);
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(yes.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Not saved', body: 'the disk is full', confirmLabel: 'Try again' }));
+
+    const no = overlayWith(false);
+    const never = failing(9);
+    expect(await saveOrAsk(no, { failed: 'Not saved', save: never })).toBe(false);
+    expect(never).toHaveBeenCalledTimes(2);
+    expect(no.toast).not.toHaveBeenCalled();
+  });
+
+  it('asks at once for a change that must not be sent twice', async () => {
+    const overlay = overlayWith(false);
+    const save = failing(9);
+    await saveOrAsk(overlay, { failed: 'Not removed', save, repeatable: false });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(overlay.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('only reports once there is nothing to ask about', async () => {
+    const overlay = overlayWith(true);
+    const save = failing(9);
+    expect(await saveOrAsk(overlay, { failed: 'Not saved', save, wanted: () => false })).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(overlay.confirm).not.toHaveBeenCalled();
+    expect(overlay.toast).toHaveBeenCalledWith('Not saved: the disk is full', { tone: 'error' });
+  });
+});
