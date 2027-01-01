@@ -33,34 +33,29 @@ export function OtherProjectCard({ link, book }: { link: EngineLinkState; book: 
       </p>
       <CheckLine waiting="Waiting for REAPER to open the linked project" unknown="REAPER has the linked project open" checkedAt={link.checkedAt} />
       <div className="flex flex-wrap gap-2">
-        {findFile ? (
-          // Picking or looking again forgets the old answer, so Open this book's project is offered for the file found.
+        {/* One button whatever it is called, so the keyboard stays on it. */}
+        {(book.available || findFile) && (
           <Button
-            pending={link.linkingDawFile}
-            onClick={() => {
-              book.clear();
-              link.onLinkDawFile();
-            }}
+            pending={findFile ? link.linkingDawFile : book.busy}
+            // Taken and not confirmed: off with its reason and still focusable, as in the dialog. Always given, so the element stays.
+            disabledReason={book.failed?.next === 'wait' ? book.failed.reason : ''}
+            onClick={
+              findFile
+                ? () => {
+                    // Picking forgets the old answer, so Open this book's project is offered for the file found.
+                    book.clear();
+                    link.onLinkDawFile();
+                  }
+                : book.failed?.next === 'wait'
+                  ? undefined
+                  : () => void openBook()
+            }
             data-open-book-main=""
           >
-            Find the file…
+            {findFile ? 'Find the file…' : book.failed?.next === 'retry' ? 'Retry' : OPEN_BOOK_LABEL}
           </Button>
-        ) : (
-          <>
-            {book.available && (
-              <Button
-                pending={book.busy}
-                // Off with its reason and still focusable, as in the dialog: the next read settles it.
-                {...(book.failed?.next === 'wait' ? { disabledReason: book.failed.reason } : {})}
-                onClick={book.failed?.next === 'wait' ? undefined : () => void openBook()}
-                data-open-book-main=""
-              >
-                {book.failed?.next === 'retry' ? 'Retry' : OPEN_BOOK_LABEL}
-              </Button>
-            )}
-            <IconButton action="linkFile" label="Link the open project" pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
-          </>
         )}
+        {!findFile && <IconButton action="linkFile" label="Link the open project" pending={link.linkingDawFile} onClick={link.onLinkDawFile} />}
         <IconButton
           action="checkAgain"
           onClick={() => {

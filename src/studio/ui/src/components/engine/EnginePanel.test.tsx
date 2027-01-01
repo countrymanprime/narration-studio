@@ -825,8 +825,9 @@ describe("EnginePanel's Open this book's project keeps the keyboard on the main 
     button.focus();
     await userEvent.keyboard('{Enter}');
     await screen.findByText('No.');
-    await act(() => new Promise((done) => setTimeout(done, 100)));
+    await act(() => new Promise((done) => setTimeout(done, 200)));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
+    expect(screen.getByRole('button', { name: label })).toBe(button);
   });
 });
 

@@ -197,14 +197,15 @@ function OtherProject({
   const actions = book.available
     ? {
         primary: findFile
-          ? { label: 'Find the file…', onPress: () => void linkOpen(), pending: busy }
+          ? // `disabledReason` on every form of this button: without it in one, the button is a new element and the keyboard is lost.
+            { label: 'Find the file…', onPress: () => void linkOpen(), pending: busy, disabledReason: recordingReason }
           : {
               label: book.failed?.next === 'retry' ? 'Retry' : OPEN_BOOK_LABEL,
               onPress: () => void openBook(),
               pending: book.busy,
               // Taken by the DAW and not confirmed: the next read settles it, so it is not sent again.
               disabled: recording || book.failed?.next === 'wait',
-              disabledReason: recording ? recordingReason : book.failed?.reason,
+              disabledReason: book.failed?.next === 'wait' && !recording ? book.failed.reason : recordingReason,
             },
         // With the file gone the main button is the link picker already, so the other one looks again.
         secondary: findFile

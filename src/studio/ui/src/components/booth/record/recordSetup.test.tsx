@@ -837,8 +837,10 @@ describe("RecordSetup's Open this book's project keeps the keyboard on the main 
     button.focus();
     await userEvent.keyboard('{Enter}');
     await screen.findByRole('alert');
-    await act(() => new Promise((done) => setTimeout(done, 100)));
+    await act(() => new Promise((done) => setTimeout(done, 200)));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
+    // The same element as the one pressed: a new one would drop the keyboard a moment later.
+    expect(screen.getByRole('button', { name: label })).toBe(button);
   });
 });
 
@@ -894,7 +896,7 @@ describe("RecordSetup's Open this book's project: the ways on from an answer (#5
   it('a call that throws says why, with Retry', async () => {
     view({ dawOpenProject: async () => Promise.reject(new Error('the host went away')) });
     await userEvent.click(await open());
-    expect((await screen.findByRole('alert')).textContent).toBe('The project could not be opened: the host went away');
+    expect((await screen.findByRole('alert')).textContent).toBe('The project could not be opened: the host went away.');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 

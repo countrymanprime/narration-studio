@@ -81,7 +81,7 @@ export function useOpenLinkedProject(mainButton: string): OpenLinkedProject {
       const next = result.code && result.code in NEXT ? NEXT[result.code as keyof typeof NEXT] : undefined;
       setFailed({ reason: result.refused ?? result.message, ...(next ? { next } : {}) });
     } catch (error) {
-      setFailed({ reason: `The project could not be opened: ${apiErrorMessage(error)}`, next: 'retry' });
+      setFailed({ reason: `The project could not be opened: ${apiErrorMessage(error).replace(/\.$/, '')}.`, next: 'retry' });
     } finally {
       out.current = false;
       setBusy(false);
