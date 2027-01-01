@@ -44,11 +44,12 @@ export interface KeysPlaces {
 }
 
 /** The button a label points at: the first on screen that its selector finds. One scrolled out of the text is not on screen. */
-function buttonFor(page: HTMLElement, text: Element, frame: DOMRect, selector: string): DOMRect | null {
+function buttonFor(page: HTMLElement, text: Element, selector: string): DOMRect | null {
+  const area = text.getBoundingClientRect();
   for (const button of page.querySelectorAll(selector)) {
     const box = button.getBoundingClientRect();
-    const within = text.contains(button) ? text.getBoundingClientRect() : frame;
-    if (box.width > 0 && box.top >= within.top - 1 && box.bottom <= Math.max(within.bottom, frame.bottom) + box.height) return box;
+    const scrolledAway = text.contains(button) && (box.bottom > area.bottom + 1 || box.top < area.top - 1);
+    if (box.width > 0 && !scrolledAway) return box;
   }
   return null;
 }
@@ -115,7 +116,7 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   // goes a row further out. Left to right, so neighbours alternate.
   const pointers = [...layer.querySelectorAll<HTMLElement>('[data-keys-for]')].map((pointer) => ({
     pointer,
-    button: buttonFor(page, text, frame, pointer.dataset.keysFor!),
+    button: buttonFor(page, text, pointer.dataset.keysFor!),
   }));
   pointers.sort((a, b) => (a.button?.left ?? 0) - (b.button?.left ?? 0));
   for (const { pointer, button } of pointers) {

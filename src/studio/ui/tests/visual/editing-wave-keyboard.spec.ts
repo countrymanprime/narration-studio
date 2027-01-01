@@ -67,8 +67,11 @@ for (const size of [
       await open(page);
       await selectThree(page);
       await waveform(page).focus();
-      await expect(strip(page)).toContainText('Scroll');
-      await expect(strip(page)).not.toContainText('Select words');
+      await expectKeys(page, 'Scroll');
+      await page.keyboard.down('Alt');
+      await expect(layer(page)).toBeVisible();
+      await expect(layer(page)).not.toContainText('Select words');
+      await page.keyboard.up('Alt');
       await page.keyboard.press('Shift+F10');
       const menu = page.getByRole('menu');
       await expect(menu.getByRole('menuitem', { name: /Show the whole recording/ })).toBeVisible();

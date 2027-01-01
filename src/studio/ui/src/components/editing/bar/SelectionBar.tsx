@@ -114,7 +114,7 @@ export function SelectionBar({
           </>
         ) : null}
       </div>
-      <div data-bar-actions className="ml-auto flex flex-none items-center gap-2">
+      <div data-bar-actions className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
         {keysButton}
         {actions.map((a) => (
           <span key={a.id} className="contents">
