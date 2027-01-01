@@ -51,6 +51,7 @@
       "Open a project, save it in REAPER, then check a chapter's recording."
     ],
     "src/studio/desktop/bindings_daw_files.go": [
+      "%s is not answering. Check that %s is open, then try again; the app reconnects by itself.",
       "%s is not connected to this app. Open %s; the app connects to it by itself.",
       "The app's script in %s is older than this app. Restart %s so it loads the bridge this app installed."
     ],
@@ -69,6 +70,9 @@
     "src/studio/desktop/bindings_daw_ripple.go": [
       "This chapter's audio is on more than one voice track, and %s would move the audio after the edit on one voice only and leave the others behind. That is not available for a chapter with several voices yet: leave a gap instead, or make this edit in %s."
     ],
+    "src/studio/desktop/bindings_daw_save_project.go": [
+      "%s is not answering. Check that %s is open, then try again; the app reconnects by itself."
+    ],
     "src/studio/desktop/bindings_daw_trim_moved.go": [
       "The audio of that gap has moved or changed in the %[1]s project since it was found, so nothing was shortened. Save the project in %[1]s, then run the check again."
     ],
@@ -83,6 +87,7 @@
       "Open a project, save it in REAPER, then check a chapter's editing."
     ],
     "src/studio/desktop/bindings_navigation.go": [
+      "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
       "REAPER is not connected to this app. To go to findings in REAPER, open REAPER; the app connects to it by itself.",
       "The app's script in REAPER is older than this app. Restart REAPER so it loads the bridge this app installed, then try again."
     ],
@@ -91,10 +96,12 @@
       "save the REAPER project and import a manuscript first"
     ],
     "src/studio/desktop/bindings_readaloud_record.go": [
+      "%s is not answering. Check that %s is open, then try again; the app reconnects by itself.",
       "%s is not connected to this app. To record with reading, open %s; the app connects to it by itself.",
       "The app's script in %s is out of date. Restart %s, then try again."
     ],
     "src/studio/desktop/bindings_replace.go": [
+      "%s is not answering. Check that %s is open, then try again; the app reconnects by itself.",
       "%s is not connected to this app. Open %s; the app connects to it by itself.",
       "). Use Edit > Undo in"
     ],
@@ -103,11 +110,13 @@
       "%s took an earlier request for a track named “%s” and has not confirmed it. Look in %s: it may already be there. If it is not, try again in two minutes."
     ],
     "src/studio/desktop/chapterfolders.go": [
+      "%s is not answering, so its folders cannot be checked. Check that %s is open, then check again.",
       "%s is not connected to this app, so its folders cannot be checked. Start %s, then check again."
     ],
     "src/studio/desktop/chaptertrackcreate.go": [
       "%s added %d of the %d tracks asked for. Add the rest in %s.",
       "%s did not finish adding the %s in time. Look in %s: it may already be there.",
+      "%s is not answering, so no %s can be added. Check that %s is open, then try again.",
       "%s is not connected to this app, so no %s can be added. Start %s, then try again.",
       "%s took an earlier request for a %s named “%s” and has not confirmed it. Look in %s: it may already be there. If it is not, try again in two minutes.",
       "%s took the command but has not confirmed the %s yet. Look in %s before trying again: it may already be there.",
@@ -154,6 +163,7 @@
       "REAPER sent an answer this app could not read (%v): import the app's script from this app's REAPER folder again"
     ],
     "src/studio/desktop/internal/bridge/navigation.go": [
+      "REAPER did not answer: check that REAPER is open; the app reconnects by itself",
       "REAPER is not connected to this app: open REAPER; the app connects to it by itself",
       "REAPER sent an answer this app could not read (%v): import the app's script from this app's REAPER folder again",
       "the app's script in REAPER is older than this app: import it again from this app's REAPER folder"
@@ -184,6 +194,7 @@
     ],
     "src/studio/desktop/internal/dawport/reaper/reaper.go": [
       "Lowered %s by %s dB in REAPER. Undo it there in one step.",
+      "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
       "REAPER is not connected to this app. Open REAPER; the app connects to it by itself.",
       "Repaired %s in REAPER. Undo it there in one step.",
       "Split the take into 2 takes in REAPER. Undo it there in one step.",
@@ -212,6 +223,7 @@
       "Undid %d of the %d %s in REAPER. The rest are no longer REAPER's last actions, so they were left alone. Use Edit > Undo in REAPER for them."
     ],
     "src/studio/desktop/internal/dawport/resolver.go": [
+      "%s is not answering. Check that %s is open, then try again.",
       "%s is not connected to this app. Open this app from %s to use it.",
       "No DAW is connected to this app. Open this app from your DAW to use it."
     ],
@@ -256,6 +268,7 @@
     ],
     "src/studio/desktop/internal/passagetakes/use.go": [
       "Made that take active in REAPER, in one undo step: Undo in REAPER puts the previous take back.",
+      "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
       "REAPER is not connected to this app. To choose a take, open REAPER; the app connects to it by itself.",
       "Save the project in REAPER to bring the check up to date.",
       "The app's script in REAPER is older than this app. Restart REAPER so it loads the bridge this app installed, then try again."
@@ -294,6 +307,7 @@
     ],
     "src/studio/desktop/internal/transportsync/transportsync.go": [
       "%s does not have this book's project open, so its transport was left alone. Open the project in %s, then try again.",
+      "%s is not answering. Check that %s is open and the app's launcher action is running, then try again.",
       "%s is not connected to this app. Open this app from its launcher action in %s."
     ],
     "src/studio/desktop/internal/voicesample/daw.go": [
@@ -349,6 +363,9 @@
       "The saved REAPER project could not be read. Save the project in REAPER, then try again."
     ],
     "src/studio/ui/src/api/dawLatency.ts": [
+      "REAPER did not answer: check that REAPER is open; the app reconnects by itself",
+      "REAPER is not answering, so its folders cannot be checked. Check that REAPER is open, then check again.",
+      "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
       "REAPER took the command but has not confirmed the track yet. Look in REAPER before trying again: it may already be there.",
       "REAPER took the undo but did not confirm it. Look in REAPER, and use Edit > Undo there if it is still needed."
     ],
@@ -464,6 +481,10 @@
     "src/studio/ui/src/components/editing/takes/prep/HideOthersConfirm.tsx": [
       "It is one undo step in DAWNAME: Undo there brings them back."
     ],
+    "src/studio/ui/src/components/editing/takes/prep/PrepConfirm.tsx": [
+      "It is one undo step in DAWNAME. Undo it in DAWNAME; the figures are measured again afterwards.",
+      "Undo it in DAWNAME: …. The figures are measured again afterwards."
+    ],
     "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
       "Undo the level change in ${dawName}.",
       "Undo the trim in ${dawName}."
@@ -494,7 +515,8 @@
       "Open a repair tool in REAPER on the items you have selected there. The app changes nothing itself: you apply or cancel the repair in the tool’s own window."
     ],
     "src/studio/ui/src/components/engine/EnginePanel.tsx": [
-      "REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file."
+      "REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.",
+      "This project folder doesn’t contain a .rpp file. Save your REAPER project into the folder, then open this panel again."
     ],
     "src/studio/ui/src/components/engine/RenderConfigDialog.tsx": [
       "Render is configured for …. Press Render in REAPER",
