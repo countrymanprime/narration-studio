@@ -231,14 +231,14 @@ it('the credits keep their Retry when only the chapter list could not be read af
   await waitFor(() => expect(button.isConnected).toBe(false));
 });
 
-it("the links message's Retry and the page's are one read", async () => {
+it("the links message has no button, and the page's Retry pressed twice is one read", async () => {
   const host = heldRead('chapterTrackMapList');
   await page(host.overrides);
   const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-  const toast = overlay.getSnapshot().toasts.find((entry) => entry.tone === 'error')!;
+  expect(overlay.getSnapshot().toasts.find((entry) => entry.tone === 'error')!.action).toBeUndefined();
   host.hold();
   const before = host.read.mock.calls.length;
-  act(() => toast.action!.onAction());
+  await userEvent.click(button);
   await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
   await userEvent.click(button);
   expect(host.read.mock.calls.length).toBe(before + 1);

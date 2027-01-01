@@ -5,7 +5,7 @@ import type { TracksLive, TracksProject, TracksSavedReason, TracksSource, Tracks
 import type { Stamper } from '../chapterTracks/useTrackFreshness';
 import { usePort } from '../../ports/usePort';
 import { overlay } from '../../overlay/overlayService';
-import { retryAction, type Notify } from '../primitives/Toast';
+import type { Notify } from '../primitives/Toast';
 
 /** How often the panel reads REAPER's tracks again while the window is visible and REAPER reports no track-list revision (an older bridge
  * script, REAPER not answering, the saved file's tracks). With a revision the track list changes only with `daw_tracks_changed`, and the timer reads every LIVE_TRACKS_SAVED_POLL_MS. */
@@ -111,15 +111,12 @@ export function useLiveTracks({
   enabled,
   readKey,
   notify,
-  onRetry,
   gate,
   seedRevision = '',
 }: {
   enabled: boolean;
   readKey: unknown;
   notify: Notify;
-  /** What a failure toast's Retry does, when it is not this hook's own `refresh` (the shared state, which also reads the links and works with no screen watching). */
-  onRetry?: () => void;
   gate?: LiveGate;
   /** The revision of the copy the page started from (`useTrackFreshness`): known, the timer asks only every LIVE_TRACKS_SAVED_POLL_MS until a read says otherwise. */
   seedRevision?: string;
@@ -163,8 +160,6 @@ export function useLiveTracks({
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   const refreshRef = useRef<() => void>(() => {});
-  const onRetryRef = useRef(onRetry);
-  onRetryRef.current = onRetry;
   const gateRef = useRef(gate);
   gateRef.current = gate;
   const enabledRef = useRef(enabled);
@@ -257,14 +252,8 @@ export function useLiveTracks({
           }
           const text = cutHostWords(describeApiError(reason));
           if (pressed || !failing.current)
-            notifyRef.current(
-              text,
-              'error',
-              retryAction(() => (onRetryRef.current ?? refreshRef.current)()),
-              undefined,
-              undefined,
-              TRACKS_READ_TOPIC,
-            );
+            // No button: the timer and coming back to the window read again by themselves, and each page keeps its own Retry (#5046).
+            notifyRef.current(text, 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
           failing.current = true;
           revision.current = '';
           if (!pressed && !force) {

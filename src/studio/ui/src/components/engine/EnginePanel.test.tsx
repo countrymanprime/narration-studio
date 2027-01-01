@@ -517,7 +517,7 @@ describe("EnginePanel's live track list", () => {
     expect(within(links).getByText(/^Saved project · read \d+ s ago$/)).toBeTruthy();
   });
 
-  it('marks the tracks "can’t tell" with the reason, and toasts with a Retry, when a read fails after a good one', async () => {
+  it('marks the tracks "can’t tell" with the reason, and says so with no button, when a read fails after a good one', async () => {
     const user = userEvent.setup();
     const notify = vi.fn();
     let fail = false;
@@ -542,14 +542,7 @@ describe("EnginePanel's live track list", () => {
     await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));
     expect(await within(links).findByText(/^Can’t tell whether these are REAPER’s tracks now: .*REAPER did not answer in time\.$/)).toBeTruthy();
     expect(within(links).getByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeTruthy();
-    expect(notify).toHaveBeenCalledWith(
-      expect.stringContaining('REAPER did not answer'),
-      'error',
-      expect.objectContaining({ label: 'Retry' }),
-      undefined,
-      undefined,
-      TRACKS_READ_TOPIC,
-    );
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER did not answer'), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
     // The tracks are still listed, and no alert is pushed into the page.
     expect(within(await trackTable()).getAllByText(WIRE_TRACKS_PROJECT.tracks[0].name).length).toBeGreaterThan(0);
     expect(screen.queryByRole('alert')).toBeNull();
@@ -640,7 +633,7 @@ describe("EnginePanel's live track list", () => {
 
   // UX rule 7 / breaker B1: a first read that failed was an alert pushed into the page, and with no tracks there was no table, no Refresh
   // and no Link chapters until a timer read answered.
-  it('a first live read that fails still shows a retry', async () => {
+  it('a first live read that fails is said with no button, and the panel’s own read button reads again', async () => {
     const user = userEvent.setup();
     const notify = vi.fn();
     let fail = true;
@@ -663,14 +656,7 @@ describe("EnginePanel's live track list", () => {
     const links = screen.getByRole('region', { name: 'Chapter links' });
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('REAPER did not answer'),
-        'error',
-        expect.objectContaining({ label: 'Retry' }),
-        undefined,
-        undefined,
-        TRACKS_READ_TOPIC,
-      ),
+      expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER did not answer'), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC),
     );
     fail = false;
     await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));

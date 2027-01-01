@@ -8,7 +8,7 @@
 //   a track added in REAPER after the open     'a track added in REAPER after the panel opened appears on the next read: focus, timer, Refresh, a new read key'
 //   timer only while the window is visible     'the timer reads only while the window is visible, and coming back reads at once'
 //   refused (REAPER closed, other project)     'a saved answer keeps its reason and sentence'
-//   failed, first read                         'a first read that fails is the error, with no tracks, and a toast whose Retry reads again'
+//   failed, first read                         'a first read that fails is the error, with no tracks, and a message with no button; coming back to the window reads again'
 //   failed after a good read (gone quiet)      'a read that fails after a good one keeps the tracks, marks them stale and toasts once'
 //   a run of automatic failures                'a run of automatic failures toasts once, whatever starts them; a press toasts again'
 //   REAPER down for a long time               'while REAPER does not answer the timer reads less and less often, up to the cap; coming back, a press and a good answer end it'
@@ -226,7 +226,7 @@ describe('reading the live track list', () => {
     expect(text.endsWith('…')).toBe(true);
   });
 
-  it('a first read that fails is the error, with no tracks, and a toast whose Retry reads again', async () => {
+  it('a first read that fails is the error, with no tracks, and a message with no button; coming back to the window reads again', async () => {
     const api = createMockApi();
     let fail = true;
     api.tracksLive = vi.fn(async () => {
@@ -241,9 +241,9 @@ describe('reading the live track list', () => {
     expect(notify).toHaveBeenCalledTimes(1);
     const [, tone, action] = notify.mock.calls[0];
     expect(tone).toBe('error');
-    expect(action?.label).toBe('Retry');
+    expect(action).toBeUndefined();
     fail = false;
-    await act(async () => action.onAction());
+    await act(async () => void window.dispatchEvent(new Event('focus')));
     expect(api.tracksLive).toHaveBeenCalledTimes(2);
     expect(hook.current.project?.tracks).toHaveLength(1);
     expect(hook.current.error).toBe('');
@@ -352,14 +352,7 @@ describe('reading the live track list', () => {
     expect(hook.current.stale).toBe(true);
     expect(hook.current.readAt).toBe(readAt);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(
-      expect.stringContaining('REAPER did not answer'),
-      'error',
-      expect.objectContaining({ label: 'Retry' }),
-      undefined,
-      undefined,
-      TRACKS_READ_TOPIC,
-    );
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER did not answer'), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
     // A Refresh press that fails says so again: the narrator asked.
     await act(async () => hook.current.refresh());
     expect(notify).toHaveBeenCalledTimes(2);
@@ -570,7 +563,7 @@ describe('reading the live track list', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('a read that rejects after a good one is one toast with a Retry, and the tracks shown stay', async () => {
+  it('a read that rejects after a good one is one message with no button, and the tracks shown stay', async () => {
     const { api, pending } = heldHost();
     const { hook, notify } = mount(api);
     await settle();
@@ -579,7 +572,7 @@ describe('reading the live track list', () => {
     await act(async () => pending[1].reject(new Error('REAPER did not answer in time.')));
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][1]).toBe('error');
-    expect(notify.mock.calls[0][2]).toBeDefined();
+    expect(notify.mock.calls[0][2]).toBeUndefined();
     expect(hook.current.stale).toBe(true);
     expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
   });

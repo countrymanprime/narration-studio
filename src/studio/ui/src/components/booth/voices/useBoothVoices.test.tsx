@@ -927,7 +927,7 @@ describe("the Booth's voices", () => {
     expect(voiceUnread()).toHaveLength(0);
   });
 
-  it('Retry on the failed read of the tracks reads them again', async () => {
+  it('a failed read of the tracks is said with no button, and coming back to the window reads them again', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.tracksLive.bind(api);
     let reads = 0;
@@ -939,7 +939,8 @@ describe("the Booth's voices", () => {
     const { notify, hook } = await mount({}, false, api);
     const failed = notify.mock.calls.find((call) => call[1] === 'error')!;
     expect(String(failed[0])).toContain('locked');
-    await act(async () => failed[2].onAction());
+    expect(failed[2]).toBeUndefined();
+    await act(async () => void window.dispatchEvent(new Event('focus')));
     for (let i = 0; i < 10 && hook.current.voices.length === 0; i++) await act(async () => new Promise((r) => setTimeout(r, 5)));
     expect(reads).toBe(2);
     expect(hook.current.voices.length).toBeGreaterThan(0);
@@ -1086,36 +1087,22 @@ describe("the Booth's voices", () => {
   });
 
   // A press of the toast's Retry always answers: when the read fails again, it toasts again.
-  it('answers a Retry press with a new toast when the read fails again', async () => {
+  it('a focus event during a read of the tracks starts no second one, and the failure is said once', async () => {
     const api = createMockApi({}, { voiceFolders: true });
+    let reads = 0;
     api.tracksLive = async () => {
-      throw new Error('The tracks are locked.');
-    };
-    const { notify } = await mount({}, false, api);
-    await act(async () => new Promise((r) => setTimeout(r, 30)));
-    const first = notify.mock.calls.find((call) => call[1] === 'error')!;
-    await act(async () => first[2].onAction());
-    await act(async () => new Promise((r) => setTimeout(r, 30)));
-    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(2);
-  });
-
-  // The poll and the window's focus never start a read over one in flight: a Retry press that started a read is not overtaken and forgotten.
-  it('answers a Retry press that a focus event arrives during', async () => {
-    const api = createMockApi({}, { voiceFolders: true });
-    api.tracksLive = async () => {
+      reads += 1;
       await new Promise((r) => setTimeout(r, 60));
       throw new Error('The tracks are locked.');
     };
     const { notify } = await mount({}, false, api);
     await act(async () => new Promise((r) => setTimeout(r, 120)));
-    const first = notify.mock.calls.find((call) => call[1] === 'error')!;
-    await act(async () => first[2].onAction());
-    // A focus event while the retried read is still running.
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
+    const before = reads;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    act(() => void window.dispatchEvent(new Event('focus')));
     await act(async () => new Promise((r) => setTimeout(r, 200)));
-    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(2);
+    expect(reads).toBe(before + 1);
+    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(1);
   });
 
   // A read that never answers must not hold every later read back: after the long bound it is given up without a word, and the next poll reads again.

@@ -2,6 +2,7 @@
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../overlay/overlayService';
+import { installTestClock } from '../../test/fakeClock';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { createOverlayService } from '../../overlay/overlayService';
@@ -93,7 +94,7 @@ describe('the shared chapter-track state', () => {
       answer = await seen.current?.live.recheck();
     });
     expect(answer?.failed).toBe(true);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER is busy'), 'error', expect.anything(), undefined, undefined, TRACKS_READ_TOPIC);
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER is busy'), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
   });
 
   it('a recheck whose links read fails answers failed, with that read as the one toast', async () => {
@@ -109,7 +110,7 @@ describe('the shared chapter-track state', () => {
     });
     expect(answer?.failed).toBe(true);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('locked'), 'error', expect.anything(), undefined, undefined, TRACKS_READ_TOPIC);
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('locked'), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
   });
 
   it('reads nothing while no screen watches, or while disabled', async () => {
@@ -123,7 +124,7 @@ describe('the shared chapter-track state', () => {
     expect(links).not.toHaveBeenCalled();
   });
 
-  it('a failed links read is one toast with Retry, and the state is not ready', async () => {
+  it('a failed links read is one message with no button, and the state is not ready', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     api.chapterTrackMapList = async () => {
       throw new Error('locked');
@@ -131,7 +132,7 @@ describe('the shared chapter-track state', () => {
     const { notify, seen } = mount(api);
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     expect(notify.mock.calls[0][1]).toBe('error');
-    expect(notify.mock.calls[0][2]).toBeDefined();
+    expect(notify.mock.calls[0][2]).toBeUndefined();
     expect(seen.current?.readAt).toBeNull();
   });
 
@@ -145,32 +146,28 @@ describe('the shared chapter-track state', () => {
     };
     const { notify, seen } = mount(api);
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-    await act(async () => notify.mock.calls[0][2].onAction());
+    await act(async () => seen.current!.linksRetry.run());
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
     failing = false;
-    await act(async () => notify.mock.calls[1][2].onAction());
+    await act(async () => seen.current!.linksRetry.run());
     await waitFor(() => expect(seen.current?.readAt).not.toBeNull());
     expect(notify).toHaveBeenCalledTimes(2);
     expect(seen.current?.stale).toBe(false);
   });
 
-  it('the tracks message’s Retry reads the tracks again while a links read is still out (#3850)', async () => {
+  it('the tracks are read again at once on coming back while a links read is still out (#3850)', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     api.chapterTrackMapList = () => new Promise(() => {});
     const tracks = vi.fn(async () => Promise.reject(new Error('REAPER is busy')));
     api.tracksLive = tracks;
     const { notify } = mount(api);
-    const said = () => notify.mock.calls.filter((call) => call[2]).at(-1)![2];
     await waitFor(() => expect(notify).toHaveBeenCalled());
-    await act(async () => said().onAction());
-    await waitFor(() => expect(tracks.mock.calls.length).toBeGreaterThan(1));
     const before = tracks.mock.calls.length;
     // At once, not after the hook's own next timed read.
-    await act(async () => said().onAction());
+    await act(async () => void window.dispatchEvent(new Event('focus')));
     expect(tracks.mock.calls.length).toBe(before + 1);
   });
 
-  // #4303: a slow read is not an error. The host can be busy at launch; the page waits and says nothing.
   it('a links read that answers after 12 s raises no toast, and the answer applies when it comes', async () => {
     vi.useFakeTimers();
     try {
@@ -433,7 +430,7 @@ describe('the shared chapter-track state', () => {
     expect(service.getSnapshot().toasts.filter((toast) => toast.tone === 'error')).toHaveLength(1);
   });
 
-  it('a links read that fails after a good one is one toast with a Retry, and the links shown stay', async () => {
+  it('a links read that fails after a good one is one message with no button, and the links shown stay', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     let failing = false;
@@ -448,7 +445,7 @@ describe('the shared chapter-track state', () => {
     failing = true;
     await act(async () => seen.current!.reread());
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-    expect(notify.mock.calls[0][2]).toBeDefined();
+    expect(notify.mock.calls[0][2]).toBeUndefined();
     expect(notify.mock.calls[0][5]).toBe(TRACKS_READ_TOPIC);
     expect(seen.current?.mappings).toEqual(held);
     expect(seen.current?.stale).toBe(true);
@@ -638,36 +635,65 @@ describe('the shared chapter-track state', () => {
     await waitFor(() => expect(notify.mock.calls.length).toBeGreaterThan(1));
   });
 
-  it("a toast's Retry still reads after the last screen left", async () => {
+  it('a Retry from a screen that wants only the links reads the tracks once too', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const live = vi.spyOn(api, 'tracksLive');
-    let failing = true;
-    const real = api.tracksLive.bind(api);
-    api.tracksLive = async () => {
-      live();
-      if (failing) throw new Error('down');
-      return real();
+    api.chapterTrackMapList = async () => {
+      throw new Error('locked');
     };
-    const notify = vi.fn();
-    const tree = (watch: boolean) => (
-      <ApiProvider api={api}>
-        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
-          {watch && <Probe />}
-        </ChapterTrackStateProvider>
-      </ApiProvider>
-    );
-    function Probe() {
-      useChapterTrackState();
+    const seen: { current?: ChapterTrackState } = {};
+    function LinksOnly() {
+      seen.current = useChapterTrackState({ tracks: false });
       return null;
     }
-    const view = render(tree(true));
-    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-    view.rerender(tree(false));
-    await act(async () => new Promise((r) => setTimeout(r, 20)));
-    const before = live.mock.calls.length;
-    failing = false;
-    await act(async () => notify.mock.calls[0][2].onAction());
-    await waitFor(() => expect(live.mock.calls.length).toBeGreaterThan(before));
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
+          <LinksOnly />
+        </ChapterTrackStateProvider>
+      </ApiProvider>,
+    );
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(live).not.toHaveBeenCalled();
+    await act(async () => seen.current!.linksRetry.run());
+    await waitFor(() => expect(live).toHaveBeenCalled());
+  });
+
+  it('reads failed links again by itself, and takes its message away once they are read (#5046)', async () => {
+    installTestClock();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      const real = api.chapterTrackMapList.bind(api);
+      let failing = true;
+      api.chapterTrackMapList = async () => {
+        // Long, and with a direction override: the message on screen is not the words it was raised with.
+        if (failing) throw new Error(`locked ${'x'.repeat(600)}\u202e`);
+        return real();
+      };
+      const seen: { current?: ChapterTrackState } = {};
+      function LinksOnly() {
+        seen.current = useChapterTrackState({ tracks: false });
+        return null;
+      }
+      const notify = (text: string, tone?: 'info' | 'error', _action?: unknown, _icon?: unknown, _ms?: number, topic?: string) =>
+        overlay.toast(text, { tone, topic });
+      render(
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
+            <LinksOnly />
+          </ChapterTrackStateProvider>
+        </ApiProvider>,
+      );
+      const said = () => overlay.getSnapshot().toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC);
+      await waitFor(() => expect(said()).toHaveLength(1));
+      failing = false;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+      await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+      expect(said()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a screen that wants only the links reads them and no tracks, and a change shows at once', async () => {
