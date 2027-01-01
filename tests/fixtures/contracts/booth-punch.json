@@ -37,6 +37,14 @@
     "reason": "not_in_project",
     "message": "No single spot to record over: part of it was cut."
   },
+  "not_kept": {
+    "outcome": "found",
+    "trackGuid": "{A0000000-0000-4000-8000-000000000001}",
+    "trackName": "Narrator",
+    "start": 101,
+    "end": 102,
+    "notKept": true
+  },
   "several_voices": {
     "outcome": "refused",
     "reason": "several_voices",

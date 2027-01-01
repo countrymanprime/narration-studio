@@ -126,6 +126,16 @@ describe('the line beside Record (#5061)', () => {
     expect(page.inFront()).toEqual(page.said());
   });
 
+  // #5078: REAPER set to trim, or a track on fixed lanes, would not keep the old audio, so the press records after it and the line says so.
+  it('says New take where the DAW would not keep the old audio, and the press records after the last audio', async () => {
+    const page = await booth({ punch: async () => ({ ...FOUND, notKept: true }) });
+    await page.press('ArrowDown');
+    await waitFor(() => expect(page.line()).toBe(AFTER));
+    await page.press(' ', 'Space');
+    await screen.findByRole('button', { name: /^Stop$/ });
+    expect(page.recordStart).not.toHaveBeenCalledWith('c1', expect.any(Number));
+  });
+
   it('asks again when the window comes back, since the DAW’s items may have moved', async () => {
     let answer: BoothPunch = FOUND;
     const page = await booth({ punch: async () => answer });

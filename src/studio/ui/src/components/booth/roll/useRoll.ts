@@ -265,7 +265,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (!live) return;
         const s = sessionRef.current;
         const place: RecordPlace | null =
-          target.outcome === 'found' && target.start !== undefined
+          target.outcome === 'found' && target.start !== undefined && !target.notKept
             ? // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).
               target.reason === 'chapter_start'
               ? { kind: 'top' }

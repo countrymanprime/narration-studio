@@ -752,7 +752,7 @@ H.test('the narrator arming the other voice by hand while ours is monitored: the
   s:send('chapter_track_state', 't1', narrator.guid)
   local state = s:events()[1]
   H.eq(state[1], 'TRACK_STATE')
-  H.eq(state[#state], narrator.guid .. ' ' .. veyra.guid, 'both armed tracks are reported')
+  H.eq(state[16], narrator.guid .. ' ' .. veyra.guid, 'both armed tracks are reported')
   s:send('arm_lane', 'a2', veyra.guid, 'monitor')
   H.eq(s:events()[1], { 'ARMED', 'a2', veyra.guid, '1', '1', '1' })
   H.eq(monitors(s), { 0, 1, 0 }, 'the old lane is back at 0 and the new one is monitored')
