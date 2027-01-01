@@ -75,6 +75,40 @@ for (const [width, height] of [
   });
 }
 
+for (const [width, height] of [
+  [960, 640],
+  [1440, 900],
+] as const) {
+  test(`at ${width}x${height} a folder of voices labels its button, and a label left out leaves no line`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await booth(page, '&mockVoiceFolders=1');
+    await keys(page).click();
+    await expect(page.locator('[data-keys-for="voice"] [data-key-label]')).toBeVisible();
+    await expect(page.locator('[data-keys-for="record"] [data-key-label]')).not.toContainText('Num Enter');
+  });
+}
+
+test('with the line being read scrolled out of view the row by it is left out, and Back to top stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await booth(page);
+  await keysBelowTheTop(page);
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 900);
+  await expect(page.locator('[data-keys-line]')).toBeHidden();
+  await expect(floating(page)).toBeVisible();
+});
+
+test('with the side panel over the text nothing shows, and Keys says why', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await booth(page);
+  await page.getByRole('button', { name: /side panel/i }).click();
+  await expect(keys(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.down('Alt');
+  await page.waitForTimeout(600);
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+  await page.keyboard.up('Alt');
+});
+
 test('holding Alt shows the keys and letting go takes them away; a key shown does its own job with Alt down', async ({ page }) => {
   await booth(page);
   const before = await current(page);

@@ -946,7 +946,9 @@ function BoothSession({
   // From the press on: the start is looked up by where the text is cut now.
   const inTake = control.recording || control.starting || page.startPending || voices.takeQueued;
   // #5144: the keys where they act, in the key strip's old place. Nothing shows during a take or a cold read.
-  const keys = useKeysShown(reading || inTake);
+  // The side panel as a drawer lies over the text: labels under its shade would say nothing.
+  const panelOver = side.drawer && side.open;
+  const keys = useKeysShown(reading || inTake || panelOver);
   useCommand('booth.keys', keys.toggle);
   const commands = useCommandRegistry();
   const keyHints = footerHints(
@@ -963,11 +965,14 @@ function BoothSession({
       ...(page.endOff ? [] : ['recordingEnd' as const]),
     ]),
     // A key that does nothing now shows none.
-  ).filter((hint) => !hint.off);
+  )
+    .filter((hint) => !hint.off)
+    // To the narrator the numpad's Enter is Enter: Record's label stays as narrow as its button allows ("All shortcuts" names it).
+    .map((hint) => (hint.also ? { ...hint, also: hint.also.filter((chord) => chord.join('+') !== 'Num Enter') } : hint));
   // With Alt still down a shown key does what its label says, and the take keys and Home do their own job.
   const underAlt =
     keys.shown === 'held'
-      ? [...keyHints.map((hint) => hint.id!.slice('hint-'.length)), 'booth.voice.next', 'booth.keys'].flatMap((id) => keymap[id]?.map(serializeGesture) ?? [])
+      ? [...keyHints.map((hint) => hint.id!.slice('hint-'.length)), 'booth.keys'].flatMap((id) => keymap[id]?.map(serializeGesture) ?? [])
       : null;
   const underAltKey = underAlt?.join(' ') ?? null;
   useEffect(() => {
@@ -1609,7 +1614,16 @@ function BoothSession({
             roomToneOk={roomTone.ok}
             roomToneHint={roomTone.hint}
             keymap={keymap}
-            keys={reading || inTake ? null : <KeysButton shown={keys.shown} onToggle={keys.toggle} ariaKeys={ariaKeyShortcuts(keymap['booth.keys'] ?? [])} />}
+            keys={
+              reading || inTake ? null : (
+                <KeysButton
+                  shown={keys.shown}
+                  onToggle={keys.toggle}
+                  ariaKeys={ariaKeyShortcuts(keymap['booth.keys'] ?? [])}
+                  disabledReason={panelOver ? 'Close the side panel first.' : ''}
+                />
+              )
+            }
             coldRead={coldRead}
             voice={
               <VoiceControl

@@ -15,8 +15,10 @@ const OVER_THE_PAGE = '[role="menu"], [role="listbox"], [role="dialog"], [role="
 const LEAVING = '[hidden], [data-ending-style], [data-closed]';
 const ANNOUNCE_HELD_MS = 600;
 const CARD =
-  'inline-flex items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-1 shadow-[var(--shadow-lg)]';
-const ROW = 'absolute inset-x-2 flex items-start justify-center gap-2';
+  'inline-flex h-8 items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-[0.8125rem] leading-none shadow-[var(--shadow-lg)]';
+const ROW = 'absolute inset-x-2 flex items-center justify-center gap-2';
+/** The messages drawn over the page: a label they would cover is left out. */
+const MESSAGES = '[data-toast-stack] > *';
 
 /** What is open over the page. The text is not walked: it holds none, and a huge chapter's is a frame's work to search. */
 function openOverThePage(text: Element): boolean {
@@ -50,13 +52,19 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element): void {
   if (above) above.style.height = `${band ? clear(band.top - frame.top) : 0}px`;
   if (below) below.style.height = `${band ? clear(frame.bottom - band.bottom) : 0}px`;
 
+  // The row stands by the line being read, clear of the top edge's own row; with that line out of view it is left out.
   const row = layer.querySelector<HTMLElement>('[data-keys-line]');
+  let rowShows = false;
   if (row) {
     const tall = row.getBoundingClientRect().height;
+    const edge = layer.querySelector('[data-keys-top]')?.getBoundingClientRect().bottom ?? frame.top;
     const over = band ? band.top - frame.top - tall - 4 : -1;
     const under = band ? band.bottom - frame.top + 4 : 0;
-    row.style.top = `${over >= 0 ? over : under}px`;
-    row.style.visibility = band && (over >= 0 || under + tall <= frame.height) ? '' : 'hidden';
+    const above = over >= edge - frame.top;
+    const inView = !!at && at.top >= frame.top && at.bottom <= frame.bottom;
+    row.style.top = `${above ? over : under}px`;
+    rowShows = inView && (above || under + tall <= frame.height);
+    row.style.visibility = rowShows ? '' : 'hidden';
   }
 
   // A button's label stands at the bottom edge, over its button, with a short line down to it.
@@ -66,12 +74,22 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element): void {
     if (button) pointer.style.left = `${clamp(button.left - frame.left, 0, frame.width - pointer.offsetWidth)}px`;
   }
 
-  const taken = [...(band ? [band] : []), ...[...text.querySelectorAll('[data-paragraph][data-heading]')].map((heading) => heading.getBoundingClientRect())];
+  const taken = [
+    ...(band ? [band] : []),
+    ...[...text.querySelectorAll('[data-paragraph][data-heading]'), ...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect()),
+  ];
   for (const label of layer.querySelectorAll<HTMLElement>('[data-key-label]')) {
+    // A row that is left out takes no room from the others.
+    if (!rowShows && row?.contains(label)) continue;
     const box = label.getBoundingClientRect();
     const fits = box.left >= frame.left && box.right <= frame.right && !taken.some((other) => overlaps(box, other));
     label.style.visibility = fits ? '' : 'hidden';
     if (fits) taken.push(box);
+  }
+  // A label that was left out takes its line with it.
+  for (const pointer of layer.querySelectorAll<HTMLElement>('[data-keys-for]')) {
+    const line = pointer.querySelector<HTMLElement>('[data-keys-pointer]');
+    if (line) line.style.visibility = pointer.querySelector<HTMLElement>('[data-key-label]')?.style.visibility ?? '';
   }
 }
 
@@ -184,7 +202,7 @@ export function KeysLayer({
               <Label key={hint.id} hint={hint} />
             ))}
           </div>
-          <div className={`${ROW} top-2`}>
+          <div data-keys-top="" className={`${ROW} top-2`}>
             {topRow.slice(0, middle).map((hint) => (
               <span key={hint.id} aria-hidden="true">
                 <Label hint={hint} />
@@ -219,12 +237,12 @@ export function KeysLayer({
             {[...at('record'), ...at('voice')].map((hint) => (
               <span key={hint.id} data-keys-for={hint.place} className="absolute bottom-0 flex flex-col items-start">
                 <Label hint={hint} />
-                <span className="ml-4 h-2 border-l border-[var(--line-strong)]" />
+                <span data-keys-pointer="" className="ml-4 h-2 border-l border-[var(--line-strong)]" />
               </span>
             ))}
           </div>
           <div className="absolute right-2 bottom-2 flex max-w-[60%] flex-col items-end gap-1">
-            <div aria-hidden="true" className="flex flex-wrap justify-end gap-2">
+            <div aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
                 <Label key={hint.id} hint={hint} />
               ))}

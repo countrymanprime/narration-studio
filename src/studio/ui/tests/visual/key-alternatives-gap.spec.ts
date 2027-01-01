@@ -39,7 +39,7 @@ test('the "or" has the same gap on both sides on the Record key, a key line and 
   await openBooth(page, 1500, 900);
   await page.getByRole('button', { name: 'Keys', exact: true }).click();
   const strip = await orGaps(page, '[data-keys-for="record"]');
-  expect(strip.count, 'the Record key names the other take keys').toBeGreaterThanOrEqual(2);
+  expect(strip.count, 'the Record key names the other take key').toBeGreaterThanOrEqual(1);
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Record options' }).click();

@@ -28,7 +28,7 @@ async function setMode(page: Page, mode: 'Record' | 'Cold read'): Promise<void> 
 test('the keys name the voice keys in Record mode and none in a cold read, where the take key reads Cold read', async ({ page }) => {
   await openBooth(page);
   await keys(page).click();
-  await expect(voiceKeys(page)).toHaveCount(3);
+  await expect(voiceKeys(page)).toHaveCount(4);
   await page.keyboard.press('Escape');
   await setMode(page, 'Cold read');
   await keys(page).click();

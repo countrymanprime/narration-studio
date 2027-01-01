@@ -93,9 +93,9 @@ describe('footerHints', () => {
     const cold = new Set(['voiceFolders' as const, 'coldRead' as const]);
     const voice = (active: ReadonlySet<'voiceFolders' | 'coldRead'>) =>
       footerHints('booth', keymap, undefined, undefined, active).filter((hint) => hint.id?.startsWith('hint-booth.voice'));
-    expect(voice(folders).map((hint) => hint.label)).toEqual(['Voices', 'Narrator', 'Voice']);
+    expect(voice(folders).map((hint) => hint.label)).toEqual(['Voices', 'Record the Narrator', 'Record previous voice', 'Record next voice']);
     expect(voice(folders).every((hint) => !hint.off)).toBe(true);
-    expect(voice(cold).map((hint) => hint.label)).toEqual(['Voices', 'Narrator', 'Voice']);
+    expect(voice(cold).map((hint) => hint.label)).toEqual(['Voices', 'Record the Narrator', 'Record previous voice', 'Record next voice']);
     expect(voice(cold).every((hint) => hint.off === true && hint.offReason === COLD_READ_NO_VOICE_REASON)).toBe(true);
     // The take key is labelled for what it does there (#4210); the other hints stay as they were, and a cold read with no voice folders adds nothing.
     expect(footerHints('booth', keymap, undefined, undefined, new Set(['coldRead' as const]))).toEqual(
@@ -143,8 +143,8 @@ describe('footerHints', () => {
     const unbound = { ...keymap, 'reading.toggle': [], 'booth.voice.next': [] };
     const labels = footerHints('booth', unbound, undefined, undefined, new Set(['voiceFolders' as const]));
     expect(labels.map((hint) => hint.label)).not.toContain('Record');
-    // One key of a pair taken away: the other is still listed under the same word (#4857).
-    expect(labels.find((hint) => hint.label === 'Voice')?.keys).toEqual(['Num -']);
+    expect(labels.map((hint) => hint.label)).not.toContain('Record next voice');
+    expect(labels.map((hint) => hint.label)).toContain('Record previous voice');
   });
 
   it('a spec naming an id that is not in the catalogue is caught by the catalogue check', () => {

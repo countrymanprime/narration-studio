@@ -161,8 +161,10 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.pickup.prev', label: 'Previous pickup', when: 'pickupSession', place: 'top' },
     { id: 'reading.toggle', label: 'Record', coldLabel: 'Cold read', every: true, place: 'record' },
     { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ], place: 'voice' },
-    { id: 'booth.voice.0', label: 'Narrator', when: 'voiceFolders', off: [COLD_READ, NARRATOR_OFF], place: 'bottom' },
-    { id: 'booth.voice.prev', with: ['booth.voice.next'], label: 'Voice', when: 'voiceFolders', off: [COLD_READ], place: 'bottom' },
+    // With no take running these start one on that voice, so their words say "Record"; each key has its own label, so two never read as a chord.
+    { id: 'booth.voice.0', label: 'Record the Narrator', when: 'voiceFolders', off: [COLD_READ, NARRATOR_OFF], place: 'bottom' },
+    { id: 'booth.voice.prev', label: 'Record previous voice', when: 'voiceFolders', off: [COLD_READ], place: 'bottom' },
+    { id: 'booth.voice.next', label: 'Record next voice', when: 'voiceFolders', off: [COLD_READ], place: 'bottom' },
     { id: 'booth.end', label: 'Where the recording ends', when: 'recordingEnd', place: 'bottom' },
     { id: 'bookmark.next', label: 'Bookmark after', when: 'bookmarks', place: 'bottom' },
     { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession', place: 'bottom' },

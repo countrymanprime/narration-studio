@@ -20,7 +20,6 @@ export function useKeysShown(off: boolean): { shown: KeysShown; toggle: () => vo
     if (off) setState(null);
   }, [off]);
   useEffect(() => {
-    if (off) return;
     let timer = 0;
     const stop = () => {
       window.clearTimeout(timer);
@@ -34,7 +33,8 @@ export function useKeysShown(off: boolean): { shown: KeysShown; toggle: () => vo
       if (event.key === 'Alt' && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
         // A tapped Alt would otherwise move the keyboard to the window's menu.
         event.preventDefault();
-        if (!event.repeat) {
+        // A tapped Alt is kept from the menu in a take too; only the labels wait for one to end.
+        if (!event.repeat && !off) {
           stop();
           timer = window.setTimeout(() => setState((was) => was ?? 'held'), HOLD_ALT_MS);
         }
