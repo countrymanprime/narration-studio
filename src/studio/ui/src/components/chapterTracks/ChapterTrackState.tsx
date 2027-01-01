@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { forgetMatches } from '../connection/chapterMatchCache';
-import { LINKS_UNREADABLE, linksUnreadSentence } from './chapterLink';
+import { cutHostWords, LINKS_UNREADABLE, linksUnreadSentence } from './chapterLink';
+import { readableFailure } from '../../api/errorMessage';
 import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
 import type { ChapterTrackLinks, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -160,7 +161,7 @@ const readMounted = () => mounted;
 
 /**
  * Mounted once, in the app shell. It reads (the live track list over the saved file, and the links) only while a screen wants it
- * (`useChapterTrackState`), on window focus and every few seconds while visible, and toasts a failed read once, with no button (the app reads again by itself, #5046); the tracks are
+ * (`useChapterTrackState`), on window focus and every few seconds while visible, and says a read that keeps failing, with no button (the app reads again by itself, #5046); the tracks are
  * read by `useLiveTracks`, the Engine panel's former own reader. `enabled` is what a screen gets that does not say (the project has a DAW
  * file linked and the DAW is not Audacity); a screen that says (`useChapterTrackState({ enabled })`) is not bound by it, and the state reads
  * while any screen wants it.
@@ -208,14 +209,20 @@ export function ChapterTrackStateProvider({
   const linksAgain = useBusyUntilAnswered(() => retryRef.current());
   // The messages about the links, told from the tracks' own on the same topic by their words. They go when the links are read, whoever read them.
   const saidOfLinks = useRef(new Set<string>());
-  const dismissLinksFailure = useCallback(
-    () =>
-      overlay
-        .getSnapshot()
-        .toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC && saidOfLinks.current.has(toast.text))
-        .forEach((toast) => overlay.dismissToast(toast.id)),
-    [],
-  );
+  // One of them stands for the failure, so the app's own report of it is not said a second time.
+  const [linksSaid, setLinksSaid] = useState(false);
+  const dismissLinksFailure = useCallback(() => {
+    setLinksSaid(false);
+    overlay
+      .getSnapshot()
+      .toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC && saidOfLinks.current.has(toast.text))
+      .forEach((toast) => overlay.dismissToast(toast.id));
+  }, []);
+  const [linksWhy, setLinksWhy] = useState('');
+  const failLinks = useCallback((reason: unknown) => {
+    setLinksWhy(cutHostWords(readableFailure(reason, 'The host gave no reason.')));
+    setLinksStale(true);
+  }, []);
   // What the freshness check decides with (`useTrackFreshness`): the stamps the copy's parts were read against.
   const verifyRef = useRef<() => void>(() => {});
   const chaptersAnswered = useChaptersAnswered();
@@ -278,8 +285,7 @@ export function ChapterTrackStateProvider({
   const refreshLive = live.refresh;
   const recheckLive = live.recheck;
   const rereadLive = live.reread;
-  // Whether the last links read failed: a run of failed reads is one toast, and a failed read marks everything shown as from `readAt`.
-  const linksFailing = useRef(false);
+  // A press no links read has answered yet: a failure is then said at once, by this read or by a newer one that takes it over.
   const retryPressed = useRef(false);
   // A detail read failed and none has answered since: the message says so until one does, so the next read asks for it with no screen asking (#4963, #5046).
   const detailOwed = useRef(false);
@@ -333,6 +339,7 @@ export function ChapterTrackStateProvider({
   const sayLinks = useCallback(
     (text: string) => {
       saidOfLinks.current.add(withBalancedIsolates(text));
+      setLinksSaid(true);
       notify(text, 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
     },
     [notify],
@@ -343,8 +350,6 @@ export function ChapterTrackStateProvider({
       if (linksBusy.current && !force) return newestLinks.current;
       const run = ++linksRun.current;
       linksBusy.current = true;
-      const pressed = retryPressed.current;
-      retryPressed.current = false;
       // What a read a newer one superseded answers with: the newest read's answer. A caller that shows its own failure (`throw`) gets the failure; one
       // that does not hold the result (the poll, a press) must not be handed a rejection nobody catches.
       const supersededAnswer = () => (mode === 'throw' ? newestLinks.current : newestLinks.current.catch(() => mappingsRef.current));
@@ -383,6 +388,8 @@ export function ChapterTrackStateProvider({
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         // The project was left while the read was out (the provider is keyed by it): nothing of it is shown or said.
         if (!alive.current) return mappingsRef.current;
+        const pressed = retryPressed.current;
+        retryPressed.current = false;
         // An answer for another document than the page's is the old manuscript's: nothing of it is shown, held or written.
         // An answer with no document id (an older host) names none, so it is taken for the page's own.
         if (documentNow.current && answer.documentId !== '' && answer.documentId !== documentNow.current) {
@@ -393,8 +400,7 @@ export function ChapterTrackStateProvider({
           if (refused.current >= REFUSED_ANSWERS_SETTLE) {
             setLinksRefused(true);
             partFailure.current = new Error(LINKS_UNREADABLE);
-            if (pressed || !linksFailing.current) sayLinks(LINKS_UNREADABLE);
-            linksFailing.current = true;
+            if (pressed || refused.current === REFUSED_ANSWERS_SETTLE) sayLinks(LINKS_UNREADABLE);
           }
           return mappingsRef.current;
         }
@@ -416,10 +422,10 @@ export function ChapterTrackStateProvider({
         abandons.current = 0;
         window.clearTimeout(retryTimer.current);
         partFailure.current = detail === null ? detailReason : undefined;
-        // The detail is what Production draws: a failure of it alone is said as one of the links is, once for a run of them.
-        if (detail === null && mode === 'toast' && (pressed || !linksFailing.current)) sayFailed(detailReason);
-        linksFailing.current = detail === null && (mode === 'toast' || linksFailing.current);
-        setLinksStale(detail === null);
+        // The detail is what Production draws: a failure of it alone is said as one of the links is.
+        if (detail === null && mode === 'toast' && pressed) sayFailed(detailReason);
+        if (detail === null) failLinks(detailReason);
+        else setLinksStale(false);
         if (detail) detailOwed.current = false;
         if (!detailOwed.current) dismissLinksFailure();
         // The same links again are not new ones: what depends on the array (the outline, a screen's effects) is not run for them.
@@ -460,12 +466,13 @@ export function ChapterTrackStateProvider({
             retryLater();
             return mappingsRef.current;
           }
-          setLinksStale(true);
+          failLinks(reason);
           // A caller that shows the failure itself (`refreshLinks`) asks for none from here.
-          if (mode === 'toast' && (pressed || !linksFailing.current)) sayFailed(reason);
-          // Only a read that toasted counts as a run of failures: a caller that showed the failure itself must not silence the next toast.
-          if (mode === 'toast') linksFailing.current = true;
-          // The state's own reads end here (the toast said it); a caller that asked to show the failure gets it.
+          if (mode === 'toast' && retryPressed.current) {
+            retryPressed.current = false;
+            sayFailed(reason);
+          }
+          // The state's own reads end here (the app says them once its retries failed too); a caller that asked to show the failure gets it.
           if (mode === 'throw') throw reason;
           return mappingsRef.current;
         })
@@ -475,13 +482,14 @@ export function ChapterTrackStateProvider({
       newestLinks.current = read;
       return read;
     },
-    [trackMap, sayLinks, freshness, retryLater, dismissLinksFailure],
+    [trackMap, sayLinks, failLinks, freshness, retryLater, dismissLinksFailure],
   );
   readLinksRef.current = readLinks;
 
   // A press (Refresh, a page's Retry) reads the tracks and the links again; a quiet re-read (a changed read key) does the same without the
   // press's spinner or its extra toast.
   const refresh = useCallback(() => {
+    retryPressed.current = true;
     readLinks(true);
     refreshLive();
   }, [readLinks, refreshLive]);
@@ -549,8 +557,6 @@ export function ChapterTrackStateProvider({
     const linksRead = readLinks(true, 'throw').then(
       () => true,
       (reason: unknown) => {
-        // This one toasts, so it counts as a toasted failure: the poll that follows does not toast the same outage again.
-        linksFailing.current = true;
         sayLinks(linksUnreadSentence(reason));
         return false;
       },
@@ -589,13 +595,14 @@ export function ChapterTrackStateProvider({
   // The links are read each time the tracks answer (unless one is still out), so the two describe one moment; a failed links read keeps the
   // last answer.
   readingLinksRef.current = readingLinks;
-  // Read again by the app: a screen that wants only the links has no timer of its own. The messages above say it.
-  useReadAgain(linksStale && readingLinks, () => readLinksRef.current(true));
+  // Read again by the app: a screen that wants only the links has no timer of its own. It says so once those reads have failed too.
+  useReadAgain(linksStale && readingLinks, () => readLinksRef.current(true), { name: !linksSaid && 'the track links', why: linksWhy });
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
   useEffect(() => {
     if (!readingLinks) {
-      // Nobody wants it: the next watcher starts clean, and a failure it meets is toasted again.
-      linksFailing.current = false;
+      // Nobody wants it: the next watcher starts clean, and a failure it meets is said again.
+      setLinksSaid(false);
+      refused.current = 0;
       abandons.current = 0;
       window.clearTimeout(retryTimer.current);
       return;

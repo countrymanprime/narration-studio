@@ -286,11 +286,12 @@ for (const [read, card, name] of [
     await page.goto('/');
     const button = page.getByRole('region', { name: card }).getByRole('button', { name });
     await expect(button).toBeVisible();
-    // The app reads again by itself, so the message waits for the third failure and is not said again (#5046). Track links still have their own message.
-    const quiet = !read.startsWith('chapterTrack');
+    // The app reads again by itself, so the message waits for the third failure and is not said again (#5046).
+    // A press of the track links' Retry that fails is said at once.
+    const saidOnPress = read.startsWith('chapterTrack');
     // 12 s until it is said and 20 s until it leaves.
-    if (quiet) test.setTimeout(60_000);
-    const said = drawn(page, quiet ? /could not be read\. The app keeps trying/ : /could not be read from this project/);
+    test.setTimeout(60_000);
+    const said = drawn(page, /could not be read\. The app keeps trying/);
     await expect(said).toBeVisible({ timeout: 20_000 });
     await expect(said).toHaveCount(0, { timeout: 25_000 });
     await button.focus();
@@ -299,7 +300,7 @@ for (const [read, card, name] of [
     await expect(button).toBeFocused();
     await expect(button).not.toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
-    if (!quiet) await expect(said).toBeVisible();
+    if (saidOnPress) await expect(drawn(page, /track links could not be read: It could not be read from this project/)).toBeVisible();
 
     await settlePage(page);
     for (const width of [960, 1440]) {

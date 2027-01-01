@@ -20,8 +20,15 @@ import type { DawClient } from '../../../ports/daw';
 import { callOffSentStart, endCalledOff } from '../record/calledOffStart';
 import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { START_GUARD_MS } from '../record/useRecordControl';
+import { clearToasts, failTwiceMore, fakeClock, toasts, toastTexts } from '../../../fixtures/toasts';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearToasts();
+  vi.useRealTimers();
+});
+
+const TRACKS_SAID = 'The tracks could not be read. The app keeps trying. Reason: The tracks are locked.';
 
 /** What is said of the read of the voice the host records on, which goes with the page and so is not `notify`'s. */
 const voiceUnread = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The voice this chapter records on could not be read'));
@@ -928,22 +935,28 @@ describe("the Booth's voices", () => {
   });
 
   it('a failed read of the tracks is said with no button, and coming back to the window reads them again', async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.tracksLive.bind(api);
+    let fail = true;
     let reads = 0;
     api.tracksLive = async () => {
       reads += 1;
-      if (reads === 1) throw new Error('The tracks are locked.');
+      if (fail) throw new Error('The tracks are locked.');
       return real();
     };
-    const { notify, hook } = await mount({}, false, api);
-    const failed = notify.mock.calls.find((call) => call[1] === 'error')!;
-    expect(String(failed[0])).toContain('locked');
-    expect(failed[2]).toBeUndefined();
+    const { hook } = await mount({}, false, api);
+    expect(toastTexts()).toEqual([]);
+    await failTwiceMore();
+    await waitFor(() => expect(toastTexts()).toContain(TRACKS_SAID));
+    expect(toasts().find((toast) => toast.text === TRACKS_SAID)!.action).toBeUndefined();
+    fail = false;
+    const before = reads;
     await act(async () => void window.dispatchEvent(new Event('focus')));
     for (let i = 0; i < 10 && hook.current.voices.length === 0; i++) await act(async () => new Promise((r) => setTimeout(r, 5)));
-    expect(reads).toBe(2);
+    expect(reads).toBe(before + 1);
     expect(hook.current.voices.length).toBeGreaterThan(0);
+    await waitFor(() => expect(toastTexts()).toEqual([]));
   });
 
   // #3269: the owner's folder of two voices with the layout toggle still Flat. The Booth followed the toggle, the Engine page the folder.
@@ -1053,18 +1066,18 @@ describe("the Booth's voices", () => {
 
   // The poll re-reads every few seconds: a read that keeps failing is one toast, not one per tick.
   it('toasts a run of failed reads once', async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceFolders: true });
     api.tracksLive = async () => {
       throw new Error('The tracks are locked.');
     };
     const { notify, hook } = await mount({}, false, api);
-    await act(async () => new Promise((r) => setTimeout(r, 30)));
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
+    await failTwiceMore();
+    act(() => void window.dispatchEvent(new Event('focus')));
     await act(async () => new Promise((r) => setTimeout(r, 30)));
     expect(hook.current.voices).toHaveLength(0);
-    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(1);
+    expect(toastTexts().filter((text) => text === TRACKS_SAID)).toHaveLength(1);
+    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(0);
   });
 
   // The poll re-reads every few seconds: a voice read that keeps failing while the tracks read succeeds is one toast, not one per tick.
@@ -1088,6 +1101,7 @@ describe("the Booth's voices", () => {
 
   // A press of the toast's Retry always answers: when the read fails again, it toasts again.
   it('a focus event during a read of the tracks starts no second one, and the failure is said once', async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceFolders: true });
     let reads = 0;
     api.tracksLive = async () => {
@@ -1102,7 +1116,10 @@ describe("the Booth's voices", () => {
     act(() => void window.dispatchEvent(new Event('focus')));
     await act(async () => new Promise((r) => setTimeout(r, 200)));
     expect(reads).toBe(before + 1);
-    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(1);
+    await failTwiceMore();
+    await act(async () => new Promise((r) => setTimeout(r, 200)));
+    await waitFor(() => expect(toastTexts().filter((text) => text === TRACKS_SAID)).toHaveLength(1));
+    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(0);
   });
 
   // A read that never answers must not hold every later read back: after the long bound it is given up without a word, and the next poll reads again.
@@ -1156,6 +1173,7 @@ describe("the Booth's voices", () => {
 
   // A run where both reads fail reports one failure, not two toasts.
   it('reports one failure for a run where both reads fail', async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceFolders: true });
     api.tracksLive = async () => {
       throw new Error('The tracks are locked.');
@@ -1164,8 +1182,12 @@ describe("the Booth's voices", () => {
       throw new Error('The host did not answer.');
     };
     const { notify } = await mount({}, false, api);
+    await failTwiceMore();
     await act(async () => new Promise((r) => setTimeout(r, 60)));
-    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(1);
+    // Both reads are named in the app's one message.
+    await waitFor(() => expect(toasts().filter((toast) => toast.tone === 'error')).toHaveLength(1));
+    expect(toastTexts().join(' ')).toContain('The tracks');
+    expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(0);
   });
 
   // #3269: a voice renamed or deleted in the DAW while the Booth stays open is read again on window focus, so its keys never go stale.

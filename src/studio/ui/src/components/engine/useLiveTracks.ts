@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cutHostWords } from '../chapterTracks/chapterLink';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import type { TracksLive, TracksProject, TracksSavedReason, TracksSource, TracksStamp } from '../../api/contracts/tracks';
 import type { Stamper } from '../chapterTracks/useTrackFreshness';
 import { usePort } from '../../ports/usePort';
 import { overlay } from '../../overlay/overlayService';
 import type { Notify } from '../primitives/Toast';
+import { SAID_AFTER, useUnreadReport } from '../layout/useReadAgain';
+import { withBalancedIsolates } from '../../visibleText';
 
 /** How often the panel reads REAPER's tracks again while the window is visible and REAPER reports no track-list revision (an older bridge
  * script, REAPER not answering, the saved file's tracks). With a revision the track list changes only with `daw_tracks_changed`, and the timer reads every LIVE_TRACKS_SAVED_POLL_MS. */
@@ -104,8 +106,8 @@ export function untilAbandoned<T>(read: Promise<T>, stop?: AbortSignal): Promise
  * LIVE_TRACKS_POLL_MS while the window is visible (every LIVE_TRACKS_SAVED_POLL_MS with a revision, for a save in REAPER). A newer read always wins: an older one that answers late is
  * dropped, and an automatic read waits while one is in flight. A read still out is `busy`, never a failure; one unanswered after
  * LIVE_TRACKS_ABANDON_MS is given up silently (its answer, if it comes later, still counts until a newer read has answered) and the poll goes on, less often while it keeps not answering (LIVE_TRACKS_BACKOFF_MAX_MS). A failure (the read
- * rejected) is a toast with Retry: once for a run of automatic failures, and again on each press. After a good read the tracks are
- * kept and marked stale. Disabled (an Audacity project, whose tracks come from its snapshot), it never reads.
+ * rejected) of a press is said at once; an automatic one is read again by the timer, and said only once those reads have failed too (`useUnreadReport`). After a good read the
+ * tracks are kept and marked stale. Disabled (an Audacity project, whose tracks come from its snapshot), it never reads.
  */
 export function useLiveTracks({
   enabled,
@@ -142,8 +144,16 @@ export function useLiveTracks({
   const newest = useRef<Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }>>(undefined);
   const inFlight = useRef(0);
   const mounted = useRef(true);
-  // Whether the last read failed, so a run of failed automatic reads toasts once.
+  // Whether the last read failed: the timer and the window then read without asking the gate, which holds only what an earlier read proved.
   const failing = useRef(false);
+  // A press no read has answered yet: a newer read that takes it over and fails says so for it.
+  const pressOwed = useRef(false);
+  // Automatic reads that failed since the last good one: said once the app's own reads have failed too.
+  const [failedReads, setFailedReads] = useState(0);
+  // The message a failed press raised, until a read works: it stands for the failure, so the app does not say it a second time.
+  const [pressSaid, setPressSaid] = useState('');
+  const pressSaidRef = useRef('');
+  pressSaidRef.current = pressSaid;
   // Consecutive automatic reads that failed, and the timer ticks still to let pass before it reads again (not focus, Refresh or a new read key): a
   // REAPER that is closed or stalled costs each read up to its limit, so the timer asks less often until it answers (#3647). A failed press does
   // not count: the narrator pressing Retry must not lengthen the wait for the first automatic read after REAPER is back.
@@ -172,11 +182,13 @@ export function useLiveTracks({
       inFlight.current += 1;
       setBusy(true);
       if (pressed) {
+        pressOwed.current = true;
         pressedRead.current = id;
         setRefreshing(true);
         // A press answers the notice about the read before it: the failure's toast (or the last answer's) goes the moment the new read starts, as the toast's own Retry
         // does, so the status line's "Refreshing…" never stands beside a failure it has superseded. The read's own end says the next thing, on the same topic.
         overlay.dismissTopic(TRACKS_READ_TOPIC);
+        setFailedReads(0);
       }
       // The stamp is asked for before the data it will describe, and kept with the answer when it comes in time: the data call never waits for it, so a
       // stamp that is slow or never answers delays no read (a press, an event), and a stamp is never newer than the answer it is kept with.
@@ -201,6 +213,15 @@ export function useLiveTracks({
         appliedRead.current = id;
         before?.answered(answer, stamp, stampOf?.at);
         failing.current = false;
+        pressOwed.current = false;
+        setFailedReads(0);
+        if (pressSaidRef.current) {
+          overlay
+            .getSnapshot()
+            .toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC && toast.text === pressSaidRef.current)
+            .forEach((toast) => overlay.dismissToast(toast.id));
+          setPressSaid('');
+        }
         failures.current = 0;
         skipTicks.current = 0;
         hasProject.current = true;
@@ -250,10 +271,13 @@ export function useLiveTracks({
             }
             return { failed: false };
           }
-          const text = cutHostWords(describeApiError(reason));
-          if (pressed || !failing.current)
+          if (pressOwed.current) {
+            pressOwed.current = false;
+            const text = `The tracks could not be read: ${cutHostWords(apiErrorMessage(reason))}`;
+            setPressSaid(withBalancedIsolates(text));
             // No button: the timer and coming back to the window read again by themselves, and each page keeps its own Retry (#5046).
             notifyRef.current(text, 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
+          } else setFailedReads((count) => count + 1);
           failing.current = true;
           revision.current = '';
           if (!pressed && !force) {
@@ -261,7 +285,6 @@ export function useLiveTracks({
             const ticks = liveTracksBackoffMs(failures.current) / LIVE_TRACKS_POLL_MS;
             skipTicks.current = ticks - 1;
           }
-          // The toast above keeps describeApiError's wording; the line a panel draws is the bare message, without the "Error: " prefix.
           setState((previous) => ({ ...previous, stale: hasProject.current, error: apiErrorMessage(reason), following: false }));
           return { failed: true };
         })
@@ -294,7 +317,7 @@ export function useLiveTracks({
     const auto = (settle = false) => void read(false, false, settle);
     const checked = () => {
       const current = gateRef.current;
-      if (!current) return auto(true);
+      if (!current || failing.current) return auto(true);
       void current.allow().then((due) => due && auto(true));
     };
     const onVisible = () => {
@@ -353,8 +376,13 @@ export function useLiveTracks({
 
   // Switched off (the last watcher left): nothing hears the event any more, so the list does not claim to follow it when it is switched on again.
   useEffect(() => {
-    if (!enabled) setState((previous) => (previous.following ? { ...previous, following: false } : previous));
+    if (enabled) return;
+    setState((previous) => (previous.following ? { ...previous, following: false } : previous));
+    setFailedReads(0);
+    setPressSaid('');
   }, [enabled]);
+
+  useUnreadReport(enabled && !pressSaid && failedReads > SAID_AFTER && 'the tracks', cutHostWords(state.error));
 
   const refresh = useCallback(() => void read(true, true), [read]);
   refreshRef.current = refresh;

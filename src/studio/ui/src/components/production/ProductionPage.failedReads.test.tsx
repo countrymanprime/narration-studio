@@ -92,6 +92,10 @@ const PICKUPS_SAID = 'The pickups could not be read. The app keeps trying.';
 const CREDITS_SAID = 'The credits could not be read. The app keeps trying.';
 const said = (what: string) => `${what} could not be read. The app keeps trying. Reason: the file is locked`;
 
+const LINKS_SAID = said('The track links');
+/** A press that fails is said at once. */
+const LINKS_PRESS_SAID = 'The chapters’ track links could not be read: the file is locked';
+
 const openCredits = async () => {
   const row = await screen.findByRole('row', { name: /Opening credits/ });
   act(() =>
@@ -109,11 +113,15 @@ const READS = [
   {
     what: 'the track links',
     method: 'chapterTrackMapList',
+    quiet: LINKS_SAID,
+    pressed: LINKS_PRESS_SAID,
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   },
   {
     what: "the links' detail alone",
     method: 'chapterTrackLinks',
+    quiet: LINKS_SAID,
+    pressed: LINKS_PRESS_SAID,
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   },
   ...(
@@ -166,8 +174,8 @@ describe.each(READS)('$what that cannot be read', ({ method, retry, ...rest }) =
     await host.settle('reject');
     await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
     expect(document.activeElement).toBe(button);
-    // A press that fails says nothing more.
-    expect(messages()).toEqual(quiet ? [] : [expect.stringContaining('the file is locked')]);
+    // A press that fails says nothing more, except of the links: that press is said at once.
+    expect(messages()).toEqual('pressed' in rest ? [rest.pressed] : []);
 
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
@@ -232,9 +240,12 @@ it('the credits keep their Retry when only the chapter list could not be read af
 });
 
 it("the links message has no button, and the page's Retry pressed twice is one read", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const host = heldRead('chapterTrackMapList');
   await page(host.overrides);
   const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([LINKS_SAID]));
   expect(overlay.getSnapshot().toasts.find((entry) => entry.tone === 'error')!.action).toBeUndefined();
   host.hold();
   const before = host.read.mock.calls.length;
@@ -245,9 +256,11 @@ it("the links message has no button, and the page's Retry pressed twice is one r
 });
 
 it('links that cannot be read are said so, not said to be missing or loading', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   await page(heldRead('chapterTrackLinks').overrides);
   await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-  expect(messages()).toEqual(['The chapters’ track links could not be read: the file is locked']);
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([LINKS_SAID]));
   const row = rowNamed(/Chapter 1:/)!;
   const items = contextItemsFor(row)!;
   expect(items.find((item) => item.key === 'goto')?.unavailable).toBe('The chapters’ track links could not be read');

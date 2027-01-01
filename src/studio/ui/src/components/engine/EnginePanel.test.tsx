@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { StudioProvider } from '../../studio/StudioProvider';
-import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
+import { failTwiceMore, fakeClock, clearToasts, findToast, toastTexts } from '../../fixtures/toasts';
 import { QUIET_MS } from '../../quietWindow';
 import { TRACKS_READ_TOPIC } from './useLiveTracks';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -634,7 +634,9 @@ describe("EnginePanel's live track list", () => {
   // UX rule 7 / breaker B1: a first read that failed was an alert pushed into the page, and with no tracks there was no table, no Refresh
   // and no Link chapters until a timer read answered.
   it('a first live read that fails is said with no button, and the panel’s own read button reads again', async () => {
-    const user = userEvent.setup();
+    fakeClock();
+    clearToasts();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const notify = vi.fn();
     let fail = true;
     const tracksLive = vi.fn(async () => {
@@ -655,13 +657,17 @@ describe("EnginePanel's live track list", () => {
     expect((await screen.findAllByText(/^The tracks could not be read: .*REAPER did not answer in time\.$/)).length).toBeGreaterThan(0);
     const links = screen.getByRole('region', { name: 'Chapter links' });
     expect(screen.queryByRole('alert')).toBeNull();
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER did not answer'), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC),
-    );
+    expect(toastTexts()).toEqual([]);
+    await failTwiceMore();
+    const said = await findToast('The tracks could not be read. The app keeps trying. Reason: REAPER did not answer in time.');
+    expect(said.action).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
     fail = false;
     await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));
     expect(await screen.findByRole('table', { name: 'Chapter links' })).toBeTruthy();
     expect(await trackTable()).toBeTruthy();
+    await waitFor(() => expect(toastTexts().filter((text) => text.includes('could not be read'))).toEqual([]));
+    vi.useRealTimers();
   });
 
   it('the Refresh button shows its hint on focus', async () => {

@@ -58,8 +58,9 @@ for (const width of [960, 1440]) {
   test(`Check recordings / unread track links are read again by the app, and the keyboard never moves to Check / ${width}`, async ({ page }) => {
     const set = await host(page, ['chapterTrackLinks'], 'fail', ['coverageStart']);
     await open(page, width);
-    const links = toasts(page).filter({ hasText: 'track links could not be read' });
-    await expect(links).toBeVisible();
+    const links = toasts(page).filter({ hasText: 'The track links could not be read. The app keeps trying.' });
+    // Said once the app's own two reads have failed too.
+    await expect(links).toBeVisible({ timeout: 25_000 });
     await expect(links.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     await goToPage(page, 'Editing');
     await page
