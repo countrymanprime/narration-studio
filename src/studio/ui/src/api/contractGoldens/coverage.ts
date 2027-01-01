@@ -28,6 +28,8 @@ export const coverageGoldens: Record<string, z.ZodType> = {
   'coverage-start-refused.json': coverageStartResultSchema,
   'coverage-state-idle.json': coverageStateSchema,
   'coverage-state-complete.json': coverageStateSchema,
+  'coverage-state-for-take.json': coverageStateSchema,
+  'coverage-state-resume.json': coverageStateSchema,
   // A running check with the activity the sidecar reports (workers busy, chunks done, the larger model's passages).
   'coverage-state-running-activity.json': coverageStateSchema,
   // Not a payload: the summary file the host keeps beside each stored result and reads for every chapter.

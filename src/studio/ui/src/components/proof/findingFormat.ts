@@ -23,6 +23,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const ANALYZER_LABELS: Record<string, string> = {
   'transcript-compare': 'Local AI compare',
+  'recording-retake': 'Recording check',
   'story-bible': 'Story Bible',
   'take-review': 'Take review',
   'take-comparison': 'Take comparison',
@@ -62,6 +63,18 @@ export function noteTime(seconds: number): string {
 export const chapterLabel = (finding: Finding): string =>
   finding.manuscript?.chapter_title || finding.manuscript?.chapter_id || (deliveryEvidence(finding) ? deliveryFileName(finding) : undefined) || 'No chapter';
 
+/** A long quotation as its first and last words, so a row stays two lines: a retake can be several paragraphs (#5114). */
+export function shortQuote(text: string): string {
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length <= 14 ? text : `${words.slice(0, 7).join(' ')} … ${words.slice(-5).join(' ')}`;
+}
+
+/** The first words of a long quotation, for a tooltip that has to fit on a small window. */
+export function headQuote(text: string, most = 120): string {
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length <= most ? text : `${words.slice(0, most).join(' ')} …`;
+}
+
 /** The chapter words a duplicate read says again (issue #2251 item 30): Transcript Compare's EXTRA or the recording check's extra gap that
  * repeats the text beside it. Undefined for any other finding. */
 export const repeatOf = (finding: Pick<Finding, 'category' | 'evidence'>): string | undefined =>
@@ -91,8 +104,10 @@ export function findingSummary(finding: Finding): string {
   if (group) return group;
   const delivery = deliveryEvidence(finding);
   if (delivery) return deliverySummary(delivery);
+  const retake = retakeSentence(finding);
+  if (retake) return retake;
   const again = repeatOf(finding);
-  if (again) return `Said twice: “${again}”`;
+  if (again) return `Said twice: “${shortQuote(again)}”`;
   const expected = finding.manuscript?.expected;
   const recorded = finding.manuscript?.recorded;
   if (expected && recorded) return `“${expected}” read as “${recorded}”`;
@@ -101,6 +116,18 @@ export function findingSummary(finding: Finding): string {
   if (expected) return `“${expected}”`;
   if (recorded) return `“${recorded}”`;
   return categoryLabel(finding.category);
+}
+
+/** "¶ 12 was read again after the last audio, at 00:14:02.000.", for a retake the recording check listed (#5114). Undefined for any other finding,
+ * and for one listed before it named its paragraph. */
+export function retakeSentence(finding: Pick<Finding, 'evidence' | 'time_range'>): string | undefined {
+  const { after_last_audio: after, paragraph, last_paragraph: last, stops_at: stopsAt } = finding.evidence ?? {};
+  if (!after || typeof paragraph !== 'number') return undefined;
+  const several = typeof last === 'number' && last > paragraph;
+  const which = several ? `¶ ${paragraph} to ${last} were` : `¶ ${paragraph} was`;
+  const at = finding.time_range ? `, at ${noteTime(finding.time_range.start)}` : '';
+  const upTo = text(stopsAt) ? `, up to ‘${text(stopsAt)}’` : '';
+  return `${which} read again after the last audio${at}${upTo}.`;
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined);

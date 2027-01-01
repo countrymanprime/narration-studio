@@ -18,8 +18,8 @@ export const SAVE_LIMIT_MS = 15_000;
 
 /** A save that did not answer within `SAVE_LIMIT_MS`. The request may still be running: it is not stopped, only no longer waited for. */
 export class SaveTimeout extends Error {
-  constructor() {
-    super('The save did not finish.');
+  constructor(message = 'The save did not finish.') {
+    super(message);
   }
 }
 
@@ -326,9 +326,11 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     return run;
   }, []);
   const asked = useCallback(() => {
+    questionUp = true;
     for (const draft of dirtyNow()) draft.onAsk?.();
   }, [dirtyNow]);
   const stayed = useCallback(() => {
+    questionUp = false;
     for (const draft of dirtyNow()) draft.onStay?.();
   }, [dirtyNow]);
   const saveStaying = useCallback((): StayingSaves => {
@@ -350,6 +352,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     }
     return { failed };
   }, [dirtyNow]);
+  useEffect(() => () => void (questionUp = false), []);
   const setShell = useCallback((next: Shell | null) => {
     shell.current = next;
   }, []);
@@ -365,6 +368,10 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   );
   return <DraftsContext.Provider value={value}>{children}</DraftsContext.Provider>;
 }
+
+/** Whether the leave question is on screen, for a failed save that would otherwise ask over it (`saveOrAsk`). */
+let questionUp = false;
+export const leaveQuestionOpen = (): boolean => questionUp;
 
 /**
  * Joins the registry while mounted. A holder rendered outside the provider (a unit test of one editor) holds nothing from the shell's side.

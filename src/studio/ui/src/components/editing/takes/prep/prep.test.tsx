@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axe from 'axe-core';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ApiProvider } from '../../../../api/ApiContext';
 import { createMockApi } from '../../../../api/mockApi';
@@ -23,6 +23,7 @@ import { TakeLines } from '../TakeLines';
 import { useTakesGate } from '../useTakesGate';
 import type { LinePassage } from '../types';
 import { HideOthersConfirmBody } from './HideOthersConfirm';
+import { HIDE_STAYS } from './useHideOthers';
 import { evidenceOf, longPausePassage, ONE_PAUSE, withPause } from './prepFixtures';
 import { PrepConfirmBody } from './PrepConfirm';
 import { useHideOthers } from './useHideOthers';
@@ -42,6 +43,7 @@ let levelMatchPreview: Mock<NarrationApi['levelMatchPreview']>;
 let levelMatchApply: Mock<NarrationApi['levelMatchApply']>;
 let confirm: ReturnType<typeof vi.spyOn>;
 let toast: ReturnType<typeof vi.spyOn>;
+let toastUndo: ReturnType<typeof vi.spyOn>;
 let hide: ReturnType<typeof useHideOthers>;
 let nextEvidence: TakeEvidenceResult | Error;
 let rangesOf: Mock<RangesOf>;
@@ -123,7 +125,7 @@ beforeEach(() => {
   dawCalls = [];
   confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
   toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
-  vi.spyOn(overlay, 'toastUndo').mockImplementation(() => {});
+  toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => {});
   rangesOf = vi.fn<RangesOf>(async () => ONE_PAUSE);
   levelMatchPreview = vi.fn<NarrationApi['levelMatchPreview']>(async () => ({ candidates: [{ itemGuid: '{1}', deltaDb: 2.4 }] }));
   levelMatchApply = vi.fn<NarrationApi['levelMatchApply']>(async () => ({ changed: [{ itemGuid: '{1}', beforeVolume: 1, afterVolume: 1.3 }], stale: [] }));
@@ -171,7 +173,8 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(hideTakes).toHaveBeenCalledTimes(1);
     expect(hideTakes).toHaveBeenCalledWith('5', 10, 20, 't-8');
     expect((await journal.entries()).filter((e) => /Hid 2 other takes/.test(e.label))).toHaveLength(1);
-    expect(toast.mock.calls.at(-1)![0]).toMatch(/hidden, not deleted/);
+    // The DAW's sentence and no second one over it.
+    expect(toastUndo.mock.calls.at(-1)![0]).toBe('Muted 1 other take in REAPER. It is still in the project.');
     expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
     await pressH();
     expect(document.querySelectorAll('[data-take]')).toHaveLength(3);
@@ -179,6 +182,66 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
     expect(hideTakes).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  // The journal asks the DAW about the kind the entry names, so an entry naming another kind, or none, is refused.
+  const onlyAHide = () => createJournal({ dawName: () => 'REAPER', dawLastAction: async (action) => (action?.kind === 'hide_takes' ? 'this' : 'other') });
+
+  it('a refused Undo leaves the takes hidden', async () => {
+    journal = onlyAHide();
+    mount();
+    await flush();
+    vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: false, changed: false, message: 'No.', undoSteps: 0, refused: 'No.' });
+    await keepT8();
+    await pressH();
+    const [entry] = await journal.entries();
+    await act(async () => expect(await journal.undo(entry!.id)).toMatchObject({ ok: false, refusal: { reason: 'No.' } }));
+    expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
+  });
+
+  it('offers no Undo, and promises none, where the DAW has none to give (the built-in recorder)', async () => {
+    mount(longPausePassage(), 'builtin');
+    await flush();
+    await keepT8();
+    // dawport/builtin's HideTakes on a line with other takes (the mock answers only for a line that has none).
+    hideTakes.mockResolvedValueOnce({ ok: true, changed: true, message: 'Hid the other takes of this line. Their files are kept.', undoSteps: 1 });
+    await pressH();
+    // Keep take still has its own Undo; the hide's message is a plain one.
+    expect(toastUndo.mock.calls.filter((call: unknown[]) => /Hid/.test(String(call[0])))).toEqual([]);
+    expect(toast.mock.calls.at(-1)![0]).toBe('Hid the other takes of this line. Their files are kept.');
+    render(confirm.mock.calls[0][0].body as ReactElement);
+    expect(document.body.textContent).not.toMatch(/Undo brings them back/);
+    const [entry] = await journal.entries();
+    expect(await journal.undo(entry!.id)).toMatchObject({ ok: false, refusal: { reason: HIDE_STAYS } });
+  });
+
+  // #5053: the hide is taken back from inside the app, not with the DAW's own Undo.
+  it('its Undo takes the hide back in the DAW and shows the takes again', async () => {
+    journal = onlyAHide();
+    mount();
+    await flush();
+    const undoLast = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 });
+    await keepT8();
+    await pressH();
+    const [entry] = await journal.entries();
+    await act(async () => expect(await journal.undo(entry!.id)).toMatchObject({ ok: true }));
+    expect(undoLast.mock.calls).toEqual([['hide_takes', 1]]);
+    expect(document.querySelectorAll('[data-take]')).toHaveLength(3);
+  });
+
+  it('leaves focus on "Look at … hidden takes", where the button that was pressed had been (#5124)', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    let release!: () => void;
+    holdHide = new Promise<void>((r) => (release = r));
+    const hide = button(/^Hide the other \d+ takes?$/);
+    hide.focus();
+    await act(async () => hide.click());
+    release();
+    holdHide = null;
+    await flush();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
   });
 
   it('a hide the host rejects shows an error toast and hides nothing', async () => {
@@ -273,7 +336,7 @@ describe('nothing-is-deleted', () => {
   });
 
   it('the confirmation says the takes are muted and still in the project', () => {
-    render(<HideOthersConfirmBody keptLabel="T-8" count={2} dawName="REAPER" />);
+    render(<HideOthersConfirmBody keptLabel="T-8" count={2} dawName="REAPER" canUndo />);
     expect(document.body.textContent).toMatch(/muted/);
     expect(document.body.textContent).toMatch(/not deleted/i);
     expect(document.body.textContent).toMatch(/one undo step in REAPER/);

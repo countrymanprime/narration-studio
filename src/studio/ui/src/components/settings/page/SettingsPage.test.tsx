@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore, findQuestion, clearQuestions, questions } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,11 +8,13 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { ThemeProvider } from '../../../theme/ThemeContext';
 import type { NarrationApi } from '../../../types';
+import * as unsavedDrafts from '../../../studio/drafts/unsavedDrafts';
 import { SettingsPage } from './SettingsPage';
 import { ROWS } from '../registry/rows';
 import { brand } from '../../../brand.gen';
 import { projectStorageKey } from '../../../projectFolder';
 
+afterEach(() => act(() => clearQuestions()));
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -638,7 +640,7 @@ describe('Settings: editing', () => {
     await waitFor(() => expect(row('project.build').textContent).toContain('This project uses the computer setting.'));
   });
 
-  it('tells a second refusal of the same row again, after the first message is gone', async () => {
+  it('asks again about a second refusal of the same row', async () => {
     const api = createMockApi();
     api.saveSettings = async () => {
       throw new Error('the settings file is read-only');
@@ -646,11 +648,11 @@ describe('Settings: editing', () => {
     await renderPage({ api });
     pick('App & updates');
     const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
-    fireEvent.change(channel, { target: { value: 'stable' } });
-    await findToast('Update channel was not saved.');
-    clearToasts();
-    fireEvent.change(channel, { target: { value: 'stable' } });
-    await findToast('Update channel was not saved.');
+    for (let press = 0; press < 2; press++) {
+      fireEvent.change(channel, { target: { value: 'stable' } });
+      const question = await findQuestion('Update channel was not saved');
+      await act(async () => question.answer(false));
+    }
   });
 
   it('marks a heavy value with a badge beside its control, and says why with the control', async () => {
@@ -682,6 +684,26 @@ describe('Settings: editing', () => {
     expect((await screen.findByRole('tooltip')).textContent).toMatch(/local model/);
   });
 
+  it('takes the message about a row away once that row saves', async () => {
+    const open = vi.spyOn(unsavedDrafts, 'leaveQuestionOpen').mockReturnValue(true);
+    const api = createMockApi();
+    const real = api.saveSettings.bind(api);
+    let refuse = true;
+    api.saveSettings = async (...args) => {
+      if (refuse) throw new Error('the settings file is read-only');
+      return real(...args);
+    };
+    await renderPage({ api });
+    pick('App & updates');
+    const channel = await screen.findByRole('combobox', { name: /Update channel/ });
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await findToast(/Update channel was not saved/);
+    refuse = false;
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await waitFor(() => expect(toastTexts().join()).not.toMatch(/Update channel was not saved/));
+    open.mockRestore();
+  });
+
   it('keeps the previous value and says why when the host refuses', async () => {
     const api = createMockApi();
     api.saveSettings = async () => {
@@ -691,7 +713,9 @@ describe('Settings: editing', () => {
     pick('App & updates');
     const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
     fireEvent.change(channel, { target: { value: 'stable' } });
-    await findToast('Update channel was not saved. the settings file is read-only');
+    const question = await findQuestion('Update channel was not saved');
+    expect(question.spec.body).toBe('the settings file is read-only');
+    await act(async () => question.answer(false));
     // The control's description still carries why, and nothing is drawn in the row.
     expect(channel.getAttribute('aria-describedby')).toContain(within(row('app.channel')).getByText('the settings file is read-only').id);
     expect(within(row('app.channel')).getByText('the settings file is read-only').className).toContain('sr-only');
@@ -839,10 +863,132 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     const button = await screen.findByRole('button', { name: 'Reset to defaults' });
     fireEvent.click(button);
     fireEvent.click(button);
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Could not reset .*Tell me when a long task finishes/), 'error'));
-    expect(notify).toHaveBeenCalledTimes(1);
+    // Tried twice, then asked about (#5046); Cancel leaves that row and the reset goes on.
+    const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toContain('Tell me when a long task finishes');
+    await act(async () => question.answer(false));
+    // Cancel is the end of it: no message repeats what the question said.
+    expect(notify).not.toHaveBeenCalled();
     expect(calls.filter((call) => call.includes('debug_logging'))).toHaveLength(1);
-    expect(calls.filter((call) => call.includes('notifications'))).toHaveLength(1);
+    expect(calls.filter((call) => call.includes('notifications'))).toHaveLength(2);
+  });
+
+  it('asks once for all the rows a press could not reset, and Retry saves only those (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('General', 'global', { notifications: 'false', debug_logging: 'true' });
+    const real = api.saveSettings.bind(api);
+    let locked = true;
+    const calls: string[] = [];
+    vi.spyOn(api, 'saveSettings').mockImplementation(async (tool, scope, values) => {
+      calls.push(Object.keys(values).join(','));
+      if (locked) throw new Error('the settings file is locked');
+      return real(tool, scope, values);
+    });
+    await renderPage({ api, notify: vi.fn() });
+    pick('App & updates');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(questions()).toBe(1);
+    expect(question.spec.body).toContain('Tell me when a long task finishes');
+    expect(question.spec.body).toContain('the settings file is locked');
+    // Every row was tried, and tried once more, before the one question.
+    const refused = [...new Set(calls)];
+    expect(refused.length).toBeGreaterThan(1);
+    expect(calls).toHaveLength(refused.length * 2);
+    locked = false;
+    await act(async () => question.answer(true));
+    await waitFor(() => expect(calls).toHaveLength(refused.length * 3));
+    expect(questions()).toBe(0);
+  });
+
+  it('does not mark a row for an older save that fails after a newer one worked (#5046)', async () => {
+    const api = createMockApi();
+    const real = api.saveSettings.bind(api);
+    let refuse: (reason: Error) => void = () => undefined;
+    const save = vi.spyOn(api, 'saveSettings').mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    save.mockImplementation(real);
+    await renderPage({ api });
+    pick('App & updates');
+    const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await waitFor(() => expect(channel.value).toBe('stable'));
+    await act(async () => refuse(new Error('the settings file is locked')));
+    expect(questions()).toBe(0);
+    expect(within(row('app.channel')).queryByText('the settings file is locked')).toBeNull();
+  });
+
+  it('asks nothing about a row whose save fails after Settings was left (#5046)', async () => {
+    const api = createMockApi();
+    let refuse: (reason: Error) => void = () => undefined;
+    // Every try is refused: the first when the test says, the ones after at once.
+    const save = vi
+      .spyOn(api, 'saveSettings')
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+      .mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api });
+    pick('App & updates');
+    fireEvent.change(await screen.findByRole('combobox', { name: /Update channel/ }), { target: { value: 'stable' } });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    cleanup();
+    await act(async () => refuse(new Error('the settings file is locked')));
+    expect(questions()).toBe(0);
+  });
+
+  it('still asks about a row whose save fails while another row is saved (#5046)', async () => {
+    const api = createMockApi();
+    const real = api.saveSettings.bind(api);
+    vi.spyOn(api, 'saveSettings').mockImplementation(async (tool, scope, values) => {
+      if ('notifications' in values) throw new Error('disk full');
+      return real(tool, scope, values);
+    });
+    await renderPage({ api });
+    pick('App & updates');
+    fireEvent.click(await screen.findByRole('switch', { name: /Tell me when a long task finishes/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: /Update channel/ }), { target: { value: 'stable' } });
+    await findQuestion('Tell me when a long task finishes was not saved');
+  });
+
+  it('asks once about a panel row whose several values could not be reset (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('RecordingCoverage', 'global', { max_missing_run: '7', max_misread_run: '9' });
+    const save = vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('Speech to text');
+    await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toContain('Recording check rules');
+    expect(questions()).toBe(1);
+    // Both panel values were tried twice before the one question.
+    expect(save.mock.calls.filter(([tool]) => tool === 'RecordingCoverage')).toHaveLength(4);
+    await act(async () => question.answer(false));
+    expect(questions()).toBe(0);
+  });
+
+  it('names the one setting a press could not reset (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('General', 'global', { debug_logging: 'true' });
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('App & updates');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toMatch(/^[^:]+: the settings file is locked$/);
+  });
+
+  it('asks once for changed shortcuts and another row, naming both (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1, bindings: { 'reading.toggle': ['KeyJ'] } }) });
+    await api.saveSettings('Manuscript', 'global', { color_note: '112233' });
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('Appearance & keys');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(questions()).toBe(1);
+    expect(question.spec.body).toContain('Shortcuts');
+    expect(question.spec.body).toContain('Note colour');
   });
 
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {

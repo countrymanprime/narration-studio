@@ -28,7 +28,8 @@ test('a save made in REAPER shows on the check card when the window gets the foc
   const card = page.getByRole('region', { name: 'Recording check' });
   await card.getByRole('button', { name: 'Link track' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Create a new track' }).click();
-  await expect(card.getByText('Save the project in REAPER.', { exact: false })).toBeVisible();
+  await expect(card.getByText('Its track is not in the saved project yet.', { exact: false })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Save in REAPER' })).toBeVisible();
   await page.evaluate(() => {
     (window as unknown as { __saved: boolean }).__saved = true;
     window.dispatchEvent(new Event('focus'));

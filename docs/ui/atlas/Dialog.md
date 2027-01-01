@@ -2,13 +2,13 @@
 
 Storybook title: `Primitives/Dialog`. Source: `src/components/primitives/Dialog.tsx`.
 
-![Dialog, Actions Between, light theme](../images/dialog.webp)
+![Dialog, Actions, light theme](../images/dialog.webp)
 
 ## Stories
 
-- Actions Between
-- Actions End
-- Actions Between With Group
+- Actions
+- Lone Action
+- Actions With Group
 - Without Close Button
 - Long Unbroken Token
 - Long Scrolling Content

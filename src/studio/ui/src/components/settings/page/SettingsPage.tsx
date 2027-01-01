@@ -1,4 +1,5 @@
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
+import { refreshUserKeymap } from '../../../input/useUserKeymap';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { usePageCommands } from '../../../input/pageCommands';
@@ -16,9 +17,9 @@ import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import type { Notify } from '../../primitives/Toast';
 import { SettingsFormsProvider } from '../data/settingsForms';
-import { SettingsStoreProvider, useSettingsStore } from '../data/SettingsStore';
+import { SettingsStoreProvider, useSettingsStore, type SettingChange } from '../data/SettingsStore';
 import { isAnyChanged, isBrowserChanged, overrideValue } from '../data/values';
-import { isResettable, useRowResets, type RowReset } from '../data/rowResets';
+import { isResettable, useRowResets, type RowReset, panelClears, keymapClears } from '../data/rowResets';
 import { AssetsStoreProvider } from '../models/AssetsStore';
 import { AboutSection } from '../controls/AboutSection';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -468,7 +469,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
 /**
  * Puts every changed row of a category back to its default: the computer's values and this project's overrides for a row with a host field,
  * and the setter the row's own Reset uses for a row with none (`useRowResets`). A row it cannot reset is left to its own control. Rows reset
- * one after another; the ones the host refused are named in one message.
+ * one after another; the ones the host refused are named in one question; a row with no write of its own here is named in a message.
  */
 async function resetCategory(
   rows: readonly SettingMeta[],
@@ -477,25 +478,35 @@ async function resetCategory(
   notify: (message: string, tone?: 'error') => void,
   alive: () => boolean,
 ): Promise<void> {
-  const failed: string[] = [];
+  const failed = new Set<string>();
+  const changes: SettingChange[] = [];
+  let keymap = false;
   for (const row of rows) {
     // A page that was closed (or a project that was switched) stops the reset: the rest would be written to whatever is open by then.
     if (!alive()) return;
-    try {
-      let done = true;
-      if (row.field) {
-        const { global, project } = store.fieldsOf(row);
-        if (global?.isSet && global.value !== row.def) done = (await store.write(row, 'global', null)) !== false && done;
-        if (row.scope === 'both' && project?.isSet) done = (await store.write(row, 'project', null)) !== false && done;
-      } else if (row.id in resets) {
+    if (row.field) {
+      const { global, project } = store.fieldsOf(row);
+      if (global?.isSet && global.value !== row.def) changes.push({ row, scope: 'global', value: null });
+      if (row.scope === 'both' && project?.isSet) changes.push({ row, scope: 'project', value: null });
+    } else if (row.id === 'keys.map') {
+      keymap = true;
+      changes.push(...keymapClears());
+    } else if (row.id in PANEL_ROWS) {
+      // A panel's values go with the rows', so that one press asks one question.
+      changes.push(...panelClears(store, row.id));
+    } else if (row.id in resets) {
+      try {
         await resets[row.id]!();
+      } catch {
+        failed.add(row.label);
       }
-      if (!done) failed.push(row.label);
-    } catch {
-      failed.push(row.label);
     }
   }
-  if (failed.length > 0 && alive()) notify(`Could not reset ${failed.join(', ')}.`, 'error');
+  if (!alive()) return;
+  // What the host refuses is asked about by name, so no message repeats it.
+  await store.writeAll(changes, 'Some settings were not reset', alive);
+  if (keymap) refreshUserKeymap();
+  if (failed.size > 0 && alive()) notify(`Could not reset ${[...failed].join(', ')}.`, 'error');
 }
 
 /**

@@ -35,9 +35,14 @@
       "${what} could not be saved: undo it in ${dawName} (Edit > Undo). ${reason}": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back."
     },
     "src/studio/ui/src/components/recordingcheck/CheckResult.tsx": {
-      "${older}: save the project in your DAW, then check again.": "Said only where the DAW offers no save to the app (no save_project capability); the button takes its place everywhere else.",
-      "Save in ${caps.daw}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
-      "Save in ${caps.daw} and check again": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+      "${older}: save the project in your DAW, then check again.": "Said only where the DAW offers no save to the app (no save_project capability); the button takes its place everywhere else."
+    },
+    "src/studio/ui/src/components/proof/checkcard/cardSelectors.ts": {
+      "Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in your DAW.": "Said only where the DAW offers no save to the app (no save_project capability); the Save button stands beside the sentence everywhere else."
+    },
+    "src/studio/ui/src/components/connection/SaveInDawButton.tsx": {
+      "Save in ${caps.daw} ${then}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
+      "Save in ${caps.daw}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
     }
   },
   "todo": {
@@ -471,15 +476,11 @@
     "src/studio/ui/src/components/editing/stack/stackCommand.ts": [
       "${why(e)} ${how.dawName} stacked the takes: undo it there (Edit > Undo).",
       "Undo it in ${how.dawName}.",
-      "Undo it in ${how.dawName}.",
-      "Undo the hide in ${dawName}."
+      "Undo it in ${how.dawName}."
     ],
     "src/studio/ui/src/components/editing/stack/stackPlan.ts": [
       "${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.",
       "${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back."
-    ],
-    "src/studio/ui/src/components/editing/takes/prep/HideOthersConfirm.tsx": [
-      "It is one undo step in DAWNAME: Undo there brings them back."
     ],
     "src/studio/ui/src/components/editing/takes/prep/PrepConfirm.tsx": [
       "It is one undo step in DAWNAME. Undo it in DAWNAME; the figures are measured again afterwards.",
@@ -488,9 +489,6 @@
     "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
       "Undo the level change in ${dawName}.",
       "Undo the trim in ${dawName}."
-    ],
-    "src/studio/ui/src/components/editing/takes/prep/useHideOthers.tsx": [
-      "Undo the hide in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/takes/prep/usePrepSteps.tsx": [
       "Undo it in ${dawName}.",
@@ -544,9 +542,6 @@
     ],
     "src/studio/ui/src/components/production/recordingCheckText.ts": [
       "The saved REAPER project file could not be read. Save it again in REAPER."
-    ],
-    "src/studio/ui/src/components/proof/checkcard/cardSelectors.ts": [
-      "Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER."
     ],
     "src/studio/ui/src/components/settings/controls/EngineBody.tsx": [
       "No ${daw} project file is in the project folder yet. Save one there from ${daw}, then link it.",

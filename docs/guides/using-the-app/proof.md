@@ -96,12 +96,18 @@ A chapter shows its **Recording check** card and its recording:
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
   for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
   [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. A track REAPER has that
-  the saved project does not yet (one just created) is not missing: the card says to save the project in REAPER, and offers no link. **Show the findings** lists what the check found, each with the suggested
+  the saved project does not yet (one just created) is not missing: the card says so and offers **Save in REAPER**, and no link. **Show the findings** lists what the check found, each with the suggested
   decision: **Accept** turns one into a note with that decision, and **Ignore** keeps it out of your notes and is
   remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice**, with the
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on
   [Editing](editing.md#a-line-said-twice), where you hear both reads, delete one, or split the line into two takes when
-  it is one take the DAW can split.
+  it is one take the DAW can split. A paragraph you read again after the last audio is listed the same way, on that
+  paragraph, as **Read again after the last audio** with the first and last words; its note names the paragraph and the time, as in "¶ 12 was read again after the last audio, at 00:14:02.000." (a retake that stops half way also says the word it got to), so you can hear it from the note. It has no **Open in Editing** yet, unless what you read again is the very end of what you had read.
+  A retake of something further back is also listed as a **Said twice** note as soon as the check finishes, so it is not lost if
+  you never open the card. **Accept** and **Ignore** on the card decide that note, and a later check that hears the same retake
+  keeps your decision.
+  Nothing is listed for it when the same words stand twice in the book, when the paragraph was never read in its place,
+  or for a retake too short to tell apart. Several retakes read one after another at the end are each listed on their own. A chapter checked before this version needs checking again.
 
   ![Proof - the recording check's findings: a line said twice listed as Said twice, suggesting Fix in edit, with Open in Editing](../../images/ui/proof-check-findings.webp)
 

@@ -4,7 +4,7 @@ import type { CoverageActivity, CoveragePass, CoverageStartResult } from '../../
 type ActiveRun = { phase: 'starting' | 'running'; runId?: string; percent: number; pass?: CoveragePass; activity?: CoverageActivity };
 
 /** A run's end, kept when it arrives before the start's answer does (the host sends the state event first). */
-type EarlyEnd = { phase: 'complete' | 'cancelled' | 'failed'; message: string; activity?: CoverageActivity };
+type EarlyEnd = { phase: 'complete' | 'cancelled' | 'failed'; message: string; activity?: CoverageActivity; forTake?: boolean };
 
 /**
  * The run of a set of chapters, up to `limit` at a time. The host runs one check per chapter and answers `busy` past the limit
@@ -25,6 +25,8 @@ export type RunState = {
   finished: readonly string[];
   /** Ends that arrived for a run id no answer has named yet. */
   early: Readonly<Record<string, EarlyEnd | undefined>>;
+  /** Set while the run waits for a take: a check stopped for one goes back in line, and no chapter is started until it is over. */
+  waiting?: boolean;
   /** How many chapters were in progress when the run was stopped, for what the dialog says about them. */
   interrupted: number;
   /** The last activity the host reported for each chapter of the run, kept after the chapter ends so the activity panel can total the run and the result can show what it did. */
@@ -37,7 +39,9 @@ export type RunAction =
   | { type: 'begin'; ids: readonly string[]; limit?: number; at?: number }
   | { type: 'answered'; answer: CoverageStartResult; id: string }
   | { type: 'progress'; runId: string; percent: number; pass?: CoveragePass; activity?: CoverageActivity }
-  | { type: 'ended'; runId: string; phase: 'complete' | 'cancelled' | 'failed'; message: string; activity?: CoverageActivity }
+  | { type: 'ended'; runId: string; phase: 'complete' | 'cancelled' | 'failed'; message: string; activity?: CoverageActivity; forTake?: boolean }
+  /** The take that the run waited for is over. */
+  | { type: 'resume' }
   | { type: 'stop' }
   /** A start the host held for a model download: the run goes back to idle, nothing started and nothing to report, so the dialog can ask. */
   | { type: 'halt' }
@@ -50,6 +54,7 @@ export const idleRun: RunState = { ids: [], limit: 1, next: 0, step: 'idle', act
 
 /** Hands chapters to the host while there is room, and finishes the run when none is left. */
 function fill(state: RunState): RunState {
+  if (state.waiting) return state;
   const active = { ...state.active };
   let next = state.next;
   while (Object.keys(active).length < state.limit && next < state.ids.length) {
@@ -83,6 +88,12 @@ function end(state: RunState, id: string, ended: EarlyEnd): RunState {
   const last = ended.activity ?? state.active[id]?.activity;
   if (last) state = { ...state, seen: { ...state.seen, [id]: settled(last) } };
   const active = without(state.active, id);
+  if (ended.forTake) {
+    // First in line again: the chapter the take stopped is the next one started.
+    const ids = state.ids.filter((one) => one !== id);
+    ids.splice(state.next - 1, 0, id);
+    return { ...state, active, ids, next: state.next - 1, waiting: true };
+  }
   if (ended.phase === 'complete') return fill({ ...state, active, finished: [...state.finished, id] });
   return fill({ ...state, active, messages: { ...state.messages, [id]: ended.message } });
 }
@@ -125,7 +136,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     case 'ended': {
       if (state.step !== 'running') return state;
       const id = chapterOf(state, action.runId);
-      const ended = { phase: action.phase, message: action.message, activity: action.activity };
+      const ended = { phase: action.phase, message: action.message, activity: action.activity, forTake: action.forTake };
       if (id !== undefined) return end(state, id, ended);
       // A run no answer has named yet: keep its end for the answer, when a chapter is still waiting for one.
       return Object.values(state.active).some((run) => run.phase === 'starting') ? { ...state, early: { ...state.early, [action.runId]: ended } } : state;
@@ -134,6 +145,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       const more = action.ids.filter((id) => !state.ids.includes(id));
       return state.step !== 'running' || more.length === 0 ? state : fill({ ...state, ids: [...state.ids, ...more] });
     }
+    case 'resume':
+      return state.step === 'running' && state.waiting ? fill({ ...state, waiting: false }) : state;
     case 'halt':
       return state.step === 'running' ? idleRun : state;
     case 'adopt':

@@ -1107,6 +1107,36 @@ describe('EditingPage', () => {
     });
   });
 
+  it('names the takes in the un-stack question as the takes list does, not by id (#5131)', async () => {
+    const stack = {
+      id: 'stk',
+      chapterId: 'c1',
+      passageId: 'p1',
+      base: 't1',
+      offsets: { t2: 10 },
+      mode: 'native' as const,
+      undoSteps: 1,
+      at: '2026-11-11T00:00:00Z',
+    };
+    // No take is the kept one: a line with a kept take is not un-stacked.
+    const host = pageApi();
+    const workspaceTakes: NarrationApi['workspaceTakes'] = async (...range) => {
+      const found = await host.workspaceTakes(...range);
+      return { ...found, candidates: found.candidates.map((candidate) => ({ ...candidate, active: false })) };
+    };
+    mount({ passageId: 'ps-1', api: { workspaceTakes, editingStacksList: async (chapterId) => ({ chapterId, stacks: [stack] }) } });
+    await script();
+    await waitFor(() => expect(document.querySelectorAll('[data-takes="p1"] [data-take]')).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Un-stack the takes' }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Un-stack the takes' }));
+    await waitFor(() => expect(overlay.getSnapshot().dialogs).toHaveLength(1));
+    const asked = overlay.getSnapshot().dialogs[0]!;
+    if (asked.kind === 'confirm') throw new Error('the un-stack question is its own dialog');
+    const question = render(<>{asked.spec.render({ close: asked.close })}</>).container;
+    expect(question.textContent).toContain('T-2 ·');
+    expect(question.textContent).not.toContain('t2 ·');
+  });
+
   it("built-in recorder: hides the other takes and cleans up the app's own takes without a DAW", async () => {
     const base = dawFor('builtin');
     const hideTakes = vi.fn(async () => ({ ok: true, changed: true, message: 'Hid the other takes of this line. Their files are kept.', undoSteps: 1 }));
@@ -1754,12 +1784,13 @@ describe('EditingPage', () => {
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Moved to 00:01:05.000 in REAPER.'));
     });
 
-    it("the Clean up tab starts with the chapter's retry bar", async () => {
+    it('the Clean up tab offers no choice of how retries are kept, while stacking cannot move a take (#5131)', async () => {
       mount({ chapterId: 'c1', drawer: 'cleanup' });
       await script();
       const drawer = document.querySelector<HTMLElement>('#drawer')!;
-      const retries = await within(drawer).findByRole('region', { name: 'Retries' });
-      expect(within(retries).getByText(/How retries are kept/)).toBeTruthy();
+      expect(within(drawer).queryByRole('region', { name: 'Retries' })).toBeNull();
+      expect(screen.queryByText(/How retries are kept/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Stack retries as takes' })).toBeNull();
     });
 
     it('Undo choice takes a kept take back', async () => {

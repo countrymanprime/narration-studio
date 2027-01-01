@@ -313,7 +313,7 @@ export function EditingBody(props: EditingBodyProps) {
         chapterId,
         kept: keptId !== null,
         keptId,
-        takes: line.takes.map((t) => ({ id: t.id, start, len: t.sourceLength })),
+        takes: line.takes.map((t) => ({ id: t.id, label: t.label, start, len: t.sourceLength })),
         script: line.script,
         firstToken: line.firstToken,
         lastToken: line.lastToken,

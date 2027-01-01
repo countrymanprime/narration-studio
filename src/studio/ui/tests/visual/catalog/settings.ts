@@ -790,7 +790,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'save-failed',
     description:
-      'Settings after a change could not be saved (?mockSettings=save-fails): an error toast names the setting and the reason, and the row keeps the old value',
+      'Settings after a change could not be saved (?mockSettings=save-fails): after a second try, a dialog names the setting and the reason, with Retry and Cancel, over the row that keeps the old value',
     ...REFLOW,
   },
   {

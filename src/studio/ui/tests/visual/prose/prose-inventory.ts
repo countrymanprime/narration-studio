@@ -128,18 +128,12 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/editing/range/replace/ReplacementMark.tsx', text: "'s audio plays here in place of yours: “…”.", class: 'overlay' },
   { file: 'components/editing/stack/StackDialog.tsx', text: 'No DAW is asked: the built-in recorder keeps the takes itself.', class: 'overlay' },
-  {
-    file: 'components/editing/stack/useStackRetries.tsx',
-    text: 'Hide … (…) of this passage. They are muted and put out of the way, never deleted, and Undo brings them back.',
-    class: 'overlay',
-  },
   { file: 'components/editing/takes/TakeLines.tsx', text: 'This take reads the line twice. The second read starts at ….', class: 'state' },
   {
     file: 'components/editing/takes/prep/HideOthersConfirm.tsx',
     text: 'Keep … and mute the other …. They are muted, not deleted: they stay in the project, and you can look at them again here.',
     class: 'overlay',
   },
-  { file: 'components/editing/takes/prep/HideOthersConfirm.tsx', text: 'It is one undo step in …: Undo there brings them back.', class: 'overlay' },
   {
     file: 'components/editing/takes/prep/PrepConfirm.tsx',
     text: 'Bring … on this chapter&apos;s linked track to … dBFS RMS, so the takes can be compared. This sets each item&apos;s volume in …, replacing a volume you set on it by hand.',
@@ -357,6 +351,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   {
     file: 'components/proof/inspector/Inspector.tsx',
     text: 'Said twice. The second take is on Editing, where you can keep both, compare them or delete one.',
+    class: 'state',
+  },
+  {
+    file: 'components/proof/inspector/Inspector.tsx',
+    text: 'Said twice. The second read is after the last audio, at the end of the chapter.',
     class: 'state',
   },
   {

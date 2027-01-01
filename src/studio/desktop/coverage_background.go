@@ -53,6 +53,15 @@ type backgroundChecks struct {
 	mu sync.Mutex
 	// +checklocks:mu
 	folder string
+	// took is set by a take and cleared at the next look; narratorWaits is set while a check of the narrator's stopped for a
+	// take and the page was not told to go on. Both outlive the coverage service, which a project's DAW choice rebuilds.
+	// +checklocks:mu
+	took bool
+	// +checklocks:mu
+	narratorWaits bool
+	// lastTake is when a look last saw a take (resumeAfterTake).
+	// +checklocks:mu
+	lastTake time.Time
 	// attempted maps a chapter to the change it was last started for (its LastChanged).
 	// +checklocks:mu
 	attempted map[string]time.Time
@@ -144,6 +153,7 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 	if svc.coverage == nil || folder == "" {
 		return coverage.BackgroundDecision{}
 	}
+	h.resumeAfterTake(now)
 	_, modelReady := h.backgroundRequest(svc, "")
 	var power coverage.Power
 	if h.powerState != nil {
@@ -183,7 +193,7 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 				if row.Freshness == string(evidence.StateNever) && row.TrackChangedAt == nil {
 					continue
 				}
-				if tried, ok := b.attempted[row.ChapterID]; ok && tried.Equal(*row.LastChanged) {
+				if tried, ok := b.attempted[row.ChapterID]; ok && tried.Equal(*row.LastChanged) && !svc.coverage.GaveWay(row.ChapterID) {
 					continue
 				}
 				candidates = append(candidates, coverage.BackgroundCandidate{
@@ -214,10 +224,6 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 		if err != nil && h.log != nil {
 			_ = h.log.Report("background_check_failed", decision.ChapterID+": "+err.Error())
 		}
-		// A take that began while the check was being prepared found nothing to stop.
-		if h.takeRunningOrStarting() {
-			h.giveWayToTake()
-		}
 		changed = true
 	}
 	if changed {
@@ -226,25 +232,61 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 	return decision
 }
 
-// giveWayToTake stops a running background check because a take is starting or REAPER records (#5062). It returns at
-// once, so a press of Record never waits for it, and the check is started again later. The narrator's own check is left running.
+// giveWayToTake stops the running recording checks because a take is starting or the DAW records (#5062). It returns at
+// once, so a press of Record never waits for one. The background check is started again later by itself; a check of the
+// narrator's goes on after the take (resumeAfterTake).
 func (h *Host) giveWayToTake() {
 	svc := h.services()
 	if svc.coverage == nil {
 		return
 	}
+	// A take shorter than the time between two looks is seen at the next look all the same.
+	b := &h.backgroundChecks
+	b.mu.Lock()
+	b.took = true
+	b.mu.Unlock()
 	h.chapterSyncEmits.Add(1)
 	go func() {
 		defer h.chapterSyncEmits.Done()
-		stopped := svc.coverage.StopBackground()
-		b := &h.backgroundChecks
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		b.forFolderLocked(svc.config.projectFolder)
-		for _, chapterID := range stopped {
-			delete(b.attempted, chapterID)
-		}
+		svc.coverage.StopForTake()
 	}()
+}
+
+// takeRuns is whether a take runs or is starting, the app's own or one the DAW reports. A take of the app's whose DAW has
+// stopped answering altogether is not counted: it ended with the DAW, and a check must not wait for it for ever.
+func (h *Host) takeRuns() bool {
+	if h.recordStarting() {
+		return true
+	}
+	svc := h.services()
+	if svc.recorder != nil && svc.recorder.Recording() {
+		return true
+	}
+	_, recording, known := heartbeatTransport(svc)
+	if known {
+		return recording
+	}
+	return h.readAloudRecordingActive() && svc.reachability != nil && svc.reachability.Reachable()
+}
+
+// resumeAfterTake tells the page a check that waited for a take may go on, once no take has run for at least
+// coverage.BackgroundQuiet: the next one often follows at once. The take may have ended just after the look that last saw
+// it, so the quiet is counted from a look later.
+func (h *Host) resumeAfterTake(now time.Time) {
+	b := &h.backgroundChecks
+	taking := h.takeRuns()
+	b.mu.Lock()
+	if taking || b.took {
+		b.lastTake, b.took = now, false
+	}
+	resume := b.narratorWaits && !taking && now.Sub(b.lastTake) >= coverage.BackgroundQuiet+backgroundCheckInterval
+	if resume {
+		b.narratorWaits = false
+	}
+	b.mu.Unlock()
+	if resume {
+		h.emitCoverage(coverage.State{Phase: coverage.PhaseIdle, Resume: true})
+	}
 }
 
 // idleForBackground is idle without the Booth's live tracking (idleLockedFor).

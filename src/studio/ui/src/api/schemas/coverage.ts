@@ -96,6 +96,8 @@ export const coverageStateSchema = z.object({
   firstPassModel: z.string().optional(),
   recheckModel: z.string().optional(),
   recheckWindows: z.number().optional(),
+  forTake: z.boolean().optional(),
+  resume: z.boolean().optional(),
   activity: coverageActivitySchema.optional(),
 }) satisfies z.ZodType<CoverageState>;
 
@@ -191,6 +193,7 @@ const gapSchema = z.object({
   lastWord: z.string(),
   text: z.string().optional(),
   repeatOf: z.string().optional(),
+  afterLastAudio: z.boolean().optional(),
   position: optionalFromNull(regionPositionSchema),
   before: optionalFromNull(regionPositionSchema),
   after: optionalFromNull(regionPositionSchema),

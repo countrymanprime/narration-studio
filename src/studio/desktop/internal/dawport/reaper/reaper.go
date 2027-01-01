@@ -174,6 +174,8 @@ var commandCapability = map[string]dawport.Capability{
 	"daw_meters":                 dawport.CapDawMeters,
 	"replace_range":              dawport.CapReplaceRange,
 	"restore_replacement":        dawport.CapReplaceRange,
+	"use_retake":                 dawport.CapReplaceRange,
+	"restore_retake":             dawport.CapReplaceRange,
 	"import_audio_track":         dawport.CapReplaceRange,
 	"keep_voice_sample":          dawport.CapVoiceSampleRegion,
 	"delete_voice_sample_region": dawport.CapVoiceSampleRegion,

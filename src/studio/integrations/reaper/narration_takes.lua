@@ -150,15 +150,15 @@ local function hide_takes(session_dir, run_id, item_text, keep_text)
     reaper.SetActiveTake(keep)
   end
   reaper.UpdateItemInProject(item)
-  reaper.Undo_EndBlock2(0, core.brand.name .. ': hide other takes', -1)
+  reaper.Undo_EndBlock2(0, core.undo_label('hide_takes'), -1)
   reaper.UpdateArrange()
   event(session_dir, 'TAKES_HIDDEN', run_id, item_guid(item), #to_hide, 1)
 end
 
 -- stack_takes and unstack_takes ------------------------------------------------------------------------------------
 
-local UNDO_STACK = core.brand.name .. ': stack takes'
-local UNDO_UNSTACK = core.brand.name .. ': unstack takes'
+local UNDO_STACK = core.undo_label('stack_takes')
+local UNDO_UNSTACK = core.undo_label('unstack_takes')
 -- What a stacked take records: the read's item GUID, its take GUID, its track GUID, its start and its offset from the
 -- first read's start, '|'-separated.
 local STACK_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'stacked_from'
@@ -755,7 +755,7 @@ end
 
 -- split_take ------------------------------------------------------------------------------------------------------
 
-local UNDO_SPLIT = core.brand.name .. ': split take'
+local UNDO_SPLIT = core.undo_label('split_take')
 -- What the new take records: the item and take it was cut from and the cut's offset from the item's start, '|'-separated.
 local SPLIT_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'split_from'
 local SPLIT_UNREADABLE = 'The split request is not readable, so nothing changed.'

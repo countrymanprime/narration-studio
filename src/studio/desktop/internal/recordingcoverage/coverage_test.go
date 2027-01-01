@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -399,14 +400,16 @@ func TestAPhraseSaidTwiceIsARepeatOfTheChapterTextItSaysAgain(t *testing.T) {
 	eq(t, []int{r.PresentTokens, r.ExtraTokens, len(r.Regions)}, []int{12, 3, 0})
 	tokens, extras := a.AlignTokens(DefaultParams)
 	eq(t, a.AudioTokens[extras[0][0]:extras[0][1]], []string{"golf", "hotel", "india"})
-	eq(t, a.Repeats(tokens, extras), []*Repeat{{Start: 6, End: 9, First: 0, Last: 3}})
+	_, repeats := a.Repeats(tokens, extras)
+	eq(t, repeats, []*Repeat{{Start: 6, End: 9, First: 0, Last: 3}})
 }
 
 func repeatOf(t *testing.T, paragraphs []string, said string) (*AlignedChapter, [][2]int, []*Repeat) {
 	t.Helper()
 	a := aligned(t, paragraphs, said, "")
 	tokens, extras := a.AlignTokens(DefaultParams)
-	return a, extras, a.Repeats(tokens, extras)
+	extras, repeats := a.Repeats(tokens, extras)
+	return a, extras, repeats
 }
 
 func TestARetakeAfterAnAsideIsARepeatOfTheWordsBeforeIt(t *testing.T) {
@@ -551,4 +554,83 @@ func TestAFillerBetweenTheTwoCopiesStillKeepsTheLastCopy(t *testing.T) {
 	tokens, extras = a.AlignTokens(DefaultParams)
 	eq(t, *tokens[2].Audio, 4)
 	eq(t, extras, [][2]int{{2, 4}})
+}
+
+// A take after the last audio that reads a paragraph again is tied to that paragraph, wherever it stands (#5114).
+func TestARunAfterTheLastAudioIsTiedToTheTextItReadsAgain(t *testing.T) {
+	far := func(said string, paragraphs ...string) []*Repeat {
+		a := aligned(t, paragraphs, said, "")
+		tokens, extras := a.AlignTokens(DefaultParams)
+		_, repeats := a.Repeats(tokens, extras)
+		return repeats
+	}
+	all := p1 + " " + p2 + " " + p3
+	for name, c := range map[string]struct {
+		said       string
+		start, end int
+	}{
+		"one paragraph":          {all + " " + p2, 6, 12},
+		"two paragraphs":         {all + " " + p1 + " " + p2, 0, 12},
+		"stopped half way":       {all + " golf hotel india juliet kilo", 6, 11},
+		"with a word misread":    {all + " golf hotel xx juliet kilo lima", 6, 12},
+		"after a misread origin": {p1 + " golf xx india yy kilo zz " + p3 + " " + p2, 6, 12},
+	} {
+		got := far(c.said, p1, p2, p3)
+		if len(got) == 0 || got[len(got)-1] == nil || got[len(got)-1].Start != c.start || got[len(got)-1].End != c.end {
+			t.Errorf("%s: repeats = %+v, want %d to %d", name, got, c.start, c.end)
+		}
+	}
+	// A paragraph skipped and read only at the end is read once: it is not said twice.
+	skipped := []string{p1, p2, p3, "sierra tango uniform victor whiskey xray", "yankee zulu amber basil cedar dahlia"}
+	for _, repeat := range far(p1+" "+p3+" "+skipped[3]+" "+skipped[4]+" "+p2, skipped...) {
+		if repeat != nil {
+			t.Errorf("a skipped paragraph read at the end: repeat = %+v, want none", repeat)
+		}
+	}
+	// The same words twice in the book are not guessed at, and a few words or an aside say nothing.
+	for name, got := range map[string][]*Repeat{
+		"twice in the book": far(p1+" "+p2+" "+p1+" "+p3+" "+p1, p1, p2, p1, p3),
+		"too short":         far(all+" golf hotel zulu", p1, p2, p3),
+		"an aside":          far(all+" that is the end of it then", p1, p2, p3),
+	} {
+		for _, repeat := range got {
+			if repeat != nil && name != "too short" {
+				t.Errorf("%s: repeat = %+v, want none", name, repeat)
+			}
+		}
+	}
+}
+
+func TestSeveralRetakesInARowAfterTheLastAudioAreEachARun(t *testing.T) {
+	type span struct{ start, end int }
+	all := p1 + " " + p2 + " " + p3
+	for name, c := range map[string]struct {
+		said string
+		want []span // one per run after the chapter, the zero span for words that repeat nothing
+	}{
+		"two out of order":      {all + " " + p3 + " " + p1, []span{{12, 18}, {0, 6}}},
+		"one paragraph twice":   {all + " " + p1 + " " + p1, []span{{0, 6}, {0, 6}}},
+		"an aside between them": {all + " " + p3 + " let me try that one more " + p1, []span{{12, 18}, {}, {0, 6}}},
+		"with a word misread":   {all + " mike november xx papa quebec romeo " + p1, []span{{12, 18}, {0, 6}}},
+		"the second too short":  {all + " " + p1 + " mike november", []span{{0, 6}, {}}},
+		// Part of a line in the middle of other talk is a common phrase, not a second take.
+		"a phrase in other talk": {all + " well then golf hotel india juliet kilo and that is all of it", []span{{}}},
+	} {
+		a := aligned(t, []string{p1, p2, p3}, c.said, "")
+		tokens, extras := a.AlignTokens(DefaultParams)
+		runs, repeats := a.Repeats(tokens, extras)
+		got := []span{}
+		words := 0
+		for k, repeat := range repeats {
+			words += runs[k][1] - runs[k][0]
+			if repeat == nil {
+				got = append(got, span{})
+				continue
+			}
+			got = append(got, span{repeat.Start, repeat.End})
+		}
+		if !slices.Equal(got, c.want) || words != len(strings.Fields(c.said))-18 {
+			t.Errorf("%s: %v over %d words, want %v", name, got, words, c.want)
+		}
+	}
 }

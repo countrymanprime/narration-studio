@@ -493,6 +493,10 @@ export type DawActionKind =
   | 'replace_range'
   | 'restore_replacement'
   | 'use_take'
+  | 'hide_takes'
+  | 'stack_takes'
+  | 'unstack_takes'
+  | 'split_take'
   | 'add_range_fx'
   | 'remove_range_fx'
   | 'set_fx_param'
@@ -506,6 +510,10 @@ export const DAW_ACTION_KINDS = [
   'replace_range',
   'restore_replacement',
   'use_take',
+  'hide_takes',
+  'stack_takes',
+  'unstack_takes',
+  'split_take',
   'add_range_fx',
   'remove_range_fx',
   'set_fx_param',

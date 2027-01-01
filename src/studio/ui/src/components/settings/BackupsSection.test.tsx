@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, pressToastAction, toastTexts, fakeClock, failTwiceMore } from '../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore, findQuestion, questions, clearQuestions } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -76,6 +76,8 @@ const retentionBox = () => screen.findByRole('textbox', { name: 'Keep backups fo
 
 afterEach(() => void vi.useRealTimers());
 
+afterEach(() => act(() => clearQuestions()));
+
 describe('BackupsSection', () => {
   it.each<DawSetupId>(['reaper', 'builtin'])(
     'a report for a tool that keeps no backups says Audacity has not reported yet and draws no control: %s',
@@ -137,15 +139,18 @@ describe('BackupsSection', () => {
     expect(screen.queryByText(/^Enter a value/)).toBeNull();
   });
 
-  it("edits-save-through-scoped-settings: a refused save shows the host's reason", async () => {
-    renderSection({ overrides: { saveSettings: vi.fn(async () => Promise.reject(new Error('the settings file is read-only'))) } });
+  it("edits-save-through-scoped-settings: a refused save is tried again, then asked about with the host's reason", async () => {
+    const saveSettings = vi.fn(async () => Promise.reject(new Error('the settings file is read-only')));
+    renderSection({ overrides: { saveSettings } });
     const box = await windowBox();
     fireEvent.change(box, { target: { value: '60' } });
     fireEvent.blur(box);
-    const toast = await findToast('The change was not saved: the settings file is read-only.');
-    expect(toast.action?.label).toBe('Retry');
+    const question = await findQuestion('The change was not saved');
+    expect(question.spec.body).toBe('the settings file is read-only');
+    expect(saveSettings).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
-    // The typed value stays in its box for the Retry.
+    await act(async () => question.answer(false));
+    // The typed value stays in its box.
     expect((box as HTMLInputElement).value).toBe('60');
   });
 
@@ -297,7 +302,6 @@ describe('BackupsSection', () => {
 });
 
 describe('BackupsSection toasts', () => {
-  const refuseThen = () => vi.fn(async () => createMockApi().bootstrap()).mockRejectedValueOnce(new Error('the settings file is read-only'));
   const type = (box: HTMLElement, value: string) => {
     fireEvent.change(box, { target: { value } });
     fireEvent.blur(box);
@@ -348,37 +352,40 @@ describe('BackupsSection toasts', () => {
     expect(toastTexts()).toEqual([]);
   });
 
-  it('the Retry of a refused save writes what the box holds now', async () => {
-    const saveSettings = refuseThen();
+  it('Retry saves the same change again', async () => {
+    let refused = true;
+    const saveSettings = vi.fn(async () => (refused ? Promise.reject(new Error('locked')) : createMockApi().bootstrap()));
     renderSection({ overrides: { saveSettings } });
-    const box = await windowBox();
-    type(box, '60');
-    const toast = await findToast('The change was not saved');
-    fireEvent.change(box, { target: { value: '90' } });
-    await act(async () => pressToastAction(toast));
-    expect(saveSettings).toHaveBeenLastCalledWith('DAW', 'global', { 'backups.window_seconds': '90' });
+    type(await windowBox(), '60');
+    const question = await findQuestion('The change was not saved');
+    refused = false;
+    await act(async () => question.answer(true));
+    expect(saveSettings).toHaveBeenCalledTimes(3);
+    expect(saveSettings).toHaveBeenLastCalledWith('DAW', 'global', { 'backups.window_seconds': '60' });
+    expect(questions()).toBe(0);
   });
 
-  it('a Retry held after a newer save went out writes nothing', async () => {
-    const saveSettings = refuseThen();
+  it('does not ask about a save a newer one has overtaken', async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    const saveSettings = vi.fn(async () => createMockApi().bootstrap()).mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
     renderSection({ overrides: { saveSettings } });
     const box = await windowBox();
     type(box, '60');
-    const toast = await findToast('The change was not saved');
     await act(async () => type(box, '90'));
-    await act(async () => pressToastAction(toast));
+    await act(async () => refuse(new Error('locked')));
+    expect(questions()).toBe(0);
     expect(saveSettings).toHaveBeenCalledTimes(2);
-    expect(saveSettings).toHaveBeenLastCalledWith('DAW', 'global', { 'backups.window_seconds': '90' });
   });
 
-  it('takes the refused save’s toast away with the section, and its Retry then writes nothing', async () => {
-    const saveSettings = refuseThen();
+  it('asks nothing once the section is gone: a save that fails then is only reported', async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    const saveSettings = vi.fn(() => new Promise<never>((_, reject) => (refuse = reject)));
     const { unmount } = renderSection({ overrides: { saveSettings } });
     type(await windowBox(), '60');
-    const toast = await findToast('The change was not saved');
     unmount();
-    expect(toastTexts()).toEqual([]);
-    toast.action!.onAction();
+    await act(async () => refuse(new Error('locked')));
+    expect(questions()).toBe(0);
+    expect((await findToast('The change was not saved: locked')).action).toBeUndefined();
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 });

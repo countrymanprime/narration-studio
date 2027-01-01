@@ -63,10 +63,13 @@ A background check is not the narrator's own Check recording:
   (`process.WithLowPriority`: `BELOW_NORMAL_PRIORITY_CLASS` on Windows, nice 10 elsewhere).
 - A check the narrator starts in **Check recordings** pre-empts it.
 
-**A take stops a running background check** (`Host.giveWayToTake`, #5062): a press of Record in the app (DAW or built-in
-recorder) and a take REAPER's heartbeat reports ask it to stop through its `.cancel` file, and return at once, so Record
-never waits. Its transcribed items stay cached and it is started again after the take. A check the narrator started keeps
-running. The first-time notice is not raised while a take runs.
+**A take stops every running check** (`Host.giveWayToTake`, #5062): a press of Record in the app (DAW or built-in
+recorder) and a take REAPER's heartbeat reports ask each run to stop through its `.cancel` file, and return at once, so
+Record never waits; a check that starts while a take runs is stopped the same way (`coverage.Config.TakeRunning`). The
+transcribed items stay cached and the run ends as cancelled with `forTake`. A background check is started again later by
+itself. The page keeps a narrator's run, with its chapter first in line and "Waits for your take", until the host sends
+`coverage:state` with `resume`, once no take has run for at least 45 seconds (up to about a minute). A run the narrator cancelled is never started again.
+The first-time notice is not raised while a take runs.
 
 `chaptersync:state`'s `background` says why none runs (`wait`), how many changed chapters wait (`queued`) and the model pair
 (`firstPassModel`, `recheckModel`). The app shows a running background check, and the chapters that wait with their reason, at
@@ -157,6 +160,11 @@ flowchart LR
     paragraph. It names those chapter tokens (`start`, `end`), the run's own words that say them (`first`, `last`) and the
     chapter text. The host files an extra gap with `repeatOf` as a `duplicate_read` (an edit), not a pickup, and Editing
     shows it as **Read twice**. `null` for an aside and absent from a result stored before it.
+
+A run **after the last audio heard** is also matched against the whole chapter (`retakeOf`, #5114): it is tied to the one
+stretch of at least 5 words it reads (80% of the run), when that stretch was read before. It becomes an extra gap on
+that paragraph with `repeatOf` and `afterLastAudio`. When two stretches of the chapter would fit, it is not guessed at,
+and it stays unreported with the other words after the last audio.
 
   A realign is the host's alone: it re-aligns from the cached words files, starts no sidecar and never transcribes. The host reads the lines through the `WorkspaceAlignment` binding
   (`src/studio/desktop/bindings_coverage.go`, `coverage.AlignmentView`). A chapter with no stored result answers state `never` with the

@@ -197,8 +197,7 @@ export const editingStates: StateEntry[] = [
   {
     page: 'editing',
     state: 'takes-open',
-    description:
-      'Editing, the first line’s takes opened under it - the suggested take with the steps that would make it surer, each take’s evidence, and how retries are kept',
+    description: 'Editing, the first line’s takes opened under it - the suggested take with the steps that would make it surer and each take’s evidence',
     ...KEEPS_DESKTOP_SCROLL,
   },
   {

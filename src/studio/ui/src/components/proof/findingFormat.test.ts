@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { WIRE_FINDINGS, WIRE_TAKE_REVIEW_FINDINGS } from '../../api/mockFixtures';
 import { FINDING_CATEGORIES, shownFindingNoteType } from '../../api/contracts/findings';
 import type { Finding } from '../../types';
-import { analyzerLabel, categoryLabel, chapterLabel, confidenceLabel, evidenceRows, findingSummary, formatDecidedAt, repeatOf } from './findingFormat';
+import {
+  analyzerLabel,
+  categoryLabel,
+  chapterLabel,
+  confidenceLabel,
+  evidenceRows,
+  findingSummary,
+  formatDecidedAt,
+  repeatOf,
+  retakeSentence,
+} from './findingFormat';
 
 /** A delivery finding as the host saves it for the Review page (tests/fixtures/contracts/findings-list-delivery-qc.json). */
 const deliveryFinding = (evidence: Record<string, unknown>): Finding => ({
@@ -54,6 +64,8 @@ describe('findingFormat', () => {
     };
     expect(repeatOf(again)).toBe('Curiouser and');
     expect(findingSummary(again)).toBe('Said twice: “Curiouser and”');
+    const long = Array.from({ length: 30 }, (_, n) => `w${n}`).join(' ');
+    expect(findingSummary({ ...again, evidence: { ...again.evidence, repeat_of: long } })).toBe('Said twice: “w0 w1 w2 w3 w4 w5 w6 … w25 w26 w27 w28 w29”');
     expect(evidenceRows(again).slice(0, 2)).toEqual([
       { label: 'Kind', value: 'Said twice' },
       { label: 'Said again', value: 'Curiouser and' },
@@ -157,5 +169,29 @@ describe('findingFormat', () => {
     expect(findingSummary(deliveryFinding({ rule: 'acx.rms', metric: 'rms_dbfs', value: -24.1, violation: 'below_min', limit_min: -23 }))).toBe(
       'acx.rms −24.1, below the minimum of −23',
     );
+  });
+});
+
+describe('retakeSentence', () => {
+  it('names the recording check as where a retake came from', () => {
+    expect(analyzerLabel('recording-retake')).toBe('Recording check');
+  });
+
+  const retake = (evidence: Record<string, unknown>, start?: number) => ({
+    evidence: { after_last_audio: true, ...evidence },
+    ...(start === undefined ? {} : { time_range: { start, end: start + 7 } }),
+  });
+
+  it('names the paragraph, the time and where a retake that stops half way got to', () => {
+    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 12 }, 842))).toBe('¶ 12 was read again after the last audio, at 00:14:02.000.');
+    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 14 }, 842))).toBe('¶ 12 to 14 were read again after the last audio, at 00:14:02.000.');
+    expect(retakeSentence(retake({ paragraph: 3, last_paragraph: 3, stops_at: 'rabbit-hole' }))).toBe(
+      '¶ 3 was read again after the last audio, up to ‘rabbit-hole’.',
+    );
+  });
+
+  it('says nothing for another finding, or a retake listed before it named its paragraph', () => {
+    expect(retakeSentence(retake({}, 842))).toBeUndefined();
+    expect(retakeSentence({ evidence: { paragraph: 2 } })).toBeUndefined();
   });
 });

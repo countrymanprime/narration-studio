@@ -44,6 +44,27 @@ describe('the alignment port reads a repeat', () => {
     expect(texts).toEqual(['Alice', 'was', 'begging', 'to:next', 'get:next', 'sorry:next', 'to', 'get', 'very', 'tired.']);
   });
 
+  // A retake after the last audio reads text from further back (#5114): its words stay where they were heard, so playback and the
+  // split are as if it were extra words, in one item or in its own.
+  it.each(['the same item', 'its own item'])('keeps a run that reads earlier text again where it was heard, in %s', async (place) => {
+    const [extra] = golden.extras;
+    const item = place === 'the same item' ? (extra.words ?? [])[0].item : 1;
+    const far: WorkspaceAlignmentResult = {
+      ...golden,
+      extras: [
+        {
+          ...extra,
+          text: 'Alice was',
+          words: (extra.words ?? []).slice(0, 2).map((w, k) => ({ ...w, item, text: ['Alice', 'was'][k] })),
+          repeatOf: { start: 0, end: 2, first: 0, last: 2, text: 'Alice was' },
+        },
+      ],
+    };
+    const words = await heard(far);
+    expect(words.map((w) => w.text)).toEqual(['Alice', 'was', 'begging', 'to', 'get', 'very', 'tired.', 'Alice', 'was']);
+    expect(words.every((w) => w.repeats === undefined)).toBe(true);
+  });
+
   it('leaves an aside unmarked', async () => {
     const [extra] = golden.extras;
     const aside = { ...extra };

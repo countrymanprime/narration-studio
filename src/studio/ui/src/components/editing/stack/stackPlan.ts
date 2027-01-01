@@ -15,8 +15,8 @@ export type StackHow =
 export type StackActing = Exclude<StackHow, { kind: 'refused' }>;
 
 /** What the narrator calls the built-in recorder in a sentence. */
-export const BUILT_IN = 'the built-in recorder';
-export const isRecorder = (caps: DawCapabilities): boolean => caps.daw === 'none' || caps.daw === 'Built-in';
+const BUILT_IN = 'the built-in recorder';
+const isRecorder = (caps: DawCapabilities): boolean => caps.daw === 'none' || caps.daw === 'Built-in';
 
 /**
  * The `stack_takes` capability decides whether retries can be stacked, and its own sentence is the reason when it cannot. Its `mode` decides
@@ -37,14 +37,16 @@ export function planStack(caps: DawCapabilities): StackHow {
 }
 
 /** How the DAW undoes it, in words (the mock's STACK_PLAN.undo). */
-export function undoSentence(how: StackActing): string {
+export function undoSentence(how: StackActing, canUndo = false, direction: 'stack' | 'unstack' = 'stack'): string {
   switch (how.kind) {
     case 'recorder':
       return 'The app makes this change itself. Un-stack puts the takes back.';
     case 'steps':
       return `${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.`;
     case 'daw':
-      return `${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back.`;
+      return canUndo
+        ? `${how.dawName} does this as one action, so it is one undo step, and Undo ${direction === 'stack' ? 'puts the takes back' : 'stacks them again'}.`
+        : `${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back.`;
   }
 }
 

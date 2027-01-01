@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { findQuestion, questions, clearQuestions } from '../../../fixtures/toasts';
 import { findToast } from '../../../fixtures/toasts';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -18,6 +19,7 @@ import { brand } from '../../../brand.gen';
 import { overlay } from '../../../overlay/overlayService';
 import { LOG_FOLDER_WAIT_MS } from '../row/logFolderRequest';
 
+afterEach(() => act(() => clearQuestions()));
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -411,21 +413,47 @@ describe('Settings: Appearance & keys', () => {
     await waitFor(() => expect(set).toHaveBeenLastCalledWith(1));
   });
 
-  // Issue #2919: the select has moved on by the time the save fails, so the error toast offers Retry, which sets and saves the same level again.
-  it('a failed zoom save is an error toast with Retry, which sets and saves the same level again', async () => {
+  it('a zoom save that fails after the narrator left asks nothing: it is only reported (#5046)', async () => {
+    const api = createMockApi();
+    let refuse: (reason: Error) => void = () => undefined;
+    const save = vi.spyOn(api, 'windowSaveZoom').mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await renderPage({ api });
+    await open('Appearance & keys');
+    fireEvent.change(within(row('look.zoom')).getByRole('combobox', { name: 'Zoom' }), { target: { value: '1.25' } });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    cleanup();
+    await act(async () => refuse(new Error('the zoom could not be written')));
+    expect(questions()).toBe(0);
+    await findToast('The zoom was not saved: the zoom could not be written');
+  });
+
+  it('two quick zoom choices that fail ask once, about the newest (#5046)', async () => {
+    const api = createMockApi();
+    const save = vi.spyOn(api, 'windowSaveZoom').mockRejectedValue(new Error('the zoom could not be written'));
+    await renderPage({ api });
+    await open('Appearance & keys');
+    const zoom = within(row('look.zoom')).getByRole('combobox', { name: 'Zoom' });
+    fireEvent.change(zoom, { target: { value: '1.25' } });
+    fireEvent.change(zoom, { target: { value: '1.5' } });
+    const question = await findQuestion('The zoom was not saved');
+    expect(questions()).toBe(1);
+    save.mockResolvedValue(undefined);
+    await act(async () => question.answer(true));
+    expect(save).toHaveBeenLastCalledWith(1.5);
+  });
+
+  // Issue #2919: the select has moved on by the time the save fails, so the app itself sets and saves the same level again.
+  it('a zoom save that fails once is sent again by itself, with no question and no message', async () => {
     const api = createMockApi();
     const set = vi.spyOn(api, 'windowSetZoom');
     const save = vi.spyOn(api, 'windowSaveZoom').mockRejectedValueOnce(new Error('the zoom could not be written'));
     const { notify } = await renderPage({ api });
     await open('Appearance & keys');
     fireEvent.change(within(row('look.zoom')).getByRole('combobox', { name: 'Zoom' }), { target: { value: '1.25' } });
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.stringContaining('could not be written'), 'error', expect.objectContaining({ label: 'Retry' })),
-    );
-    (notify as ReturnType<typeof vi.fn>).mock.calls.find((call) => call[1] === 'error')![2].onAction();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(set).toHaveBeenLastCalledWith(1.25);
     expect(save).toHaveBeenLastCalledWith(1.25);
+    expect(notify).not.toHaveBeenCalledWith(expect.anything(), 'error', expect.anything());
   });
 
   // Alignment audit (XSE1-3, XSE1-4, XSE2-33).

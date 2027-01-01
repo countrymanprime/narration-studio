@@ -16,6 +16,8 @@ export interface StackDialogProps {
   /** The lines the plan names, by passage id, for their words. */
   lines: ReadonlyMap<string, StackLine>;
   how: StackActing;
+  /** Whether the app can take the DAW's step back. */
+  canUndo?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -30,8 +32,10 @@ const range = (at: number, len: number): string => clockRangeShown(at, at + len,
  * after, how many takes, how far the audio that follows moves, and how the DAW undoes it. A DAW that works in steps lists its edits and the
  * backup made first; the recorder says the app makes the change itself. Cancel has the focus, and nothing moves until the last button.
  */
-export function StackDialog({ direction, plan, lines, how, onCancel, onConfirm }: StackDialogProps) {
+export function StackDialog({ direction, plan, lines, how, canUndo, onCancel, onConfirm }: StackDialogProps) {
   const stack = direction === 'stack';
+  // The take as the takes list names it; its id only where the list gave no name.
+  const nameOf = (passageId: string, takeId: string): string => lines.get(passageId)?.takes.find((t) => t.id === takeId)?.label ?? takeId;
   return (
     <div className="flex flex-col gap-3" data-stack-dialog>
       <p className="m-0" data-stack-summary>
@@ -49,14 +53,14 @@ export function StackDialog({ direction, plan, lines, how, onCancel, onConfirm }
             </div>
             {g.moves.map((m) => (
               <div key={m.takeId} className="font-mono text-sm text-[var(--text-muted)]" data-stack-move={m.takeId}>
-                {m.takeId} · {range(m.from, m.len)} → {range(m.to, m.len)}
+                {nameOf(g.passage.id, m.takeId)} · {range(m.from, m.len)} → {range(m.to, m.len)}
               </div>
             ))}
           </div>
         ))}
       </div>
       <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-stack-undo>
-        {undoSentence(how)}
+        {undoSentence(how, canUndo, direction)}
       </p>
       {how.kind === 'steps' ? (
         <>

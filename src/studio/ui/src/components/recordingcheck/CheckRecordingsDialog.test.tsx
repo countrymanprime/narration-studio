@@ -791,10 +791,13 @@ describe('a check made from an older saved project', () => {
   });
 
   it('starts no check for a save made elsewhere, such as Ctrl+S', async () => {
-    const { starts, save, button, saveElsewhere } = await shown();
+    const { starts, save, button, saveElsewhere, results } = await shown();
     await button();
+    // The save brings the saved project up to date, and the result on screen is read again to say so.
+    results.a = { ...results.a!, basis: { ...results.a!.basis!, stale: false } };
     await saveElsewhere();
     expect(save).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByText(/older than the recorded audio/)).toBeNull());
     expect(starts).toEqual([]);
   });
 
@@ -826,5 +829,29 @@ describe('a check made from an older saved project', () => {
     await shown({ dawCapabilities: () => new Promise<DawCapabilities>(() => {}) });
     expect(await screen.findByText('The saved file is older than the recorded audio.')).toBeTruthy();
     expect(screen.queryByText(/save the project in your DAW/)).toBeNull();
+  });
+
+  it('offers the save for a saved project file that cannot be read, and reads the result again', async () => {
+    const save = vi.fn(async () => saved);
+    const made = host({ dawCapabilities: async () => DAW_SETUPS.reaper, dawSaveProject: save });
+    made.results.a = { chapterId: 'a', state: 'stale', reasons: ['project_unreadable'] } as CoverageResult;
+    open(made.api, ['a']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show result: Chapter a' }));
+    expect(await screen.findByText('The saved REAPER project file could not be read.')).toBeTruthy();
+    made.results.a = never('a');
+    await userEvent.click(screen.getByRole('button', { name: 'Save in REAPER' }));
+    await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
+    expect(save).toHaveBeenCalledOnce();
+    expect(made.starts).toEqual([]);
+  });
+
+  it('keeps the whole sentence and offers no save where the DAW cannot save from the app', async () => {
+    const capabilities = Object.fromEntries(Object.entries(DAW_SETUPS.reaper.capabilities).filter(([key]) => key !== 'save_project'));
+    const made = host({ dawCapabilities: async () => ({ ...DAW_SETUPS.reaper, capabilities }) as DawCapabilities });
+    made.results.a = { chapterId: 'a', state: 'stale', reasons: ['project_unreadable'] } as CoverageResult;
+    open(made.api, ['a']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show result: Chapter a' }));
+    expect(await screen.findByText(COVERAGE_REASON_TEXT.project_unreadable)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Save in/ })).toBeNull();
   });
 });

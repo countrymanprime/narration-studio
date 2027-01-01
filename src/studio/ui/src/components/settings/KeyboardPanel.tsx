@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { saveOrAsk } from '../layout/saveOrAsk';
 import { plural, pluralWord } from '../../plural';
-import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { scrollerOf } from '../../hooks/rowWindow';
@@ -12,7 +12,7 @@ import { InsetCard } from '../primitives/InsetCard';
 import { Kbd } from '../primitives/Kbd';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { StatusBadge } from '../primitives/StatusBadge';
-import { type Notify, retryAction, TOAST_ACTION_MS } from '../primitives/Toast';
+import { type Notify, TOAST_ACTION_MS } from '../primitives/Toast';
 import type { CommandDescriptor, CommandId } from '../../input/commands.catalog';
 import { serializeGesture, type Gesture } from '../../input/gestures';
 import { gestureKeys } from '../../input/hints';
@@ -364,7 +364,8 @@ export function KeyboardPanel({
   const openings = useRef(0);
   const recordingId = recording?.id;
   // The last change's message, and its Undo, go when another change is begun.
-  const { dismissTopic } = useOverlay();
+  const overlay = useOverlay();
+  const { dismissTopic } = overlay;
   // The recorder goes with its own focused button, so closing it hands focus back to the row's Change button.
   const changeButtons = useRef(new Map<CommandId, HTMLButtonElement>());
   // The clicked row stays where it is on screen, though an open recorder above it goes and takes its height with it.
@@ -430,13 +431,13 @@ export function KeyboardPanel({
   // the Undo itself.
   const persist = useCallback(
     async (nextKeymap: Keymap, { message, undoTo = keymap, keepOpen }: { message?: string; undoTo?: Keymap | null; keepOpen?: boolean } = {}) => {
-      // The last message's Undo or Retry would write over this change, so it goes before this one is saved.
+      // The last message's Undo would write over this change, so it goes before this one is saved.
       dismissTopic(TOPIC);
-      dismissTopic(ERROR_TOPIC);
       setBusy(true);
+      const bindings = bindingsFromKeymap(nextKeymap, catalog);
+      const save = () => api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1 as const, bindings }) });
       try {
-        const bindings = bindingsFromKeymap(nextKeymap, catalog);
-        await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1 as const, bindings }) });
+        if (!(await saveOrAsk(overlay, { of: 'keymap', failed: 'The shortcut was not saved', save, wanted: () => mounted.current }))) return;
         if (!keepOpen) closeRecorder(recordingId);
         const said = message ?? describeChange(everyCommand, keymap, nextKeymap);
         const undo = undoTo
@@ -445,22 +446,11 @@ export function KeyboardPanel({
         notify(said, 'info', undo, undefined, undo ? TOAST_ACTION_MS : undefined, TOPIC);
         refreshUserKeymap();
         await reload();
-      } catch (error) {
-        // The same keymap saved again sets the same values, so it is safe to repeat.
-        // A panel that is gone says it with no Retry: the press would save for a page the narrator has left.
-        notify(
-          `The shortcut was not saved: ${apiErrorMessage(error)}`,
-          'error',
-          mounted.current ? retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })) : undefined,
-          undefined,
-          undefined,
-          ERROR_TOPIC,
-        );
       } finally {
         setBusy(false);
       }
     },
-    [api, catalog, closeRecorder, dismissTopic, everyCommand, keymap, notify, recordingId, reload],
+    [api, catalog, closeRecorder, dismissTopic, everyCommand, keymap, notify, overlay, recordingId, reload],
   );
 
   // Putting a row back to its default follows the recorder's own clash rule: where another command holds a key of it, the

@@ -1,12 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { useDawCapabilities } from '../../hooks/useDawCapabilities';
-import { canSaveFromApp, useSaveInDaw } from '../editing/page/useSaveInDaw';
-import { Button } from '../primitives/Button';
+import type { ReactNode } from 'react';
+import { SaveInDawButton, useCanSaveFromApp } from '../connection/SaveInDawButton';
 import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { CoverageReason, CoverageResult } from '../../api/contracts/coverage';
-import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import { UnreadLine } from '../layout/UnreadLine';
 import { ChapterTrackLinkFix } from '../mapping/ChapterTrackLinkFix';
 import { InsetCard } from '../primitives/InsetCard';
@@ -95,45 +92,28 @@ export function CheckResult({
 }
 
 /**
- * The saved project is older than the recording: the app saves it from here and checks again (#5053). Only the narrator's own press starts
- * that check; a save made another way (Ctrl+S) does not. A DAW that cannot save from the app is named in the sentence instead.
+ * The saved project is older than the recording: the app saves it from here and checks again (#5053), or reads the result again where no
+ * check can be started. A DAW that cannot save from the app is named in the sentence instead.
  */
 function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: () => void }) {
-  const { caps } = useDawCapabilities();
-  const pressed = useRef(false);
-  const save = useSaveInDaw(() => {
-    if (!pressed.current) return void retry();
-    pressed.current = false;
-    (recheck ?? retry)();
-  });
-  // A refused save ends the press.
-  useEffect(() => {
-    if (!save.saving) pressed.current = false;
-  }, [save.saving]);
+  const canSave = useCanSaveFromApp();
   const older = 'The saved file is older than the recorded audio';
-  // Until the DAW has said what it can do, the result says only what is known: it never sends the narrator there on a guess (#5053).
-  if (!caps) return <p className="text-[var(--text-muted)]">{older}.</p>;
-  if (!canSaveFromApp(caps)) return <p className="text-[var(--text-muted)]">{`${older}: save the project in your DAW, then check again.`}</p>;
+  // Until the DAW has said what it can do, the result says only what is known: it never sends the narrator there on a guess.
+  if (canSave === false) return <p className="text-[var(--text-muted)]">{`${older}: save the project in your DAW, then check again.`}</p>;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="text-[var(--text-muted)]">{older}.</p>
-      <Button
-        // The button goes with the old basis, so the keyboard stays in the dialog.
-        ref={keepFocusOnRemoval}
-        data-starts={recheck ? true : undefined}
-        variant="secondary"
-        size="sm"
-        pending={save.saving}
-        onClick={() => {
-          pressed.current = true;
-          save.onSave();
-        }}
-      >
-        {recheck ? `Save in ${caps.daw} and check again` : `Save in ${caps.daw}`}
-      </Button>
+      <SaveInDawButton
+        then={recheck ? 'and check again' : undefined}
+        starts={!!recheck}
+        // Only the narrator's own press starts a check; any other save is read again.
+        onSaved={(pressed) => (pressed && recheck ? recheck() : void retry())}
+      />
     </div>
   );
 }
+
+const PROJECT_UNREADABLE = 'The saved REAPER project file could not be read.';
 
 /** Why a check was refused or a result cannot be trusted, in plain words, with the way to fix it where there is one. */
 export function ReasonBlock({
@@ -158,6 +138,9 @@ export function ReasonBlock({
   onNavigate?: () => void;
 }) {
   const overlay = useOverlay();
+  const canSave = useCanSaveFromApp();
+  // A saved file that cannot be read is written again by a save, which the app makes from here (#5053).
+  const saveFixes = reasons.includes('project_unreadable');
   const unique = [...new Set(reasons)];
   const link = unique.some((reason) => LINK_REASONS.has(reason));
   const pages = [...new Map(unique.flatMap((reason) => (REASON_PAGE[reason] ? [[REASON_PAGE[reason]!.label, REASON_PAGE[reason]!]] : []))).values()];
@@ -168,7 +151,10 @@ export function ReasonBlock({
       </p>
       <ul className="list-disc space-y-1 pl-5">
         {unique.map((reason) => (
-          <li key={reason}>{COVERAGE_REASON_TEXT[reason] ?? reason}</li>
+          <li key={reason}>
+            {/* Where the app can save, or does not know yet, the reason is said without sending the narrator to the DAW. */}
+            {reason === 'project_unreadable' && canSave !== false ? PROJECT_UNREADABLE : (COVERAGE_REASON_TEXT[reason] ?? reason)}
+          </li>
         ))}
       </ul>
       {/* A refusal that only wants the track link says so in the bullet and asks for it right under it; the host's own sentence
@@ -179,6 +165,7 @@ export function ReasonBlock({
         </p>
       )}
       {footer && <p style={{ color: 'var(--text-muted)' }}>{footer}</p>}
+      {saveFixes && <SaveInDawButton onSaved={() => void onLinked()} />}
       {link && (
         <ChapterTrackLinkFix
           chapter={chapter}

@@ -321,6 +321,27 @@ describe('Settings: Models & downloads', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('still moves every use when Settings is left while the removal is out (#5046)', async () => {
+    const { overrides } = withWhisperChoices();
+    const { api } = await renderModels({ overrides });
+    const remove = api.assetsRemove.bind(api);
+    let finish: () => void = () => undefined;
+    vi.spyOn(api, 'assetsRemove').mockImplementation(async (kind, id) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return remove(kind, id);
+    });
+    const save = vi.spyOn(api, 'saveSettings');
+    const small = await ready('whisper/small');
+    fireEvent.click(within(small).getByRole('button', { name: 'Remove Small' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove Small?' });
+    const uses = dialog.textContent!.split('switches to').length - 1;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    cleanup();
+    await act(async () => finish());
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(uses));
+    expect(uses).toBeGreaterThan(1);
+  });
+
   it('turns Remove off for the only installed choice, with the reason, and asks nothing', async () => {
     await renderModels();
     const small = await ready('whisper/small');

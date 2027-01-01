@@ -36,6 +36,16 @@ describe('a said-twice row', () => {
     expect(link.textContent).toBe('Open in Editing');
   });
 
+  // A retake can be paragraphs long (#5114): the row shows its ends, a screen reader hears the row and then the whole of it.
+  it('keeps the sentence as the text of a shortened row, with the whole quotation besides it', () => {
+    const whole = Array.from({ length: 200 }, (_, n) => `w${n}`).join(' ');
+    row({ ...said, text: 'Read again after the last audio: “w0 … w199”', full: whole });
+    const shown = screen.getByText('Read again after the last audio: “w0 … w199”');
+    expect(shown.getAttribute('aria-label')).toBeNull();
+    expect(shown.getAttribute('tabindex')).toBe('0');
+    expect(screen.getByRole('listitem').textContent).toContain(`The whole quotation: ${whole}`);
+  });
+
   it('draws no link without one, or outside a router (a story, a unit test)', () => {
     row({ ...said, paragraphId: undefined });
     expect(screen.queryByRole('link')).toBeNull();

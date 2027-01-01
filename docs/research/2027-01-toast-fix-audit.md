@@ -4,11 +4,13 @@ The rule is in [product rules](../../.claude/rules/product-rules.md): never put 
 
 Three listed buttons are shared helpers that stand for several messages each, so convert them early: `useTakeAudition.ts`, `useScriptPlayback.ts` and `useToldRead.ts` (`useReadsMessage`, used by Proof, Story Bible and others).
 
+A failed save told by a toast with no button is not in these tables either, and the rule covers it too: the Settings rows’ own save asks in a dialog now.
+
 Not listed, because they fix nothing: **Undo**, **Resume** after Pause, **Open** and **Show details**, and a finished job’s button that opens what it made. A toast with no button whose sentence names a step outside the app belongs to issue 5053.
 
-84 buttons in 63 files. The order of fixes is the order below; related: issues 3850, 3851, 4045.
+73 buttons in 55 files. The order of fixes is the order below; related: issues 3850, 3851, 4045.
 
-## A read that failed (48)
+## A read that failed (45)
 
 Read again by itself (about 2 s, 10 s, then once a minute, and when the window or the DAW comes back); "Not read" where the data would be, with its small Retry on the page; one toast with no button after the third failure.
 
@@ -52,18 +54,15 @@ Read again by itself (about 2 s, 10 s, then once a minute, and when the window o
 | `components/script/bookmarks/model/useBookmarkCommands.ts` | 56 | Retry |
 | `components/script/page/ScriptPage.tsx` | 233 | Retry |
 | `components/script/page/rail/words/DefinitionBlock.tsx` | 93 | Retry |
-| `components/settings/BackupsSection.tsx` | 68 | Retry |
 | `components/settings/CreditsPanel.tsx` | 209 | Retry |
 | `components/settings/CreditsPanel.tsx` | 244 | Retry |
-| `components/settings/DeliveryProfilesPanel.tsx` | 72 | Retry |
-| `components/settings/data/settingsForms.tsx` | 98 | Retry |
 | `components/storybible/source/NamePronunciation.tsx` | 97 | Retry |
 | `components/storybible/source/PronunciationCandidates.tsx` | 76 | Retry |
 | `components/storybible/useToldRead.ts` | 124 | Retry |
 | `components/storybible/voicesamples/VoiceSamplesBody.tsx` | 69 | Retry |
 | `hooks/useStaleRecordedNotice.ts` | 28 | Retry |
 
-## A save or change of the narrator’s that failed (17)
+## A save or change of the narrator’s that failed (11)
 
 Try once again by itself where a repeat is safe, keep what was typed, then ask in a modal: Try again / Cancel.
 
@@ -75,17 +74,11 @@ Try once again by itself where a repeat is safe, keep what was typed, then ask i
 | `components/production/ManuscriptImport.tsx` | 134 | Retry |
 | `components/production/ProductionPage.tsx` | 365 | Retry |
 | `components/script/scriptPageHost.ts` | 170 | Retry |
-| `components/settings/BackupsSection.tsx` | 213 | Retry |
 | `components/settings/CreditsPanel.tsx` | 406 | Retry |
 | `components/settings/CreditsPanel.tsx` | 519 | Retry |
 | `components/settings/CreditsPanel.tsx` | 554 | Retry |
 | `components/settings/CreditsPanel.tsx` | 590 | Retry |
 | `components/settings/CreditsPanel.tsx` | 647 | Retry |
-| `components/settings/KeyboardPanel.tsx` | 454 | Retry |
-| `components/settings/controls/AppearanceBodies.tsx` | 249 | Retry |
-| `components/settings/page/ScopedFieldsPanel.tsx` | 180 | Retry |
-| `components/settings/page/ScopedFieldsPanel.tsx` | 211 | Retry |
-| `components/settings/page/StoryBibleTypesPanel.tsx` | 288 | Retry |
 
 ## A press that did not do its job (start, play, open, list changes) (11)
 
@@ -115,8 +108,6 @@ Check by itself; where only the narrator can decide, a modal.
 | `components/booth/page/BoothNextPage.tsx` | 1225 | Check again |
 | `components/booth/record/useRecordControl.ts` | 1328 | Check again |
 | `components/booth/samples/useBoothSamples.ts` | 98 | Check again |
-| `components/settings/UpdatesPanel.tsx` | 23 | Retry |
-| `components/settings/UpdatesPanel.tsx` | 48 | Retry |
 
 ## Another way out (2)
 

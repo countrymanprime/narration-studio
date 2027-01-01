@@ -193,7 +193,19 @@ func coverageRecordedFractions(service *coverage.Service, store *settings.Store)
 // emitCoverage is the coverage service's state callback: a check that just ended is reported once as a job end, then
 // every state goes out as the live event.
 func (h *Host) emitCoverage(state coverage.State) {
+	if state.ForTake && !state.Background {
+		h.backgroundChecks.mu.Lock()
+		h.backgroundChecks.narratorWaits = true
+		h.backgroundChecks.mu.Unlock()
+	}
+	if h.coverageHeard != nil {
+		h.coverageHeard(state)
+	}
 	if event, ended := h.coverageRuns.observe(state); ended {
+		// Listed before the end is sent, so a page that reads the findings on hearing it has them.
+		if state.Phase == coverage.PhaseComplete {
+			h.recordRetakes(state.ChapterID, state.HasRetakes)
+		}
 		h.publishJobEnded(event)
 		h.kickRetention("check-ended")
 		// The chapter's status on chaptersync:state changes with its check: the ledger record and
@@ -209,6 +221,18 @@ func (h *Host) emitCoverage(state coverage.State) {
 	h.mu.RUnlock()
 	if ctx != nil {
 		emitEvent(coverageStateEvent, state)
+	}
+}
+
+// recordRetakes lists the chapter's retakes after the last audio as findings. A failure costs the listing, not the check,
+// whose card still shows them.
+func (h *Host) recordRetakes(chapterID string, heard bool) {
+	review, err := h.gapReview()
+	if err == nil {
+		err = review.Record(chapterID, heard)
+	}
+	if err != nil {
+		_ = h.log.Report("recording_retakes_not_listed", err.Error())
 	}
 }
 

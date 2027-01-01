@@ -107,6 +107,21 @@ describe('counts by category', () => {
     expect(plain).toMatchObject({ type: 'Extra', text: '“sorry the end”', suggested: 'Needs pickup' });
     expect(plain.paragraphId).toBeUndefined();
   });
+  // Chapter text read again after the last audio says where the second read is (#5114).
+  it('says a retake after the last audio is there', () => {
+    const retake = { ...gap('r', 'extra', 4), repeatOf: 'the end', afterLastAudio: true };
+    expect(cardFindings(result('current', [], [retake]), {}, [])[0]).toMatchObject({
+      type: 'Said twice',
+      text: 'Read again after the last audio: “the end”',
+      noEditing: true,
+    });
+    // A paragraph-long retake shows its ends, and keeps the whole of it for the row's tooltip.
+    const long = Array.from({ length: 30 }, (_, n) => `w${n}`).join(' ');
+    expect(cardFindings(result('current', [], [{ ...retake, repeatOf: long }]), {}, [])[0]).toMatchObject({
+      text: 'Read again after the last audio: “w0 w1 w2 w3 w4 w5 w6 … w25 w26 w27 w28 w29”',
+      full: long,
+    });
+  });
   it('takes the status from the gap reviews and the finding review', () => {
     const decided = cardFindings(result('current', [], [gap('a', 'misread', 1), gap('b', 'missing', 2)]), { a: 'accepted', b: 'ignored' }, [
       audio('n', 'noise', 'dismissed'),

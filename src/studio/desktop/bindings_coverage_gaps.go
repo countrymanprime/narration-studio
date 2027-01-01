@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"sync"
 
 	"desktop/internal/coverage"
 	"desktop/internal/gapreview"
+	"desktop/internal/stages"
 )
 
 // The narrator's call on a recording-check gap. A check only measures: nothing here runs on its own, and
@@ -61,7 +63,34 @@ func (h *Host) gapReview() (*gapreview.Service, error) {
 				return gapreview.Current{}, fmt.Errorf("%w", gapreview.ErrNotCurrent)
 			}
 			gaps, _ := coverage.ClassifyGaps(result.Result.Report)
-			return gapreview.Current{EvidenceKey: result.Record.ID, Gaps: gaps}, nil
+			paragraphs := make([]string, 0, len(result.Result.Report.Paragraphs))
+			for _, paragraph := range result.Result.Report.Paragraphs {
+				paragraphs = append(paragraphs, paragraph.ID)
+			}
+			return gapreview.Current{EvidenceKey: result.Record.ID, Gaps: gaps, Paragraphs: paragraphs, Place: h.placeInProject()}, nil
 		},
 	}), nil
+}
+
+// placeInProject places a point of an item's audio on the saved project's timeline, read once, when a retake asks.
+func (h *Host) placeInProject() func(coverage.RegionPosition) (gapreview.Placed, bool) {
+	project := sync.OnceValues(h.tracksList)
+	return func(position coverage.RegionPosition) (gapreview.Placed, bool) {
+		read, err := project()
+		at, ok := locateInProject(stages.EvidenceView{Project: read, ProjectErr: err}, position)
+		if !ok {
+			return gapreview.Placed{}, false
+		}
+		_, item, _ := read.ItemByGUID(position.ItemGUID)
+		placed := gapreview.Placed{Seconds: at}
+		if item.ActiveTake >= 0 && item.ActiveTake < len(item.Takes) {
+			placed.File = item.Takes[item.ActiveTake].SourceFile
+		}
+		rate := item.PlayRate
+		if rate <= 0 {
+			rate = 1
+		}
+		placed.ItemEnd = item.SourceStart + item.Length*rate
+		return placed, true
+	}
 }

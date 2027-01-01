@@ -166,7 +166,8 @@ export function BackgroundChecks({
             ? {
                 kind: 'mine',
                 percent: overallPercent(mine),
-                headline: `Checking ${checking.map(titleOf).join(', ') || 'recordings'}`,
+                waiting: mine.waiting,
+                headline: mine.waiting ? 'Waits for your take' : `Checking ${checking.map(titleOf).join(', ') || 'recordings'}`,
                 detail: [mine.ids.length > 1 ? `${mine.finished.length} of ${mine.ids.length} checked` : '', model ? `with ${model}` : '']
                   .filter(Boolean)
                   .join(' · '),

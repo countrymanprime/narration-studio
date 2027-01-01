@@ -174,7 +174,7 @@ func TestUndoLastRefusesBeforeAnythingIsSent(t *testing.T) {
 
 // Every kind the port knows is one the bridge sends, so a kind added on one side cannot be refused by the other.
 func TestEveryActionKindIsOneTheBridgeSends(t *testing.T) {
-	for _, kind := range []dawport.ActionKind{dawport.ActionCutRange, dawport.ActionRecordTake, dawport.ActionUseTake,
+	for _, kind := range []dawport.ActionKind{dawport.ActionCutRange, dawport.ActionRecordTake, dawport.ActionUseTake, dawport.ActionHideTakes, dawport.ActionStackTakes, dawport.ActionUnstackTakes, dawport.ActionSplitTake,
 		dawport.ActionAddRangeFX, dawport.ActionRemoveRangeFX, dawport.ActionSetFXParam, dawport.ActionBypassFX, dawport.ActionEnableFX} {
 		if !kind.Valid() || !bridge.UndoKinds[string(kind)] {
 			t.Errorf("%s: valid %v, sent by the bridge %v", kind, kind.Valid(), bridge.UndoKinds[string(kind)])

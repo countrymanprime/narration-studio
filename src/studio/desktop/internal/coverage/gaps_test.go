@@ -3,6 +3,7 @@ package coverage
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -211,5 +212,85 @@ func TestGapsAreOrderedAndStable(t *testing.T) {
 	}
 	if first[1].ID != "missing:p2:1" {
 		t.Fatalf("id = %q, want kind, first paragraph and first token", first[1].ID)
+	}
+}
+
+// Text read again after the last audio is one extra gap on the paragraph it repeats; other words there are still dropped. Only a second
+// read of something further back than the last line said is marked as one Editing does not show.
+func TestARetakeAfterTheLastAudioIsAGapOnTheParagraphItRepeats(t *testing.T) {
+	ids := []string{"p-1", "p-2"}
+	report := Report{}
+	for _, id := range ids {
+		report.Paragraphs = append(report.Paragraphs, ParagraphLine{ID: id, Tokens: 6, Present: 6})
+	}
+	for i := range 12 {
+		id := ids[i/6]
+		report.Tokens = append(report.Tokens, TokenLine{Index: i, ParagraphID: &id, Word: i % 6, Status: "read"})
+	}
+	after := 11
+	for name, test := range map[string]struct {
+		repeat    ExtraRepeat
+		paragraph string
+		further   bool
+	}{
+		"an earlier paragraph":      {ExtraRepeat{Start: 0, End: 6, Last: 0, Text: "alpha bravo charlie delta echo foxtrot"}, "p-1", true},
+		"the last line, said again": {ExtraRepeat{Start: 6, End: 12, Last: 6, Text: "golf hotel india juliet kilo lima"}, "p-2", false},
+	} {
+		report.Extras = []ExtraLine{
+			{Text: test.repeat.Text, Tokens: 6, AfterToken: &after, RepeatOf: &test.repeat},
+			{Text: "that is all", Tokens: 3, AfterToken: &after},
+		}
+
+		gaps, _ := ClassifyGaps(report)
+
+		var extras []GapLine
+		for _, gap := range gaps {
+			if gap.Kind == GapExtra {
+				extras = append(extras, gap)
+			}
+		}
+		if len(extras) != 1 || extras[0].AfterLastAudio != test.further || extras[0].RepeatOf == nil || !slices.Equal(extras[0].ParagraphIDs, []string{test.paragraph}) {
+			t.Fatalf("%s: extras = %+v", name, extras)
+		}
+	}
+}
+
+// A retake that stops before its paragraph ends names the word it got to; a whole one names none.
+func TestARetakeThatStopsHalfWayNamesTheWordItGotTo(t *testing.T) {
+	id := "p-1"
+	report := Report{Paragraphs: []ParagraphLine{{ID: id, Tokens: 6, Present: 6}, {ID: "p-2", Tokens: 6, Present: 6}}}
+	for i := range 12 {
+		paragraph := []string{id, "p-2"}[i/6]
+		report.Tokens = append(report.Tokens, TokenLine{Index: i, ParagraphID: &paragraph, Word: i % 6, Status: "read"})
+	}
+	after := 11
+	for end, want := range map[int]string{4: "rabbit-hole", 6: ""} {
+		report.Extras = []ExtraLine{{Text: "x", Tokens: end, AfterToken: &after, RepeatOf: &ExtraRepeat{Start: 0, End: end, Text: "down the “rabbit-hole,”"}}}
+		gaps, _ := ClassifyGaps(report)
+		if len(gaps) != 1 || gaps[0].StopsAt != want {
+			t.Fatalf("end %d: gaps = %+v", end, gaps)
+		}
+	}
+}
+
+// Several retakes of one paragraph in a row follow the same last word: each keeps its own id, so each is accepted or ignored alone.
+func TestSeveralRetakesOfOneParagraphAreEachTheirOwnGap(t *testing.T) {
+	id := "p-1"
+	report := Report{Paragraphs: []ParagraphLine{{ID: id, Tokens: 6, Present: 6}}}
+	for i := range 6 {
+		report.Tokens = append(report.Tokens, TokenLine{Index: i, ParagraphID: &id, Word: i, Status: "read"})
+	}
+	after := 5
+	again := ExtraLine{Text: "alpha bravo charlie delta echo foxtrot", Tokens: 6, AfterToken: &after, RepeatOf: &ExtraRepeat{Start: 0, End: 6, Text: "alpha bravo charlie delta echo foxtrot"}}
+	report.Extras = []ExtraLine{again, again, again}
+
+	gaps, _ := ClassifyGaps(report)
+
+	ids := []string{}
+	for _, gap := range gaps {
+		ids = append(ids, gap.ID)
+	}
+	if !slices.Equal(ids, []string{"extra:p-1:6", "extra:p-1:6:2", "extra:p-1:6:3"}) {
+		t.Fatalf("ids = %v", ids)
 	}
 }

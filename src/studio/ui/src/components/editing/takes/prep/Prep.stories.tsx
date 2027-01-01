@@ -43,7 +43,9 @@ type Story = StoryObj<typeof meta>;
 
 // Hide the other takes asks first: which take stays, that the rest are muted and not deleted, and the one undo step.
 export const ConfirmHideOthers: Story = {
-  render: () => <Confirm title="Hide the other takes?" label="Hide takes" body={<HideOthersConfirmBody keptLabel="T-8" count={2} dawName="REAPER" />} />,
+  render: () => (
+    <Confirm title="Hide the other takes?" label="Hide takes" body={<HideOthersConfirmBody keptLabel="T-8" count={2} dawName="REAPER" canUndo />} />
+  ),
   play: async () => {
     await expect(await screen.findByText(/muted, not deleted/)).toBeTruthy();
     await expect(screen.getByRole('button', { name: 'Hide takes' })).toBeTruthy();

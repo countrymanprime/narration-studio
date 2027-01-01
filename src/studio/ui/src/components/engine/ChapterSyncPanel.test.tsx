@@ -347,7 +347,8 @@ describe('a failed read of the sync preview', () => {
     act(() => answer.reject(new Error('the DAW did not answer')));
     const retry = await screen.findByRole('button', { name: RETRY });
     expect(screen.getByText('Needs you').nextSibling?.textContent).toBe('Could not be read');
-    expect(said()).toEqual([expect.stringMatching(/^What chapter sync found could not be read: the DAW did not answer/)]);
+    // The message is raised by an effect, after the render that drew the Retry.
+    await waitFor(() => expect(said()).toEqual([expect.stringMatching(/^What chapter sync found could not be read: the DAW did not answer/)]));
     // The message goes; the Retry stays.
     act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0].id));
     retry.focus();

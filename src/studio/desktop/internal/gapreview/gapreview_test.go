@@ -261,3 +261,189 @@ func TestTheFileIsNarratorData(t *testing.T) {
 		t.Fatalf("temporary file left: %v", leftover)
 	}
 }
+
+// A retake after the last audio is a finding as soon as a check hears it (#5114), and the same retake in a later check is the same
+// finding with what was decided on it.
+func TestARetakeIsListedAndKeepsItsDecisionThroughLaterChecks(t *testing.T) {
+	f := newFixture(t)
+	again := "and then"
+	// Each reading is its own audio: an item, and where in its source the words start and end.
+	retake := func(id, item string, at float64) coverage.GapLine {
+		return coverage.GapLine{
+			ID: id, Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true,
+			ConfReason: coverage.ConfNoWordScores,
+			Position:   &coverage.RegionPosition{ItemGUID: item, SourceTime: at},
+			After:      &coverage.RegionPosition{ItemGUID: item, SourceTime: at + 1},
+		}
+	}
+	f.current.Gaps = []coverage.GapLine{retake("extra:p-1:9", "a", 10), retake("extra:p-1:9:2", "a", 20)}
+	listed := func() []findings.Finding {
+		t.Helper()
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	first := listed()
+	if len(first) != 2 || first[0].ID == first[1].ID || first[0].Category != findings.CategoryDuplicateRead || first[0].Review.Status != findings.StatusUnreviewed {
+		t.Fatalf("listed = %+v", first)
+	}
+
+	if err := f.service.Ignore("c-1", "extra:p-1:9"); err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := f.service.Accept("c-1", "extra:p-1:9:2")
+	if err != nil || accepted.Analyzer != RetakeAnalyzer || accepted.Review.Status != findings.StatusAccepted {
+		t.Fatalf("accepted = %+v, %v", accepted, err)
+	}
+
+	// A later check: the words before moved, so the gap ids and the record did.
+	f.current = Current{EvidenceKey: "rec-2", Gaps: []coverage.GapLine{retake("extra:p-1:14", "a", 10.1), retake("extra:p-1:14:2", "a", 20)}}
+	later := listed()
+	if len(later) != 2 || f.summary(t).Total != 2 {
+		t.Fatalf("later = %+v, total %d", later, f.summary(t).Total)
+	}
+	reviews, err := f.service.Reviews("c-1")
+	if err != nil || reviews["extra:p-1:14"] != Ignored || reviews["extra:p-1:14:2"] != Accepted {
+		t.Fatalf("reviews = %v, %v", reviews, err)
+	}
+
+	// A check that no longer hears them marks both.
+	f.current = Current{EvidenceKey: "rec-3"}
+	if err := f.service.Record("c-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer}); err != nil || len(left) != 0 {
+		t.Fatalf("still listed = %+v, %v", left, err)
+	}
+	gone, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer, IncludeNotInLatestRun: true})
+	if err != nil || len(gone) != 2 || !gone[0].NotInLatestRun || !gone[1].NotInLatestRun {
+		t.Fatalf("gone = %+v, %v", gone, err)
+	}
+}
+
+func TestACheckWithNoRetakeReadsAndWritesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.err = errors.New("the stored result is not to be read")
+	if err := f.service.Record("c-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.project, filepath.FromSlash(findings.Dir), RetakeAnalyzer)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a folder was made: %v", err)
+	}
+}
+
+// An answer stays with the audio it was given about: a reading deleted in the DAW takes its answer with it, and neither the same
+// words read again nor the reading beside it inherits it.
+func TestAnAnswerNeverMovesToAnotherReadingOfTheSameWords(t *testing.T) {
+	again := "and then"
+	retake := func(id, item string, at float64) coverage.GapLine {
+		return coverage.GapLine{
+			ID: id, Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true,
+			ConfReason: coverage.ConfNoWordScores,
+			Position:   &coverage.RegionPosition{ItemGUID: item, SourceTime: at},
+			After:      &coverage.RegionPosition{ItemGUID: item, SourceTime: at + 1},
+		}
+	}
+	for name, c := range map[string]struct{ before, after []coverage.GapLine }{
+		"deleted, then read again":          {[]coverage.GapLine{retake("extra:p-1:9", "a", 10)}, []coverage.GapLine{retake("extra:p-1:9", "b", 10)}},
+		"the first of two deleted":          {[]coverage.GapLine{retake("extra:p-1:9", "a", 10), retake("extra:p-1:9:2", "b", 10)}, []coverage.GapLine{retake("extra:p-1:9", "b", 10)}},
+		"recorded elsewhere in one item":    {[]coverage.GapLine{retake("extra:p-1:9", "a", 10)}, []coverage.GapLine{retake("extra:p-1:9", "a", 30)}},
+		"with no place in the audio at all": {[]coverage.GapLine{{ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, RepeatOf: &again, AfterLastAudio: true}}, []coverage.GapLine{{ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, RepeatOf: &again, AfterLastAudio: true}}},
+	} {
+		f := newFixture(t)
+		f.current.Gaps = c.before
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := f.service.Ignore("c-1", "extra:p-1:9"); err != nil {
+			t.Fatal(name, err)
+		}
+		f.current = Current{EvidenceKey: "rec-2"}
+		if err := f.service.Record("c-1", false); err != nil {
+			t.Fatal(name, err)
+		}
+		f.current = Current{EvidenceKey: "rec-3", Gaps: c.after}
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(name, err)
+		}
+		reviews, err := f.service.Reviews("c-1")
+		open, listErr := f.store.List(findings.Query{Analyzer: RetakeAnalyzer, Status: findings.StatusUnreviewed})
+		if err != nil || listErr != nil || len(reviews) != 0 || len(open) != 1 {
+			t.Errorf("%s: reviews = %v, open = %d, %v %v", name, reviews, len(open), err, listErr)
+		}
+	}
+}
+
+// A retake's finding is its only answer: taken back on Proof it is taken back on the card, and neither answer overwrites the other.
+func TestTheCardAnswersARetakeFromItsFindingAlone(t *testing.T) {
+	f := newFixture(t)
+	again := "and then"
+	f.current.Gaps = []coverage.GapLine{{ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true, ConfReason: coverage.ConfNoWordScores}}
+	decide := func(finding findings.Finding, status findings.Status) {
+		t.Helper()
+		if _, _, err := f.store.RecordDecision(finding.ID, finding.EvidenceVersion, status, "my words", "2026-01-01T00:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accepted, err := f.service.Accept("c-1", "extra:p-1:9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decide(accepted, findings.StatusAccepted)
+	if err := f.service.Ignore("c-1", "extra:p-1:9"); err == nil {
+		t.Fatal("ignored over a note")
+	}
+	if kept, _, _ := f.store.Get(accepted.ID); kept.Review.Status != findings.StatusAccepted || kept.Review.Note != "my words" {
+		t.Fatalf("the note changed: %+v", kept.Review)
+	}
+	decide(accepted, findings.StatusDismissed)
+	if _, err := f.service.Accept("c-1", "extra:p-1:9"); err == nil {
+		t.Fatal("accepted over a dismissal")
+	}
+	decide(accepted, findings.StatusUnreviewed)
+	if reviews, err := f.service.Reviews("c-1"); err != nil || len(reviews) != 0 {
+		t.Fatalf("reviews = %v, %v", reviews, err)
+	}
+	if err := f.service.Ignore("c-1", "extra:p-1:9"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestARetakeIsListedWithItsParagraphsAndItsPlace: the note says which paragraphs were read again, the word a retake that
+// stops half way got to, and where it is, so it can be heard (#5114).
+func TestARetakeIsListedWithItsParagraphsAndItsPlace(t *testing.T) {
+	f := newFixture(t)
+	text, again := "the white rabbit", "The White Rabbit"
+	f.current.Paragraphs = []string{"p-0", "p-1", "p-2"}
+	f.current.Gaps = []coverage.GapLine{{
+		ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1", "p-2"}, TokenCount: 3, Text: &text, RepeatOf: &again,
+		AfterLastAudio: true, StopsAt: "Rabbit",
+		Position: &coverage.RegionPosition{ItemGUID: "{A}", SourceTime: 40}, After: &coverage.RegionPosition{ItemGUID: "{B}", SourceTime: 3},
+	}}
+	f.current.Place = func(position coverage.RegionPosition) (Placed, bool) {
+		if position.ItemGUID == "{A}" {
+			return Placed{Seconds: 842, File: "a.wav", ItemEnd: 44}, true
+		}
+		return Placed{Seconds: 849, File: "b.wav", ItemEnd: 9}, true
+	}
+	if err := f.service.Record("c-1", true); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("listed = %v %v", listed, err)
+	}
+	got := listed[0]
+	if got.Evidence["paragraph"] != float64(2) || got.Evidence["last_paragraph"] != float64(3) || got.Evidence["stops_at"] != "Rabbit" {
+		t.Fatalf("evidence = %+v", got.Evidence)
+	}
+	// It ends in another item: the audio to hear stops where its own file's does.
+	if r := got.TimeRange; r == nil || r.Start != 842 || r.End != 849 || *r.SourceStart != 40 || *r.SourceEnd != 44 || got.Source.File != "a.wav" {
+		t.Fatalf("time = %+v, file %q", got.TimeRange, got.Source.File)
+	}
+}

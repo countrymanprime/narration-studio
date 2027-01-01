@@ -49,6 +49,7 @@ import {
   type CountKey,
   type ReviewStatus,
 } from './cardSelectors';
+import { SaveInDawButton, useCanSaveFromApp } from '../../connection/SaveInDawButton';
 import { useRowRemoval } from '../../../hooks/useRowRemoval';
 import { useSaidLate } from '../../../hooks/useSaidLate';
 import { FindingRow } from './FindingRow';
@@ -197,6 +198,7 @@ export function CheckCard({
   // The card's reason is the saved project's. A track REAPER has, read live, is only unsaved: it is not missing.
   const saidMissing = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable === 'track_missing';
   const tracks = useChapterTrackState({ enabled: saidMissing, items: false });
+  const canSave = useCanSaveFromApp();
   const unsaved =
     saidMissing && !!tracks.outline && chapterTrackCountOf(tracks.outline.tracks, chapterLink(tracks.mappings, chapter.id).trackGuid) !== undefined;
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
@@ -315,11 +317,17 @@ export function CheckCard({
           {noRecording ? (
             <>
               {' '}
-              <span>{unsaved ? notSavedWhy(layout) : noRecording.text}</span>
+              <span>{unsaved ? notSavedWhy(layout, canSave) : noRecording.text}</span>
               {noRecording.engine && !unsaved ? <> {linkTrack.button}</> : null}
             </>
           ) : null}
         </p>
+      )}
+      {/* Beside the sentence, not in it: the sentence is the check button's description. */}
+      {whyNot && unsaved && noRecording && state !== 'checking' && (
+        <div>
+          <SaveInDawButton />
+        </div>
       )}
       {/* Three captioned stats on one row, the third the last check's result, its first line level with the figures beside it (alignment
           audit R3PF-3); at a narrow width the two figures share a row and the result goes under them (XPF-17). */}
@@ -403,7 +411,9 @@ export function CheckCard({
                   finding={finding}
                   resolved={resolved[finding.id]}
                   busy={busy}
-                  {...(finding.paragraphId ? { editing: addressPath({ page: 'editing', chapter: chapterId, passage: finding.paragraphId }) } : {})}
+                  {...(finding.paragraphId && !finding.noEditing
+                    ? { editing: addressPath({ page: 'editing', chapter: chapterId, passage: finding.paragraphId }) }
+                    : {})}
                   onAccept={(event) => {
                     ignoring.forget();
                     accepting.remove(event, () => accept(finding.id));

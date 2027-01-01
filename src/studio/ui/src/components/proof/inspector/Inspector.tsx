@@ -7,7 +7,7 @@ import type { Finding, FindingReviewStatus } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
 import { SectionLabel } from '../../primitives/SectionLabel';
-import { categoryLabel, noteTime, repeatOf } from '../findingFormat';
+import { categoryLabel, noteTime, repeatOf, retakeSentence } from '../findingFormat';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { fixKindOf, savedMessage, type FixKind } from '../resolution';
 import { DecisionButtons } from './DecisionButtons';
@@ -225,7 +225,10 @@ export function Inspector({
           </div>
         )}
         {around}
-        {saidTwice && (
+        {saidTwice && shown.evidence?.after_last_audio ? (
+          <p className="text-sm">{retakeSentence(shown) ?? 'Said twice. The second read is after the last audio, at the end of the chapter.'}</p>
+        ) : null}
+        {saidTwice && !shown.evidence?.after_last_audio && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <span>Said twice. The second take is on Editing, where you can keep both, compare them or delete one.</span>
             <Button variant="secondary" size="sm" disabled={inert} onClick={() => onOpenEditing?.(saidTwice, shown.id)}>

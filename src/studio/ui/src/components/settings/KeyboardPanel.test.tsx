@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findQuestion, questions, clearQuestions, toastTexts } from '../../fixtures/toasts';
 import { useCallback, useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -64,6 +65,8 @@ async function openRecorderFor(label: string) {
 
 /** Rows listed with no default key (Make a range of the selected words). */
 const KEYLESS_ROWS = 1;
+
+afterEach(() => act(() => clearQuestions()));
 
 describe('KeyboardPanel', () => {
   it('settings-list-is-the-settings-surface: lists exactly commandsFor("settings"), and a new settings row appears with no other edit', async () => {
@@ -530,43 +533,37 @@ describe('KeyboardPanel', () => {
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('shows an error toast and keeps the recorder open when the save fails', async () => {
-    const { notify } = renderPanel({
-      saveSettings: async () => {
-        throw new Error('the host refused it');
-      },
+  it('asks after a second failure, and keeps the recorder open', async () => {
+    const saveSettings = vi.fn(async () => {
+      throw new Error('the host refused it');
     });
+    renderPanel({ saveSettings });
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
 
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('the host refused it'),
-        'error',
-        expect.objectContaining({ label: 'Retry' }),
-        undefined,
-        undefined,
-        'shortcuts-error',
-      ),
-    );
+    const question = await findQuestion('The shortcut was not saved');
+    expect(question.spec.body).toBe('the host refused it');
+    expect(saveSettings).toHaveBeenCalledTimes(2);
+    await act(async () => question.answer(false));
     expect(screen.getByRole('group', { name: /Change/ })).toBeTruthy();
   });
 
-  it('takes a failed save’s toast, Retry and all, away with the panel', async () => {
-    const dismiss = vi.spyOn(overlay, 'dismissTopic');
-    const { notify } = renderPanel({ saveSettings: async () => Promise.reject(new Error('the host refused it')) });
+  it('asks nothing once the panel is gone', async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    const saveSettings = vi.fn(() => new Promise<never>((_, reject) => (refuse = reject)));
+    renderPanel({ saveSettings });
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
-    const said = 'The shortcut was not saved: the host refused it';
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(said, 'error', expect.anything(), undefined, undefined, 'shortcuts-error'));
-    dismiss.mockClear();
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     cleanup();
-    expect(dismiss).toHaveBeenCalledWith('shortcuts-error');
+    await act(async () => refuse(new Error('the host refused it')));
+    expect(questions()).toBe(0);
+    expect(toastTexts()).toContain('The shortcut was not saved: the host refused it');
   });
 
-  it('offers Retry on a failed save, and Retry saves the same shortcut again (a save sets the same values, so it is safe to repeat)', async () => {
+  it('Retry saves the same shortcut again', async () => {
     let refuse = true;
     const base = createMockApi();
     const saveSettings = vi.fn(async (...args: Parameters<NarrationApi['saveSettings']>) => {
@@ -577,12 +574,9 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' }), undefined, undefined, 'shortcuts-error'),
-    );
+    const question = await findQuestion('The shortcut was not saved');
     refuse = false;
-    const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
-    act(() => retry.onAction());
+    await act(async () => question.answer(true));
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith(
         expect.stringContaining('J now runs Record or stop.'),
@@ -593,7 +587,7 @@ describe('KeyboardPanel', () => {
         'shortcuts',
       ),
     );
-    expect(saveSettings.mock.calls[1]).toEqual(saveSettings.mock.calls[0]);
+    expect(saveSettings.mock.calls[2]).toEqual(saveSettings.mock.calls[0]);
   });
 
   // #4421: the routes that left two commands on one key, or took a key without naming it.

@@ -19,6 +19,8 @@ export interface HeardWord {
   src?: { item: number; start: number };
   /** An added word of a run the check found says the script again (a second take): which side of the run it repeats. */
   repeats?: 'previous' | 'next';
+  /** Which of the check's runs of extra words an added word is from: two retakes said one after another are two reads. */
+  checkRun?: number;
 }
 export interface Heard {
   words: HeardWord[];

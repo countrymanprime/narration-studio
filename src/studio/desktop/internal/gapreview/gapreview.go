@@ -16,9 +16,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +35,10 @@ const SchemaVersion = 1
 
 // AnalyzerName is Finding.Analyzer of an accepted gap and the folder its findings are saved under.
 const AnalyzerName = "recording-check"
+
+// RetakeAnalyzer is Finding.Analyzer of a retake after the last audio (#5114), which the check itself lists: the paragraph
+// is heard twice until the narrator settles it, so it is a finding before anyone accepts anything.
+const RetakeAnalyzer = "recording-retake"
 
 // what names the file for the narrator in a persist notice or an error.
 const what = "recording check review"
@@ -67,6 +73,19 @@ type Current struct {
 	EvidenceKey  string
 	ChapterTitle string
 	Gaps         []coverage.GapLine
+	// Paragraphs are the chapter's paragraph ids in order, so a retake can name its paragraph by number ("¶ 12").
+	Paragraphs []string
+	// Place answers where a point of an item's audio is on the saved project's timeline and that item's file; nil or
+	// false when it is not there.
+	Place func(coverage.RegionPosition) (Placed, bool)
+}
+
+// Placed is a point of an item's audio on the saved project's timeline.
+type Placed struct {
+	Seconds float64
+	File    string
+	// ItemEnd is the source time the item's played audio ends at.
+	ItemEnd float64
 }
 
 // Config is what a Service needs.
@@ -138,7 +157,65 @@ func (s *Service) Reviews(chapterID string) (map[string]Decision, error) {
 			reviews[review.GapID] = review.Decision
 		}
 	}
+	// A retake is a finding already: what is decided on the finding, here or on Proof, is the only answer.
+	for _, gap := range current.Gaps {
+		if !gap.AfterLastAudio {
+			continue
+		}
+		retake, err := s.finding(chapterID, current, gap)
+		if err != nil {
+			return nil, err
+		}
+		stored, found, err := s.config.Findings.Get(retake.ID)
+		if err != nil {
+			return nil, err
+		}
+		delete(reviews, gap.ID)
+		switch {
+		case found && stored.Review.Status == findings.StatusAccepted:
+			reviews[gap.ID] = Accepted
+		case found && stored.Review.Status == findings.StatusDismissed:
+			reviews[gap.ID] = Ignored
+		}
+	}
 	return reviews, nil
+}
+
+// Record lists each retake after the last audio of the chapter's current result as a finding of its own, and marks one an
+// earlier check listed and this one did not. A check that finds the same retake again keeps what the narrator decided. heard says
+// the check just finished has a retake: without one, and with none listed before, the stored result is not read at all.
+func (s *Service) Record(chapterID string, heard bool) error {
+	if s.config.Project == "" || !idPattern.MatchString(chapterID) {
+		return nil
+	}
+	if !heard {
+		// A chapter that never had a retake gets no file.
+		before, err := s.config.Findings.List(findings.Query{Analyzer: RetakeAnalyzer, ChapterID: chapterID})
+		if err != nil || len(before) == 0 {
+			return err
+		}
+	}
+	current, err := s.config.Current(chapterID)
+	if errors.Is(err, ErrNotCurrent) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	unlock := lockFile(File(s.config.Project))
+	defer unlock()
+	fresh := []findings.Finding{}
+	for _, gap := range current.Gaps {
+		if gap.AfterLastAudio {
+			finding, err := s.finding(chapterID, current, gap)
+			if err != nil {
+				return err
+			}
+			fresh = append(fresh, finding)
+		}
+	}
+	_, err = s.config.Findings.SaveAnalyzerFindings(RetakeAnalyzer, chapterID, fresh)
+	return err
 }
 
 // Accept turns a gap of the chapter's current result into one note, with the accepted decision, and answers it.
@@ -150,6 +227,9 @@ func (s *Service) Accept(chapterID, gapID string) (findings.Finding, error) {
 	}
 	unlock := lockFile(File(s.config.Project))
 	defer unlock()
+	if gap.AfterLastAudio {
+		return s.decide(chapterID, current, gap, findings.StatusAccepted)
+	}
 	file, err := s.read()
 	if err != nil {
 		return findings.Finding{}, err
@@ -164,7 +244,7 @@ func (s *Service) Accept(chapterID, gapID string) (findings.Finding, error) {
 	} else if found && existing != nil {
 		return stored, nil
 	}
-	if _, err := s.config.Findings.MergeAnalyzerFindings(AnalyzerName, chapterID, []findings.Finding{finding}); err != nil {
+	if _, err := s.config.Findings.MergeAnalyzerFindings(finding.Analyzer, chapterID, []findings.Finding{finding}); err != nil {
 		return findings.Finding{}, err
 	}
 	stamp := s.now().UTC().Format(time.RFC3339)
@@ -187,12 +267,16 @@ func (s *Service) Accept(chapterID, gapID string) (findings.Finding, error) {
 // Ignore remembers that the narrator passed on a gap of the chapter's current result. It makes no note. Ignoring an
 // ignored gap again changes nothing.
 func (s *Service) Ignore(chapterID, gapID string) error {
-	_, current, err := s.target(chapterID, gapID)
+	gap, current, err := s.target(chapterID, gapID)
 	if err != nil {
 		return err
 	}
 	unlock := lockFile(File(s.config.Project))
 	defer unlock()
+	if gap.AfterLastAudio {
+		_, err := s.decide(chapterID, current, gap, findings.StatusDismissed)
+		return err
+	}
 	file, err := s.read()
 	if err != nil {
 		return err
@@ -203,8 +287,44 @@ func (s *Service) Ignore(chapterID, gapID string) error {
 		}
 		return nil
 	}
-	file.Reviews = append(file.Reviews, entry{ChapterID: chapterID, EvidenceKey: current.EvidenceKey, GapID: gapID, Decision: Ignored, At: s.now().UTC().Format(time.RFC3339)})
+	stamp := s.now().UTC().Format(time.RFC3339)
+	file.Reviews = append(file.Reviews, entry{ChapterID: chapterID, EvidenceKey: current.EvidenceKey, GapID: gapID, Decision: Ignored, At: stamp})
 	return s.write(file)
+}
+
+// decide answers a retake on its finding, which holds the answer alone (no gap-reviews.json entry), so a decision taken back
+// on Proof is taken back here too. The other answer is refused, as for any gap: Accept after Ignore, and Ignore after a note.
+// The caller holds the file's lock.
+func (s *Service) decide(chapterID string, current Current, gap coverage.GapLine, status findings.Status) (findings.Finding, error) {
+	finding, err := s.finding(chapterID, current, gap)
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	stored, found, err := s.config.Findings.Get(finding.ID)
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	if found {
+		switch stored.Review.Status {
+		case status:
+			return stored, nil
+		case findings.StatusDismissed:
+			return findings.Finding{}, errors.New("this retake was ignored; Reopen its note on Proof to decide again")
+		case findings.StatusAccepted:
+			return findings.Finding{}, errors.New("this retake is already a note; decide it there")
+		}
+	}
+	if _, err := s.config.Findings.MergeAnalyzerFindings(finding.Analyzer, chapterID, []findings.Finding{finding}); err != nil {
+		return findings.Finding{}, err
+	}
+	decided, found, err := s.config.Findings.RecordDecision(finding.ID, finding.EvidenceVersion, status, "", s.now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	if !found {
+		return findings.Finding{}, errors.New("the note could not be saved; try again")
+	}
+	return decided, nil
 }
 
 // target finds the gap in the chapter's current result, or refuses with a sentence.
@@ -245,9 +365,88 @@ func (f reviewFile) find(chapterID, evidenceKey, gapID string) *entry {
 	return nil
 }
 
+// sameAudio is how far apart, in seconds of the item's source, two checks may place the ends of one recording.
+const sameAudio = 0.5
+
+// finding is gapFinding, and for a retake the id of the one already listed for the same recorded audio, so an answer stays with
+// the audio it was given about and never moves to another reading of the same words.
+func (s *Service) finding(chapterID string, current Current, gap coverage.GapLine) (findings.Finding, error) {
+	finding := gapFinding(chapterID, current, gap)
+	if gap.AfterLastAudio {
+		describeRetake(&finding, current, gap)
+	}
+	if !gap.AfterLastAudio || gap.Position == nil || gap.After == nil {
+		return finding, nil
+	}
+	listed, err := s.config.Findings.List(findings.Query{Analyzer: RetakeAnalyzer, ChapterID: chapterID, IncludeNotInLatestRun: true})
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	near := func(stored any, now float64) bool {
+		at, ok := stored.(float64)
+		return ok && math.Abs(at-now) <= sameAudio
+	}
+	for _, prior := range listed {
+		if prior.Manuscript != nil && prior.Manuscript.Expected == finding.Manuscript.Expected && prior.Source.ItemGUID == gap.Position.ItemGUID &&
+			prior.Evidence["end_item_guid"] == gap.After.ItemGUID && near(prior.Evidence["source_time"], gap.Position.SourceTime) &&
+			near(prior.Evidence["end_source_time"], gap.After.SourceTime) {
+			finding.ID = prior.ID
+			break
+		}
+	}
+	return finding, nil
+}
+
+// describeRetake adds what a retake is listed with: the paragraphs it reads again by number, the word it stops at when it
+// stops half way, and where it is on the timeline, so the note can be heard and gone to.
+func describeRetake(finding *findings.Finding, current Current, gap coverage.GapLine) {
+	first, last := 0, 0
+	for number, id := range current.Paragraphs {
+		if slices.Contains(gap.ParagraphIDs, id) {
+			if first == 0 {
+				first = number + 1
+			}
+			last = number + 1
+		}
+	}
+	if first > 0 {
+		finding.Evidence["paragraph"], finding.Evidence["last_paragraph"] = first, last
+	}
+	if gap.StopsAt != "" {
+		finding.Evidence["stops_at"] = gap.StopsAt
+	}
+	if current.Place == nil || gap.Position == nil || gap.After == nil {
+		return
+	}
+	from, ok := current.Place(*gap.Position)
+	if !ok {
+		return
+	}
+	to, ok := current.Place(*gap.After)
+	if !ok || to.Seconds < from.Seconds {
+		return
+	}
+	sourceStart, sourceEnd := gap.Position.SourceTime, gap.After.SourceTime
+	if gap.After.ItemGUID != gap.Position.ItemGUID {
+		sourceEnd = from.ItemEnd
+	}
+	finding.Source.File = from.File
+	finding.TimeRange = &findings.TimeRange{Start: from.Seconds, End: to.Seconds, SourceStart: &sourceStart, SourceEnd: &sourceEnd}
+}
+
+// retakeID names a retake by its recorded audio. Without a place in the audio it cannot be told from another, so it is named by
+// the check too and asked about again.
+func retakeID(chapterID string, current Current, gap coverage.GapLine) string {
+	if gap.Position == nil || gap.After == nil {
+		return findings.StableID(RetakeAnalyzer, chapterID, gap.ID, current.EvidenceKey)
+	}
+	return findings.StableID(RetakeAnalyzer, chapterID, fmt.Sprintf("%s\x00%.2f\x00%s\x00%.2f", gap.Position.ItemGUID, gap.Position.SourceTime, gap.After.ItemGUID, gap.After.SourceTime))
+}
+
 // gapFinding builds the finding an accepted gap becomes: a pickup, or a duplicate_read for an extra gap that says the
 // chapter text again. Its id is stable over the chapter, the gap and the result's
-// evidence key, so accepting twice is one finding and a new check run makes a new one.
+// evidence key, so accepting twice is one finding and a new check run makes a new one. A retake after the last audio is named
+// by its audio instead (retakeID).
 func gapFinding(chapterID string, current Current, gap coverage.GapLine) findings.Finding {
 	expected := gap.FirstWord
 	if gap.LastWord != "" && gap.LastWord != gap.FirstWord {
@@ -276,16 +475,26 @@ func gapFinding(chapterID string, current Current, gap coverage.GapLine) finding
 	if gap.RepeatOf != nil {
 		evidence["repeat_of"] = *gap.RepeatOf
 	}
+	if gap.AfterLastAudio {
+		evidence["after_last_audio"] = true
+	}
+	analyzer, id := AnalyzerName, findings.StableID(AnalyzerName, chapterID, gap.ID, current.EvidenceKey)
+	if gap.AfterLastAudio {
+		analyzer, id = RetakeAnalyzer, retakeID(chapterID, current, gap)
+	}
 	source := findings.Source{}
 	if gap.Position != nil {
 		evidence["item_index"] = gap.Position.ItemIndex
 		evidence["source_time"] = gap.Position.SourceTime
 		source.ItemGUID = gap.Position.ItemGUID
 	}
+	if gap.AfterLastAudio && gap.After != nil {
+		evidence["end_item_guid"], evidence["end_source_time"] = gap.After.ItemGUID, gap.After.SourceTime
+	}
 	return findings.Finding{
 		SchemaVersion:    findings.SchemaVersion,
-		ID:               findings.StableID(AnalyzerName, chapterID, gap.ID, current.EvidenceKey),
-		Analyzer:         AnalyzerName,
+		ID:               id,
+		Analyzer:         analyzer,
 		Source:           source,
 		Manuscript:       &manuscript,
 		Category:         category,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { GUIDE_TYPE_COLOURS, type GuideType, type GuideTypeColour } from '../../../types';
@@ -282,10 +282,12 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
   const [types, setTypes] = useState<GuideType[]>();
   const [counts, setCounts] = useState<Record<string, number>>();
   const [error, setError] = useState<string>();
+  // Why the list could not be read, while it could not.
+  const [unread, setUnread] = useState<string>();
   // Said as it happens, not from the state: the same refusal twice is told twice.
-  const say = useCallback((message: string, retry?: () => void) => {
+  const say = useCallback((message: string) => {
     setError(message);
-    overlay.toast(message, { tone: 'error', topic: TOPIC, ...(retry ? { action: retryAction(retry) } : {}) });
+    overlay.toast(message, { tone: 'error', topic: TOPIC });
   }, []);
   const clear = useCallback(() => {
     setError(undefined);
@@ -308,17 +310,26 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     let live = true;
     const start = (): Promise<unknown> =>
       read(() => live).then(
-        () => live && clear(),
-        (failure: unknown) => live && say(`The Story Bible types could not be read: ${apiErrorMessage(failure)}`, () => void start()),
+        () => {
+          if (!live) return;
+          setUnread(undefined);
+          clear();
+        },
+        (failure: unknown) => {
+          if (!live) return;
+          setUnread(apiErrorMessage(failure));
+          setError(apiErrorMessage(failure));
+        },
       );
     readAgain.current = start;
     void start();
     return () => {
       live = false;
-      // The toast goes with the panel: its Retry would read for a list that is gone.
+      // The toast goes with the panel.
       overlay.dismissTopic(TOPIC);
     };
-  }, [read, say, clear]);
+  }, [read, clear]);
+  useReadAgain(Boolean(unread), () => Promise.resolve(readAgain.current?.()), { name: 'the Story Bible types', why: unread });
 
   // Changes run one at a time, in the order they were pressed (the controls are drawn
   // busy while one is waiting or out, so a second press is answered, not dropped), and a press made while a rename is out waits for it. A rename is
