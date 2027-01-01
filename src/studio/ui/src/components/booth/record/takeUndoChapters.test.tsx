@@ -3,11 +3,11 @@
 // opened, how far the chapter is recorded still comes down.
 import { waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { withChapterListWrites } from '../api/chapterListWrites';
-import { createMockApi } from '../api/mockApi';
-import { recordedTakeCommand } from '../components/booth/record/takeCommand';
-import { createSlots, createHostEvents } from './slots';
-import { createStudioStore } from './store/createStudioStore';
+import { withChapterListWrites } from '../../../api/chapterListWrites';
+import { createMockApi } from '../../../api/mockApi';
+import { recordedTakeCommand } from './takeCommand';
+import { createSlots, createHostEvents } from '../../../studio/slots';
+import { createStudioStore } from '../../../studio/store/createStudioStore';
 
 describe('a take undone from anywhere', () => {
   it('reads the held chapter list again', async () => {
