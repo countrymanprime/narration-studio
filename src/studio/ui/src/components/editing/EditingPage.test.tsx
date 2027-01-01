@@ -2335,6 +2335,26 @@ describe('the take trims on the page', () => {
     expect(trimRange).not.toHaveBeenCalled();
   });
 
+  it('trims nothing when the project changes between reading the line and reading the pauses', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm');
+    const toast = vi.spyOn(overlay, 'toast');
+    let end = 3;
+    const { trimRange, daw } = open([pause], DAW_SETUPS.reaper, { workspaceWordTimes: async () => wordsTo(end) } as never);
+    // Another line's cut lands while the places are being asked for.
+    vi.spyOn(daw, 'locateGaps').mockImplementation(async (_chapter, gaps) => {
+      end = 2.9;
+      return { places: gaps };
+    });
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Nothing was trimmed: REAPER could not say where this line plays now. Try again.', { tone: 'error' }),
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
+  });
+
   // Clean up's gap trim keeps its Undo where the DAW has none to give, so the take's step has to leave it out.
   it('offers no Undo after a trim where the DAW cannot take a step back', async () => {
     vi.spyOn(overlay, 'confirm').mockResolvedValue(true);

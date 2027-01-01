@@ -74,7 +74,10 @@ export function useTrims(
           chapterId,
           rows.map((r) => ({ itemId: r.itemGuid!, start: r.sec, end: r.end })),
         );
-        if (found.unread) throw new LineUnplaced();
+        // A cut that landed between the two reads (another line's trim still under way, an edit in the DAW) leaves the line's place
+        // and the stretches' places of different projects, which can name the next line's pause.
+        const after = await readClock();
+        if (found.unread || after?.version !== clock.version) throw new LineUnplaced();
         return stretchesNow(rows, found.places, line);
       }
       return ws ? trimStretches(now, step, ws, passage, deps?.trimmed) : [];
