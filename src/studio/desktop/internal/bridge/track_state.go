@@ -26,6 +26,7 @@ type TrackState struct {
 	InputDevice                string      // GetAudioDeviceInfo("IDENT_IN"); "" when REAPER has none open or cannot say
 	OutputDevice               string      // GetAudioDeviceInfo("IDENT_OUT"); "" likewise, and from a script older than the field
 	ArmedGUIDs                 []string    // the armed tracks (at most 32; ArmedCount says how many there are); nil from a script older than the field
+	NotKeptGUIDs               []string    // tracks read whose old audio REAPER would not keep under a new take; nil from an older script
 	InputChannel               string      // REAPER's name for the channel(s) RecordInput records from ("In 1 / In 2"); "" when none
 	Items                      []TrackItem // the named track's items, at most the bridge's limit
 	ItemsTotal                 int         // how many items the track holds, listed or not
@@ -156,6 +157,11 @@ func readTrackState(fields []string) TrackState {
 	if len(fields) > 15 {
 		for _, guid := range strings.Fields(fields[15]) {
 			state.ArmedGUIDs = append(state.ArmedGUIDs, normalizeGUID(guid))
+		}
+	}
+	if len(fields) > 16 {
+		for _, guid := range strings.Fields(fields[16]) {
+			state.NotKeptGUIDs = append(state.NotKeptGUIDs, normalizeGUID(guid))
 		}
 	}
 	return state
