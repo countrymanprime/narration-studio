@@ -137,6 +137,7 @@ function alignerFor(heard: NonNullable<Extract<HeardAnswer, { heard: unknown }>[
         ...(w.conf === null ? { unscored: true as const } : {}),
         ...(w.added ? { added: true } : {}),
         ...(w.repeats ? { repeats: w.repeats } : {}),
+        ...(w.checkRun !== undefined ? { checkRun: w.checkRun } : {}),
       }));
       return { words, len: words[words.length - 1].off1 + LEAD };
     },

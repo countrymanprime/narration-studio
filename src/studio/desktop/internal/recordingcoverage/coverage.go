@@ -684,6 +684,9 @@ func RepeatOf(run, doc []string, lineOf []int, before, after *int) *Repeat {
 const (
 	minRetakeTokens = 5
 	retakeShare     = 0.8
+	// minSplitTokens is the fewest words of one retake picked out of a longer run, unless it reads a whole line: fewer is a
+	// common phrase of whatever else was said there.
+	minSplitTokens = 8
 )
 
 // retakeOf is the chapter text a run said after the last audio reads again, wherever in the chapter it stands (#5114): nil
@@ -715,9 +718,9 @@ func retakeOf(run, doc []string, heard []bool) *Repeat {
 }
 
 // retakesIn is the several retakes one run after the last audio holds, read one after another in any order (#5114): each is a
-// stretch of the chapter the run reads closely, and by itself passes what retakeOf asks. The stretches are in the order said,
-// and First and Last count from the start of run.
-func retakesIn(run, doc []string, heard []bool) []*Repeat {
+// stretch of the chapter the run reads closely, and by itself passes what retakeOf asks, with minSplitTokens words or a whole
+// line. The stretches are in the order said, and First and Last count from the start of run.
+func retakesIn(run, doc []string, lineOf []int, heard []bool) []*Repeat {
 	var longest compare.Match
 	for _, block := range compare.NewSequenceMatcher(doc, run, false).MatchingBlocks() {
 		if block.Size > longest.Size {
@@ -743,13 +746,14 @@ func retakesIn(run, doc []string, heard []bool) []*Repeat {
 		start, first = start-docSkip-1, first-runSkip-1
 	}
 	var found []*Repeat
-	if stretch := retakeOf(run[first:last], doc, heard); stretch != nil {
+	if stretch := retakeOf(run[first:last], doc, heard); stretch != nil &&
+		(stretch.End-stretch.Start >= minSplitTokens || wholeLine(lineOf, stretch.Start, stretch.End)) {
 		stretch.First, stretch.Last = stretch.First+first, stretch.Last+first
 		found = append(found, stretch)
 		first, last = stretch.First, stretch.Last
 	}
-	before := retakesIn(run[:first], doc, heard)
-	for _, later := range retakesIn(run[last:], doc, heard) {
+	before := retakesIn(run[:first], doc, lineOf, heard)
+	for _, later := range retakesIn(run[last:], doc, lineOf, heard) {
 		later.First, later.Last = later.First+last, later.Last+last
 		found = append(found, later)
 	}
@@ -856,7 +860,7 @@ func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) ([][2]i
 				if repeat == nil || far.End-far.Start > repeat.End-repeat.Start {
 					repeat = far
 				}
-			} else if several := retakesIn(run, a.DocTokens, said); len(several) > 1 || len(several) == 1 && repeat == nil {
+			} else if several := retakesIn(run, a.DocTokens, a.TokenParagraph, said); len(several) > 1 || len(several) == 1 && repeat == nil {
 				at := 0
 				for _, one := range several {
 					if one.First > at {

@@ -330,31 +330,33 @@ export function buildDoc(input: ChapterInput): ChapterDoc {
       let lastU = script[seg.from]?.u.key ?? p.units[0]?.key ?? '';
       let prevEnd = seg.heard.words.length ? seg.abs(seg.heard.words[0].off0) : 0;
       let xRun: DocItem[] = [];
-      let xRepeats = false;
+      /** The part of `xRun` that is one run of the check, and so one read; all of it for a take with no check. */
+      let xRead: { items: DocItem[]; repeats: boolean; checkRun?: number } = { items: [], repeats: false };
+      let xReads: (typeof xRead)[] = [];
       /** The script index (in the paragraph) of the last script word heard before the run, null before any. */
       let prevI: number | null = null;
-      /* A run is a second read when the recording check said so, or when it says the script beside it again (a take with no check). */
+      /* A read is a second one when the recording check said so, or when it says the script beside it again (a take with no check). */
       const closeRun = (nextI: number | null): void => {
-        if (
-          xRun.length &&
-          (xRepeats ||
+        for (const { items: said, repeats } of xReads) {
+          if (
+            repeats ||
             saysScriptAgain(
-              xRun.map((x) => x.text),
+              said.map((x) => x.text),
               scriptWords,
               prevI,
               nextI,
-            ))
-        )
-          xRun.forEach((x) => {
-            x.dup = true;
-          });
+            )
+          )
+            said.forEach((x) => {
+              x.dup = true;
+            });
+        }
         xRun = [];
-        xRepeats = false;
+        xReads = [];
       };
       ops.forEach((op) => {
         if (op.kind === 'x') {
           const h = op.heard;
-          if (h.repeats) xRepeats = true;
           const it: DocItem = {
             key: p.id + ':x' + xn++,
             kind: 'x',
@@ -374,6 +376,12 @@ export function buildDoc(input: ChapterInput): ChapterDoc {
             fx: [],
             run: xRun.length ? run - 1 : run++,
           };
+          if (!xReads.length || xRead.checkRun !== h.checkRun) {
+            xRead = { items: [], repeats: false, checkRun: h.checkRun };
+            xReads.push(xRead);
+          }
+          xRead.items.push(it);
+          xRead.repeats ||= h.repeats !== undefined;
           xRun.push(it);
           // `xN` is only this check's N-th added word: a later check may give the key to another, so the cut must also cover its audio.
           const k = cuts.find((c) => c.keys.includes(it.key) && (it.off0 as number) < c.off1 && (it.off1 as number) > c.off0)?.id;

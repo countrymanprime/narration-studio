@@ -613,6 +613,8 @@ func TestSeveralRetakesInARowAfterTheLastAudioAreEachARun(t *testing.T) {
 		"an aside between them": {all + " " + p3 + " let me try that one more " + p1, []span{{12, 18}, {}, {0, 6}}},
 		"with a word misread":   {all + " mike november xx papa quebec romeo " + p1, []span{{12, 18}, {0, 6}}},
 		"the second too short":  {all + " " + p1 + " mike november", []span{{0, 6}, {}}},
+		// Part of a line in the middle of other talk is a common phrase, not a second take.
+		"a phrase in other talk": {all + " well then golf hotel india juliet kilo and that is all of it", []span{{}}},
 	} {
 		a := aligned(t, []string{p1, p2, p3}, c.said, "")
 		tokens, extras := a.AlignTokens(DefaultParams)

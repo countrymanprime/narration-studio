@@ -43,6 +43,8 @@ export interface HeardWord {
   /** For an added word of a run that says the script again (a second take, issue #2251 item 30): which side of the run
    * the words it repeats are on. A run that repeats the next words (a restart) is placed just before them. */
   repeats?: 'previous' | 'next';
+  /** Which of the check's runs of extra words an added word is from. */
+  checkRun?: number;
 }
 
 interface Heard {
@@ -87,7 +89,7 @@ function heardFrom(result: WorkspaceAlignmentResult): HeardAnswer {
   const before = new Map<number, HeardWord[]>();
   const leading: HeardWord[] = [];
   let said = 0;
-  for (const extra of result.extras) {
+  for (const [checkRun, extra] of result.extras.entries()) {
     const repeat = extra.repeatOf;
     // A run repeats the words before it when they end where it was heard, and restarts the words after it when they come
     // later in the text. One that reads text from further back again (a retake after the last audio, #5114) stays where it
@@ -108,6 +110,7 @@ function heardFrom(result: WorkspaceAlignmentResult): HeardAnswer {
       conf: word.conf,
       ...(word.confReason !== undefined ? { confReason: word.confReason } : {}),
       added: true,
+      checkRun,
       timing: word.timing,
       ...(word.timing === 'unplaced' ? {} : { said: said + at }),
       ...(repeats ? { repeats } : {}),

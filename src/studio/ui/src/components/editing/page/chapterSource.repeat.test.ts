@@ -56,4 +56,23 @@ describe('a line said twice, from the check', () => {
     const read = readOf([...p1, ...added('um well', 5), ...p2(8)]);
     expect([doubledStart(read, 'p-1'), doubledCut(read, 'p-1')]).toEqual([null, null]);
   });
+
+  // Two retakes one after the other at the end (#5114) are two runs of the check: deleting the second read of the last line must not
+  // take the other paragraph's retake with it.
+  it.each([
+    ['after it', ['p-2', 'p-1']],
+    ['before it', ['p-1', 'p-2']],
+  ])('marks only the last line said again, with another paragraph read again %s', (_, order) => {
+    const again = { 'p-1': 'Alice was beginning to get very tired.', 'p-2': 'So she was considering in her own mind.' };
+    const runs = order.flatMap((pid, checkRun) =>
+      added(again[pid as keyof typeof again], 12 + checkRun * 5, pid === 'p-2' ? 'previous' : undefined).map((word) => ({ ...word, checkRun })),
+    );
+    const marked = docOf(readOf([...p1, ...p2(8), ...runs])).items.filter((i) => i.dup);
+    expect(marked.map((i) => i.text).join(' ')).toBe(again['p-2']);
+  });
+
+  it('keeps an aside in the same run as its read with that read', () => {
+    const doc = docOf(readOf([...p1, ...added('sorry very tired.', 5, 'previous').map((word) => ({ ...word, checkRun: 0 })), ...p2(8)]));
+    expect(doc.items.filter((i) => i.dup)).toHaveLength(3);
+  });
 });
