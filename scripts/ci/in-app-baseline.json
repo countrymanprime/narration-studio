@@ -440,6 +440,9 @@
     "src/studio/ui/src/components/editing/effects/ProjectFx.tsx": [
       "To put a plug-in on words, select them and use Choose in ${dawName}… under Add an effect, or save it in ${dawName} as an FX chain; saved chains are listed there too."
     ],
+    "src/studio/ui/src/components/editing/levelMatchCommand.ts": [
+      "Undo the level change in ${dawName}."
+    ],
     "src/studio/ui/src/components/editing/levelMatchWords.ts": [
       "No level was changed: ${plural(unchecked + silent, 'item')} could not be checked. Save the project in REAPER and try again."
     ],
