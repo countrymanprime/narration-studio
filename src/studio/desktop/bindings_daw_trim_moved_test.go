@@ -78,3 +78,24 @@ func TestAListedGapIsTrimmedOnlyWhereItsAudioStillIs(t *testing.T) {
 	stored = nil
 	refused("no finding says where the gap is", now)
 }
+
+// #5168: a breath finding has no parts; its place in the source file is on its time range.
+func TestAListedBreathIsTrimmedOnlyWhereItsAudioStillIs(t *testing.T) {
+	sourceStart, sourceEnd := 7.5, 7.9
+	breath := findings.Finding{
+		Source:     findings.Source{ItemGUID: splitItem, TakeGUID: splitTake},
+		Manuscript: &findings.Manuscript{ChapterID: "c-0001"},
+		TimeRange:  &findings.TimeRange{Start: 14.5, End: 14.9, SourceStart: &sourceStart, SourceEnd: &sourceEnd},
+		Evidence:   map[string]any{"class": "breath"},
+	}
+	check := gapCheckOf("REAPER", "c-0001", []findings.Finding{breath}, nil)
+	item := dawport.TrackItem{ItemGUID: splitItem, TakeGUID: splitTake, Position: 10, Length: 20, SourceOffset: 3, PlayRate: 1}
+	if got := check([]dawport.TrackItem{item}, splitItem, 14.5, 14.9); got != nil {
+		t.Fatalf("an unmoved breath was refused: %+v", got)
+	}
+	moved := item
+	moved.Position = 9.2
+	if got := check([]dawport.TrackItem{moved}, splitItem, 14.5, 14.9); got == nil {
+		t.Fatal("a breath whose audio moved was not refused")
+	}
+}

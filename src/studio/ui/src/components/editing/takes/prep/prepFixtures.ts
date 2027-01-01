@@ -1,7 +1,7 @@
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
 import { measuredPassage } from '../takeFixtures';
 import type { LinePassage } from '../types';
-import type { PrepRange } from './prepSteps';
+import type { CleanupRow } from '../../cleanup/cleanupRows';
 
 /** Every take of the passage with its longest pause set to `pause` seconds. */
 export function withPause(passage: LinePassage, pause: number): LinePassage {
@@ -28,5 +28,19 @@ export function evidenceOf(passage: LinePassage): TakeEvidenceResult {
   };
 }
 
-/** One long pause inside the passage, as the two words either side of it. */
-export const ONE_PAUSE: readonly PrepRange[] = [{ firstToken: 12, lastToken: 13 }];
+const pause = (sec: number): CleanupRow => ({
+  key: `gaps:{ITEM}:${sec}`,
+  kind: 'gaps',
+  sec,
+  end: sec + 2.4,
+  dur: 2.4,
+  itemGuid: '{ITEM}',
+  done: false,
+  sound: { kind: 'gaps', of: '{ITEM}', at: sec },
+  ids: [`pause-${sec}`],
+});
+
+/** One long pause inside the passage, as `useTrims` answers it. */
+export const ONE_PAUSE: readonly CleanupRow[] = [pause(12)];
+/** Two of them, the earlier one first. */
+export const TWO_PAUSES: readonly CleanupRow[] = [pause(12), pause(30)];
