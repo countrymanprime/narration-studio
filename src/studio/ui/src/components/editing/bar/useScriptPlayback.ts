@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { capitalised } from '../../../studio/dawNames';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { segmentAtElapsed, totalDuration, type PlaylistSegment } from '../../proof/playlist';
 import type { DawCapabilities } from '../../../api/contracts/daw';
@@ -12,7 +11,7 @@ import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
 import { APP, playReadiness, playThrough, quietWhileRecording, recordingSentence, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
-import { registerAppAudio } from '../../../playback/appAudio';
+import { askToPlayAgain, registerAppAudio } from '../../../playback/appAudio';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
 import { usePort } from '../../../ports/usePort';
 import { fadeOutAndPause, STOP_FADE_SECONDS } from './playbackStop';
@@ -87,13 +86,10 @@ export function useScriptPlayback({
   mediaUrl,
   // A play's own result (`failed` given) takes one topic, so "stopped playing" replaces the "Played in the app instead." still up; a passing
   // remark ("No later word with audio.") takes none, so it never removes a play error and its Retry.
-  notify = (text, retry, failed) =>
-    overlay.toast(
-      text,
-      retry || failed !== undefined
-        ? { topic: PLAY_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }
-        : undefined,
-    ),
+  notify = (text, retry, failed) => {
+    if (retry) return askToPlayAgain(PLAY_TOPIC, text, retry);
+    overlay.toast(text, failed === undefined ? undefined : { topic: PLAY_TOPIC, ...(failed ? { tone: 'error' } : {}) });
+  },
   sync,
   sound,
   output,

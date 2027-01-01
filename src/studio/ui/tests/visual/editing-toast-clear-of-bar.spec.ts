@@ -10,16 +10,16 @@ const SIZES = [
   { width: 1440, height: 900 },
 ] as const;
 
-/** An error toast with a Retry: the app's own audio cannot play, so Play says so. */
+/** A two-line error toast with a button, raised by the mock build's hook: the tallest a message over this bar gets. */
 async function raiseRetryToast(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('no', 'NotSupportedError'));
-  });
   await page.goto('/editing/chapter-1');
   await settlePage(page);
-  const bar = page.getByRole('toolbar', { name: 'Playback and selection' });
-  await bar.waitFor();
-  await bar.getByRole('button', { name: 'Play from here' }).click();
+  await page.getByRole('toolbar', { name: 'Playback and selection' }).waitFor();
+  await page.evaluate(() =>
+    (window as unknown as { __raiseToast: (text: string) => void }).__raiseToast(
+      'The audio could not be played. Check the file and the output device, then try again.',
+    ),
+  );
   await page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' }).waitFor();
 }
 
