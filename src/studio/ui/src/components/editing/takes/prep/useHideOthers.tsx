@@ -102,13 +102,13 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
   const dawName = dawCaps ? (dawCaps.daw === 'none' ? 'the built-in recorder' : dawCaps.daw) : 'the DAW';
   const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
-  // The focus a hide asked for, until the page has drawn the look-at button that takes the pressed one's place.
-  const focusAfter = useRef<{ ask: AskedFocus; passageId: string } | null>(null);
+  // The focus a hide or its Undo asked for, until the page has drawn the button that takes the removed one's place.
+  const focusAfter = useRef<{ ask: AskedFocus; button: string } | null>(null);
   useLayoutEffect(() => {
     const asked = focusAfter.current;
     if (!asked) return;
     focusAfter.current = null;
-    asked.ask.give(() => document.querySelector<HTMLElement>(`[data-thide="${asked.passageId}-look"]`));
+    asked.ask.give(() => takeButton(asked.button));
     asked.ask.cancel();
   }, [hidden]);
 
@@ -130,6 +130,8 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
 
   const hideAsked = useCallback(
     async (passage: LinePassage, keptTake: LineTake, others: string[]) => {
+      // Read before the question takes the keyboard: from the script, the question gives it back there.
+      const from = document.activeElement;
       const yes = await overlay.confirm({
         title: 'Hide the other takes?',
         body: <HideOthersConfirmBody keptLabel={keptTake.label} count={others.length} dawName={dawName} canUndo={canUndo} />,
@@ -138,13 +140,22 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       if (!yes) return;
       // The button that was pressed goes with the takes it hides, so focus is asked for here and given to what takes its place.
       const ask = askFocus();
-      const showAgain = () => setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
+      const showAgain = () => {
+        // The look-at button goes with the hide; Hide the other takes stands in its place.
+        const look = takeButton(`${passage.id}-look`);
+        if (look && document.activeElement === look) focusAfter.current = { ask: askFocus(), button: passage.id };
+        setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
+      };
       const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, canUndo, showAgain));
       if (!result.ok) {
         ask.cancel();
         return void overlay.toast(result.refusal.reason, { tone: 'error' });
       }
-      focusAfter.current = { ask, passageId: passage.id };
+      // Only a keyboard whose place has gone (the pressed button, a menu item) or that was nowhere moves to the button.
+      // The keyboard moves to the button only where its place goes (the pressed button, a menu item) or it was nowhere.
+      if (!from || from === document.body || from.matches(`main, [data-thide="${passage.id}"]`) || from.closest('[role="menu"]') || !from.isConnected)
+        focusAfter.current = { ask, button: `${passage.id}-look` };
+      else ask.cancel();
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
       const { id, value } = result.value;
@@ -254,6 +265,8 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
 
   return { hiddenIds, shown, hideOthers, toggle, handlers: { hideOthers: hideKey } };
 }
+
+const takeButton = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-thide="${id}"]`);
 
 /** Why Hide the others is off now: the DAW cannot mute, or no take is kept. */
 function reasonToHold(gate: TakesGate, keptId: string | undefined): string | undefined {
