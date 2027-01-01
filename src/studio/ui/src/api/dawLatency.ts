@@ -292,6 +292,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
     LONG_MS,
   ),
   dawSaveProject: LATE_REFUSAL,
+  dawOpenProject: LATE_REFUSAL,
   // The track's items, the chapter folder's track list, then the command (#4516).
   dawDeleteRange: { steps: [READ_THEN_WRITE.steps[0], TRACKS, READ_THEN_WRITE.steps[1]] },
   dawTrimRange: READ_THEN_WRITE,

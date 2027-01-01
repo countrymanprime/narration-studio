@@ -84,6 +84,7 @@ import type {
   DawRepairClickApi,
   DawUndoLastApi,
   DawSaveProjectApi,
+  DawOpenProjectApi,
 } from './contracts/daw';
 import { DAW_CHOSEN_CHAIN } from './contracts/daw';
 import type { WorkspaceApi } from './contracts/workspace';
@@ -710,6 +711,7 @@ export function createMockApi(
     ...createRepairClickMock(daw, (chapterId) => manuscriptReady.then(() => s.chapters.some((chapter) => chapter.id === chapterId))),
     ...createUndoLastMock(daw, undoHistory),
     ...createSaveProjectMock(daw, initial.daw?.neverSaved),
+    ...createOpenProjectMock(daw),
     ...createFilesMock(daw, filePreview),
     workspacePreviewTake: previewTakeMock(daw, workspaceTakes.workspaceTakes, filePreview, () => dawControl.recording()),
     ...createMasterFilesMock(daw, lastRunFiles, filePreview),
@@ -1279,6 +1281,18 @@ function createSaveProjectMock(daw: DawCapabilitiesApi, neverSaved = false): Daw
       if (!support?.available) return refusedResult(support?.message ?? '');
       if (neverSaved) return refusedResult(DAW_ANSWERS.projectNeverSaved);
       return { ok: true, changed: false, message: DAW_ANSWERS.projectSaved, undoSteps: 0 };
+    },
+  };
+}
+
+/** DawOpenProject as bindings_daw_open_project.go answers it: the open_project capability's refusal, or the project opened. */
+function createOpenProjectMock(daw: DawCapabilitiesApi): DawOpenProjectApi {
+  return {
+    async dawOpenProject() {
+      const setup = await daw.dawCapabilities();
+      const support = setup.capabilities.open_project;
+      if (!support?.available) return refusedResult(support?.message ?? '');
+      return { ok: true, changed: false, message: DAW_ANSWERS.projectOpened, undoSteps: 0 };
     },
   };
 }

@@ -312,14 +312,19 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
   ![Booth - REAPER started from the dialog, but the app was busy and turned its project away: the dialog says so and what to do](../../images/ui/booth-record-turned-away.webp)
 
 - **REAPER has a different project open.** REAPER answers, but the project it has open is not the one linked here, so a take
-  would not land where the book expects it. The dialog opens by itself (once any dialog, menu or popover you have open is closed), and again when you press Record. **Link the open
-  project** opens the project picker (choose the file REAPER has open); or open the linked project in REAPER and press **Check
-  again**. **DAW settings** shows which file is linked. The setup chip on the top bar reads **REAPER · other project**. The Booth also asks again every few seconds while the chip is up. Otherwise it hears another project opened at once when REAPER's script reports its track list, and asks by itself once a minute; with an older script it asks every 15 seconds, because
+  would not land where the book expects it. The dialog opens by itself (once any dialog, menu or popover you have open is closed), and again when you press Record.
+  **Open this book's project** brings the linked project in front in REAPER: the tab that already holds it, or a new tab. Your
+  other project stays open and unchanged, and no take starts by itself. If it cannot (REAPER is recording or playing, the file
+  is not where it was, REAPER does not answer), the dialog says why; a missing file turns the button into **Find the file…**, and
+  no answer into **Retry**. While REAPER records, the button is off. If REAPER asks something of its own while it loads (missing
+  media, for example), answer it there; the dialog says so after ten seconds. **Link the open project** opens the project
+  picker (choose the file REAPER has open). **DAW settings** shows which file is linked. The setup chip on the top bar reads
+  **REAPER · other project**. The Booth also asks again every few seconds while the chip is up. Otherwise it hears another project opened at once when REAPER's script reports its track list, and asks by itself once a minute; with an older script it asks every 15 seconds, because
   REAPER then sends no message when another project is opened. The dialog says what it waits for and when the app last looked.
 
   **Link the open project** is the same action as the link button in the audio engine panel and in Settings: only one file picker is open at a time, so pressing it while another is open does nothing.
 
-  ![Booth - REAPER has a different project open: the dialog offers Link the open project, DAW settings and Check again](../../images/ui/booth-record-other-project.webp)
+  ![Booth - REAPER has a different project open: the dialog offers Open this book's project, Link the open project and DAW settings](../../images/ui/booth-record-other-project.webp)
 
   When REAPER already has a take running that the Booth does not follow (another project open, or this chapter's track is not the
   only one armed), a press of Record says so as a message with the reason, with **Check again**: "REAPER is already recording on another track. Stop it there first." (or "with several tracks armed", "with no track armed", or "REAPER is already recording, and no project file is linked. Link one first."). With another project open the sentence about the project adds "REAPER is recording a take now.", and the dialog says so too. Record is ready again as soon as the

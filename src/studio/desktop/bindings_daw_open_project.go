@@ -12,12 +12,6 @@ import (
 	"desktop/internal/project"
 )
 
-// The codes of a refused open that the page words with its own next step.
-const (
-	openCodeFileMissing = "file_missing"
-	openCodeNoAnswer    = "no_answer"
-)
-
 const (
 	openProjectNoLinkSentence    = "This project is not linked to a REAPER project file, so there is nothing to open."
 	openProjectMissingSentence   = "%s is not where it was: %s."
@@ -70,7 +64,7 @@ func dawOpenProjectIn(ctx context.Context, name string, support dawport.Support,
 	}
 	if missing != "" {
 		result := dawport.Refused(fmt.Sprintf(openProjectMissingSentence, filepath.Base(missing), filepath.Dir(missing)))
-		result.Code = openCodeFileMissing
+		result.Code = dawport.CodeFileMissing
 		return result, nil
 	}
 	if path == "" {
@@ -102,6 +96,6 @@ func openProjectRefusal(name string, err error) dawport.Result {
 	default:
 		return dawport.Refused(fmt.Sprintf(openProjectNotDoneSentence, name, err.Error()))
 	}
-	result.Code = openCodeNoAnswer
+	result.Code = dawport.CodeNoAnswer
 	return result
 }

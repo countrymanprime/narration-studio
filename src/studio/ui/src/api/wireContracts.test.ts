@@ -4326,6 +4326,22 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(refused.refused).toBe((await off.dawCapabilities()).capabilities.undo_last.message);
   });
 
+  it('dawOpenProject answers a dawResult: the host goldens parse, and the mock answers as the host does', async () => {
+    for (const file of ['daw-open-project-done.json', 'daw-open-project-file-missing.json']) {
+      expectMatches(dawResultSchema, readGolden(file), file);
+      expect(readGolden(file), file).toMatchObject({ changed: false, undoSteps: 0 });
+    }
+    expect(readGolden('daw-open-project-done.json')).toMatchObject({ ok: true, message: DAW_ANSWERS.projectOpened });
+    expect(readGolden('daw-open-project-file-missing.json')).toMatchObject({ ok: false, code: 'file_missing' });
+    const opened = await createMockApi().dawOpenProject();
+    expectMatches(dawResultSchema, opened, 'mock open project');
+    expect(opened).toEqual(readGolden('daw-open-project-done.json'));
+    const off = createMockApi({}, { daw: { reachable: false } });
+    const refused = await off.dawOpenProject();
+    expectMatches(dawResultSchema, refused, 'mock open project, REAPER not answering');
+    expect(refused).toMatchObject({ ok: false, refused: (await off.dawCapabilities()).capabilities.open_project.message });
+  });
+
   it('dawSaveProject answers a dawResult: the host goldens parse, and the mock answers as the host does', async () => {
     for (const file of ['daw-save-project-done.json', 'daw-save-project-refused-never.json', 'daw-save-project-refused-capability.json']) {
       expectMatches(dawResultSchema, readGolden(file), file);
@@ -5091,6 +5107,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'dawLastAction',
       'dawUndoLast',
       'dawSaveProject',
+      'dawOpenProject',
       'dawMonitorLevel',
       'dawMeters',
       'dawSetMonitorLevel',

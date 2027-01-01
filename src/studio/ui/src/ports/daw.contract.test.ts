@@ -147,6 +147,8 @@ const GOLDEN_FILES = [
   'daw-save-project-done.json',
   'daw-save-project-refused-never.json',
   'daw-save-project-refused-capability.json',
+  'daw-open-project-done.json',
+  'daw-open-project-file-missing.json',
   'daw-undo-last-refused-capability.json',
   'daw-backup-done.json',
   'daw-backup-restored.json',
@@ -338,6 +340,7 @@ function hostApi(): DawHostApi {
       return Promise.resolve(read('daw-last-action-this.json', dawLastActionSchema));
     },
     dawSaveProject: () => Promise.resolve(read('daw-save-project-done.json', dawResultSchema)),
+    dawOpenProject: () => Promise.resolve(read('daw-open-project-done.json', dawResultSchema)),
     dawUndoLast: (kind, steps) => {
       if (kind === 'record_take') {
         if (takesOnTop === 0 || steps !== 1) return Promise.reject(new Error(`no golden for undoing ${steps} points of ${takesOnTop} takes`));
@@ -842,6 +845,7 @@ const cases: ReadonlyArray<ContractCase<DawClient>> = [
     ],
   },
   { name: 'repair-click: two clicks in a take repaired are answered alike', observe: (daw) => daw.repairClick(CLICKS) },
+  { name: 'open-project: the linked project opened is answered alike', observe: (daw) => daw.openProject() },
   { name: 'save-project: a save is answered alike, saying what the saved project holds', observe: (daw) => daw.saveProject() },
   {
     name: 'undo-last: right after a cut it is the last action, and one undo is answered alike',

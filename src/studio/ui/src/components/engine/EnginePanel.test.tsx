@@ -792,3 +792,23 @@ describe("EnginePanel's live track list", () => {
     await waitFor(() => expect(tracksLive.mock.calls.length).toBeGreaterThan(beforeAnswer), { timeout: 2000 });
   });
 });
+
+describe("EnginePanel's Open this book's project (#5053)", () => {
+  it('opens it from the callout and reads the project again', async () => {
+    const onCheckAgain = vi.fn();
+    const dawOpenProject = vi.fn(async () => ({ ok: true, changed: false, message: 'Opened Alice.rpp in REAPER.', undoSteps: 0 }));
+    renderPanel({ dawOpenProject }, {}, { dawReachable: true, dawProjectMatches: false, onCheckAgain });
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    await waitFor(() => expect(onCheckAgain).toHaveBeenCalledTimes(1));
+    expect(dawOpenProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to find the file when the linked one is gone', async () => {
+    const reason = 'Alice.rpp is not where it was: D:/Books/Alice.';
+    const dawOpenProject = async () => ({ ok: false, changed: false, message: reason, refused: reason, undoSteps: 0, code: 'file_missing' as const });
+    renderPanel({ dawOpenProject }, {}, { dawReachable: true, dawProjectMatches: false });
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    expect(await screen.findByRole('button', { name: 'Find the file…' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Open this book's project" })).toBeNull();
+  });
+});

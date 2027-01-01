@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, fn, screen, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, within } from 'storybook/test';
 import { ApiProvider } from '../../../api/ApiContext';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { createMockApi } from '../../../api/mockApi';
@@ -23,20 +23,35 @@ type Args = {
   capabilities: DawCapabilities;
   linked: boolean;
   open?: 'same' | 'different';
+  dawRecording?: boolean;
+  /** How REAPER answers Open this book's project, where a story needs other than the mock's. */
+  open_answer?: 'file-missing' | 'silent';
   say: (sentence: string) => void;
   onSettings: () => void;
   onChanged: () => void;
 };
 
-function Strip({ capabilities, linked, open, say, onSettings, onChanged }: Args) {
+const MISSING = 'Alice.rpp is not where it was: D:\\Books\\Alice.';
+
+const apiFor = (answer: Args['open_answer']) =>
+  createMockApi(
+    answer === 'silent'
+      ? { dawOpenProject: () => new Promise<never>(() => {}) }
+      : answer === 'file-missing'
+        ? { dawOpenProject: async () => ({ ok: false, changed: false, message: MISSING, refused: MISSING, undoSteps: 0, code: 'file_missing' as const }) }
+        : {},
+  );
+
+function Strip({ capabilities, linked, open, dawRecording, open_answer, say, onSettings, onChanged }: Args) {
   // The connect dialog opens by itself once; a story that is played again starts as if the Booth had just opened.
   useState(resetOpenOnce);
+  const [api] = useState(() => apiFor(open_answer));
   return (
-    <ApiProvider api={createMockApi()}>
+    <ApiProvider api={api}>
       <div className="max-w-full bg-[var(--surface)] py-2">
         <RecordSetup
           capabilities={capabilities}
-          facts={{ dawFileLinked: linked, launcherPath: LAUNCHER, openProject: open }}
+          facts={{ dawFileLinked: linked, launcherPath: LAUNCHER, openProject: open, dawRecording }}
           say={say}
           onSettings={onSettings}
           onChanged={onChanged}
@@ -92,5 +107,35 @@ export const OtherProjectOpen: Story = {
     const open = await screen.findByRole('dialog', { name: 'REAPER has a different project open' });
     await expect(within(open).getByRole('button', { name: 'Link the open project' })).toBeEnabled();
     await expect(within(open).getByRole('button', { name: 'DAW settings' })).toBeEnabled();
+  },
+};
+
+const pressOpen = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+};
+
+/** REAPER records in the other project: Open this book's project is off, and the dialog says why. */
+export const OtherProjectRecording: Story = {
+  args: { capabilities: DAW_SETUPS.reaper, open: 'different', dawRecording: true },
+  play: async () => {
+    await expect(await screen.findByRole('button', { name: "Open this book's project" })).toHaveAttribute('aria-disabled', 'true');
+  },
+};
+
+/** The linked file is gone: the dialog says where it was, and the main button finds it. */
+export const OtherProjectFileMissing: Story = {
+  args: { capabilities: DAW_SETUPS.reaper, open: 'different', open_answer: 'file-missing' },
+  play: async () => {
+    await pressOpen();
+    await expect(await screen.findByRole('button', { name: 'Find the file…' })).toBeEnabled();
+  },
+};
+
+/** REAPER has not answered for ten seconds: it is likely asking something on its own screen. */
+export const OtherProjectAsking: Story = {
+  args: { capabilities: DAW_SETUPS.reaper, open: 'different', open_answer: 'silent' },
+  play: async () => {
+    await pressOpen();
+    await expect(await screen.findByText(/is asking something about this project/, {}, { timeout: 15_000 })).toBeVisible();
   },
 };

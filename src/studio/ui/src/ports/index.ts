@@ -61,6 +61,7 @@ import type {
   DawRepairClickApi,
   DawUndoLastApi,
   DawSaveProjectApi,
+  DawOpenProjectApi,
   DawLevelsApi,
   DawPlaceApi,
   DawTransportSyncApi,
@@ -144,6 +145,7 @@ export type {
   DawRepairClickApi,
   DawUndoLastApi,
   DawSaveProjectApi,
+  DawOpenProjectApi,
   DawLevelsApi,
   DawPlaceApi,
   DawTransportSyncApi,
@@ -226,6 +228,7 @@ export interface PortMap {
   dawRepairClick: DawRepairClickApi;
   dawUndoLast: DawUndoLastApi;
   dawSaveProject: DawSaveProjectApi;
+  dawOpenProject: DawOpenProjectApi;
   dawLevels: DawLevelsApi;
   dawPlace: DawPlaceApi;
   dawTransportSync: DawTransportSyncApi;

@@ -5,6 +5,7 @@ import type { DawCapabilities, DawKind } from '../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { useLinkDawFile } from '../../connection/linkDawFile';
+import { OPEN_BOOK_LABEL, useOpenLinkedProject } from '../../connection/useOpenLinkedProject';
 import { Button } from '../../primitives/Button';
 import { CheckLine } from '../../layout/CheckLine';
 import { claimAttachRefusal } from '../../connection/attachRefusal';
@@ -158,19 +159,66 @@ function OtherProject({
       dialog.close();
       onChanged();
     });
+  const book = useOpenLinkedProject();
+  const openBook = async () => {
+    const result = await book.open();
+    // Not opened: the dialog stays, with the reason in its text.
+    if (!result) return;
+    say(result.message);
+    dialog.close();
+    onChanged();
+    check.onCheckAgain?.();
+  };
+  const recordingReason = `${Name} is recording in the other project. Stop that take first.`;
+  const findFile = book.failed?.next === 'find-file';
+  const linkLabel = 'Link the open project';
+  const actions = book.available
+    ? {
+        primary: findFile
+          ? { label: 'Find the file…', onPress: () => void linkOpen(), pending: busy }
+          : {
+              label: book.failed?.next === 'retry' ? 'Retry' : OPEN_BOOK_LABEL,
+              onPress: () => void openBook(),
+              pending: book.busy,
+              disabled: recording,
+              disabledReason: recordingReason,
+            },
+        // With the file gone the main button is the link picker already, so the other one looks again.
+        secondary: findFile
+          ? { label: 'Check again', onPress: () => check.onCheckAgain?.() }
+          : { label: linkLabel, onPress: () => void linkOpen(), pending: busy },
+      }
+    : {
+        primary: { label: linkLabel, onPress: () => void linkOpen(), pending: busy },
+        secondary: { label: 'Check again', onPress: () => check.onCheckAgain?.() },
+      };
   return (
     <>
       <NoticeChip id="brec-setup" label={`${Name} has another project open`} onOpen={dialog.reopen} />
       {dialog.open && (
         <ResolveShell
           title={`${Name} has a different project open`}
-          description={`${recording ? `${recordingATakeNow(Name)} ` : ''}A take would not land in the project linked here. Open the linked project in ${dawName}, or link the open project.`}
+          description={
+            book.available
+              ? "A take would not land in this book's project. Opening it leaves your other project open in its own tab, unchanged."
+              : `${recording ? `${recordingATakeNow(Name)} ` : ''}A take would not land in the project linked here. Open the linked project in ${dawName}, or link the open project.`
+          }
           onClose={dialog.close}
-          primary={{ label: 'Link the open project', onPress: () => void linkOpen(), pending: busy }}
-          secondary={{ label: 'Check again', onPress: () => check.onCheckAgain?.() }}
+          // Once it is open the notice goes with this dialog: focus goes to Record, and no take starts by itself.
+          returnFocus={() => document.getElementById('brec')}
+          {...actions}
         >
+          {book.available && recording && <p role="status">{recordingReason}</p>}
+          {book.asking && (
+            <p role="status">{`${Name} is asking something about this project. Answer it there; this closes by itself when the project is open.`}</p>
+          )}
+          {book.failed && (
+            <p role="alert" className="text-[var(--danger-text)]">
+              {book.failed.reason}
+            </p>
+          )}
           {/* The caption sits with the action it describes; DAW settings, which only shows the linked file, has its own line. */}
-          <p className="text-[var(--text-muted)]">Link the open project asks you to choose the project file {dawName} has open.</p>
+          {!findFile && <p className="text-[var(--text-muted)]">Link the open project asks you to choose the project file {dawName} has open.</p>}
           <p className="flex flex-wrap items-center gap-2 text-[var(--text-muted)]">
             The file linked now is in
             <Button variant="secondary" onClick={onSettings}>
@@ -184,6 +232,11 @@ function OtherProject({
               checkedAt={check.checkedAt}
               readFailed={check.readFailed}
             />
+          )}
+          {book.available && check.readFailed && check.onCheckAgain && (
+            <Button variant="secondary" className="self-start" onClick={check.onCheckAgain}>
+              Check again
+            </Button>
           )}
         </ResolveShell>
       )}
