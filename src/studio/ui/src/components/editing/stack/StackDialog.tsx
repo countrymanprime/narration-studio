@@ -16,6 +16,8 @@ export interface StackDialogProps {
   /** The lines the plan names, by passage id, for their words. */
   lines: ReadonlyMap<string, StackLine>;
   how: StackActing;
+  /** Whether the app can take the DAW's step back. */
+  canUndo?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -30,7 +32,7 @@ const range = (at: number, len: number): string => clockRangeShown(at, at + len,
  * after, how many takes, how far the audio that follows moves, and how the DAW undoes it. A DAW that works in steps lists its edits and the
  * backup made first; the recorder says the app makes the change itself. Cancel has the focus, and nothing moves until the last button.
  */
-export function StackDialog({ direction, plan, lines, how, onCancel, onConfirm }: StackDialogProps) {
+export function StackDialog({ direction, plan, lines, how, canUndo, onCancel, onConfirm }: StackDialogProps) {
   const stack = direction === 'stack';
   return (
     <div className="flex flex-col gap-3" data-stack-dialog>
@@ -56,7 +58,7 @@ export function StackDialog({ direction, plan, lines, how, onCancel, onConfirm }
         ))}
       </div>
       <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-stack-undo>
-        {undoSentence(how)}
+        {undoSentence(how, canUndo, direction)}
       </p>
       {how.kind === 'steps' ? (
         <>

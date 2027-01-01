@@ -31,6 +31,7 @@ let log: ReturnType<typeof fakeStackLog>;
 let dawCalls: string[];
 let stack: StackRetries;
 let toast: ReturnType<typeof vi.spyOn>;
+let toastUndo: ReturnType<typeof vi.spyOn>;
 let hide: ReturnType<typeof vi.fn>;
 let refuseStack: string | null;
 
@@ -157,6 +158,7 @@ beforeEach(() => {
   refuseStack = null;
   hide = vi.fn(async () => ({ ok: true, changed: true, message: 'Hid 2 other takes in REAPER.', undoSteps: 1 }));
   toast = vi.spyOn(overlay, 'toast');
+  toastUndo = vi.spyOn(overlay, 'toastUndo');
   beforeStack.length = 0;
 });
 afterEach(() => {
@@ -228,11 +230,10 @@ describe('stack and un-stack', () => {
     await go('Stack takes');
     expect(dawCalls).toEqual(['stack p-1,p-2 shift=-30']);
     expect(log.calls.filter((c) => c.startsWith('record'))).toEqual(['record p-1 t-2@10,t-3@20 native undo=1', 'record p-2 t-5@10 native undo=1']);
-    expect(toast).toHaveBeenCalledWith('Stacked 3 takes in REAPER.');
-    // The journal entry says where to undo it: a stack is not undoable in the app.
+    // #5053: the message carries the app's own Undo, and the history entry can take the stack back.
+    expect(toastUndo.mock.calls.at(-1)?.[0]).toBe('Stacked 3 takes in REAPER.');
     const [row] = await journal.entries();
-    expect(row.undoable).toBe(false);
-    expect(row.refusal).toBe('Undo it in REAPER.');
+    expect(row.undoable).toBe(true);
     cleanup();
 
     // Un-stack on a page that read the record back: the question names where the takes return to.
@@ -478,6 +479,21 @@ describe('leaving the takes where they are', () => {
     expect((await journal.entries())[0].label).toBe('Hid 1 other read');
   });
 
+  // #5053: on a tool with no undo_last the clean-up promises no Undo and offers none.
+  it('promises and offers no Undo of the hide where the DAW has none to give', async () => {
+    const capabilities = Object.fromEntries(Object.entries(DAW_SETUPS.reaper.capabilities).filter(([key]) => key !== 'undo_last'));
+    mount([keptLine()], { ...DAW_SETUPS.reaper, capabilities } as DawCapabilities);
+    await flush();
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-cleanup]')!);
+    await flush();
+    expect(screen.getByRole('alertdialog').textContent).not.toMatch(/Undo brings them back/);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Hide the other reads' }));
+    await flush();
+    expect(hide).toHaveBeenCalledOnce();
+    expect(toastUndo).not.toHaveBeenCalled();
+    expect((await journal.entries())[0].undoable).toBe(false);
+  });
+
   it('is not offered for a stacked passage, one set to stack, or one with nothing left to hide', async () => {
     log.modes.set('p:p-2', 'stack');
     const view = mount([keptLine()]);
@@ -527,5 +543,34 @@ describe('accessibility', () => {
     expect(screen.getByRole('dialog', { name: STACK_TEXT.action })).toBeTruthy();
     const result = await axe.run(dialog());
     expect(result.violations.map((v) => v.id)).toEqual([]);
+  });
+});
+
+// #5053: the question and the message promise and offer the app's Undo only where the DAW can take its one step back.
+describe('the Undo of a stack the page offers', () => {
+  beforeEach(() => log.modes.set('c:chapter-1', 'stack'));
+  const reaper = DAW_SETUPS.reaper.capabilities;
+  const ask = async (capabilities: DawCapabilities['capabilities']) => {
+    mount(chapterLines(), { ...DAW_SETUPS.reaper, capabilities } as DawCapabilities);
+    await flush();
+    fireEvent.click(chapterStack());
+    return dialog().querySelector('[data-stack-undo]')!.textContent;
+  };
+
+  it('promises it in the question where there is an undo_last', async () => {
+    expect(await ask(reaper)).toContain('and Undo puts the takes back.');
+  });
+
+  it('sends to the DAW Undo where there is none, and offers none', async () => {
+    const without = Object.fromEntries(Object.entries(reaper).filter(([key]) => key !== 'undo_last'));
+    expect(await ask(without)).toContain('Edit > Undo in REAPER puts the takes back.');
+    await go('Stack takes');
+    expect(toastUndo).not.toHaveBeenCalled();
+  });
+
+  it('offers none for a stack the app keeps itself, whatever the DAW can undo', async () => {
+    await ask({ ...reaper, stack_takes: { ...reaper.stack_takes!, mode: 'app' } });
+    await go('Stack takes');
+    expect(toastUndo).not.toHaveBeenCalled();
   });
 });
