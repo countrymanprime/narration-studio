@@ -17,10 +17,24 @@ test('a sentence that sends the narrator away is found, in a string and in JSX t
     'The cut could not be saved: undo it there.',
     'Undo it in ${dawName}.',
     'Import the script from this app’s REAPER folder again.',
+    'Import it again from this app’s %s folder.',
+    'Restart %s, then try again.',
+    'Restart ${dawName}, then try again.',
+    'The change stays. Save it in %[2]s.',
+    'Reaper is linked · start it in the DAW',
+    'Save the REAPER project and import a manuscript first.',
+    'Close Audacity and try again.',
+    'Install Audacity 3 or later.',
+    'To use it, switch REAPER to the linked file.',
+    'Nothing is rendered: you press Render in REAPER yourself.',
+    'Do it there: do that in REAPER.',
+    'It is one undo step: Undo there brings them back.',
   ];
   for (const sentence of sends) assert.deepEqual(findSends('a.go', `x := "${sentence}"`), [sentence], sentence);
   assert.deepEqual(findSends('a.tsx', '<p>Press Render in REAPER to create them.</p>'), ['Press Render in REAPER to create them.']);
   assert.deepEqual(findSends('a.tsx', '        Save the project in REAPER to check it.'), ['Save the project in REAPER to check it.']);
+  assert.deepEqual(findSends('a.tsx', '<p>Undo it in {dawName}.</p>'), ['Undo it in DAWNAME.']);
+  assert.deepEqual(findSends('a.tsx', '        Undo it in {dawName}: {steps} steps, one per item&apos;s cut.'), ['Undo it in DAWNAME: … steps, one per item’s cut.']);
 });
 
 test('a sentence that only says where something is, and a comment, are left alone', () => {

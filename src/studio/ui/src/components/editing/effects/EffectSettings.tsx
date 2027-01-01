@@ -143,12 +143,13 @@ export function bypassCommand(daw: Daw, log: Log, onEffects: EffectHost['onEffec
     const notKept = await recordBypass(log, onEffects, fx, b);
     if (!notKept) return res;
     const action = actionOf(b ? 'bypass_fx' : 'enable_fx', res.value);
-    const said = await takeBackUnsaved(action ? () => daw.undoLast(action.kind, action.steps) : undefined, {
+    const { result } = await takeBackUnsaved(action ? () => daw.undoLast(action.kind, action.steps) : undefined, {
+      what: b ? 'The bypass' : 'Turning the effect on',
       why: notKept,
-      did: `${b ? 'bypassed' : 'turned on'} the effect`,
       dawName: fx.daw,
+      stillOpen,
     });
-    return refusal('record_failed', said);
+    return result;
   };
   return {
     label: `${bypass ? 'Bypassed' : 'Turned on'} ${isolatedIfRtl(fx.chainName)}`,

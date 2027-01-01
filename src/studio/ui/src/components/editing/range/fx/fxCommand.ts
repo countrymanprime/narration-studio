@@ -1,7 +1,7 @@
 import { DAW_CHOSEN_CHAIN, DAW_RESULT_MAX_UNDO_STEPS, type DawActionKind, type DawResult } from '../../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx, WordFxRequest } from '../../../../api/contracts/wordFx';
 import type { DawClient, FxChoice } from '../../../../ports/daw';
-import { PROJECT_CHANGED, takeBackUnsaved, type Command, type Result } from '../../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, takeBackUnsaved, type Command, type StillOpen, type Result } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { curTime, noAudioFor, type CutSpan, type Range, type SelSummary } from '../../model';
 import { tokensOf, type RangeLocator, inTitle, inTitleReason } from '../common/locate';
@@ -154,10 +154,15 @@ const tokenSpan = (locator: RangeLocator, keys: readonly string[]): { firstToken
 const dawActionOf = (kind: DawActionKind, undoSteps: number) =>
   undoSteps >= 1 && undoSteps <= DAW_RESULT_MAX_UNDO_STEPS ? { kind, steps: undoSteps } : undefined;
 
-/** The sentence for a DAW effect change the records could not keep: the app takes it back, if the change left an undo point to ask for. */
-function unsaved(deps: Pick<FxDeps, 'daw'>, kind: DawActionKind, steps: number, e: unknown, did: string, dawName: string) {
+/** The answer for a DAW effect change the records could not keep: the app takes it back, if the change left an undo point to ask for. */
+async function unsaved(
+  deps: Pick<FxDeps, 'daw'>,
+  kind: DawActionKind,
+  steps: number,
+  said: { what: string; why: string; dawName: string; stillOpen: StillOpen },
+): Promise<Result<never>> {
   const action = dawActionOf(kind, steps);
-  return takeBackUnsaved(action ? () => deps.daw.undoLast(action.kind, action.steps) : undefined, { why: why(e), did, dawName });
+  return (await takeBackUnsaved(action ? () => deps.daw.undoLast(action.kind, action.steps) : undefined, said)).result;
 }
 
 /** The DAW's `changed: false` after an accepted call: nothing happened, so nothing is recorded. */
@@ -217,8 +222,7 @@ export function applyFxCommand(deps: FxDeps, plan: Acting, ask: FxAsk): Command<
         return { ok: true, value: { id: change.changed[0] ?? '', message: note ? `${message} ${note}` : message } };
       } catch (e) {
         if (!viaDaw) return refusal('record_failed', why(e));
-        const said = await unsaved(deps, 'add_range_fx', dawSteps, e, 'added the effect', plan.dawName);
-        return refusal('record_failed', said);
+        return unsaved(deps, 'add_range_fx', dawSteps, { what: 'The effect', why: why(e), dawName: plan.dawName, stillOpen });
       }
     },
     async undo({ id }, stillOpen = () => true) {
@@ -360,8 +364,7 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
         return { ok: true, value: fx };
       } catch (e) {
         if (!viaDaw) return refusal('record_failed', why(e));
-        const said = await unsaved(deps, 'remove_range_fx', dawSteps, e, 'took the effect off', plan.dawName);
-        return refusal('record_failed', said);
+        return unsaved(deps, 'remove_range_fx', dawSteps, { what: 'Removing the effect', why: why(e), dawName: plan.dawName, stillOpen });
       }
     },
     async undo(removed, stillOpen = () => true) {

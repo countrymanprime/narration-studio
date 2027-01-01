@@ -160,19 +160,23 @@ export const dawUndoRefusal = (answer: { refused?: string; message: string; code
 
 /**
  * What a command answers when the DAW made a change and the app could not then record it (#4573, #5053): the app takes the change back
- * itself, by its own `undo_last`, and says so. Only when it cannot (no undo point to ask for, or the DAW refused) is the narrator told to
- * undo it there. `did` finishes the sentence "REAPER ...", such as "made the cut".
+ * itself, by its own `undo_last`, and says so. The narrator is sent to the DAW only when it cannot: there was no undo point to ask for,
+ * or the DAW refused. An undo the DAW took and did not confirm may still land, so it is said as the journal says it, never as not done
+ * (#4417). With another project open nothing is asked for: the undo would reach that project (`stillOpen`).
  */
 export async function takeBackUnsaved(
-  ask: (() => Promise<{ ok: boolean }>) | undefined,
-  { why, did, dawName }: { why: string; did: string; dawName: string },
-): Promise<string> {
-  const saved = `It could not be saved: ${why.replace(/[.\s]+$/, '')}.`;
-  const back = await ask?.().then(
-    (res) => res.ok,
-    () => false,
-  );
-  return back ? `${saved} ${dawName} took that change back.` : `${saved} ${dawName} ${did}: undo it there (Edit > Undo).`;
+  ask: (() => Promise<{ ok: boolean; code?: string }>) | undefined,
+  { what, why, dawName, stillOpen }: { what: string; why: string; dawName: string; stillOpen: StillOpen },
+): Promise<{ takenBack: boolean; result: Result<never> }> {
+  if (!(await stillOpen())) return { takenBack: false, result: PROJECT_CHANGED };
+  const back = ask ? await ask().catch(() => ({ ok: false, code: 'unconfirmed' })) : { ok: false, code: undefined };
+  const saved = `${what} could not be saved: ${why.replace(/[.\s]+$/, '')}.`;
+  const said = back.ok
+    ? `${saved} It was taken back, so nothing changed.`
+    : back.code === 'unconfirmed'
+      ? `${saved} ${dawName} did not confirm the undo. Look in ${dawName}, and use Edit > Undo there if it is still needed.`
+      : `${saved} It is still in ${dawName}: undo it there (Edit > Undo).`;
+  return { takenBack: back.ok, result: refusal('record_failed', said) };
 }
 
 /** Two keys overlap when one is the other or a whole-segment prefix of it, so `bookmarks` covers `bookmarks/12` and `bookmarks/1` does not. */

@@ -211,20 +211,21 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         if (mute) message = mutedSentence(made.size, plan.dawName);
       } catch (e) {
         const steps = res.undoSteps;
-        const askable = steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS && (await stillOpen());
-        let takenBack = false;
-        const said = await takeBackUnsaved(
-          askable
-            ? async () => {
-                const back = await deps.daw.undoLast(CUT_KIND, steps);
-                takenBack = back.ok;
-                return back;
-              }
-            : undefined,
-          { why: why(e), did: 'made the cut', dawName: plan.dawName },
-        );
+        const askable = steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS;
+        const { takenBack, result } = await takeBackUnsaved(askable ? () => deps.daw.undoLast(CUT_KIND, steps) : undefined, {
+          what: mute ? 'The mute' : 'The cut',
+          why: why(e),
+          dawName: plan.dawName,
+          stillOpen,
+        });
+        if (result.ok || result.refusal.code !== 'record_failed') return result;
         if (takenBack) undoSteps -= steps;
-        return partly(said);
+        // With earlier ranges kept, the message over them counts what is left rather than saying nothing changed.
+        if (takenBack && ids.length) {
+          const total = summary.audible.length;
+          return partly(`${total - made.size} of the ${total} words were not ${mute ? 'muted' : 'deleted'}: ${why(e).replace(/[.\s]+$/, '')}.`);
+        }
+        return partly(result.refusal.reason);
       }
     }
     const note = span ? subWordNote(span, appliedSpan(summary.audible)) : '';
