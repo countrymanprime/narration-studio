@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useReadAgain } from '../layout/useReadAgain';
 import { isolatedIfRtl } from '../../visibleText';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -25,8 +26,6 @@ import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 /** One toast topic for each thing that can fail here: its newer failure replaces the older one, and each goes with the panel, Retry and all. */
 const TOPICS = {
-  values: 'credits-values-read',
-  templates: 'credits-templates-read',
   valuesSave: 'credits-values-save',
   template: 'credits-template-change',
   clear: 'credits-clear',
@@ -107,6 +106,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   // The first template list: the editor and the picker wait for it, since a list that lands later resets the editor to the first template and would drop what was typed (#3461 round 14 BR-I).
   const [templatesLoaded, setTemplatesLoaded] = useState(false);
   const [valuesFailed, setValuesFailed] = useState(false);
+  const [valuesWhy, setValuesWhy] = useState('');
   const [detected, setDetected] = useState<DetectedCandidate[]>([]);
   const [preview, setPreview] = useState<CreditsRenderResult>();
   // A chapter announcement previews for the first narration chapter: which one, out of how many, and why there
@@ -114,6 +114,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   const [previewScope, setPreviewScope] = useState<{ chapter: string; count: number }>();
   const [previewProblem, setPreviewProblem] = useState('');
   const [templatesFailed, setTemplatesFailed] = useState(false);
+  const [templatesWhy, setTemplatesWhy] = useState('');
   // Guards a second click while a template action is in flight: every button below that starts one disables until it ends.
   const [busy, setBusy] = useState(false);
   // A Duplicate or a Delete is out: the editor is about to move onto another template, so what is typed now would be lost, and it is off until the list lands (#3461 round 15 BR-L).
@@ -178,8 +179,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   // round 11 BR-A, BR-B, BR-C). The project values have their own number, since only a load reads them.
   const listSeq = useRef(0);
   const valuesSeq = useRef(0);
-  const notifyNow = useRef(notify);
-  notifyNow.current = notify;
   // The project values alone, bounded by the save limit: a read that fails or never answers says so with a Retry that reads them again, and the fields stay off until they land, since a
   // value typed over values that were never read would be saved with every other value empty (#3461 round 14 BR-F2).
   const readValues = useCallback(async () => {
@@ -196,21 +195,11 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       }
       setValuesLoaded(true);
       setValuesFailed(false);
-      overlay.dismissTopic(TOPICS.values);
       setDetected(projectValues.detected);
     } catch (error) {
-      // Nor after the narrator left: the notice and its Retry would turn up on the next page (#4497).
       if (mine !== valuesSeq.current || !mounted.current) return;
       setValuesFailed(true);
-      const notify = notifyNow.current;
-      notify(
-        `The project values could not be read: ${error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error)}`,
-        'error',
-        mounted.current ? retryAction(() => void readValues()) : undefined,
-        undefined,
-        undefined,
-        TOPICS.values,
-      );
+      setValuesWhy(error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error));
     }
   }, [api, showValues]);
   // The template list alone, bounded by the save limit: a Retry or a late answer's read only refreshes the list and never moves the editor (`load` would put a New draft onto the first
@@ -230,22 +219,12 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         }
         setTemplatesLoaded(true);
         setTemplatesFailed(false);
-        overlay.dismissTopic(TOPICS.templates);
         return true;
       } catch (error) {
         // A read that was overtaken says nothing: the newer one decides what the narrator sees.
-        // Nor after the narrator left (#4497).
         if (mine !== listSeq.current || !mounted.current) return false;
         setTemplatesFailed(true);
-        const notify = notifyNow.current;
-        notify(
-          `The templates could not be read: ${error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error)}`,
-          'error',
-          mounted.current ? retryAction(() => void readTemplates(!templatesLoadedRef.current)) : undefined,
-          undefined,
-          undefined,
-          TOPICS.templates,
-        );
+        setTemplatesWhy(error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error));
         return false;
       }
     },
@@ -259,6 +238,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   useEffect(() => {
     void load();
   }, [load]);
+  useReadAgain(templatesFailed, () => readTemplates(!templatesLoadedRef.current), { name: 'the templates', why: templatesWhy });
+  useReadAgain(valuesFailed, readValues, { name: 'this project’s values', why: valuesWhy });
 
   useEffect(() => {
     if (!selected) {

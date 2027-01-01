@@ -524,7 +524,7 @@ export function SettingsPage({
   );
   return (
     <SettingsHostProvider value={host}>
-      <SettingsFormsProvider notify={notify} onDirtyChange={onDirtyChange} registerActions={registerActions}>
+      <SettingsFormsProvider onDirtyChange={onDirtyChange} registerActions={registerActions}>
         <SettingsStoreLoader>
           <AssetsStoreProvider>
             <Body initialCategory={initialCategory} cameFrom={cameFrom} goBack={goBack} />

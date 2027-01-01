@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { overlay } from '../../overlay/overlayService';
-import { findToast } from '../../fixtures/toasts';
+import { findToast, fakeClock, failTwiceMore } from '../../fixtures/toasts';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -132,14 +132,16 @@ describe('the delivery profile editor over a save that never answers', () => {
   });
 
   it('a profile list read that fails after a good save says so, and the row shows the saved revision (#3461 round 9)', async () => {
+    fakeClock();
     const { api, dialog, name } = await openEditor((change, real) => real(change));
     const before = (await api.deliveryProfiles()).profiles.find((profile) => !profile.builtIn)!;
     vi.spyOn(api, 'deliveryProfiles').mockRejectedValue(new Error('The host could not list them.'));
     fireEvent.change(name, { target: { value: 'Tighter peak' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save profile' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const toast = await findToast('The delivery profiles could not be read: The host could not list them.');
-    expect(toast.action?.label).toBe('Retry');
+    await failTwiceMore();
+    const toast = await findToast('The delivery profiles could not be read. The app keeps trying. Reason: The host could not list them.');
+    expect(toast.action).toBeUndefined();
     // The row is not left on the old name and revision.
     expect(screen.getByText('Tighter peak')).toBeTruthy();
     expect(before.name).not.toBe('Tighter peak');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities } from '../../api/contracts/daw';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
-import { useErrorToast } from '../../hooks/useErrorToast';
+import { useReadAgain } from '../layout/useReadAgain';
 import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../types';
@@ -52,7 +52,7 @@ export type BackupsViewProps = {
   reason?: string;
   /** Why the capability report or the settings could not be read. */
   loadError?: string;
-  onRetry?: () => void;
+  onRetry?: () => unknown;
   rows: BackupsRow[];
   drafts: Record<string, string>;
   onChange: (key: string, value: string) => void;
@@ -65,7 +65,7 @@ export type BackupsViewProps = {
  * already read stay, and with none Retry stands in their place. Props only, so the stories can show every state.
  */
 export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onChange, onCommit, onClearOverride }: BackupsViewProps) {
-  const sayAgain = useErrorToast(loadError ? `The backups settings could not be read: ${loadError}.` : '', onRetry);
+  useReadAgain(Boolean(loadError), () => Promise.resolve(onRetry?.()), { name: 'the backups settings', why: loadError });
   const row = (key: string) => rows.find((candidate) => candidate.field.key === key);
   const windowRow = row(WINDOW_KEY);
   const retention = row(RETENTION_KEY);
@@ -73,17 +73,7 @@ export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onC
     // The Settings row above already carries the heading ("Audacity backups"), so the section is named, not headed again.
     <section aria-label="Backups" className="space-y-2 pt-3">
       {loadError && rows.length === 0 ? (
-        onRetry && (
-          <IconButton
-            action="retry"
-            ref={keepFocusOnRemoval}
-            type="button"
-            onClick={() => {
-              onRetry();
-              sayAgain();
-            }}
-          />
-        )
+        onRetry && <IconButton action="retry" ref={keepFocusOnRemoval} type="button" onClick={() => void onRetry()} />
       ) : reason ? (
         <p style={{ color: 'var(--text-muted)' }}>{reason}</p>
       ) : (
@@ -149,7 +139,6 @@ export function BackupsSection() {
     setDrafts(next);
   }, []);
   const [settingsError, setSettingsError] = useState('');
-  const [settingsRead, setSettingsRead] = useState(0);
   // The settings are read only while the report calls for it; an error from a read the report no longer calls for is not shown (the capability's own
   // sentence stands in for the rows), and Retry would have nothing to read.
   const reads = Boolean(caps && hasBackups(caps) && caps.capabilities['backups']?.available);
@@ -160,17 +149,20 @@ export function BackupsSection() {
     setRows(rowsOf(global[TOOL] ?? [], project[TOOL] ?? []));
   }, [system]);
 
+  // Only the latest read's answer is taken.
+  const asked = useRef(0);
+  const readShown = useCallback(() => {
+    const mine = ++asked.current;
+    return readSettings().then(
+      () => void (mine === asked.current && setSettingsError('')),
+      (cause: unknown) => void (mine === asked.current && setSettingsError(describeApiError(cause))),
+    );
+  }, [readSettings]);
   useEffect(() => {
     if (!reads) return undefined;
-    let live = true;
-    readSettings().then(
-      () => live && setSettingsError(''),
-      (cause: unknown) => live && setSettingsError(describeApiError(cause)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [reads, caps, readSettings, settingsRead]);
+    void readShown();
+    return () => void (asked.current += 1);
+  }, [reads, caps, readShown]);
 
   const saveAgain = useRef<(scope: Scope, values: Record<string, string | null>) => Promise<void>>(async () => {});
   // Which save of each key went out last: the Retry of an earlier one does nothing, so it cannot write an older value over a newer one.
@@ -244,7 +236,7 @@ export function BackupsSection() {
       loadError={loadError}
       onRetry={() => {
         retry();
-        setSettingsRead((n) => n + 1);
+        return reads ? readShown() : undefined;
       }}
       rows={rows}
       drafts={drafts}

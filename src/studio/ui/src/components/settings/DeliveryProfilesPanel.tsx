@@ -1,4 +1,5 @@
 import { isolatedIfRtl } from '../../visibleText';
+import { useReadAgain } from '../layout/useReadAgain';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -7,7 +8,7 @@ import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { Select } from '../primitives/Select';
-import { type Notify, retryAction } from '../primitives/Toast';
+import { type Notify } from '../primitives/Toast';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { HelpButton } from '../primitives/HelpButton';
 import { useErrorToast } from '../../hooks/useErrorToast';
@@ -57,21 +58,11 @@ function describe(profile: DeliveryProfile, base?: DeliveryProfile): string {
 export const DELIVERY_PROFILES_CHANGED = 'narration:delivery-profiles-changed';
 const CHANGED = DELIVERY_PROFILES_CHANGED;
 
-// Several rows of Settings read the profiles at once, so one topic says a failed read once, whichever of them asked; it goes with the last of them.
-const READ_TOPIC = 'delivery-profiles-read';
 // A refused action's message goes once an action succeeds.
 const ACTION_TOPIC = 'delivery-profiles-action';
-let readers = 0;
 // Every row's read, so a Retry in one row reads again for all of them.
 const loaders = new Set<() => Promise<void>>();
 const readAll = () => Promise.all([...loaders].map((load) => load()));
-const sayUnread = (why: string) =>
-  overlay.toast(`The delivery profiles could not be read: ${why}`, {
-    tone: 'error',
-    topic: READ_TOPIC,
-    action: retryAction(() => window.dispatchEvent(new Event(CHANGED))),
-  });
-
 /**
  * The delivery profiles as the host answers them, and every action on them: choose the Global default, duplicate, edit, delete. Each action
  * answers with the profiles again and tells the other users of this hook on the page (the project's choice, the default, the list are separate
@@ -92,21 +83,6 @@ export function useDeliveryProfiles(notify: Notify) {
   // Each read of the profiles takes a number, and only the latest read's answer is drawn: a slow read that is overtaken (or one that began before a save landed) would put a row back
   // at an older revision (#3461 round 10 P2).
   const reads = useRef(0);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    readers += 1;
-    return () => {
-      mounted.current = false;
-      readers -= 1;
-      if (readers === 0) overlay.dismissTopic(READ_TOPIC);
-    };
-  }, []);
-  /** The read failed: the toast has Retry while there is something here for it to fill. */
-  const failed = useCallback((why: string) => {
-    setLoadError(why);
-    if (mounted.current) sayUnread(why);
-  }, []);
   const load = useCallback((): Promise<void> => {
     const mine = ++reads.current;
     return api
@@ -115,12 +91,11 @@ export function useDeliveryProfiles(notify: Notify) {
         if (mine !== reads.current) return;
         setState(next);
         setLoadError(undefined);
-        overlay.dismissTopic(READ_TOPIC);
       })
       .catch((error) => {
-        if (mine === reads.current) failed(apiErrorMessage(error));
+        if (mine === reads.current) setLoadError(apiErrorMessage(error));
       });
-  }, [api, failed]);
+  }, [api]);
   useEffect(() => {
     void load();
     window.addEventListener(CHANGED, load);
@@ -130,6 +105,8 @@ export function useDeliveryProfiles(notify: Notify) {
       loaders.delete(load);
     };
   }, [load]);
+  // Every row that shows the profiles reads again for itself; the message names them once, whichever rows are up.
+  useReadAgain(Boolean(loadError), load, { name: 'the delivery profiles', why: loadError });
 
   /** Runs an action that changed the profiles: tells the other users of this hook to read again, and shows a refusal as a toast. */
   const run = async (refusal: string, action: () => Promise<void>, key = '') => {
@@ -208,11 +185,10 @@ export function useDeliveryProfiles(notify: Notify) {
         if (mine !== reads.current) return;
         setState(next);
         setLoadError(undefined);
-        overlay.dismissTopic(READ_TOPIC);
       })
       .catch((error) => {
         if (mine !== reads.current) return;
-        failed(error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error));
+        setLoadError(error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error));
       });
   };
   const save = (change: DeliveryProfileEdit) => {

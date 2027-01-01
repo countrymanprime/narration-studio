@@ -613,7 +613,8 @@ export const settingsStates: StateEntry[] = [
   {
     page: 'settings',
     state: 'about-check-failed',
-    description: 'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed): a Check failed badge and an error toast with Retry',
+    description:
+      'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed): a Check failed badge and an error toast with no button',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
