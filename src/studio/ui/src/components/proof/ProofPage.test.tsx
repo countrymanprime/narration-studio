@@ -18,7 +18,7 @@ import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { createJournal } from '../../studio/journal/createJournal';
 import { StudioProvider } from '../../studio/StudioProvider';
 import { OverlayHost } from '../../overlay/OverlayHost';
-import { findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
+import { failTwiceMore, fakeClock, findToast, toastTexts } from '../../fixtures/toasts';
 import { overlay } from '../../overlay/overlayService';
 import { providedCommands } from '../../input/commandProviders';
 import { contextItemsFor } from '../../registries/context';
@@ -1164,6 +1164,10 @@ describe('the jump menu on Proof', () => {
 // page, or the error with Retry; a later re-read does not bring the blocks back. Never an endless skeleton.
 // #2919, #3850: a read that fails after the page has loaded is said, and a Retry stays where what it read would be until it works.
 describe('ProofPage later read failures', () => {
+  // The app reads a failed read again by itself before it says anything (#5046).
+  beforeEach(() => fakeClock());
+  afterEach(() => void vi.useRealTimers());
+  const KEEPS = (what: string, why: string) => `${what} could not be read. The app keeps trying. Reason: ${why} is locked`;
   const HEAD = 'Read again what could not be read';
   const LIST = 'Read the notes again';
   const button = (name: string) => screen.queryByRole('button', { name });
@@ -1203,13 +1207,14 @@ describe('ProofPage later read failures', () => {
     const count = (await noteRows()).length;
     notes.mode = 'fail';
     await sortBy('confidence');
-    const message = await findToast('The notes could not be read: findingsList is locked');
-    expect(message.action?.label).toBe('Retry');
+    await failTwiceMore();
+    const message = await findToast(KEEPS('The notes', 'findingsList'));
+    expect(message.action).toBeUndefined();
     expect(await noteRows()).toHaveLength(count);
     expect(within(screen.getByRole('region', { name: 'Notes' })).getByRole('button', { name: LIST })).toBeTruthy();
     expect(button(HEAD)).toBeNull();
     act(() => overlay.dismissToast(message.id));
-    // It fails again: said again, and the keyboard is still on it.
+    // A press that fails says nothing more, and the keyboard is still on it.
     act(() => button(LIST)!.focus());
     notes.mode = 'hold';
     await userEvent.keyboard('{Enter}');
@@ -1221,7 +1226,7 @@ describe('ProofPage later read failures', () => {
     await act(async () => notes.held[0]!.reject());
     await waitFor(() => expect(busy(LIST)).toBe(false));
     expect(document.activeElement).toBe(button(LIST));
-    await findToast('The notes could not be read');
+    expect(said()).toEqual([]);
     // It works: both go, and the keyboard is on the list's frame, where Enter opens nothing.
     notes.mode = 'ok';
     await userEvent.keyboard('{Enter}');
@@ -1232,7 +1237,7 @@ describe('ProofPage later read failures', () => {
     expect(where()).toBe('/proof');
   });
 
-  it("the notes and the chapters are said in one message, whose Retry and the page's share one run", async () => {
+  it('the notes and the chapters are said in one message with no button, and one press reads both', async () => {
     const api = createMockApi();
     const notes = controlled(api, 'findingsList');
     const chapters = controlled(api, 'manuscriptChapters');
@@ -1241,17 +1246,15 @@ describe('ProofPage later read failures', () => {
     notes.mode = chapters.mode = 'fail';
     act(() => void window.dispatchEvent(new Event('focus')));
     await sortBy('confidence');
-    await findToast('The notes could not be read');
     await linkAgain();
-    const message = await findToast('Parts of Proof could not be read');
+    await failTwiceMore();
+    const message = await findToast('Parts of Proof could not be read. The app keeps trying.');
+    expect(message.action).toBeUndefined();
     expect(said()).toHaveLength(1);
     notes.mode = chapters.mode = 'hold';
     await userEvent.click(button(HEAD)!);
     await waitFor(() => expect(notes.held.length + chapters.held.length).toBe(2));
     expect([busy(HEAD), busy(LIST)]).toEqual([true, true]);
-    const calls = [notes.calls, chapters.calls];
-    act(() => pressToastAction(message));
-    expect([notes.calls, chapters.calls]).toEqual(calls);
     // The notes answer first: only the chapters are missing, and the message says that.
     await act(async () => notes.held[0]!.resolve());
     await findToast('The chapters could not be read');
@@ -1280,11 +1283,13 @@ describe('ProofPage later read failures', () => {
     main();
     chapters.mode = 'fail';
     await linkAgain();
-    const message = await findToast('The chapters could not be read: manuscriptChapters is locked');
+    await failTwiceMore();
+    const message = await findToast(KEEPS('The chapters', 'manuscriptChapters'));
     act(() => overlay.dismissToast(message.id));
     act(() => button(HEAD)!.focus());
     await userEvent.keyboard('{Enter}');
-    await findToast('The chapters could not be read');
+    await waitFor(() => expect(busy(HEAD)).toBe(false));
+    expect(said()).toEqual([]);
     expect(document.activeElement).toBe(button(HEAD));
     chapters.mode = 'ok';
     await userEvent.keyboard('{Enter}');
@@ -1303,7 +1308,7 @@ describe('ProofPage later read failures', () => {
     await waitFor(() => expect(chapters.held).toHaveLength(1));
     chapters.mode = 'fail';
     await linkAgain();
-    await findToast('The chapters could not be read');
+    await waitFor(() => expect(button(HEAD)).toBeTruthy());
     await act(async () => chapters.held[0]!.resolve());
     expect(button(HEAD)).toBeTruthy();
     chapters.mode = 'ok';
@@ -1319,7 +1324,8 @@ describe('ProofPage later read failures', () => {
     pickups.mode = 'fail';
     renderPage({ api });
     await noteRows();
-    await findToast('The pickups could not be read: pickupsList is locked');
+    await failTwiceMore();
+    await findToast(KEEPS('The pickups', 'pickupsList'));
     expect(document.querySelector('[data-ring]')!.getAttribute('data-ring')).toBe('99');
     pickups.mode = 'ok';
     await userEvent.click(button(HEAD)!);
@@ -1356,7 +1362,9 @@ describe('ProofPage later read failures', () => {
     await waitFor(() => expect(chapters.held).toHaveLength(2));
     await act(async () => chapters.held[0]!.resolve());
     await act(async () => chapters.held[1]!.reject());
-    await findToast('The chapters could not be read');
+    chapters.mode = 'fail';
+    await failTwiceMore();
+    await findToast(KEEPS('The chapters', 'manuscriptChapters'));
     expect(button(HEAD)).toBeTruthy();
   });
 
@@ -1373,8 +1381,7 @@ describe('ProofPage later read failures', () => {
     // The chapters fail meanwhile: a press still reads them.
     chapters.mode = 'fail';
     await linkAgain();
-    await findToast('Parts of Proof could not be read');
-    expect(busy(HEAD)).toBe(false);
+    await waitFor(() => expect(busy(HEAD)).toBe(false));
     chapters.mode = 'hold';
     await userEvent.click(button(HEAD)!);
     await waitFor(() => expect(chapters.held).toHaveLength(1));
@@ -1519,7 +1526,7 @@ describe('ProofPage later read failures', () => {
     notes.mode = 'fail';
     await userEvent.click(screen.getByRole('button', { name: 'Treat these two words as the same in later checks' }));
     await findToast('This note changed.');
-    await findToast('The notes could not be read');
+    await waitFor(() => expect(button(LIST)).toBeTruthy());
     notes.mode = 'ok';
     await userEvent.click(button(LIST)!);
     await waitFor(() => expect(button(LIST)).toBeNull());
