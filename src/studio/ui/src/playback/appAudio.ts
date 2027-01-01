@@ -1,3 +1,4 @@
+import { askWhenNotTyping } from '../components/layout/typingRested';
 import { overlay } from '../overlay/overlayService';
 import { capitalised } from '../studio/dawNames';
 
@@ -56,9 +57,12 @@ export function askToPlayAgain(topic: string, why: string, retry: () => void): v
   const withdrawn = new AbortController();
   questions.set(topic, withdrawn);
   const spec = { title: 'It did not play', body: why, confirmLabel: 'Retry', armAfterMs: 500, ignoreEnterAfterMs: 500 };
-  void overlay.confirm(spec, withdrawn.signal).then((again) => {
-    if (again) retry();
-  });
+  // Not over typing: the note being written would lose its letters to the dialog.
+  askWhenNotTyping(() => {
+    void overlay.confirm(spec, withdrawn.signal).then((again) => {
+      if (again) retry();
+    });
+  }, withdrawn.signal);
 }
 
 /** The DAW records (its name) or does not (null). The start of a recording stops whatever the app plays and says why, once. */
