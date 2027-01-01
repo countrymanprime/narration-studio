@@ -71,11 +71,19 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         return { ok: false, changed: false, message: refused, undoSteps: 0, refused };
       }
     };
-    const record = async (range: RangeTrim, result: DawResult): Promise<void> => {
-      if (!result.changed) return;
+    const show = (next: Parameters<CleanupCuts['onCuts']>[0]) => {
+      latest.current = { ...latest.current, cuts: next };
+      latest.current.onCuts(next);
+    };
+    const record = async (range: RangeTrim, result: DawResult): Promise<readonly string[]> => {
+      if (!result.changed) return [];
       const change = await log.editingCutRecord(range.chapterId, cutOf(range, result.undoSteps));
-      latest.current = { ...latest.current, cuts: change.cuts };
-      latest.current.onCuts(change.cuts);
+      show(change.cuts);
+      return change.changed;
+    };
+    const takeBack: NonNullable<CleanupDeps['takeBack']> = {
+      undoLast: (steps) => daw.undoLast('cut_range', steps),
+      forget: async (chapterId, id) => show((await log.editingCutRemove(chapterId, id)).cuts),
     };
     // A trim is recorded with the guid `<chapter>/<item>@<start>` (above): a gap is trimmed when a cut of its item starts inside it.
     const trimmed = ({ itemGuid, sec, end }: Pick<CleanupRow, 'itemGuid' | 'sec' | 'end'>): boolean =>
@@ -90,6 +98,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
       trim,
       checkTrim,
       record,
+      takeBack,
       trimmed,
       ...(reducible ? { reduce: (request) => daw.reduceRangeGain(request) } : {}),
       ...(repairable ? { repair: (request) => daw.repairClick(request) } : {}),

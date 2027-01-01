@@ -309,7 +309,6 @@
       "Undo it in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/cleanup/cleanupApply.ts": [
-      "${e instanceof Error ? e.message : String(e)} ${dawName} made the change: undo it there (Edit > Undo).",
       "Undo it with Edit > Undo in ${dawName}.",
       "Use Edit > Undo in ${dawName}."
     ],
@@ -426,9 +425,6 @@
     ],
     "src/studio/ui/src/components/proof/checkcard/cardSelectors.ts": [
       "Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER."
-    ],
-    "src/studio/ui/src/components/proof/inspector/TrimGap.tsx": [
-      "${outcomeSentence('gaps', done.value, PARAMS)} Undo it with Edit > Undo in ${dawName}."
     ],
     "src/studio/ui/src/components/recordingcheck/CheckResult.tsx": [
       "The saved file is older than the recorded audio: save the project in REAPER, then check again."

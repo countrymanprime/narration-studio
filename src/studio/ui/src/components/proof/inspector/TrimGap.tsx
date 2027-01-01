@@ -10,7 +10,7 @@ import { DEAD_AIR_LIMIT } from '../../editing/cleanup/cleanupOps';
 import { cleanupRows } from '../../editing/cleanup/cleanupRows';
 import { useCleanupDeps } from '../../editing/cleanup/useCleanupDeps';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
-import { projectChangedInDaw } from '../../../studio/journal/createJournal';
+import { overlay } from '../../../overlay/overlayService';
 import { IconButton } from '../../primitives/IconButton';
 import { dawNameOf } from './InspectorActions';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -73,13 +73,16 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
       setResult(undefined);
       const dawName = dawNameOf(caps);
       try {
-        const done = await applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName).run(journal.mark());
+        const done = await journal.act(applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName));
         if (!done.ok) {
-          setResult({ message: done.refusal.code === 'project-changed' ? projectChangedInDaw(dawName) : done.refusal.reason, failed: true });
+          setResult({ message: done.refusal.reason, failed: true });
           return;
         }
-        setResult({ message: `${outcomeSentence('gaps', done.value, PARAMS)} Undo it with Edit > Undo in ${dawName}.`, failed: Boolean(done.value.refused) });
-        if (done.value.applied.length) onTrimmed();
+        const { id, value } = done.value;
+        setResult({ message: outcomeSentence('gaps', value, PARAMS), failed: Boolean(value.refused) });
+        if (!value.applied.length) return;
+        if (!value.refused) overlay.toastUndo(outcomeSentence('gaps', value, PARAMS), () => journal.undo(id), { entry: id });
+        onTrimmed();
       } catch (error) {
         setResult({ message: notAskedSentence('the DAW', error), failed: true });
       }

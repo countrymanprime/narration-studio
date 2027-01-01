@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { StudioProvider } from '../../../studio/StudioProvider';
+import { createJournal } from '../../../studio/journal/createJournal';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { overlay } from '../../../overlay/overlayService';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -38,14 +41,18 @@ function setup(finding: Finding, setupId: DawSetupId = 'reaper') {
   });
   const trimRange = vi.spyOn(daw, 'trimRange');
   const onTrimmed = vi.fn();
+  const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+  const undoLast = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 });
   render(
     <ApiProvider api={createMockApi()}>
       <PortOverrides clients={{ daw }}>
-        <TrimGap finding={finding} inert={false} onTrimmed={onTrimmed} />
+        <StudioProvider journal={createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' })}>
+          <TrimGap finding={finding} inert={false} onTrimmed={onTrimmed} />
+        </StudioProvider>
       </PortOverrides>
     </ApiProvider>,
   );
-  return { trimRange, onTrimmed };
+  return { trimRange, onTrimmed, toastUndo, undoLast };
 }
 
 const trim = () => screen.getByRole('button', { name: TRIM_LABEL });
@@ -65,7 +72,12 @@ describe('trim-the-gap-on-proof', () => {
     await waitFor(() => expect(t.trimRange).toHaveBeenCalledOnce());
     expect(t.trimRange).toHaveBeenCalledWith(expect.objectContaining({ chapterId: 'chapter-1', itemId: 'g1', start: 21.2, end: 23 }));
     await waitFor(() => expect(t.onTrimmed).toHaveBeenCalledOnce());
-    expect(screen.getByRole('status').textContent).toMatch(/^Hid 1 on the muted Cuts track\. Undo it with Edit > Undo in REAPER\.$/);
+    expect(screen.getByRole('status').textContent).toBe('Hid 1 on the muted Cuts track.');
+    // #4585: the message carries the app's own Undo, which takes the trim back in the DAW.
+    const [said, undo] = t.toastUndo.mock.calls[0]!;
+    expect(said).toBe('Hid 1 on the muted Cuts track.');
+    await act(async () => void (await undo()));
+    expect(t.undoLast.mock.calls).toEqual([['cut_range', 1]]);
   });
 
   it('is off where the DAW cannot cut a range now', async () => {
