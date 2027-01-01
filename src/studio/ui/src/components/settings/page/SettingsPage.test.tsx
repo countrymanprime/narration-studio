@@ -899,7 +899,11 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
   it('asks nothing about a row whose save fails after Settings was left (#5046)', async () => {
     const api = createMockApi();
     let refuse: (reason: Error) => void = () => undefined;
-    const save = vi.spyOn(api, 'saveSettings').mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    // Every try is refused: the first when the test says, the ones after at once.
+    const save = vi
+      .spyOn(api, 'saveSettings')
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+      .mockRejectedValue(new Error('the settings file is locked'));
     await renderPage({ api });
     pick('App & updates');
     fireEvent.change(await screen.findByRole('combobox', { name: /Update channel/ }), { target: { value: 'stable' } });
@@ -921,6 +925,22 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     fireEvent.click(await screen.findByRole('switch', { name: /Tell me when a long task finishes/ }));
     fireEvent.change(screen.getByRole('combobox', { name: /Update channel/ }), { target: { value: 'stable' } });
     await findQuestion('Tell me when a long task finishes was not saved');
+  });
+
+  it('asks once about a panel row whose several values could not be reset (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('RecordingCoverage', 'global', { max_missing_run: '7', max_misread_run: '9' });
+    const save = vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('Speech to text');
+    await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Recording check rules was not reset');
+    expect(questions()).toBe(1);
+    // Both values, each tried twice.
+    expect(save).toHaveBeenCalledTimes(4);
+    await act(async () => question.answer(false));
+    expect(questions()).toBe(0);
   });
 
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {
