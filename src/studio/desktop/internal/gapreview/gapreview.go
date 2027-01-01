@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -72,6 +73,19 @@ type Current struct {
 	EvidenceKey  string
 	ChapterTitle string
 	Gaps         []coverage.GapLine
+	// Paragraphs are the chapter's paragraph ids in order, so a retake can name its paragraph by number ("¶ 12").
+	Paragraphs []string
+	// Place answers where a point of an item's audio is on the saved project's timeline and that item's file; nil or
+	// false when it is not there.
+	Place func(coverage.RegionPosition) (Placed, bool)
+}
+
+// Placed is a point of an item's audio on the saved project's timeline.
+type Placed struct {
+	Seconds float64
+	File    string
+	// ItemEnd is the source time the item's played audio ends at.
+	ItemEnd float64
 }
 
 // Config is what a Service needs.
@@ -358,6 +372,9 @@ const sameAudio = 0.5
 // the audio it was given about and never moves to another reading of the same words.
 func (s *Service) finding(chapterID string, current Current, gap coverage.GapLine) (findings.Finding, error) {
 	finding := gapFinding(chapterID, current, gap)
+	if gap.AfterLastAudio {
+		describeRetake(&finding, current, gap)
+	}
 	if !gap.AfterLastAudio || gap.Position == nil || gap.After == nil {
 		return finding, nil
 	}
@@ -378,6 +395,43 @@ func (s *Service) finding(chapterID string, current Current, gap coverage.GapLin
 		}
 	}
 	return finding, nil
+}
+
+// describeRetake adds what a retake is listed with: the paragraphs it reads again by number, the word it stops at when it
+// stops half way, and where it is on the timeline, so the note can be heard and gone to.
+func describeRetake(finding *findings.Finding, current Current, gap coverage.GapLine) {
+	first, last := 0, 0
+	for number, id := range current.Paragraphs {
+		if slices.Contains(gap.ParagraphIDs, id) {
+			if first == 0 {
+				first = number + 1
+			}
+			last = number + 1
+		}
+	}
+	if first > 0 {
+		finding.Evidence["paragraph"], finding.Evidence["last_paragraph"] = first, last
+	}
+	if gap.StopsAt != "" {
+		finding.Evidence["stops_at"] = gap.StopsAt
+	}
+	if current.Place == nil || gap.Position == nil || gap.After == nil {
+		return
+	}
+	from, ok := current.Place(*gap.Position)
+	if !ok {
+		return
+	}
+	to, ok := current.Place(*gap.After)
+	if !ok || to.Seconds < from.Seconds {
+		return
+	}
+	sourceStart, sourceEnd := gap.Position.SourceTime, gap.After.SourceTime
+	if gap.After.ItemGUID != gap.Position.ItemGUID {
+		sourceEnd = from.ItemEnd
+	}
+	finding.Source.File = from.File
+	finding.TimeRange = &findings.TimeRange{Start: from.Seconds, End: to.Seconds, SourceStart: &sourceStart, SourceEnd: &sourceEnd}
 }
 
 // retakeID names a retake by its recorded audio. Without a place in the audio it cannot be told from another, so it is named by

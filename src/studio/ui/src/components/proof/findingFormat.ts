@@ -103,6 +103,8 @@ export function findingSummary(finding: Finding): string {
   if (group) return group;
   const delivery = deliveryEvidence(finding);
   if (delivery) return deliverySummary(delivery);
+  const retake = retakeSentence(finding);
+  if (retake) return retake;
   const again = repeatOf(finding);
   if (again) return `Said twice: “${shortQuote(again)}”`;
   const expected = finding.manuscript?.expected;
@@ -113,6 +115,17 @@ export function findingSummary(finding: Finding): string {
   if (expected) return `“${expected}”`;
   if (recorded) return `“${recorded}”`;
   return categoryLabel(finding.category);
+}
+
+/** "¶ 12 was read again after the last audio, at 14:02.", for a retake the recording check listed (#5114). Undefined for any other finding,
+ * and for one listed before it named its paragraph. */
+export function retakeSentence(finding: Pick<Finding, 'evidence' | 'time_range'>): string | undefined {
+  const { after_last_audio: after, paragraph, last_paragraph: last, stops_at: stopsAt } = finding.evidence ?? {};
+  if (!after || typeof paragraph !== 'number') return undefined;
+  const which = typeof last === 'number' && last > paragraph ? `¶ ${paragraph} to ${last}` : `¶ ${paragraph}`;
+  const at = finding.time_range ? `, at ${clock(finding.time_range.start)}` : '';
+  const upTo = text(stopsAt) ? `, up to ‘${text(stopsAt)}’` : '';
+  return `${which} was read again after the last audio${at}${upTo}.`;
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined);
