@@ -614,7 +614,7 @@ export function Dialog({
                 {hasContent(description) && (
                   <Parts.Description
                     render={typeof description === 'string' ? <p /> : <div />}
-                    className="mb-3 text-sm text-[var(--text-muted)] last:mb-0 [&:has(+.sr-only:last-child)]:mb-0"
+                    className="mb-3 text-sm text-[var(--text-muted)] last:mb-0 [&:has(+[data-nothing-said]:last-child)]:mb-0"
                   >
                     {description}
                   </Parts.Description>
