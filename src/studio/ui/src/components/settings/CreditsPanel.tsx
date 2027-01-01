@@ -18,21 +18,18 @@ import { Field, FIELD_LABEL_CLASSES } from '../primitives/Field';
 import { Select } from '../primitives/Select';
 import { Highlight } from '../primitives/Highlight';
 import { StatusBadge } from '../primitives/StatusBadge';
-import { type Notify, retryAction } from '../primitives/Toast';
+import type { Notify } from '../primitives/Toast';
+import { saveOrAsk } from '../layout/saveOrAsk';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
 import { overlay } from '../../overlay/overlayService';
 import { useSameQuestion } from '../../hooks/useSameQuestion';
 
-/** One toast topic for each thing that can fail here: its newer failure replaces the older one, and each goes with the panel, Retry and all. */
-const TOPICS = {
-  valuesSave: 'credits-values-save',
-  template: 'credits-template-change',
-  clear: 'credits-clear',
-};
-
 /** Why the values and their suggestions are held while a clear is out: it empties whatever is in them when it ends. */
 const STILL_CLEARING = 'The credits are still being cleared. The values can be changed when it ends.';
+
+/** How long the typing of a project value rests before a failed save is tried again or asked about: a dialog over the typing would take the letters. */
+const ASK_AFTER_QUIET_MS = 1500;
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -132,7 +129,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     mounted.current = true;
     return () => {
       mounted.current = false;
-      for (const topic of Object.values(TOPICS)) overlay.dismissTopic(topic);
     };
   }, []);
   const showValues = useCallback((next: CreditValues) => {
@@ -308,6 +304,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     );
 
   const whyNotSaved = useRef<string>(undefined);
+  const timedOut = useRef(false);
   const askedByQuestion = useRef(false);
   const saveTemplateNow = async (): Promise<boolean> => {
     whyNotSaved.current = undefined;
@@ -358,7 +355,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       pendingCreates.current.delete(seq);
       // The template exists now: whatever the list read after this shows, the next Save of this draft writes to it and creates no second one (#3461 round 10 C-4).
       if (creating) createdIds.current.set(seq, saved.id);
-      overlay.dismissTopic(TOPICS.template);
       notify('Credit template saved.');
       // The narrator may have gone to another template while this ran (Discard & continue): then the save is done and the editor stays where they went, with what they
       // typed there. Text typed on this template since the save started is not in what was saved: it stays in the editor as an edit still to save, and Save template or Save & continue then sends it in a second save of its own (a second \"saved\" notice) (#3461).
@@ -377,25 +373,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       await load();
       return true;
     } catch (error) {
-      // Saving the same template again writes the same body, so it is safe to repeat.
       whyNotSaved.current = apiErrorMessage(error);
-      if (!askedByQuestion.current)
-        notify(
-          `The template was not saved: ${apiErrorMessage(error)}`,
-          'error',
-          mounted.current
-            ? retryAction(
-                // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
-                () => {
-                  if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
-                  else notify('Nothing was saved: you have left that template.');
-                },
-              )
-            : undefined,
-          undefined,
-          undefined,
-          TOPICS.template,
-        );
+      timedOut.current = error instanceof SaveTimeout;
       return false;
     } finally {
       setBusy(false);
@@ -404,7 +383,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   // The editor's Save and the question's Save & continue share one request: pressing both sends one (#3404).
   const saveOnce = useSharedSave(saveTemplateNow);
   // Save & continue while a save is on its way joins it, and then saves what was typed after it started, so the move never goes on with that text left behind (#3461).
-  const saveTemplate = async (): Promise<boolean> => {
+  const saveAllTyped = async (): Promise<boolean> => {
     const saved = await saveOnce();
     const sent = lastSent.current;
     const typed = editorNow.current;
@@ -419,6 +398,26 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       (typed.name !== sent.name || typed.kind !== sent.kind || typed.body !== sent.body)
     )
       return saveOnce();
+    return saved;
+  };
+  // A save that failed is tried again and then asked about (#5046). The leave question says why itself, so its save asks nothing of its own (#4634).
+  const saveTemplate = async (): Promise<boolean> => {
+    if (askedByQuestion.current) return saveAllTyped();
+    const seq = draftSeq.current;
+    const { id } = editorNow.current;
+    let saved = false;
+    await saveOrAsk(overlay, {
+      of: 'credit-template',
+      failed: 'The template was not saved',
+      // A second send of a New template could create a second one.
+      repeatable: id !== '',
+      // Only while the editor is still on what failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
+      wanted: () => mounted.current && draftSeq.current === seq && (editorNow.current.id === id || editorNow.current.id === createdIds.current.get(seq)),
+      save: async () => {
+        saved = await saveAllTyped();
+        if (!saved && whyNotSaved.current !== undefined) throw new (timedOut.current ? SaveTimeout : Error)(whyNotSaved.current);
+      },
+    });
     return saved;
   };
   // The template editor holds a draft that waits for Save template (the project values below save as they are typed), so leaving the page asks (#3400).
@@ -478,30 +477,30 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   };
   // A Duplicate or a Delete moves the editor onto another template under the same two buttons, so the second click of a double click would act on that one too.
   const moved = useQuietWindow();
-  // By id, so a Retry acts on the template that failed, whatever the editor is on by then.
+  // By id, so a Retry acts on the template that failed.
   const duplicateTemplate = async (id: string) => {
     moved.start();
     setBusy(true);
     setSwitching(true);
     try {
-      const duplicate = await api.duplicateCreditsTemplate(id);
+      let copy: CreditTemplate | undefined;
+      await saveOrAsk(overlay, {
+        of: `credit-duplicate:${id}`,
+        failed: 'The template was not duplicated',
+        repeatable: false,
+        wanted: () => mounted.current,
+        save: async () => {
+          copy = await api.duplicateCreditsTemplate(id);
+        },
+      });
+      if (!copy) return;
+      const duplicate = copy;
       // The Name field shows this name left to right (an input with no direction of its own), so the toast does too: first-strong would turn a name that starts with a right-to-left letter round and put the added "copy" on the other side (#4129).
-      overlay.dismissTopic(TOPICS.template);
       notify(`Duplicated as "${isolatedIfRtl(duplicate.name, 'ltr')}".`);
       projectDataChanged();
       keepTemplate(duplicate);
       setSelectedId(duplicate.id);
       await load();
-    } catch (error) {
-      // The copy takes the editor, so the Retry asks about what is typed there, as the button does.
-      notify(
-        `The template was not duplicated: ${apiErrorMessage(error)}`,
-        'error',
-        mounted.current ? retryAction(() => guarded(() => void duplicateTemplate(id))) : undefined,
-        undefined,
-        undefined,
-        TOPICS.template,
-      );
     } finally {
       setBusy(false);
       setSwitching(false);
@@ -512,8 +511,15 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     setBusy(true);
     setSwitching(true);
     try {
-      await api.deleteCreditsTemplate(gone);
-      overlay.dismissTopic(TOPICS.template);
+      const deleted = await saveOrAsk(overlay, {
+        of: `credit-delete:${gone}`,
+        failed: 'The template was not deleted',
+        // A second send after one that did land would fail with "no such template".
+        repeatable: false,
+        wanted: () => mounted.current,
+        save: () => api.deleteCreditsTemplate(gone),
+      });
+      if (!deleted) return;
       notify('Credit template deleted.');
       // Deleting the template takes the text typed for it along: the button is the narrator's answer, so it does not ask to save a template about to go (#3404).
       // The editor leaves the deleted template at once, onto the next one that is left, and not only when the list read after it lands: that read can fail or time out, and until then a Save
@@ -528,15 +534,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       // Not `load`: its read moves a New draft onto the first template.
       void readValues();
       await readTemplates();
-    } catch (error) {
-      notify(
-        `The template was not deleted: ${apiErrorMessage(error)}`,
-        'error',
-        mounted.current ? retryAction(() => void deleteTemplate(gone)) : undefined,
-        undefined,
-        undefined,
-        TOPICS.template,
-      );
     } finally {
       setBusy(false);
       setSwitching(false);
@@ -544,13 +541,39 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   };
 
   // Sends the latest values, and again for as long as more was typed while a send was out, so there is one save at a time (short of one that passed the limit).
-  const sendValues = () => {
-    // Not from a Retry notice that outlived the panel: the project may have changed under it.
+  const whyValuesNotSaved = useRef<string>(undefined);
+  // A save of the values failed and none has worked since: what is typed counts as unsaved even while another try is out.
+  const valuesRefused = useRef(false);
+  const typedAt = useRef(0);
+  const leavingValues = useRef(false);
+  /** Ends the wait below at once: focus left the values, the leave question was answered with Save, or the panel went. */
+  const endWait = useRef<() => void>(undefined);
+  useEffect(() => () => endWait.current?.(), []);
+  const typingRested = () =>
+    new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        clearTimeout(timer);
+        endWait.current = undefined;
+        resolve();
+      };
+      const check = () => {
+        const left = typedAt.current + ASK_AFTER_QUIET_MS - Date.now();
+        if (left <= 0) done();
+        else timer = setTimeout(check, left);
+      };
+      endWait.current = done;
+      check();
+    });
+  const sendValues = (byQuestion = false) => {
+    // Not after the panel is gone: the project may have changed under it.
     if (valuesSave.current || !mounted.current) return;
     // A read already out was answered before this write: it is out of date, whichever button sent the write.
     valuesSeq.current += 1;
     setSavingValues(true);
-    valuesSave.current = (async () => {
+    whyValuesNotSaved.current = undefined;
+    // Sends what the fields hold by then, never an older copy.
+    const send = async () => {
       try {
         let sent: CreditValues;
         do {
@@ -559,20 +582,38 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           redraw();
           await withinSaveLimit(api.saveCreditsProjectValues(sent));
           savedValues.current = sent;
-          overlay.dismissTopic(TOPICS.valuesSave);
+          valuesRefused.current = false;
           projectDataChanged();
         } while (latestValues.current !== sent);
       } catch (error) {
-        // Retry sends what the fields hold by then, never an older copy.
-        const why = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
-        notify(
-          `The project values were not saved: ${why}`,
-          'error',
-          mounted.current ? retryAction(sendValues) : undefined,
-          undefined,
-          undefined,
-          TOPICS.valuesSave,
-        );
+        valuesRefused.current = true;
+        sendingValues.current = null;
+        redraw();
+        throw error instanceof SaveTimeout ? new SaveTimeout('the host did not answer') : error;
+      }
+    };
+    valuesSave.current = (async () => {
+      try {
+        // The leave question says why itself, so its send asks nothing of its own.
+        if (byQuestion) await send();
+        else
+          await saveOrAsk(overlay, {
+            of: 'credit-values',
+            failed: 'The project values were not saved',
+            wanted: () => mounted.current,
+            // A failure waits until the typing rests, and the next try sends what the fields hold by then.
+            save: async () => {
+              try {
+                await send();
+              } catch (error) {
+                if (mounted.current) await typingRested();
+                // The leave question's Save sends them itself and says why itself.
+                if (!leavingValues.current) throw error;
+              }
+            },
+          });
+      } catch (error) {
+        whyValuesNotSaved.current = apiErrorMessage(error);
       } finally {
         valuesSave.current = null;
         sendingValues.current = null;
@@ -585,51 +626,64 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     if (!valuesLoaded) return;
     // A read of the values that was started before this edit would put the old value back when it lands: it is out of date from here (#3461 round 12 BR-E2).
     valuesSeq.current += 1;
+    typedAt.current = Date.now();
     showValues({ ...latestValues.current, [key]: value });
     sendValues();
   };
   // Leaving (or switching project) with typed values not yet sent asks first: nothing is sent after the panel is gone, which could be to another project.
   useUnsavedDraft('credits-values', {
     // The refs, not `values`: before the first read its empty object is another one, and nothing is typed yet.
-    dirty: latestValues.current !== savedValues.current && latestValues.current !== sendingValues.current,
+    dirty: latestValues.current !== savedValues.current && (valuesRefused.current || latestValues.current !== sendingValues.current),
     label: "this project's credit values",
     save: async () => {
-      sendValues();
+      leavingValues.current = true;
+      endWait.current?.();
       await valuesSave.current;
+      sendValues(true);
+      await valuesSave.current;
+      leavingValues.current = false;
       return latestValues.current === savedValues.current;
     },
-    discard: () => showValues(sendingValues.current ?? savedValues.current),
+    whyNot: () => whyValuesNotSaved.current,
+    discard: () => showValues((valuesRefused.current ? null : sendingValues.current) ?? savedValues.current),
   });
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
   const sameClear = useSameQuestion(confirmingClear);
   const clearValues = async () => {
-    // As `sendValues`: a Retry notice that outlived the panel must not clear whichever project is open now.
+    // As `sendValues`: nothing is cleared after the panel is gone, which could be in another project.
     if (!mounted.current) return;
     valuesSeq.current += 1;
     const stillAsked = sameClear();
     setClearing(true);
+    let wasAsked = false;
     try {
-      savedValues.current = await api.saveCreditsProjectValues({});
+      const cleared = await saveOrAsk(overlay, {
+        of: 'credit-clear',
+        failed: 'The credits were not cleared',
+        wanted: () => mounted.current,
+        save: async () => {
+          try {
+            savedValues.current = await api.saveCreditsProjectValues({});
+          } catch (error) {
+            // The question about clearing goes first, so the question about the failure is not asked over it.
+            if (stillAsked()) {
+              wasAsked = true;
+              setConfirmingClear(false);
+            }
+            throw error;
+          }
+        },
+      });
+      if (!cleared) return;
       showValues(savedValues.current);
       projectDataChanged();
-      overlay.dismissTopic(TOPICS.clear);
       notify('Credits cleared for this project.');
       // Left while it ran: the narrator is elsewhere by now, and focus stays with them (#4913).
-      if (!stillAsked()) return;
+      if (!wasAsked && !stillAsked()) return;
       setConfirmingClear(false);
       // The button that asked is off now, so focus goes to the first field, once the dialog has let it go.
       setTimeout(() => valueFields.current?.querySelector('input')?.focus());
-    } catch (error) {
-      // Clearing is a save of empty values, so doing it again is the same save.
-      notify(
-        `The credits were not cleared: ${apiErrorMessage(error)}`,
-        'error',
-        mounted.current ? retryAction(() => void clearValues()) : undefined,
-        undefined,
-        undefined,
-        TOPICS.clear,
-      );
     } finally {
       setClearing(false);
     }
@@ -773,7 +827,17 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         </h3>
         {!valuesLoaded && <UnreadLine failed={valuesFailed} reading="Reading this project’s values…" unread="No values to show." retry={readValues} />}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}
-        <div ref={valueFields} aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
+        <div
+          ref={valueFields}
+          onBlur={(event) => {
+            // Leaving the values, not moving from one of them to the next.
+            if (event.currentTarget.contains(event.relatedTarget)) return;
+            typedAt.current = 0;
+            endWait.current?.();
+          }}
+          aria-busy={!valuesLoaded}
+          className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}
+        >
           {VALUE_FIELDS.map(({ key, label }) => {
             const candidate = detected.find((item) => item.token === detectedToken(key));
             const currentValue = values[key] ?? '';

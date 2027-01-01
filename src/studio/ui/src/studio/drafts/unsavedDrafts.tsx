@@ -18,8 +18,8 @@ export const SAVE_LIMIT_MS = 15_000;
 
 /** A save that did not answer within `SAVE_LIMIT_MS`. The request may still be running: it is not stopped, only no longer waited for. */
 export class SaveTimeout extends Error {
-  constructor() {
-    super('The save did not finish.');
+  constructor(message = 'The save did not finish.') {
+    super(message);
   }
 }
 

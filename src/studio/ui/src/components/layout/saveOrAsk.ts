@@ -1,4 +1,5 @@
 import { apiErrorMessage } from '../../api/errorMessage';
+import { SaveTimeout } from '../../studio/drafts/unsavedDrafts';
 import type { OverlayService } from '../../overlay/overlayService';
 
 /** A press aimed at whatever was under the dialog must not answer it: it takes none this long after it appears. */
@@ -12,6 +13,7 @@ const newest = new Map<string, symbol>();
  * **Retry** and **Cancel**. What they typed stays where it is. Resolves with whether it was saved.
  *
  * `failed` says what did not happen ("The settings were not saved"). `repeatable: false` is for a change that must not be sent twice by itself.
+ * A `SaveTimeout` is asked about at once: a host that has not answered in all that time is not waited for a second time in silence.
  * `of` names what is saved ("zoom"): once a newer save of it has started, an older one that fails is neither tried again nor asked about, so a
  * **Retry** never puts an older choice back and quick presses ask once.
  * `wanted` is false once there is nothing left to ask about (the panel is gone): the failure is then only reported, never asked over another page.
@@ -41,7 +43,7 @@ export async function saveOrAsk(
           overlay.toast(`${failed}: ${why}`, { tone: 'error' });
           return false;
         }
-        if (mayRepeat) {
+        if (mayRepeat && !(error instanceof SaveTimeout)) {
           mayRepeat = false;
           continue;
         }
