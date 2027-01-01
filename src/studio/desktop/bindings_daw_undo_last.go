@@ -61,8 +61,7 @@ func dawLastActionIn(ctx context.Context, support dawport.Support, undoer dawpor
 func (h *Host) DawUndoLast(kind string, steps int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
-	ctx, cancel := context.WithTimeout(context.Background(), undoLastTimeout)
-	defer cancel()
+	// Before the undo's own time starts: the wait for a take's files is not the DAW's answer to the undo.
 	var newest *teleprompter.Take
 	if dawport.ActionKind(kind) == dawport.ActionRecordTake {
 		h.awaitTakeNamed()
@@ -70,13 +69,18 @@ func (h *Host) DawUndoLast(kind string, steps int) (string, error) {
 			newest = svc.teleprompter.NewestTake()
 		}
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), undoLastTimeout)
+	defer cancel()
 	run := h.runLog.Begin("undo_last", "kind", kind)
 	result, err := dawUndoLastIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapUndoLast), svc.lastActionUndoer, kind, steps)
 	endStackRun(run, result, err)
 	// An undone take's words no longer count as recorded (#5080). Which take is gone is read from the DAW, since one undone
 	// there may stand before this one (#5102).
 	if err == nil && dawport.ActionKind(kind) == dawport.ActionRecordTake {
-		h.checkTakes(svc, trackStateReaderFrom(svc))
+		// The page waits for this answer, so the reads have one limit between them.
+		check, done := context.WithTimeout(context.Background(), passageMapStampTimeout)
+		defer done()
+		h.checkTakes(check, svc, trackStateReaderFrom(svc))
 		// The DAW confirmed it undid its last take; one no files name is known only by that.
 		if result.OK && svc.teleprompter != nil {
 			svc.teleprompter.UndoUnnamed(newest)

@@ -452,6 +452,6 @@ func TestALostStopDoesNotJoinItsTakeToTheNextOne(t *testing.T) {
 	f.listen("2", "4", func() { daw = f.listener.TakeEnded(1) }) // a take started and stopped in the DAW
 	f.listener.NameTake(daw, teleprompter.TakeAudio{ChapterID: f.chapter, Before: map[string]bool{}, Files: map[string]bool{"daw.wav": true}})
 	f.holds()
-	f.host.checkTakes(f.host.services(), f.reader)
+	f.host.checkTakes(context.Background(), f.host.services(), f.reader)
 	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
 }

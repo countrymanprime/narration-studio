@@ -104,18 +104,18 @@ func (h *Host) awaitTakeNamed() {
 
 // checkTakes takes back the words of the takes the DAW no longer holds, whether the app or the DAW undid them (#5102),
 // and gives back those of one that is there again; true when a reading changed. It asks the DAW only for the chapters with a
-// take remembered, and waits passageMapStampTimeout at most for all of them.
-func (h *Host) checkTakes(svc hostServices, reader trackStateReader) bool {
+// take remembered: passageMapStampTimeout at most for each, and no longer than ctx for all of them.
+func (h *Host) checkTakes(ctx context.Context, svc hostServices, reader trackStateReader) bool {
 	if svc.teleprompter == nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
-	defer cancel()
 	changed := false
 	for _, chapterID := range svc.teleprompter.TakeChapters() {
-		if held, ok := h.chapterFiles(ctx, svc, reader, chapterID); ok {
+		one, cancel := context.WithTimeout(ctx, passageMapStampTimeout)
+		if held, ok := h.chapterFiles(one, svc, reader, chapterID); ok {
 			changed = svc.teleprompter.CheckTakes(chapterID, held) || changed
 		}
+		cancel()
 	}
 	return changed
 }
@@ -130,7 +130,8 @@ func (h *Host) checkTakesBehind(svc hostServices) {
 	go func() {
 		defer h.chapterSyncEmits.Done()
 		defer h.takeChecking.Store(false)
-		if h.checkTakes(svc, trackStateReaderFrom(svc)) {
+		// Nothing waits for this, so a slow chapter never keeps a later one from being asked.
+		if h.checkTakes(context.Background(), svc, trackStateReaderFrom(svc)) {
 			h.emitChapterSyncState()
 		}
 	}()
