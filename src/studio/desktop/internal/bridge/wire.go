@@ -70,6 +70,11 @@ var eventSpecs = map[string]eventSpec{
 	// its track, the seconds the later audio moved and the undo points (1).
 	"RANGE_REPLACED":       {required: []fieldSpec{text("run"), text("item"), text("cut"), text("left"), number("shift"), count("undoPoints")}},
 	"REPLACEMENT_RESTORED": {required: []fieldSpec{text("run"), text("item"), number("shift"), count("undoPoints")}},
+	// use_retake and restore_retake (narration_replace.lua): the first item now in the old read's place, the old read's piece on
+	// the Cuts track, the seconds the audio between the two reads moved and the undo points (1); for a put-back, the old read back
+	// in its place, the shift and the undo points (1).
+	"RETAKE_USED":     {required: []fieldSpec{text("run"), text("item"), text("cut"), number("shift"), count("undoPoints")}},
+	"RETAKE_RESTORED": {required: []fieldSpec{text("run"), text("item"), number("shift"), count("undoPoints")}},
 	// import_audio_track (narration_replace.lua): the new muted track holding the other narrator's file, its one item, the file's
 	// length in seconds and the undo points (1).
 	"AUDIO_TRACK_ADDED": {required: []fieldSpec{text("run"), text("track"), text("item"), number("length"), count("undoPoints")}},

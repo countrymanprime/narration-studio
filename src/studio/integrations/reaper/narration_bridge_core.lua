@@ -227,6 +227,8 @@ local UNDO_LABELS = {
   cut_range = BRAND.name .. ': delete words',
   replace_range = BRAND.name .. ': replace audio',
   restore_replacement = BRAND.name .. ': put audio back',
+  use_retake = BRAND.name .. ': use new read',
+  restore_retake = BRAND.name .. ': put old read back',
   -- Keep Take / Use this take: set_active_take (narration_workspace.lua) and pick_retake_lane (narration_retake_lanes.lua) both close with it.
   use_take = BRAND.name .. ': use take',
   -- Hide the other takes (narration_takes.lua's hide_takes closes its block with it).

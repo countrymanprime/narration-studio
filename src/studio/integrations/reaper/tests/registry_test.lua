@@ -96,6 +96,7 @@ H.test('the bridge registers exactly the commands the host and the docs know abo
     'replace_range',
     'resolve_pickup',
     'restore_replacement',
+    'restore_retake',
     'reveal_file',
     'roll',
     'save_project',
@@ -117,6 +118,7 @@ H.test('the bridge registers exactly the commands the host and the docs know abo
     'tracks_read',
     'undo_last',
     'unstack_takes',
+    'use_retake',
     'watch_transport',
   })
 end)

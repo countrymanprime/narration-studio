@@ -135,6 +135,8 @@ var experimentalCapability = map[string]dawport.Capability{
 	"delete_range":               dawport.CapCutRange,
 	"replace_range":              dawport.CapReplaceRange,
 	"restore_replacement":        dawport.CapReplaceRange,
+	"use_retake":                 dawport.CapReplaceRange,
+	"restore_retake":             dawport.CapReplaceRange,
 	"import_audio_track":         dawport.CapReplaceRange,
 	"apply_fx_range":             dawport.CapFXRange,
 	"remove_fx_range":            dawport.CapFXRange,
