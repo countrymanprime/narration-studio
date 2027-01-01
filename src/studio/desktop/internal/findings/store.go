@@ -325,6 +325,25 @@ func (s *Store) List(query Query) ([]Finding, error) {
 	return page.Findings, err
 }
 
+// ListScope is List over one analyzer's file for one scope, so a caller that asks once per line reads that file alone, not
+// every findings file of the project (issue 3749).
+func (s *Store) ListScope(analyzer, scope string, query Query) ([]Finding, error) {
+	if err := query.Validate(); err != nil {
+		return nil, err
+	}
+	path, err := s.scopePath(analyzer, scope)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	group, err := s.readScope(path)
+	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return pageFrom([][]Finding{group}, query).Findings, nil
+}
+
 // Page returns one page of the findings that match query, sorted by its sort
 // key with ties broken by chapter id then finding id so paging is stable,
 // and the number of matches before paging. It refuses a query Validate

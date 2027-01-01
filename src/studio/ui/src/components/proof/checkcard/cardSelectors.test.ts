@@ -113,7 +113,6 @@ describe('counts by category', () => {
     expect(cardFindings(result('current', [], [retake]), {}, [])[0]).toMatchObject({
       type: 'Said twice',
       text: 'Read again after the last audio: “the end”',
-      noEditing: true,
     });
     // A paragraph-long retake shows its ends, and keeps the whole of it for the row's tooltip.
     const long = Array.from({ length: 30 }, (_, n) => `w${n}`).join(' ');

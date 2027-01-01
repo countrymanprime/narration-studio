@@ -1,4 +1,5 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
+import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usePort } from '../../../ports/usePort';
@@ -70,7 +71,7 @@ import { TakeChip } from '../takes/TakeChip';
 import { TakeLines } from '../takes/TakeLines';
 import { takeSourceLabel } from '../takes/takeSource';
 import { registerTakesMenuSection } from '../takes/takesMenuSection';
-import type { LinePassage, LineTake } from '../takes/types';
+import { choosableTakes, type LinePassage, type LineTake } from '../takes/types';
 import { useLineTakes } from '../takes/useLineTakes';
 import { useTakesGate } from '../takes/useTakesGate';
 import type { PlaylistSegment } from '../../proof/playlist';
@@ -305,7 +306,8 @@ export function EditingBody(props: EditingBodyProps) {
   const stackLines = useMemo((): StackLine[] => {
     const out: StackLine[] = [];
     for (const line of lines.byId.values()) {
-      if (line.takes.length < 2) continue;
+      const takes = choosableTakes(line.takes);
+      if (takes.length < 2) continue;
       const start = doc.paras.find((p) => p.p.id === line.id)?.start ?? 0;
       const keptId = keep.kept[line.id] ?? null;
       out.push({
@@ -313,7 +315,7 @@ export function EditingBody(props: EditingBodyProps) {
         chapterId,
         kept: keptId !== null,
         keptId,
-        takes: line.takes.map((t) => ({ id: t.id, label: t.label, start, len: t.sourceLength })),
+        takes: takes.map((t) => ({ id: t.id, label: t.label, start, len: t.sourceLength })),
         script: line.script,
         firstToken: line.firstToken,
         lastToken: line.lastToken,
@@ -805,6 +807,14 @@ function useOpenAt(
   const done = useRef({ passage: false, finding: false, t: false });
   // The finding's words are the selection once they are chosen; the passage's first word is only where the cursor goes when no finding chose them.
   const chosen = useRef(false);
+  // A retake's note asks for the focus when its link opens the page, so a narrator who goes on while the takes are read keeps it (#5114).
+  const retakeFocus = useRef<ReturnType<typeof askFocus> | null>(null);
+  useEffect(() => {
+    if (!link.findingId || !link.passageId) return undefined;
+    const ask = askFocus();
+    retakeFocus.current = ask;
+    return () => ask.cancel();
+  }, [link.findingId, link.passageId]);
   useEffect(() => {
     if (link.t === undefined || done.current.t) return;
     done.current.t = true;
@@ -824,11 +834,25 @@ function useOpenAt(
       chosen.current = true;
       dispatch({ type: 'select', anchor: second[0].key, head: second[second.length - 1].key });
       dispatch({ type: 'openFlag', key: `dup:${para.p.id}` });
-    } else if (first && !chosen.current) dispatch({ type: 'place', key: first.key });
+    } else if (first && !chosen.current) {
+      // Once: this runs again until the takes are read, and the cursor is the narrator's from here.
+      chosen.current = true;
+      dispatch({ type: 'place', key: first.key });
+    }
     if (!lines.byId.has(id)) return;
     done.current.passage = true;
     setLineOpen(id, true);
-  }, [link.passageId, doc, lines, dispatch, setLineOpen]);
+    // A link from a retake's own note also names the finding (#5114): that retake stands last, below the edge.
+    const retake = link.findingId ? lines.byId.get(id)?.takes.find((t) => t.id === `after:${link.findingId}`) : undefined;
+    if (retake) {
+      requestAnimationFrame(() => {
+        const ask = retakeFocus.current;
+        // Scrolled only when the focus is given: a narrator who has moved on stays where they are.
+        ask?.give(() => document.querySelector<HTMLElement>(`[data-tplay="${retake.id}"]`))?.scrollIntoView?.({ block: 'center' });
+        ask?.cancel();
+      });
+    }
+  }, [link.passageId, link.findingId, doc, lines, dispatch, setLineOpen]);
   // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
   const [findingAttempt, setFindingAttempt] = useState(0);
   const ownToasts = useOwnToasts();
@@ -843,7 +867,8 @@ function useOpenAt(
         const span = f.manuscript?.span;
         if (!span?.paragraph_id) return;
         // A line said twice (issue #2251 item 30) opens its Read twice card, on the second read; a restart is on the line after the note's.
-        if (f.category === 'duplicate_read') {
+        // A retake after the last audio is said again far from here: a line said twice nearby is another matter.
+        if (f.category === 'duplicate_read' && !f.evidence?.after_last_audio) {
           const at = doc.paras.findIndex((p) => p.p.id === span.paragraph_id);
           const para = [doc.paras[at], doc.paras[at + 1]].find((p) => p?.items.some((i) => i.dup));
           const second = para?.items.filter((i) => i.dup) ?? [];

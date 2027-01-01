@@ -121,11 +121,13 @@ export type ProjectFxSlot = { name: string; enabled: boolean };
 export type WorkspaceProjectFxResult = { tracks: { trackGuid: string; name: string; fx: ProjectFxSlot[] }[]; master: ProjectFxSlot[]; total: number };
 
 /** Where a take offered for a passage comes from: another take
- * of the item the passage was heard on, or another retake of its line on a fixed-lane track. */
-export type PassageTakeSource = 'item_take' | 'lane_retake';
+ * of the item the passage was heard on, another retake of its line on a fixed-lane track, or a retake the recording check found after the
+ * last audio. */
+export type PassageTakeSource = 'item_take' | 'lane_retake' | 'after_audio';
 
-/** What choosing a take does: make it the item's active take (one undo step), or make its lane the one that plays. */
-export type PassageTakeAction = 'make_active' | 'pick_lane';
+/** What choosing a take does: make it the item's active take (one undo step), make its lane the one that plays, or nothing yet
+ * (`useReason` says why). */
+export type PassageTakeAction = 'make_active' | 'pick_lane' | 'none';
 
 /** One take the narrator can hear against the passage and choose. The id names it for `workspaceUseTake`: the page
  * sends that id back, never a GUID, file or time (src/studio/desktop/internal/passagetakes). */
@@ -146,6 +148,10 @@ export type PassageTake = {
   /** False when the take cannot be heard or chosen; `reason` says why. */
   usable: boolean;
   reason?: string;
+  /** Set for a take that can be heard and compared but not chosen, and says why. */
+  useReason?: string;
+  /** The project second a retake after the last audio starts at. */
+  at?: number;
 };
 
 /** The Takes panel's read for a passage of a chapter (WorkspaceTakes): the passage as the host snapped it to whole

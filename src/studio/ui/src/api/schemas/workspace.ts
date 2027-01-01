@@ -144,8 +144,8 @@ export const workspacePeaksResultSchema = z.object({
 // The Takes panel: src/studio/desktop/internal/passagetakes.
 const passageTakeSchema = z.object({
   id: z.string(),
-  source: z.enum(['item_take', 'lane_retake']),
-  action: z.enum(['make_active', 'pick_lane']),
+  source: z.enum(['item_take', 'lane_retake', 'after_audio']),
+  action: z.enum(['make_active', 'pick_lane', 'none']),
   label: z.string(),
   detail: z.string(),
   active: z.boolean(),
@@ -156,6 +156,8 @@ const passageTakeSchema = z.object({
   sourceLength: z.number(),
   usable: z.boolean(),
   reason: z.string().optional(),
+  useReason: z.string().optional(),
+  at: z.number().optional(),
 }) satisfies z.ZodType<PassageTake>;
 
 export const workspaceTakesResultSchema = z.object({

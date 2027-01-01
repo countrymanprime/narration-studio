@@ -184,6 +184,17 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves a retake after the last audio where it is: it is not one of the other takes', async () => {
+    const passage = longPausePassage();
+    const retake = { ...passage.takes[0]!, id: 'after:f1', label: 'Retake after the last audio', active: false, useReason: 'Not yet.' };
+    mount({ ...passage, takes: [...passage.takes, retake] });
+    await flush();
+    await keepT8();
+    await pressH();
+    expect((await journal.entries()).filter((e) => /Hid 2 other takes/.test(e.label))).toHaveLength(1);
+    expect(button('Play Retake after the last audio')).toBeTruthy();
+  });
+
   // The journal asks the DAW about the kind the entry names, so an entry naming another kind, or none, is refused.
   const onlyAHide = () => createJournal({ dawName: () => 'REAPER', dawLastAction: async (action) => (action?.kind === 'hide_takes' ? 'this' : 'other') });
 

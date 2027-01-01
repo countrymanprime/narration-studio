@@ -9,6 +9,8 @@ import (
 	"desktop/internal/bridge"
 	"desktop/internal/dawport"
 	"desktop/internal/evidence"
+	"desktop/internal/findings"
+	"desktop/internal/gapreview"
 	"desktop/internal/passagetakes"
 	"desktop/internal/runlog"
 	"desktop/internal/tracks"
@@ -45,6 +47,7 @@ func (h *Host) workspaceTakesResolved(svc hostServices, chapterID string, firstT
 	}
 	resolved, err := passagetakes.Resolve(passagetakes.Input{
 		ChapterID: chapterID, View: view, FirstToken: firstToken, LastToken: lastToken, Project: project, Marks: marks,
+		Retakes: h.retakesAfterAudio(svc, chapterID),
 	})
 	return resolved, project, err
 }
@@ -172,4 +175,31 @@ func workspaceTakeActors(svc hostServices, resolver *dawport.Resolver, project t
 			return svc.retakeLanes.Pick(project, lineID, itemGUID, run)
 		},
 	}
+}
+
+// retakesAfterAudio are the chapter's retakes after the last audio as the recording check listed them, in the order they
+// stand in the project, from that list's one file. A list that cannot be read adds no take and is logged.
+func (h *Host) retakesAfterAudio(svc hostServices, chapterID string) []passagetakes.Retake {
+	if svc.findings == nil {
+		return nil
+	}
+	listed, err := svc.findings.ListScope(gapreview.RetakeAnalyzer, chapterID, findings.Query{Sort: findings.SortTime})
+	if err != nil {
+		_ = h.log.Report("retakes_unreadable", err.Error())
+		return nil
+	}
+	var out []passagetakes.Retake
+	for _, finding := range listed {
+		first, firstOK := finding.Evidence["paragraph"].(float64)
+		last, lastOK := finding.Evidence["last_paragraph"].(float64)
+		at := finding.TimeRange
+		if !firstOK || !lastOK || at == nil || at.SourceStart == nil || at.SourceEnd == nil {
+			continue
+		}
+		out = append(out, passagetakes.Retake{
+			ID: finding.ID, ItemGUID: finding.Source.ItemGUID, TakeGUID: finding.Source.TakeGUID,
+			FirstParagraph: int(first), LastParagraph: int(last), SourceStart: *at.SourceStart, SourceEnd: *at.SourceEnd,
+		})
+	}
+	return out
 }

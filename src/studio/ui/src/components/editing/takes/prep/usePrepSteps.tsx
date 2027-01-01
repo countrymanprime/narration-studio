@@ -11,7 +11,7 @@ import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { suggestionFor } from '../evidence';
 import { registerTakeControl } from '../takeControls';
-import type { LinePassage, LineTake } from '../types';
+import { choosableTakes, type LinePassage, type LineTake } from '../types';
 import { PrepConfirmBody } from './PrepConfirm';
 import { PrepStatus, PrepStepButton, PrepStepDone } from './PrepControls';
 import {
@@ -199,7 +199,7 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
         order: 20 + i,
         render: ({ passage }): ReactNode => {
           const l = latest.current;
-          if (passage.takes.length < 2) return null;
+          if (choosableTakes(passage.takes).length < 2) return null;
           const state = l.status[passage.id];
           const shown = l.prepared(passage).takes.filter((t) => !(l.hidden?.(passage.id) ?? []).includes(t.id));
           const needed = state === undefined && suggestionFor(shown).steps.some((s) => s.id === step && s.needed);
