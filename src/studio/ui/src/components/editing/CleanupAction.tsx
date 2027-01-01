@@ -1,6 +1,10 @@
 import { leftOutSentence, nothingChangedSentence } from './levelMatchWords';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { useState } from 'react';
+import { overlay } from '../../overlay/overlayService';
+import { usePort } from '../../ports/usePort';
+import { useJournalOrOwn } from '../../studio/StudioProvider';
+import { levelMatchCommand } from './levelMatchCommand';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { usePendingAction } from '../../hooks/usePendingAction';
@@ -36,6 +40,9 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const api = useApi();
   const capability = useCapability('item_gain');
   const action = usePendingAction();
+  const journal = useJournalOrOwn();
+  const daw = usePort('daw');
+  const undoSupport = useCapability('undo_last');
   const requests = useRequestOut(api);
   const applyKey = levelMatchKey(useChapterTrackProject(), chapterId);
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
@@ -61,25 +68,36 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
       }
     });
 
+  /** Through the journal, as Normalise is: both leave the same undo point in the DAW, so each needs an entry of its own. */
   const apply = () =>
     action.run('gain-apply', async () => {
-      try {
-        const result = await requests.during(applyKey, () =>
-          api.levelMatchApply(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB),
-        );
-        if (result.changed.length > 0) notify(`Matched levels on ${plural(result.changed.length, 'item')}.`, 'info');
-        else if (result.stale.length > 0) {
-          // The host measures again on apply: an item that moved on since the preview is left as it is, and a run that changed nothing is not a success.
-          notify(
-            `No item's level was changed. ${plural(result.stale.length, 'item')} changed in REAPER since the preview. Match levels again to read them afresh.`,
-            'error',
-          );
-        } else notify(nothingChangedSentence(result) ?? ALREADY_LEVEL, 'info');
-      } catch (reason) {
-        notify(`The levels were not matched: ${apiErrorMessage(reason)}`, 'error');
-      } finally {
-        setPreview(undefined);
-      }
+      const canUndo = undoSupport.available;
+      const matched = (n: number) => `Matched levels on ${plural(n, 'item')}`;
+      let unchanged: 'info' | 'error' = 'error';
+      const result = await journal.act(
+        levelMatchCommand({
+          apply: () => requests.during(applyKey, () => api.levelMatchApply(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB)),
+          label: matched,
+          touches: ['takes'],
+          unchanged: (found) => {
+            // The host measures again on apply: an item that moved on since the preview is left as it is, and a run that changed nothing is not a success.
+            if (found.stale.length === 0) unchanged = 'info';
+            const reason = found.stale.length
+              ? `No item's level was changed. ${plural(found.stale.length, 'item')} changed in REAPER since the preview. Match levels again to read them afresh.`
+              : (nothingChangedSentence(found) ?? ALREADY_LEVEL);
+            return { ok: false, refusal: { code: 'unchanged', reason } };
+          },
+          failed: (reason) => `The levels were not matched: ${apiErrorMessage(reason)}`,
+          dawName: 'REAPER',
+          takeBack: canUndo ? { undoLast: daw.undoLast.bind(daw) } : undefined,
+        }),
+      );
+      setPreview(undefined);
+      if (!result.ok) return notify(result.refusal.reason, unchanged);
+      const { id, value } = result.value;
+      const said = `${matched(value.changed.length)}.`;
+      if (canUndo) overlay.toastUndo(said, () => journal.undo(id), { entry: id });
+      else notify(said, 'info');
     });
 
   return (

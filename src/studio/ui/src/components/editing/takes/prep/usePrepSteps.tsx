@@ -22,6 +22,7 @@ import {
   isTrim,
   normaliseCommand,
   trimCommand,
+  type TrimOutcome,
   type LevelMatcher,
   type PrepStepId,
   type RangesOf,
@@ -84,6 +85,8 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
   const [status, setStatus] = useState<Record<string, Status | undefined>>({});
   const [done, setDone] = useState<Record<string, readonly PrepStepId[]>>({});
   const running = useRef(new Set<string>());
+  // The newest read of each passage's figures: an Undo starts one while the step's own may still be out.
+  const reads = useRef(new Map<string, number>());
 
   const dawName = caps && caps !== 'error' ? (caps.daw === 'none' ? 'the built-in recorder' : caps.daw) : 'the DAW';
   const canUndo = caps !== null && caps !== 'error' && caps.capabilities.undo_last?.available === true;
@@ -126,14 +129,19 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
           setStatus((s) => ({ ...s, [passage.id]: undefined }));
           return void overlay.toast(result.refusal.reason, { tone: 'error' });
         }
-        setDone((d) => ({ ...d, [passage.id]: [...(d[passage.id] ?? []), step] }));
-        const { id } = result.value;
+        const { id, value } = result.value;
+        const stopped = (value as TrimOutcome).stopped;
+        // A step that stopped part way is still there to finish.
+        if (!stopped) setDone((d) => ({ ...d, [passage.id]: [...(d[passage.id] ?? []), step] }));
         const hint = `Undo it in ${dawName}.`;
         const undo = () => journal.undo(id);
-        const said = () => (canUndo ? overlay.toastUndo(`${STEP_TEXT[step].entry}.`, undo, { entry: id }) : overlay.toast(`${STEP_TEXT[step].entry}. ${hint}`));
+        const tone = stopped ? ('error' as const) : undefined;
+        const text = stopped ?? `${STEP_TEXT[step].entry}.`;
+        const said = () => (canUndo ? overlay.toastUndo(text, undo, { entry: id, tone }) : overlay.toast(`${text} ${hint}`, tone ? { tone } : undefined));
+        const lead = stopped ? `${stopped} But` : `${STEP_TEXT[step].entry}, but`;
         // The step is made whether or not it can be measured, so its Undo is offered either way.
-        const unmeasured = canUndo ? (text: string) => overlay.toastUndo(text, undo, { entry: id, tone: 'error' }) : undefined;
-        await measureAgain(passage, said, `${STEP_TEXT[step].entry}, but`, unmeasured);
+        const unmeasured = canUndo ? (failure: string) => overlay.toastUndo(failure, undo, { entry: id, tone: 'error' }) : undefined;
+        await measureAgain(passage, said, lead, unmeasured);
       } finally {
         running.current.delete(passage.id);
       }
@@ -151,12 +159,17 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     failed: (text: string) => void = (text) => overlay.toast(text, { tone: 'error' }),
   ) {
     setStatus((s) => ({ ...s, [passage.id]: 'updating' }));
+    const mine = (reads.current.get(passage.id) ?? 0) + 1;
+    reads.current.set(passage.id, mine);
+    const late = () => reads.current.get(passage.id) !== mine;
     try {
       const again = await takes.evidence(passage.chapterId, passage.firstToken, passage.lastToken);
+      if (late()) return;
       setFresh((f) => ({ ...f, [passage.id]: again }));
       setStatus((s) => ({ ...s, [passage.id]: undefined }));
       said();
     } catch (error) {
+      if (late()) return;
       setStatus((s) => ({ ...s, [passage.id]: 'stale' }));
       failed(`${lead} the figures could not be measured again: ${describeApiError(error)}`);
     }

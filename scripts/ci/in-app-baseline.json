@@ -481,7 +481,6 @@
       "Undo it in DAWNAME: …. The figures are measured again afterwards."
     ],
     "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
-      "Undo the level change in ${dawName}.",
       "Undo the trim in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/takes/prep/usePrepSteps.tsx": [
