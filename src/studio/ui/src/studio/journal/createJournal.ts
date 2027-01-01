@@ -158,6 +158,23 @@ export const GONE_FOR_GOOD = 'gone-for-good';
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
   refusal(answer.code === 'unconfirmed' ? UNCONFIRMED : 'daw_refused', answer.refused ?? answer.message);
 
+/**
+ * What a command answers when the DAW made a change and the app could not then record it (#4573, #5053): the app takes the change back
+ * itself, by its own `undo_last`, and says so. Only when it cannot (no undo point to ask for, or the DAW refused) is the narrator told to
+ * undo it there. `did` finishes the sentence "REAPER ...", such as "made the cut".
+ */
+export async function takeBackUnsaved(
+  ask: (() => Promise<{ ok: boolean }>) | undefined,
+  { why, did, dawName }: { why: string; did: string; dawName: string },
+): Promise<string> {
+  const saved = `It could not be saved: ${why.replace(/[.\s]+$/, '')}.`;
+  const back = await ask?.().then(
+    (res) => res.ok,
+    () => false,
+  );
+  return back ? `${saved} ${dawName} took that change back.` : `${saved} ${dawName} ${did}: undo it there (Edit > Undo).`;
+}
+
 /** Two keys overlap when one is the other or a whole-segment prefix of it, so `bookmarks` covers `bookmarks/12` and `bookmarks/1` does not. */
 const keysOverlap = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 const entriesOverlap = (a: Entry, b: Entry): boolean => a.touches.some((p) => b.touches.some((q) => keysOverlap(p, q)));

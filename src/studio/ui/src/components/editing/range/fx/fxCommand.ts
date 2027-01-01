@@ -1,7 +1,7 @@
 import { DAW_CHOSEN_CHAIN, DAW_RESULT_MAX_UNDO_STEPS, type DawActionKind, type DawResult } from '../../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx, WordFxRequest } from '../../../../api/contracts/wordFx';
 import type { DawClient, FxChoice } from '../../../../ports/daw';
-import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, takeBackUnsaved, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { curTime, noAudioFor, type CutSpan, type Range, type SelSummary } from '../../model';
 import { tokensOf, type RangeLocator, inTitle, inTitleReason } from '../common/locate';
@@ -116,7 +116,7 @@ export interface FxAsk {
 }
 
 export interface FxDeps {
-  daw: Pick<DawClient, 'applyFxToRange' | 'removeFxFromRange'>;
+  daw: Pick<DawClient, 'applyFxToRange' | 'removeFxFromRange' | 'undoLast'>;
   log: Pick<EditWordFxApi, 'editingWordFxRecord' | 'editingWordFxRemove'>;
   /** The chapter's effects after each record or removal, so the page underlines the words. */
   onEffects: (effects: WordFx[]) => void;
@@ -153,6 +153,12 @@ const tokenSpan = (locator: RangeLocator, keys: readonly string[]): { firstToken
 /** The action the DAW's call left on top of its undo history: its kind, once for each undo point it added, or none when it added none. */
 const dawActionOf = (kind: DawActionKind, undoSteps: number) =>
   undoSteps >= 1 && undoSteps <= DAW_RESULT_MAX_UNDO_STEPS ? { kind, steps: undoSteps } : undefined;
+
+/** The sentence for a DAW effect change the records could not keep: the app takes it back, if the change left an undo point to ask for. */
+function unsaved(deps: Pick<FxDeps, 'daw'>, kind: DawActionKind, steps: number, e: unknown, did: string, dawName: string) {
+  const action = dawActionOf(kind, steps);
+  return takeBackUnsaved(action ? () => deps.daw.undoLast(action.kind, action.steps) : undefined, { why: why(e), did, dawName });
+}
 
 /** The DAW's `changed: false` after an accepted call: nothing happened, so nothing is recorded. */
 const nothingChanged = (res: DawResult): Result<never> => refusal('nothing_changed', res.message);
@@ -210,7 +216,9 @@ export function applyFxCommand(deps: FxDeps, plan: Acting, ask: FxAsk): Command<
         const note = ask.span ? subWordNote(ask.span, appliedSpan(range.items)) : '';
         return { ok: true, value: { id: change.changed[0] ?? '', message: note ? `${message} ${note}` : message } };
       } catch (e) {
-        return refusal('record_failed', viaDaw ? `${why(e)} ${plan.dawName} added the effect: undo it there (Edit > Undo).` : why(e));
+        if (!viaDaw) return refusal('record_failed', why(e));
+        const said = await unsaved(deps, 'add_range_fx', dawSteps, e, 'added the effect', plan.dawName);
+        return refusal('record_failed', said);
       }
     },
     async undo({ id }, stillOpen = () => true) {
@@ -351,7 +359,9 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
         deps.onEffects((await deps.log.editingWordFxRemove(chapterId, fx.id)).effects);
         return { ok: true, value: fx };
       } catch (e) {
-        return refusal('record_failed', viaDaw ? `${why(e)} ${plan.dawName} took the effect off: undo it there (Edit > Undo).` : why(e));
+        if (!viaDaw) return refusal('record_failed', why(e));
+        const said = await unsaved(deps, 'remove_range_fx', dawSteps, e, 'took the effect off', plan.dawName);
+        return refusal('record_failed', said);
       }
     },
     async undo(removed, stillOpen = () => true) {

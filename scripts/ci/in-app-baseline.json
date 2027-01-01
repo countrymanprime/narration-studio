@@ -8,6 +8,9 @@
     },
     "src/studio/desktop/internal/bridge/undo_last.go": {
       "that is not an action kind this app can read or undo in REAPER": "An internal refusal of a call the app never makes; the narrator is not asked to do anything."
+    },
+    "src/studio/ui/src/studio/journal/createJournal.ts": {
+      "${saved} ${dawName} ${did}: undo it there (Edit > Undo).": "Said only after the app's own undo of that change was refused or could not be asked for; nothing else in the app can take it back."
     }
   },
   "todo": {
@@ -313,9 +316,6 @@
     "src/studio/ui/src/components/editing/effects/AddEffect.tsx": [
       "Choose in ${choose.dawName}…"
     ],
-    "src/studio/ui/src/components/editing/effects/EffectSettings.tsx": [
-      "${notKept} The DAW ${b ? 'bypassed' : 'turned on'} the effect: undo it there (Edit > Undo)."
-    ],
     "src/studio/ui/src/components/editing/effects/ProjectFx.tsx": [
       "To put a plug-in on words, select them and use Choose in ${dawName}… under Add an effect, or save it in ${dawName} as an FX chain; saved chains are listed there too."
     ],
@@ -335,15 +335,10 @@
       "${plan.dawName} changes the audio itself, so the app backs up the stretch first, then ${verb} it. That is ${plan.steps} undo steps in ${plan.dawName}: Edit > Undo ${plan.steps} times there puts it back, and the backup keeps the full copy.",
       "${plan.dawName} splits the item at both ends and moves the middle piece to a muted track named Cuts. The recording file is not touched. It is one undo step in ${plan.dawName}: Edit > Undo there puts it back."
     ],
-    "src/studio/ui/src/components/editing/range/cut/cutCommand.ts": [
-      "${why(e)} ${plan.dawName} made the cut: undo it there (Edit > Undo)."
-    ],
     "src/studio/ui/src/components/editing/range/cut/useCutWords.tsx": [
       "Undo it in ${dawName} (Edit > Undo). The app can only undo what it did this session."
     ],
     "src/studio/ui/src/components/editing/range/fx/fxCommand.ts": [
-      "${why(e)} ${plan.dawName} added the effect: undo it there (Edit > Undo).",
-      "${why(e)} ${plan.dawName} took the effect off: undo it there (Edit > Undo).",
       "This effect was chosen in the DAW, so the app cannot put it back. Use Edit > Undo in the DAW to bring it back."
     ],
     "src/studio/ui/src/components/editing/range/fx/fxMenu.ts": [

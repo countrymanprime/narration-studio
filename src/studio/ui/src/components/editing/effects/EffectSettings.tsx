@@ -5,7 +5,7 @@ import type { EditWordFxApi, WordFx } from '../../../api/contracts/wordFx';
 import { overlay } from '../../../overlay/overlayService';
 import type { FxRangeTarget } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
-import { PROJECT_CHANGED, type StillOpen, type Command, type Journal, type Result } from '../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, takeBackUnsaved, type StillOpen, type Command, type Journal, type Result } from '../../../studio/journal/createJournal';
 import { isolatedIfRtl } from '../../../visibleText';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -141,7 +141,14 @@ export function bypassCommand(daw: Daw, log: Log, onEffects: EffectHost['onEffec
     if (!res.ok) return res;
     if (mustChange && !res.value.changed) return refusal('nothing_changed', res.value.message);
     const notKept = await recordBypass(log, onEffects, fx, b);
-    return notKept ? refusal('record_failed', `${notKept} The DAW ${b ? 'bypassed' : 'turned on'} the effect: undo it there (Edit > Undo).`) : res;
+    if (!notKept) return res;
+    const action = actionOf(b ? 'bypass_fx' : 'enable_fx', res.value);
+    const said = await takeBackUnsaved(action ? () => daw.undoLast(action.kind, action.steps) : undefined, {
+      why: notKept,
+      did: `${b ? 'bypassed' : 'turned on'} the effect`,
+      dawName: fx.daw,
+    });
+    return refusal('record_failed', said);
   };
   return {
     label: `${bypass ? 'Bypassed' : 'Turned on'} ${isolatedIfRtl(fx.chainName)}`,

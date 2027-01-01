@@ -1,4 +1,4 @@
-import { dawUndoRefusal, PROJECT_CHANGED } from '../../../../studio/journal/createJournal';
+import { dawUndoRefusal, PROJECT_CHANGED, takeBackUnsaved } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
 import type { EditCut, EditCutRequest, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
@@ -210,7 +210,21 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         deps.onCuts(change.cuts);
         if (mute) message = mutedSentence(made.size, plan.dawName);
       } catch (e) {
-        return partly(`${why(e)} ${plan.dawName} made the cut: undo it there (Edit > Undo).`);
+        const steps = res.undoSteps;
+        const askable = steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS && (await stillOpen());
+        let takenBack = false;
+        const said = await takeBackUnsaved(
+          askable
+            ? async () => {
+                const back = await deps.daw.undoLast(CUT_KIND, steps);
+                takenBack = back.ok;
+                return back;
+              }
+            : undefined,
+          { why: why(e), did: 'made the cut', dawName: plan.dawName },
+        );
+        if (takenBack) undoSteps -= steps;
+        return partly(said);
       }
     }
     const note = span ? subWordNote(span, appliedSpan(summary.audible)) : '';

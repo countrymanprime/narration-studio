@@ -82,7 +82,11 @@ describe('cut and effect requests built from a time span', () => {
     const applyFxToRange = vi.fn(async () => ({ ...dawOk, message: 'Added Voice polish in REAPER.' }));
     const record = vi.fn(async () => ({ chapterId: 'chapter-1', effects: [], changed: ['fx1'], over: [] }));
     const fx = applyFxCommand(
-      { daw: { applyFxToRange, removeFxFromRange: vi.fn() }, log: { editingWordFxRecord: record, editingWordFxRemove: vi.fn() }, onEffects: () => {} },
+      {
+        daw: { applyFxToRange, undoLast: vi.fn(), removeFxFromRange: vi.fn() },
+        log: { editingWordFxRecord: record, editingWordFxRemove: vi.fn() },
+        onEffects: () => {},
+      },
       { kind: 'daw', dawName: 'REAPER' },
       {
         chapterId: 'chapter-1',
