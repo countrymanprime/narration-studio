@@ -348,6 +348,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
             // The chapter Editing already shows has nothing to open: Done closes (#4090 item 11).
             openWorkspace={shown.id === chapterOnScreen() ? undefined : () => leave(addressPath({ page: 'editing', chapter: shown.id }))}
             onNavigate={close}
+            recheck={blocked || blockedByDaw ? undefined : () => begin([shown.id])}
             actions={
               <Button ref={keepFocusOnRemoval} data-starts disabled={blocked || blockedByDaw} onClick={() => begin([shown.id])}>
                 {checked ? 'Check again' : 'Check recording'}

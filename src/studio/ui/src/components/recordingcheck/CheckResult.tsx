@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useDawCapabilities } from '../../hooks/useDawCapabilities';
+import { canSaveFromApp, useSaveInDaw } from '../editing/page/useSaveInDaw';
+import { Button } from '../primitives/Button';
 import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
@@ -24,6 +27,7 @@ export function CheckResult({
   openWorkspace,
   onNavigate,
   actions,
+  recheck,
 }: {
   chapter: ChapterWithLines;
   result?: CoverageResult;
@@ -34,17 +38,15 @@ export function CheckResult({
   /** Runs as a link in the result (Open Proof, Open pickups, a fix link) is followed: the dialog closes, so the page is not under it. */
   onNavigate?: () => void;
   actions: ReactNode;
+  /** Starts the check again; left out where one cannot be started now. */
+  recheck?: () => void;
 }) {
   if (loadError) return <UnreadLine failed reading="Reading the last check…" unread={loadError} retry={retry} />;
   if (!result) return <p role="status">Reading the last check…</p>;
   return (
     <div className="space-y-4 text-sm">
-      {result.basis && (
-        <p style={{ color: 'var(--text-muted)' }}>
-          Based on the saved REAPER project, file modified {formatWhen(result.basis.modifiedAt)}.
-          {result.basis.stale && ' The saved file is older than the recorded audio: save the project in REAPER, then check again.'}
-        </p>
-      )}
+      {result.basis && <p style={{ color: 'var(--text-muted)' }}>Based on the saved REAPER project, file modified {formatWhen(result.basis.modifiedAt)}.</p>}
+      {result.basis?.stale && <StaleSave retry={retry} recheck={recheck} />}
       {result.state === 'never' && (
         <>
           <p>
@@ -87,6 +89,42 @@ export function CheckResult({
         />
       )}
       {result.state === 'stale' && !result.result && actions}
+    </div>
+  );
+}
+
+/**
+ * The saved project is older than the recording: the app saves it from here and checks again (#5053). Only the narrator's own press starts
+ * that check; a save made another way (Ctrl+S) does not. A DAW that cannot save from the app is named in the sentence instead.
+ */
+function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: () => void }) {
+  const { caps } = useDawCapabilities();
+  const pressed = useRef(false);
+  const save = useSaveInDaw(() => {
+    if (!pressed.current) return void retry();
+    pressed.current = false;
+    (recheck ?? retry)();
+  });
+  // A refused save ends the press.
+  useEffect(() => {
+    if (!save.saving) pressed.current = false;
+  }, [save.saving]);
+  const older = 'The saved file is older than the recorded audio';
+  if (!canSaveFromApp(caps)) return <p className="text-[var(--text-muted)]">{`${older}: save the project in your DAW, then check again.`}</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-[var(--text-muted)]">{older}.</p>
+      <Button
+        variant="secondary"
+        size="sm"
+        pending={save.saving}
+        onClick={() => {
+          pressed.current = true;
+          save.onSave();
+        }}
+      >
+        {recheck ? `Save in ${caps!.daw} and check again` : `Save in ${caps!.daw}`}
+      </Button>
     </div>
   );
 }
