@@ -31,6 +31,7 @@ import (
 
 	"desktop/internal/coverage"
 	"desktop/internal/findings"
+	"desktop/internal/gapreview"
 	"desktop/internal/persist"
 	"desktop/internal/proofing"
 )
@@ -668,7 +669,7 @@ func speechID(chapterID, gapID string) string { return "speech:" + chapterID + "
 
 // gapKey is the speech pickup an accepted recording-check gap became a finding of, keyed with its check's record.
 func gapKey(finding findings.Finding) (string, bool) {
-	if finding.Analyzer != "recording-check" || finding.Manuscript == nil {
+	if (finding.Analyzer != gapreview.AnalyzerName && finding.Analyzer != gapreview.RetakeAnalyzer) || finding.Manuscript == nil {
 		return "", false
 	}
 	gapID, _ := finding.Evidence["gap_id"].(string)

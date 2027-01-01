@@ -378,3 +378,38 @@ func TestAnAnswerNeverMovesToAnotherReadingOfTheSameWords(t *testing.T) {
 		}
 	}
 }
+
+// A retake's finding is its only answer: taken back on Proof it is taken back on the card, and neither answer overwrites the other.
+func TestTheCardAnswersARetakeFromItsFindingAlone(t *testing.T) {
+	f := newFixture(t)
+	again := "and then"
+	f.current.Gaps = []coverage.GapLine{{ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true, ConfReason: coverage.ConfNoWordScores}}
+	decide := func(finding findings.Finding, status findings.Status) {
+		t.Helper()
+		if _, _, err := f.store.RecordDecision(finding.ID, finding.EvidenceVersion, status, "my words", "2026-01-01T00:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accepted, err := f.service.Accept("c-1", "extra:p-1:9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decide(accepted, findings.StatusAccepted)
+	if err := f.service.Ignore("c-1", "extra:p-1:9"); err == nil {
+		t.Fatal("ignored over a note")
+	}
+	if kept, _, _ := f.store.Get(accepted.ID); kept.Review.Status != findings.StatusAccepted || kept.Review.Note != "my words" {
+		t.Fatalf("the note changed: %+v", kept.Review)
+	}
+	decide(accepted, findings.StatusDismissed)
+	if _, err := f.service.Accept("c-1", "extra:p-1:9"); err == nil {
+		t.Fatal("accepted over a dismissal")
+	}
+	decide(accepted, findings.StatusUnreviewed)
+	if reviews, err := f.service.Reviews("c-1"); err != nil || len(reviews) != 0 {
+		t.Fatalf("reviews = %v, %v", reviews, err)
+	}
+	if err := f.service.Ignore("c-1", "extra:p-1:9"); err != nil {
+		t.Fatal(err)
+	}
+}

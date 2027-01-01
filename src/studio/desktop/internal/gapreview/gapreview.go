@@ -143,7 +143,7 @@ func (s *Service) Reviews(chapterID string) (map[string]Decision, error) {
 			reviews[review.GapID] = review.Decision
 		}
 	}
-	// A retake is a finding already, so what was decided on the finding is the answer here too.
+	// A retake is a finding already: what is decided on the finding, here or on Proof, is the only answer.
 	for _, gap := range current.Gaps {
 		if !gap.AfterLastAudio {
 			continue
@@ -156,6 +156,7 @@ func (s *Service) Reviews(chapterID string) (map[string]Decision, error) {
 		if err != nil {
 			return nil, err
 		}
+		delete(reviews, gap.ID)
 		switch {
 		case found && stored.Review.Status == findings.StatusAccepted:
 			reviews[gap.ID] = Accepted
@@ -212,6 +213,9 @@ func (s *Service) Accept(chapterID, gapID string) (findings.Finding, error) {
 	}
 	unlock := lockFile(File(s.config.Project))
 	defer unlock()
+	if gap.AfterLastAudio {
+		return s.decide(chapterID, current, gap, findings.StatusAccepted)
+	}
 	file, err := s.read()
 	if err != nil {
 		return findings.Finding{}, err
@@ -220,10 +224,7 @@ func (s *Service) Accept(chapterID, gapID string) (findings.Finding, error) {
 	if existing != nil && existing.Decision == Ignored {
 		return findings.Finding{}, errors.New("that gap was ignored; it stays ignored until the recording is checked again")
 	}
-	finding, err := s.finding(chapterID, current, gap)
-	if err != nil {
-		return findings.Finding{}, err
-	}
+	finding := gapFinding(chapterID, current, gap)
 	if stored, found, err := s.config.Findings.Get(finding.ID); err != nil {
 		return findings.Finding{}, err
 	} else if found && existing != nil {
@@ -258,6 +259,10 @@ func (s *Service) Ignore(chapterID, gapID string) error {
 	}
 	unlock := lockFile(File(s.config.Project))
 	defer unlock()
+	if gap.AfterLastAudio {
+		_, err := s.decide(chapterID, current, gap, findings.StatusDismissed)
+		return err
+	}
 	file, err := s.read()
 	if err != nil {
 		return err
@@ -269,21 +274,43 @@ func (s *Service) Ignore(chapterID, gapID string) error {
 		return nil
 	}
 	stamp := s.now().UTC().Format(time.RFC3339)
-	// Ignoring a retake dismisses the finding the check listed for it.
-	if gap.AfterLastAudio {
-		finding, err := s.finding(chapterID, current, gap)
-		if err != nil {
-			return err
-		}
-		if _, err := s.config.Findings.MergeAnalyzerFindings(finding.Analyzer, chapterID, []findings.Finding{finding}); err != nil {
-			return err
-		}
-		if _, _, err := s.config.Findings.RecordDecision(finding.ID, finding.EvidenceVersion, findings.StatusDismissed, "", stamp); err != nil {
-			return err
-		}
-	}
 	file.Reviews = append(file.Reviews, entry{ChapterID: chapterID, EvidenceKey: current.EvidenceKey, GapID: gapID, Decision: Ignored, At: stamp})
 	return s.write(file)
+}
+
+// decide answers a retake on its finding, which holds the answer alone (no gap-reviews.json entry), so a decision taken back
+// on Proof is taken back here too. The other answer is refused, as for any gap: Accept after Ignore, and Ignore after a note.
+// The caller holds the file's lock.
+func (s *Service) decide(chapterID string, current Current, gap coverage.GapLine, status findings.Status) (findings.Finding, error) {
+	finding, err := s.finding(chapterID, current, gap)
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	stored, found, err := s.config.Findings.Get(finding.ID)
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	if found {
+		switch stored.Review.Status {
+		case status:
+			return stored, nil
+		case findings.StatusDismissed:
+			return findings.Finding{}, errors.New("that gap was ignored; undecide its note on Proof to change your mind")
+		case findings.StatusAccepted:
+			return findings.Finding{}, errors.New("that gap is already a note; decide it there")
+		}
+	}
+	if _, err := s.config.Findings.MergeAnalyzerFindings(finding.Analyzer, chapterID, []findings.Finding{finding}); err != nil {
+		return findings.Finding{}, err
+	}
+	decided, found, err := s.config.Findings.RecordDecision(finding.ID, finding.EvidenceVersion, status, "", s.now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return findings.Finding{}, err
+	}
+	if !found {
+		return findings.Finding{}, errors.New("the note could not be saved; try again")
+	}
+	return decided, nil
 }
 
 // target finds the gap in the chapter's current result, or refuses with a sentence.

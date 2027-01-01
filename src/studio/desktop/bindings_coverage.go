@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"sync"
 	"time"
 
@@ -233,7 +232,7 @@ func (h *Host) recordRetakes(chapterID string, heard bool) {
 		err = review.Record(chapterID, heard)
 	}
 	if err != nil {
-		log.Printf("the retakes of a recording check were not listed: %v", err)
+		_ = h.log.Report("recording_retakes_not_listed", err.Error())
 	}
 }
 
