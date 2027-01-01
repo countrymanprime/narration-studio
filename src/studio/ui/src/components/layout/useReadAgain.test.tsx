@@ -49,10 +49,11 @@ describe('useReadAgain', () => {
     const read = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
     const { result, rerender } = renderHook(({ failed }) => useReadAgain(failed, read), { initialProps: { failed: true } });
     await after(2000);
+    await act(async () => answer());
+    // The second read takes the failure back while it is out, as a reader that clears its error first does: the first still counts.
+    await after(10_000);
     rerender({ failed: false });
     rerender({ failed: true });
-    await act(async () => answer());
-    await after(10_000);
     await act(async () => answer());
     expect(result.current.said).toBe(true);
     rerender({ failed: false });
