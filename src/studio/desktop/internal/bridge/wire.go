@@ -150,7 +150,7 @@ var eventSpecs = map[string]eventSpec{
 	// times are seconds; recInput is the track's I_RECINPUT (empty with no track); inputDevice and outputDevice are empty when
 	// REAPER has no device open; recInputName is REAPER's name for the input channel(s), empty when it cannot say; armedGuids is every armed track, separated by spaces and cut at 32, empty with none (appended for the Booth following a lane armed in REAPER, #3429). One TRACK_ITEM per item on the track follows (none with the 'none' option), then TRACK_STATE_END (listed, and the track's total).
 	"TRACK_STATE": {required: []fieldSpec{text("run"), text("guid"), count("playState"), number("editCursor"), number("playPosition"), text("rpp"), count("unsaved"),
-		count("changeCount"), count("thisArmed"), count("armedCount")}, optional: []fieldSpec{count("recInput"), text("inputDevice"), text("outputDevice"), text("recInputName"), text("armedGuids")}},
+		count("changeCount"), count("thisArmed"), count("armedCount")}, optional: []fieldSpec{count("recInput"), text("inputDevice"), text("outputDevice"), text("recInputName"), text("armedGuids"), text("notKeptGuids")}},
 	// TRACK_ITEM's muted (B_MUTE, 1 or 0) is appended for the resume locate; an older script leaves it off. trackGuid, the track the item is
 	// on, follows it only in the 'children' read of a folder (ChapterFolderState).
 	"TRACK_ITEM": {required: []fieldSpec{text("run"), text("itemGuid"), text("takeGuid"), number("position"), number("length"), number("sourceOffset"), number("playrate"), text("sourceFile")},

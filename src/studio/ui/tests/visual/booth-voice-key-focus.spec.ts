@@ -244,6 +244,8 @@ test.describe('a lane key then Enter', () => {
   }
 
   test('the chapter menu clicked while Record options is leaving keeps focus and closes on one Escape', async ({ page }) => {
+    // Tall enough that Record options, which opens upward from the footer's left edge, does not cover the chapter button it is clicked past.
+    await page.setViewportSize({ width: 1280, height: 900 });
     await holdFrames(page);
     await openBooth(page);
     await page.getByRole('button', { name: 'Record options' }).click();

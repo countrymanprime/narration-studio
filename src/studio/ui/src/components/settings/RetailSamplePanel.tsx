@@ -1,4 +1,5 @@
 import { isNumberedChapter } from '../../chapterKinds';
+import { useReadAgain } from '../layout/useReadAgain';
 import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
@@ -8,7 +9,6 @@ import { formatMinutesSeconds } from '../../state';
 import { CREDITS_FIELDS, CREDITS_HEADING, CREDITS_SECTION } from './creditsLayout';
 import { Button } from '../primitives/Button';
 import { UnreadLine } from '../layout/UnreadLine';
-import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { Select } from '../primitives/Select';
 import type { Notify } from '../primitives/Toast';
@@ -43,6 +43,8 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
   const api = useApi();
   const readChapters = useReadChaptersWithLines();
   const loads = useRef(0);
+  // Once the narrator has picked, no read moves the picks: the app reads again by itself (#5046).
+  const picked = useRef(false);
   const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   const [answer, setAnswer] = useState<RetailSampleAnswer>();
   const [start, setStart] = useState<End>({ chapterId: '', line: '1' });
@@ -59,8 +61,10 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
       setChapters(narration);
       const first = narration[0]?.id ?? '';
       const sample = sampleRead.status === 'fulfilled' ? sampleRead.value.sample : null;
-      setStart(sample ? { chapterId: sample.startChapterId, line: String(sample.startLine) } : { chapterId: first, line: '1' });
-      setEnd(sample ? { chapterId: sample.endChapterId, line: String(sample.endLine) } : { chapterId: first, line: '1' });
+      if (!picked.current) {
+        setStart(sample ? { chapterId: sample.startChapterId, line: String(sample.startLine) } : { chapterId: first, line: '1' });
+        setEnd(sample ? { chapterId: sample.endChapterId, line: String(sample.endLine) } : { chapterId: first, line: '1' });
+      }
       if (sampleRead.status === 'rejected') throw sampleRead.reason;
       setAnswer(sampleRead.value);
       setLoadError('');
@@ -72,7 +76,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
     void load();
     return () => overlay.dismissTopic(SAVE_TOPIC);
   }, [load]);
-  const sayUnread = useErrorToast(loadError ? `The retail sample could not be read: ${loadError}` : '', () => void load());
+  useReadAgain(Boolean(loadError), load, { name: 'the retail sample', why: loadError });
 
   const byId = useMemo(() => new Map(chapters.map((chapter) => [chapter.id, chapter])), [chapters]);
   const paragraphId = (at: End) => byId.get(at.chapterId)?.paragraphIds?.[Number(at.line) - 1]?.id ?? '';
@@ -117,13 +121,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
               : 'No retail sample picked yet.'}
         </p>
       ) : (
-        <UnreadLine
-          failed={loadError !== ''}
-          reading="Reading the retail sample…"
-          unread="No retail sample to show."
-          retry={() => load().then(sayUnread)}
-          fromStart
-        />
+        <UnreadLine failed={loadError !== ''} reading="Reading the retail sample…" unread="No retail sample to show." retry={load} fromStart />
       )}
       {chapters.length > 0 && (
         // The chapter takes the row's width and its line a short field beside it, so a chapter's name is not cut while the page has room (XSE2-5).
@@ -131,17 +129,39 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
           <LabelledSelect
             label="Sample starts in"
             value={start.chapterId}
-            onChange={(chapterId) => setStart({ chapterId, line: '1' })}
+            onChange={(chapterId) => {
+              picked.current = true;
+              setStart({ chapterId, line: '1' });
+            }}
             options={chapterOptions}
           />
           <LabelledSelect
             label="Start line"
             value={start.line}
-            onChange={(line) => setStart({ ...start, line })}
+            onChange={(line) => {
+              picked.current = true;
+              setStart({ ...start, line });
+            }}
             options={lineOptions(byId.get(start.chapterId))}
           />
-          <LabelledSelect label="Sample ends in" value={end.chapterId} onChange={(chapterId) => setEnd({ chapterId, line: '1' })} options={chapterOptions} />
-          <LabelledSelect label="End line" value={end.line} onChange={(line) => setEnd({ ...end, line })} options={lineOptions(byId.get(end.chapterId))} />
+          <LabelledSelect
+            label="Sample ends in"
+            value={end.chapterId}
+            onChange={(chapterId) => {
+              picked.current = true;
+              setEnd({ chapterId, line: '1' });
+            }}
+            options={chapterOptions}
+          />
+          <LabelledSelect
+            label="End line"
+            value={end.line}
+            onChange={(line) => {
+              picked.current = true;
+              setEnd({ ...end, line });
+            }}
+            options={lineOptions(byId.get(end.chapterId))}
+          />
         </div>
       )}
       <div className="flex flex-wrap gap-2">

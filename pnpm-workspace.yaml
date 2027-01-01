@@ -15,10 +15,11 @@ allowBuilds:
 # release is not picked up. Matches the Dependabot cooldown for npm's minor and patch updates. To take an urgent
 # security fix sooner, add `name@version` to minimumReleaseAgeExclude for that one install and remove it after.
 minimumReleaseAge: 4320
-# Transitive dev-tool dependencies pinned by their parents below the patched version (#1133): nx pins undici,
-# markdownlint-cli2 pins markdown-it, smol-toml, katex and re2js, mermaid pins dompurify, commitlint's ajv pins fast-uri and storybook's
-# docgen plugin pins glob. Each override is a floor (>=), so a parent that moves past it is not held back; drop an entry when
-# `pnpm audit` is clean without it. `minimatch` is deliberately not overridden: minimatch 11 dropped `makeRe`, which nx 23 called, and an override to 11 broke `nx show projects --projects=...` in CI (nx 24.1 pins minimatch 11 itself and no longer needs it; `scripts/ci/nx-minimatch.test.mjs` runs that command). None of these ships in the desktop app (`pnpm audit --prod` is clean).
+# Transitive dev-tool dependencies held below the patched version by their parents or by the lockfile (#1133, #5044): nx pins undici,
+# minimatch and @isaacs/nonrecursive-glob-match, markdownlint-cli2 pins markdown-it, smol-toml, katex and re2js, mermaid pins dompurify,
+# commitlint's ajv pins fast-uri, storybook's docgen plugin pins glob and babel resolves semver 6. Each override is a floor (>=), so a
+# parent that moves past it is not held back; drop an entry when `pnpm audit` is clean without it. minimatch stays on 11 or later for nx:
+# `scripts/ci/nx-minimatch.test.mjs` runs the command that an override broke under nx 23. None of these ships in the desktop app.
 overrides:
   undici@7: '>=7.30.1'
   dompurify@<3.4.17: '>=3.4.17'
@@ -26,7 +27,10 @@ overrides:
   smol-toml@<1.9.0: '>=1.9.0'
   fast-uri@<3.1.9: '>=3.1.9'
   katex@<0.18.2: '>=0.18.2'
-  glob@>=9.0.0 <14.0.2: '>=14.0.2'
+  glob@>=9.0.0 <15.0.14: '>=15.0.14'
+  minimatch@>=11.0.0 <11.0.25: '>=11.0.25 <12'
+  '@isaacs/nonrecursive-glob-match@<1.1.11': '>=1.1.11 <2'
+  semver@>=6.0.0 <6.3.2: '>=6.3.2 <7'
   re2js@<2.8.7: '>=2.8.7'
 # Fail the install when a dependency has a build script that allowBuilds above does not name.
 strictDepBuilds: true

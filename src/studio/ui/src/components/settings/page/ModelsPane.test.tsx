@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast } from '../../../fixtures/toasts';
+import { clearToasts, findToast, fakeClock, failTwiceMore, toastTexts } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -409,25 +409,37 @@ describe('Settings: Models & downloads', () => {
   });
 
   it('says when the list cannot be read and Retry reads it again', async () => {
+    fakeClock();
     const base = createMockApi();
-    const assetsList = vi.fn(base.assetsList).mockRejectedValueOnce(new Error('The folder did not answer.'));
+    let failing = true;
+    const assetsList = vi.fn(async () => {
+      if (failing) throw new Error('The folder did not answer.');
+      return base.assetsList();
+    });
     await renderModels({ overrides: { assetsList } });
-    const toast = await findToast('The list of models could not be read:');
+    await screen.findByText('No models to show.');
+    await failTwiceMore();
+    const toast = await findToast('The list of models could not be read.');
     expect(toast.text).toContain('The folder did not answer.');
-    expect(toast.action?.label).toBe('Retry');
+    expect(toast.action).toBeUndefined();
+    failing = false;
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await ready('whisper/small');
   });
 
-  it('keeps a line once the toast has gone, and says a Retry that fails the same way again', async () => {
+  it('keeps a line once the toast has gone, and says it no second time', async () => {
+    fakeClock();
     const assetsList = vi.fn().mockRejectedValue(new Error('The folder did not answer.'));
     await renderModels({ overrides: { assetsList } });
-    await findToast('The list of models could not be read:');
+    await screen.findByText('No models to show.');
+    await failTwiceMore();
+    await findToast('The list of models could not be read.');
     clearToasts();
     expect(screen.getByText('No models to show.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findToast('The list of models could not be read:');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' }).getAttribute('aria-busy')).not.toBe('true'));
+    expect(toastTexts()).toEqual([]);
   });
   it('opens the asset folder from the Models folder row and says when the host refuses', async () => {
     const assetsOpenFolder = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No file manager.'));

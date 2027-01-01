@@ -8,6 +8,8 @@ local CH1 = '{00000001-0000-4000-8000-000000000001}'
 
 local function new_session(path)
   local s = H.session({ project_path = path == nil and H.join(host.tmpdir(), 'Book.rpp') or path })
+  -- REAPER's default overlap setting keeps the earlier audio as a take.
+  s.fake.config.autoxfade = '0'
   local chapter = s.fake:add_track('Chapter 1')
   local pickups = s.fake:add_track('Pickups')
   return s, chapter, pickups
@@ -41,7 +43,7 @@ H.test('chapter_track_state reports the transport, the project, the arms and the
   chapter.rec_input = 1024
   s:send('chapter_track_state', 't1', chapter.guid)
   H.eq(s:events(), {
-    { 'TRACK_STATE', 't1', CH1, '0', '2.500000', '1.250000', path, '0', '7', '1', '2', '1024', '', '', '', chapter.guid .. ' ' .. pickups.guid },
+    { 'TRACK_STATE', 't1', CH1, '0', '2.500000', '1.250000', path, '0', '7', '1', '2', '1024', '', '', '', chapter.guid .. ' ' .. pickups.guid, '' },
     { 'TRACK_STATE_END', 't1', '0', '0' },
   })
 end)
@@ -93,7 +95,7 @@ H.test('chapter_track_state lists every item on the named track with its active 
   s.fake:add_item(pickups, { position = 1, length = 1, source = 'pickup.wav' })
   s:send('chapter_track_state', 't1', chapter.guid)
   H.eq(s:events(), {
-    { 'TRACK_STATE', 't1', CH1, '0', '0.000000', '0.000000', s.fake.project_path, '0', '0', '0', '0', '0', '', '', '', '' },
+    { 'TRACK_STATE', 't1', CH1, '0', '0.000000', '0.000000', s.fake.project_path, '0', '0', '0', '0', '0', '', '', '', '', '' },
     { 'TRACK_ITEM', 't1', first.guid, first.takes[1].guid, '0.000000', '4.000000', '0.000000', '1.000000', 'C:\\Audio\\ch1|take 1.wav', '0' },
     { 'TRACK_ITEM', 't1', trimmed.guid, trimmed.takes[1].guid, '10.000000', '3.000000', '1.500000', '1.250000', 'ch1-b.wav', '0' },
     { 'TRACK_STATE_END', 't1', '2', '2' },
@@ -147,7 +149,7 @@ H.test('chapter_track_state with no track answers the transport and the arms, an
   s.fake:add_item(chapter, { position = 0, length = 1, source = 'a.wav' })
   s:send('chapter_track_state', 't1', '')
   H.eq(s:events(), {
-    { 'TRACK_STATE', 't1', '', '0', '0.000000', '0.000000', s.fake.project_path, '0', '0', '0', '1', '', '', '', '', CH1 },
+    { 'TRACK_STATE', 't1', '', '0', '0.000000', '0.000000', s.fake.project_path, '0', '0', '0', '1', '', '', '', '', CH1, '' },
     { 'TRACK_STATE_END', 't1', '0', '0' },
   })
 end)
@@ -327,7 +329,7 @@ H.test('chapter_track_state with none answers the state row and the item total, 
   s:send('chapter_track_state', 't1', chapter.guid, 'none')
   local events = s:events()
   H.eq(#events, 2)
-  H.eq(events[1], { 'TRACK_STATE', 't1', CH1, '0', '0.000000', '0.000000', s.fake.project_path, '0', '0', '0', '0', '0', '', '', '', '' })
+  H.eq(events[1], { 'TRACK_STATE', 't1', CH1, '0', '0.000000', '0.000000', s.fake.project_path, '0', '0', '0', '0', '0', '', '', '', '', '' })
   H.eq(events[2], { 'TRACK_STATE_END', 't1', '0', '2' })
 end)
 
@@ -409,7 +411,7 @@ local function last_row(s)
     end
   end
   local row = rows[#rows]
-  return row[#row], row[11]
+  return row[16], row[11]
 end
 
 H.test('chapter_track_state names the armed track, whichever track was asked about', function()
@@ -444,4 +446,28 @@ H.test('chapter_track_state cuts the armed list at 32 and the count still says h
     names = names + 1
   end
   H.eq({ names, count }, { 32, '35' })
+end)
+
+-- #5078: the line beside Record says where old audio would not be kept, by the same rule record_start's here_kept refuses on.
+H.test('chapter_track_state names the tracks read whose old audio REAPER would not keep', function()
+  local cases = {
+    { name = 'splits and creates new takes', autoxfade = '0', lanes = 0, kept = true },
+    { name = 'trims (tape mode)', autoxfade = '4', lanes = 0, kept = false },
+    { name = 'separate lanes', autoxfade = '8', lanes = 0, kept = false },
+    { name = 'fixed item lanes on the track', autoxfade = '0', lanes = 2, kept = false },
+  }
+  for _, case in ipairs(cases) do
+    local s, chapter = new_session()
+    s.fake.config.autoxfade = case.autoxfade
+    chapter.free_mode = case.lanes
+    s:send('chapter_track_state', 't1', chapter.guid)
+    H.eq(s:events()[1][17], case.kept and '' or CH1, case.name)
+  end
+end)
+
+H.test('chapter_track_state does not ask about the old audio for a read that lists no items', function()
+  local s, chapter = new_session()
+  s.fake.config.autoxfade = '4'
+  s:send('chapter_track_state', 't1', chapter.guid, 'none')
+  H.eq(s:events()[1][17], '')
 end)

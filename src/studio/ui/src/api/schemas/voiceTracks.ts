@@ -76,5 +76,6 @@ export const boothPunchSchema = z
     trackName: z.string().optional(),
     start: z.number().nonnegative().optional(),
     end: z.number().nonnegative().optional(),
+    notKept: z.boolean().optional(),
   })
   .strict() satisfies z.ZodType<BoothPunch>;

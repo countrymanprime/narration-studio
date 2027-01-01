@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import type { MarkType } from '../../../api/contracts/marks';
 import { useMarks } from '../../script/page/data/useScriptData';
 import { MarksDialog } from '../../script/page/tools/select/MarksDialog';
@@ -32,7 +32,7 @@ export function MarksView({ types, error, onRetry, onEdit }: MarksViewProps) {
 
 /** The pills, or the reading and failed states, without a panel: the Settings page's Marks row draws these beside its own Edit button. */
 export function MarksList({ types, error, onRetry }: Pick<MarksViewProps, 'types' | 'error' | 'onRetry'>) {
-  const sayAgain = useErrorToast(error, onRetry);
+  useReadAgain(Boolean(error), () => Promise.resolve(onRetry?.()), { name: 'the mark types' });
   return (
     <>
       {types && (
@@ -45,12 +45,7 @@ export function MarksList({ types, error, onRetry }: Pick<MarksViewProps, 'types
         </ul>
       )}
       {!types && (
-        <UnreadLine
-          failed={Boolean(error)}
-          reading="Reading the mark types…"
-          unread="No mark types to show."
-          retry={() => Promise.resolve(onRetry?.()).then(sayAgain)}
-        />
+        <UnreadLine failed={Boolean(error)} reading="Reading the mark types…" unread="No mark types to show." retry={() => Promise.resolve(onRetry?.())} />
       )}
     </>
   );

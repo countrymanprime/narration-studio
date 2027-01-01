@@ -60,12 +60,12 @@ export function errorToastSites(source: string, name: string): Site[] {
 
 /** Labels that fix nothing: they take back something that worked, or only open something. */
 const NOT_A_FIX = new Set(['Undo', 'Go back', 'Open', 'Show details']);
-/** Toast buttons that fix nothing under another label, by file, with why. */
-const ALSO_NOT_A_FIX: Record<string, string> = {
-  'src/App.tsx': 'A job-end toast\u2019s button only opens what the job made (`follow.label`).',
-  'src/components/recordingcheck/background/BackgroundChecks.tsx': '"Resume" takes back the Pause the narrator just pressed.',
-  'src/overlay/overlayService.ts': '`toastUndo`: its button undoes a change that worked, whatever its label.',
-  'src/main.tsx': 'The mock build\u2019s test hook; the shipped build drops it.',
+/** Toast buttons that fix nothing under another label: how many each file holds, with why. A new button in the same file raises the count and fails. */
+const ALSO_NOT_A_FIX: Record<string, { count: number; why: string }> = {
+  'src/App.tsx': { count: 1, why: 'A job-end toast’s button only opens what the job made (`follow.label`).' },
+  'src/components/recordingcheck/background/BackgroundChecks.tsx': { count: 1, why: '"Resume" takes back the Pause the narrator just pressed.' },
+  'src/overlay/overlayService.ts': { count: 1, why: '`toastUndo`: its button undoes a change that worked, whatever its label.' },
+  'src/main.tsx': { count: 3, why: 'The mock build’s test hook; the shipped build drops it.' },
 };
 /** Where the button itself is made, so not a toast of its own. */
 const MAKERS = new Set([MECHANISM, 'src/components/primitives/Toast.tsx']);
@@ -151,19 +151,10 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/settings/CreditsPanel.tsx': 7,
   'src/components/settings/DeliveryProfilesPanel.tsx': 1,
   'src/components/settings/KeyboardPanel.tsx': 1,
-  'src/components/settings/RetailSamplePanel.tsx': 1,
   'src/components/settings/UpdatesPanel.tsx': 2,
-  'src/components/settings/analysis/AnalysisToolsSection.tsx': 1,
   'src/components/settings/controls/AppearanceBodies.tsx': 1,
-  'src/components/settings/controls/CreditsBody.tsx': 1,
-  'src/components/settings/controls/EngineBody.tsx': 1,
-  'src/components/settings/controls/MicBody.tsx': 2,
-  'src/components/settings/controls/MwKeyBody.tsx': 1,
   'src/components/settings/data/settingsForms.tsx': 1,
-  'src/components/settings/page/MarksPanel.tsx': 1,
-  'src/components/settings/page/ModelsPane.tsx': 1,
   'src/components/settings/page/ScopedFieldsPanel.tsx': 2,
-  'src/components/settings/page/SettingsPage.tsx': 1,
   'src/components/settings/page/StoryBibleTypesPanel.tsx': 1,
   'src/components/storybible/source/NamePronunciation.tsx': 1,
   'src/components/storybible/source/PronunciationCandidates.tsx': 1,
@@ -192,7 +183,7 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/editing/EditingCheckPanel.tsx#2': 'A check that did not start, not a read of the page.',
   'src/components/editing/takes/prep/usePrepSteps.tsx#5': 'A press that could not list the changes, not a read of the page.',
   'src/components/production/ManuscriptImport.tsx#1': A_WRITE,
-  'src/components/production/ProductionPage.tsx#2': A_WRITE,
+  'src/components/production/ProductionPage.tsx#1': A_WRITE,
   'src/components/production/report/ReportDialog.tsx#1': 'A folder that did not open, not a read.',
   'src/components/production/useChapterTools.tsx#2': SHELL_READ,
   'src/components/proof/inspector/HearIt.tsx#1': 'A play that did not start, not a read.',
@@ -224,9 +215,9 @@ describe('no fix behind a toast', () => {
   test('no toast carries a fix, beyond the ones still to be converted', () => {
     const found = Object.fromEntries(
       names
-        .filter((name) => !MAKERS.has(name) && !(name in ALSO_NOT_A_FIX))
-        .map((name) => [name, fixesBehindToasts(read(name), name).length] as const)
-        .filter(([, count]) => count > 0),
+        .filter((name) => !MAKERS.has(name))
+        .map((name) => [name, fixesBehindToasts(read(name), name).length - (ALSO_NOT_A_FIX[name]?.count ?? 0)] as const)
+        .filter(([, count]) => count !== 0),
     );
     // A new one: fix it by itself, or ask in a modal. A converted one: lower its count here, or drop the file.
     expect(found).toEqual(STILL_BEHIND_A_TOAST);

@@ -1,4 +1,5 @@
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { AssetItem } from '../../../types';
@@ -25,7 +26,7 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
   const prompt = useAnalysisPrompt();
   useErrorToast(prompt.error);
   const listFailed = Boolean(tools.loadError && !tools.tools);
-  const sayNotListed = useErrorToast(listFailed ? `The analysis tools could not be listed: ${tools.loadError}` : '', () => void tools.reload());
+  useReadAgain(listFailed, () => tools.reload(), { name: 'the analysis tools', why: tools.loadError });
   const [consent, setConsent] = useState<AssetItem[]>();
   const [removing, setRemoving] = useState<AssetItem>();
   // The tool whose removal is out, which outlives its question once that is closed (#4913).
@@ -67,8 +68,8 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
       <Wrap bare={bare}>
         <div className="space-y-3">
           {listFailed ? (
-            // The toast says why; the way to ask again stays where the list goes.
-            <IconButton action="retry" onClick={() => void tools.reload().then(sayNotListed)} />
+            // The toast says so; the way to ask again stays where the list goes.
+            <IconButton action="retry" onClick={() => void tools.reload()} />
           ) : (
             <ul className="m-0 flex list-none flex-col p-0">
               {(tools.tools ?? []).map((tool) => {

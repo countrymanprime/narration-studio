@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, pressToastAction } from '../../../fixtures/toasts';
+import { clearToasts, findToast, fakeClock, failTwiceMore, toastTexts } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
@@ -55,6 +55,8 @@ const download = async (id: string, name: string) => {
   const dialog = await screen.findByRole('dialog', { name: `Download ${name}` });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
 };
+
+afterEach(() => void vi.useRealTimers());
 
 describe('AnalysisToolsSection', () => {
   it('lists-the-tools-with-what-they-are', async () => {
@@ -327,25 +329,38 @@ describe('AnalysisToolsSection', () => {
     expect(await row('gliner')).toBeTruthy();
   });
 
-  it('says why the list could not be read, and reads it again', async () => {
-    const list = vi.fn().mockRejectedValueOnce(new Error('The registry could not be read.'));
+  it('says why the list could not be read, with no button, and reads it again', async () => {
+    fakeClock();
     const fake = createFakeTools();
-    list.mockImplementation(fake.port.assetsList);
+    let failing = true;
+    const list = vi.fn(async (...args: Parameters<typeof fake.port.assetsList>) => {
+      if (failing) throw new Error('The registry could not be read.');
+      return fake.port.assetsList(...args);
+    });
     mount({ overrides: { assetsList: list } });
-    const toast = await findToast(/The analysis tools could not be listed: .*registry could not be read/);
+    await failTwiceMore();
+    const toast = await findToast(/The analysis tools could not be read\. The app keeps trying\./);
+    expect(toast.action).toBeUndefined();
     expect(screen.queryByRole('alert')).toBeNull();
-    act(() => pressToastAction(toast));
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await row('gliner')).toBeTruthy();
   });
 });
 
 describe('a list that cannot be read', () => {
-  it('says a Retry that fails the same way again', async () => {
+  it('keeps its Retry, and says it no second time, when the Retry fails the same way', async () => {
+    fakeClock();
     const list = vi.fn().mockRejectedValue(new Error('The registry could not be read.'));
     mount({ overrides: { assetsList: list } });
-    await findToast('The analysis tools could not be listed');
+    await screen.findByRole('button', { name: 'Retry' });
+    await failTwiceMore();
+    await findToast('The analysis tools could not be read');
     clearToasts();
+    const before = list.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findToast('The analysis tools could not be listed');
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(toastTexts()).toEqual([]);
   });
 });

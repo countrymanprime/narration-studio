@@ -406,8 +406,8 @@ describe('the text popover', () => {
   });
 });
 
-describe('the record bar is voice, then one split button', () => {
-  it('draws the voice left of a Recording group that holds Record and Levels, then the timer', () => {
+describe('the record bar is one split button, the timer, then the voice', () => {
+  it('draws a Recording group that holds Record and Levels, then the timer, then the voice, in Tab order (#4379)', () => {
     footer(api(), { voice: <button>Voice: Queen</button>, coldRead: { on: false, mode: false, setMode: vi.fn() } });
     const voice = screen.getByRole('button', { name: 'Voice: Queen' });
     const group = screen.getByRole('group', { name: 'Recording' });
@@ -415,7 +415,7 @@ describe('the record bar is voice, then one split button', () => {
       .getAllByRole('button')
       .map((button) => button.textContent || button.getAttribute('aria-label'));
     expect(parts).toEqual(['Record', 'Record options']);
-    const order = [voice, group, document.getElementById('btimer')!];
+    const order = [group, document.getElementById('btimer')!, voice];
     expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

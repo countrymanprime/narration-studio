@@ -2,11 +2,13 @@
 
 The rule is in [product rules](../../.claude/rules/product-rules.md): never put a fix behind a toast. `src/studio/ui/src/toastFix.guard.test.ts` counts the buttons listed here and fails on a new one. Its list only shrinks. Line numbers are from the commit that added this page.
 
+Three listed buttons are shared helpers that stand for several messages each, so convert them early: `useTakeAudition.ts`, `useScriptPlayback.ts` and `useToldRead.ts` (`useReadsMessage`, used by Proof, Story Bible and others).
+
 Not listed, because they fix nothing: **Undo**, **Resume** after Pause, **Open** and **Show details**, and a finished job’s button that opens what it made. A toast with no button whose sentence names a step outside the app belongs to issue 5053.
 
-94 buttons in 72 files. The order of fixes is the order below; related: issues 3850, 3851, 4045.
+84 buttons in 63 files. The order of fixes is the order below; related: issues 3850, 3851, 4045.
 
-## A read that failed (58)
+## A read that failed (48)
 
 Read again by itself (about 2 s, 10 s, then once a minute, and when the window or the DAW comes back); "Not read" where the data would be, with its small Retry on the page; one toast with no button after the third failure.
 
@@ -54,17 +56,7 @@ Read again by itself (about 2 s, 10 s, then once a minute, and when the window o
 | `components/settings/CreditsPanel.tsx` | 209 | Retry |
 | `components/settings/CreditsPanel.tsx` | 244 | Retry |
 | `components/settings/DeliveryProfilesPanel.tsx` | 72 | Retry |
-| `components/settings/RetailSamplePanel.tsx` | 75 | Retry |
-| `components/settings/analysis/AnalysisToolsSection.tsx` | 28 | Retry |
-| `components/settings/controls/CreditsBody.tsx` | 98 | Retry |
-| `components/settings/controls/EngineBody.tsx` | 149 | Retry |
-| `components/settings/controls/MicBody.tsx` | 86 | Retry |
-| `components/settings/controls/MicBody.tsx` | 206 | Retry |
-| `components/settings/controls/MwKeyBody.tsx` | 38 | Retry |
 | `components/settings/data/settingsForms.tsx` | 98 | Retry |
-| `components/settings/page/MarksPanel.tsx` | 35 | Retry |
-| `components/settings/page/ModelsPane.tsx` | 75 | Retry |
-| `components/settings/page/SettingsPage.tsx` | 291 | Retry |
 | `components/storybible/source/NamePronunciation.tsx` | 97 | Retry |
 | `components/storybible/source/PronunciationCandidates.tsx` | 76 | Retry |
 | `components/storybible/useToldRead.ts` | 124 | Retry |

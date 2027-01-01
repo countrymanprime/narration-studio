@@ -13,7 +13,9 @@
 --
 -- Events: TRACK_STATE|run|guid|playState|editCursor|playPosition|rpp|unsaved|changeCount|thisArmed|armedCount|recInput|
 -- inputDevice|outputDevice|recInputName|armedGuids (every armed track, separated by spaces and cut at ARMED_LIST_LIMIT; appended for the
--- Booth following a lane armed in REAPER, #3429, so an older script's row still reads), then TRACK_ITEM|run|itemGuid|takeGuid|position|length|sourceOffset|playrate|
+-- Booth following a lane armed in REAPER, #3429, so an older script's row still reads)|notKeptGuids (the named track, and with 'children' the
+-- tracks inside it, where REAPER would not keep old audio under a new take, separated by spaces; empty with 'none'; appended for the line
+-- beside Record, #5078), then TRACK_ITEM|run|itemGuid|takeGuid|position|length|sourceOffset|playrate|
 -- sourceFile|muted per item (at most ITEM_LIMIT; muted is the last field, and with 'children' the item's track GUID
 -- follows it), then TRACK_STATE_END|run|listed|total.
 
@@ -38,6 +40,8 @@ local function armed(track)
 end
 -- How many tracks are armed, and their GUIDs separated by spaces, at most ARMED_LIST_LIMIT of them (a longer list is cut, and the count says so).
 local ARMED_LIST_LIMIT = 32
+-- A chapter folder's voices; more than a folder holds.
+local NOT_KEPT_LIMIT = 64
 local function armed_summary()
   local count, guids = 0, {}
   for index = 0, reaper.CountTracks(0) - 1 do
@@ -50,6 +54,17 @@ local function armed_summary()
     end
   end
   return count, table.concat(guids, ' ')
+end
+-- The tracks of this read whose old audio REAPER would not keep under a new take (record_start's here_kept refuses them): all of them under
+-- an overlap setting that cuts or moves it, else those on fixed lanes.
+local function not_kept(track, with_children)
+  local refused, guids = core.overlap_refusal() ~= nil, {}
+  for _, member in ipairs(with_children and core.with_descendants(track) or { track }) do
+    if (refused or reaper.GetMediaTrackInfo_Value(member, 'I_FREEMODE') == 2) and #guids < NOT_KEPT_LIMIT then
+      guids[#guids + 1] = normalize_guid(reaper.GetTrackGUID(member))
+    end
+  end
+  return table.concat(guids, ' ')
 end
 -- The input (IDENT_IN) or output (IDENT_OUT) device REAPER has open, or empty when it has none open or cannot say.
 local function audio_device(attribute)
@@ -140,7 +155,9 @@ local function chapter_track_state(session_dir, run_id, guid_text, option)
     audio_device('IDENT_IN'),
     audio_device('IDENT_OUT'),
     rec_input and input_channel_name(rec_input) or '',
-    armed_guids
+    armed_guids,
+    -- Only a read that lists items asks: a Record press and the polls ('none') do not place a take.
+    (track and option ~= 'none') and not_kept(track, option == 'children') or ''
   )
   if option ~= 'children' or not track then
     local total = track and reaper.CountTrackMediaItems(track) or 0
