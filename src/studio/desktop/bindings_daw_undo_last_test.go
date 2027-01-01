@@ -268,3 +268,46 @@ func TestDawUndoLastOfATakeTakesBackTheWordsTheBoothFollowed(t *testing.T) {
 		t.Fatalf("reading = %+v after the take was undone, want none", got)
 	}
 }
+
+// A take whose stop got no answer is forgotten: a take started in the DAW next is its own, and its Undo leaves the words of
+// the first one (#5080).
+func TestALostStopDoesNotJoinItsTakeToTheNextOne(t *testing.T) {
+	t.Setenv(fakeTeleprompterEnv, "1")
+	host := deleteRangeHost(t, "REAPER", liveReachability(), nil)
+	role := &fakeUndoer{answer: dawport.OK("Undid the take in REAPER.", true).WithUndoSteps(0)}
+	project := host.services().config.projectFolder
+	listener := teleprompter.New(teleprompter.Config{Project: project, SessionDir: t.TempDir(), Python: os.Args[0]}, host.sidecars, nil, nil)
+	host.mu.Lock()
+	host.lastActionUndoer, host.teleprompter = role, listener
+	host.mu.Unlock()
+	t.Cleanup(func() {
+		_ = listener.Close(context.Background())
+		_ = host.sidecars.Close()
+	})
+	// listen runs one session from word from to word 3, calling during while it listens.
+	listen := func(from string, during func()) {
+		t.Helper()
+		t.Setenv(fakeTeleprompterPositionEnv, `{"type":"position","read":`+from+`,"status":"listening"}`)
+		if err := listener.Start(map[string]string{"chapter": "c-0001", "device": "Mic", "model": "tiny"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := listener.AwaitReady(10 * time.Second); err != nil {
+			t.Fatal(err)
+		}
+		during()
+		listener.Stop()
+		for deadline := time.Now().Add(10 * time.Second); listener.Busy() && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	host.setReadAloudRecording("c-0001", &fakeRecorder{})
+	listen("3", func() { host.clearReadAloudRecording() }) // the stop that was never answered
+	listen("5", func() { host.takeEnded(1) })              // a take started and stopped in the DAW
+	decodeDawResult(t)(host.DawUndoLast("record_take", 1))
+
+	got, err := teleprompter.LoadReading(project, "c-0001")
+	if err != nil || got == nil {
+		t.Fatalf("reading = %+v, %v; want the first take's words kept", got, err)
+	}
+}

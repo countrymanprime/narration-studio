@@ -98,10 +98,13 @@ type Service struct {
 	// with the last position it is the stretch of the chapter the take followed (Reading.Ranges).
 	// +checklocks:mu
 	startWord int
-	// recording is the take the DAW records now, session the take the running (or last) listening session followed, and
-	// takes the ended takes that Undo can still take back, newest last (take.go).
+	// recording is the take the DAW records now (take.go).
 	// +checklocks:mu
-	recording, session *take
+	recording *take
+	// session is the take the running (or last) listening session followed.
+	// +checklocks:mu
+	session *take
+	// takes is the ended takes that Undo can still take back, newest last.
 	// +checklocks:mu
 	takes []*take
 	// readingMu serialises the writes of a reading file: a session's end and a take's Undo.

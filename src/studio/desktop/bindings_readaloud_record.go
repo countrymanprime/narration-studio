@@ -626,7 +626,10 @@ func (h *Host) takeEnded(undoSteps int) {
 	}
 }
 
+// clearReadAloudRecording forgets the take this app holds, also one whose stop was never answered: a take the DAW starts
+// next must not be counted as that one (#5080). A stop that answered has already told takeEnded its undo points.
 func (h *Host) clearReadAloudRecording() {
+	h.takeEnded(0)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.readAloudRecordingChapter = ""
