@@ -2,7 +2,7 @@ import { menuKey } from '../../../input/commandKey';
 import type { Keymap } from '../../../input/keymap';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { registerWordMenuSection, type WordMenuSelection } from '../menu/wordMenuRegistry';
-import type { LinePassage, LineTake, TakesGate } from './types';
+import { choosableTakes, type LinePassage, type LineTake, type TakesGate } from './types';
 
 /** What the word menu's take section needs of the page that holds the takes. */
 export interface TakesMenuSource {
@@ -28,11 +28,12 @@ export function registerTakesMenuSection(source: TakesMenuSource): () => void {
         ...menuKey(source.keymap(), 'editing.takes.next'),
         onSelect: () => source.show(passage),
       };
-      // A line with one take has nothing to choose between: the menu opens its takes and offers no Keep.
-      if (passage.takes.length < 2) return [show];
+      // A line with one take in its place has nothing to choose between: no Keep for it. A take that cannot be chosen yet is listed, off.
+      const several = choosableTakes(passage.takes).length > 1;
+      const offered = passage.takes.filter((t) => several || t.useReason);
       const gate = source.gate();
-      const keepItems = passage.takes.map((t): ContextMenuItem => {
-        const off = !gate.ok ? gate.reason : !t.usable ? (t.reason ?? 'This take cannot be chosen.') : undefined;
+      const keepItems = offered.map((t): ContextMenuItem => {
+        const off = t.useReason ?? (!gate.ok ? gate.reason : !t.usable ? (t.reason ?? 'This take cannot be chosen.') : undefined);
         return {
           key: `keep-take-${t.id}`,
           label: `Keep ${t.label}${t.active ? ' (active)' : ''}`,

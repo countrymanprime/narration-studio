@@ -34,6 +34,7 @@ const (
 	ReasonClarityNotMeasured = "Not measured"
 	ReasonNoMeasurer         = "Takes are not measured on this computer."
 	reasonNotAligned         = "This take was not aligned to the script, so its words were not matched. Run the recording check with it playing."
+	reasonRetakeNotMatched   = "A retake after the last audio is not matched to the script word by word."
 	reasonNoScriptWords      = "The passage has no script words to match."
 	reasonNoBreathLevel      = "The take has too little speech to judge breaths against."
 )
@@ -126,6 +127,10 @@ func Evidence(resolved Resolved, measures *MeasureCache) EvidenceView {
 	mapped := mappedSpans(in, alternates.FirstParagraph, alternates.LastParagraph)
 	for _, candidate := range alternates.Candidates {
 		evidence := TakeEvidence{ID: candidate.ID, Via: placement(mapped, candidate), Matched: matchedShare(in.View, tokens, candidate)}
+		// The alignment heard a retake after the last audio as words beside the script, never as the script's own.
+		if candidate.Source == SourceAfterAudio {
+			evidence.Via, evidence.Matched = ViaAligned, reasonOf(reasonRetakeNotMatched)
+		}
 		switch {
 		case !candidate.Usable:
 			evidence.Measure = unmeasured(candidate.Reason)

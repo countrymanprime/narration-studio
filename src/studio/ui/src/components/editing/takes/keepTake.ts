@@ -6,7 +6,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import type { DawClient } from '../../../ports/daw';
 import type { Command, Journal, Result } from '../../../studio/journal/createJournal';
-import type { LinePassage, LineTake } from './types';
+import { choosableTakes, type LinePassage, type LineTake } from './types';
 
 /**
  * The lines whose takes a call to the DAW is changing right now, by line id, and what the call is. Keeping and hiding share one, so neither starts
@@ -87,7 +87,7 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
       if (!lines.has(id) && choice.take) out[id] = choice.take;
     }
     for (const line of lines.values()) {
-      if (line.takes.length < 2) continue;
+      if (choosableTakes(line.takes).length < 2) continue;
       const host = activeOf(line);
       const choice = pending[line.id];
       const take = choice && choice.over === host ? choice.take : host;
@@ -152,6 +152,8 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
   const busy = shared ?? own.current;
   const keep = useCallback(
     async (passage: LinePassage, take: LineTake) => {
+      // The keys reach every take: one that cannot be chosen yet says why.
+      if (take.useReason) return void overlay.toast(take.useReason);
       const doing = busy.get(passage.id);
       if (doing) {
         if (doing === 'hide') overlay.toast(LINE_BUSY);

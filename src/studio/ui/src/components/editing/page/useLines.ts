@@ -45,10 +45,12 @@ const takeOf = (c: PassageTake, items: WorkspaceAlignmentResult['items']): LineT
   active: c.active,
   usable: c.usable,
   ...(c.reason ? { reason: c.reason } : {}),
+  ...(c.useReason ? { useReason: c.useReason } : {}),
   sourceFile: c.sourceFile,
   sourceStart: c.sourceStart,
   sourceLength: c.sourceLength,
-  ...startOf(c, items),
+  // A retake after the last audio does not begin where its item does.
+  ...(c.source === 'after_audio' ? {} : startOf(c, items)),
 });
 
 /** Where the item the take sits on begins in the project, when the alignment names that item and its position. */

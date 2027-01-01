@@ -448,6 +448,10 @@ on one makes that lane the only one playing on its track; a lane plays across th
 changes, and one Undo in REAPER puts the previous lane back. The app never turns lanes on, converts takes to lanes or builds a comp: if the track is not in fixed-lane mode,
 or the retake changed since the project was last saved, a message says so and nothing changes. What plays is read from the project as last saved in REAPER.
 
+A paragraph you read again after the chapter's last audio, as the recording check found it, is listed last, as **Retake after the last audio** (with a number when there
+are several). Play it, and compare it with the other takes, as any take. **Keep take** is off on it and says why: the app cannot put this retake in place of the old
+read yet. It is not drawn on the takes timeline, stacked, hidden or suggested. **Open in Editing** on its note or check finding in Proof opens the paragraph's takes.
+
 ![Editing - Normalise from a suggestion's steps: the question says what it will change in the DAW](../../images/ui/editing-suggestion-step.webp)
 
 **How retries are kept** decides, for the line or the whole chapter, whether a line read again later in the chapter is

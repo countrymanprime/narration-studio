@@ -10,7 +10,7 @@ import type { EditingKeyHandlers } from '../../keys/useEditingKeys';
 import { registerWordMenuSection, type WordMenuSelection } from '../../menu/wordMenuRegistry';
 import { LINE_BUSY, createLineBusy, type LineBusy } from '../keepTake';
 import { registerTakeControl } from '../takeControls';
-import type { LinePassage, LineTake, TakesGate } from '../types';
+import { choosableTakes, type LinePassage, type LineTake, type TakesGate } from '../types';
 import { useTakesGate } from '../useTakesGate';
 import { HideOthersConfirmBody } from './HideOthersConfirm';
 import { HideButton } from './PrepControls';
@@ -104,7 +104,9 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
   const hiddenIds = useCallback((id: string): readonly string[] => hidden[id] ?? [], [hidden]);
   const othersOf = (passage: LinePassage): string[] => {
     const keptId = kept[passage.id];
-    return passage.takes.filter((t) => t.id !== keptId && !(hidden[passage.id] ?? []).includes(t.id)).map((t) => t.id);
+    return choosableTakes(passage.takes)
+      .filter((t) => t.id !== keptId && !(hidden[passage.id] ?? []).includes(t.id))
+      .map((t) => t.id);
   };
 
   const shown = useCallback(
@@ -183,7 +185,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       render: ({ passage }): ReactNode => {
         const l = latest.current;
         const others = l.othersOf(passage).length;
-        if (passage.takes.length < 2 || others === 0) return null;
+        if (choosableTakes(passage.takes).length < 2 || others === 0) return null;
         const reason = reasonToHold(l.gate, l.kept[passage.id]);
         return <HideButton id={passage.id} label={`Hide the other ${plural(others, 'take')}`} reason={reason} onPress={() => void l.hideOthers(passage)} />;
       },
@@ -204,7 +206,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       items: (selection) => {
         const l = latest.current;
         const passage = l.passageOf(selection);
-        if (!passage || passage.takes.length < 2) return [];
+        if (!passage || choosableTakes(passage.takes).length < 2) return [];
         const hiddenCount = (l.hidden[passage.id] ?? []).length;
         const hiding = l.othersOf(passage).length > 0;
         if (!hiding && hiddenCount === 0) return [];

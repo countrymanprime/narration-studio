@@ -298,10 +298,13 @@ describe('a-note-said-twice-opens-in-editing', () => {
     expect(onOpenEditing).toHaveBeenCalledWith('c-1', 'f1');
   });
 
-  it('says where the second read is for a retake after the last audio, and offers no Editing yet', () => {
-    setup({ ...said, evidence: { ...said.evidence, after_last_audio: true } }, { onOpenEditing: vi.fn() });
+  it('says where the second read is for a retake after the last audio, and opens its paragraph on Editing', () => {
+    const onOpenEditing = vi.fn();
+    const manuscript = { ...said.manuscript, chapter_id: 'c-1', span: { paragraph_id: 'p-12' } };
+    setup({ ...said, manuscript, evidence: { ...said.evidence, after_last_audio: true } }, { onOpenEditing });
     expect(screen.getByText('Said twice. The second read is after the last audio, at the end of the chapter.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Editing' }));
+    expect(onOpenEditing).toHaveBeenCalledWith('c-1', undefined, 'p-12');
   });
 
   it('offers nothing for any other note, or with no chapter or no handler', () => {

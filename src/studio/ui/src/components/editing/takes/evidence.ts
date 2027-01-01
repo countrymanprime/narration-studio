@@ -1,6 +1,6 @@
 import type { TakeEvidence as TakeEvidenceData, TakeFigure } from '../../../api/contracts/takeEvidence';
 import { suggestTake, type Suggestion, type TakeInput } from '../model/takes';
-import type { LineTake } from './types';
+import { choosableTakes, type LineTake } from './types';
 
 export const NOT_COMPARABLE = 'Not comparable yet';
 
@@ -28,4 +28,4 @@ function toTakeInput(take: LineTake): TakeInput {
 }
 
 /** The suggestion over the takes' evidence. Nothing is applied: no prep step is counted as done here. */
-export const suggestionFor = (takes: readonly LineTake[]): Suggestion => suggestTake(takes.map(toTakeInput), []);
+export const suggestionFor = (takes: readonly LineTake[]): Suggestion => suggestTake(choosableTakes(takes).map(toTakeInput), []);

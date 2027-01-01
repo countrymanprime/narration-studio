@@ -13,6 +13,8 @@ export interface LineTake {
   sourceFile: string;
   sourceStart: number;
   sourceLength: number;
+  /** Set for a take that can be heard and compared but not chosen (a retake after the last audio), and says why. */
+  useReason?: string;
   /** Where the take begins in the project, in seconds, when the DAW's item for it is known. */
   start?: number;
   /** What the take said, as the transcript has it; the Diff against the script is drawn only when it is known. */
@@ -30,6 +32,9 @@ export interface LinePassage {
   script: string;
   takes: LineTake[];
 }
+
+/** The takes that stand in the line's own place, which can be kept, hidden, stacked or drawn on its timeline. */
+export const choosableTakes = <T extends { useReason?: string }>(takes: readonly T[]): T[] => takes.filter((t) => !t.useReason);
 
 /** Whether the DAW can choose a take now, and the DAW's own sentence when it cannot. */
 export type TakesGate = { ok: true } | { ok: false; reason: string };
