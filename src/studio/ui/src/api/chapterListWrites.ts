@@ -33,9 +33,13 @@ export const CHAPTER_LIST_WRITERS: ReadonlySet<string> = new Set([
   'creditsSetupSave',
 ]);
 
-/** Calls that write the list only for some arguments. A setting saved is one only when it is the narrator's name, which the credits are filled with. */
+/**
+ * Calls that write the list only for some arguments. A setting saved is one only when it is the narrator's name, which the credits are filled with.
+ * An undo in the DAW is one when it takes back a take, whose words then no longer count as recorded (#5080), from whatever page it is pressed on.
+ */
 export const CHAPTER_LIST_WRITERS_WHEN: Readonly<Record<string, (args: readonly unknown[]) => boolean>> = {
   saveSettings: ([, , values]) => typeof values === 'object' && values !== null && 'narrator_name' in values,
+  dawUndoLast: ([kind]) => kind === 'record_take',
 };
 
 const listeners = new Set<() => void>();

@@ -4366,6 +4366,51 @@ describe('a chosen start whose place cannot be told starts the take from the end
   });
 });
 
+// One refused start once blocked every later press (#4840, #5045): whatever state the chapter is in, a press of Record starts a take.
+describe('a press of Record starts a take from every state of a chapter', () => {
+  const recorded = (recordedSeconds: number, complete?: boolean) => async () => {
+    const list = await pageApi().manuscriptChapters();
+    const recordedThrough =
+      complete === undefined ? undefined : { paragraphId: 'p1', word: 1, percent: complete ? 100 : 40, complete, source: 'daw' as const, confident: true };
+    return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedSeconds, recordedThrough })) };
+  };
+  const refused = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+  const journal = (daw: DawClient): Journal =>
+    createJournal({ dawName: () => 'REAPER', dawLastAction: async (action) => (action ? daw.lastAction(action.kind as DawActionKind) : 'unknown') });
+  const STATES: [string, ReturnType<typeof recorded>, (page: ReturnType<typeof renderPage>) => unknown][] = [
+    ['nothing recorded', recorded(0), async () => {}],
+    ['audio and no known place', recorded(60), async () => {}],
+    ['recorded part way', recorded(60, false), async () => {}],
+    ['recorded to the end', recorded(60, true), async () => {}],
+    ['a chosen start', recorded(60, false), () => press('ArrowDown')],
+    ['the end chosen', recorded(60, false), () => press('End', 'End')],
+    [
+      'a take just undone',
+      recorded(60, false),
+      async (page) => {
+        await record(page);
+        skipStartGuard();
+        await space();
+        await waitFor(() => expect(notes(page)).toContain('Take saved'));
+        await act(async () => void (await page.journal.undoLast()));
+        await settle();
+        page.daw.recordStart.mockClear();
+        skipStartGuard();
+      },
+    ],
+  ];
+
+  it.each(STATES)('%s', async (_state, manuscriptChapters, reach) => {
+    const page = renderPage({ api: { boothPunchTarget: refused, manuscriptChapters } as unknown as Partial<NarrationApi>, journal });
+    await ready();
+    await settle();
+    await reach(page);
+    await space();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('button', { name: /^Stop$/ })).toBeTruthy();
+  });
+});
+
 describe('End, then Record: the take goes after the last audio (#5041, #3320)', () => {
   const stale = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
   const end = () => press('End', 'End');

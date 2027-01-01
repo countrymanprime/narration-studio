@@ -10,6 +10,7 @@ import type { CoverageEngines, CoverageResult, CoverageStartOptions, CoverageSta
 import type { DawCapabilities } from '../../api/contracts/daw';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { createMockApi } from '../../api/mockApi';
+import { DAW_SETUPS } from '../../fixtures/daw';
 import { createOverlayService } from '../../overlay/overlayService';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import type { NarrationApi } from '../../types';
@@ -747,5 +748,27 @@ describe('CheckRecordingsDialog', () => {
       await waitFor(() => expect(service.getSnapshot().dialogs).toHaveLength(0));
       expect(toasts(service)).toEqual(['Stopped. 1 chapter finished and kept; the 2 in progress stored nothing.']);
     });
+  });
+});
+
+// #5053: the saved project behind the recording is saved from the result itself, not by sending the narrator to the DAW.
+describe('a check made from an older saved project', () => {
+  it('saves in the DAW from the result and then checks the chapter again', async () => {
+    const save = vi.fn(async () => ({ ok: true, changed: true, message: 'Saved the project.', undoSteps: 0 }));
+    const { api, starts, results } = host({ dawCapabilities: async () => DAW_SETUPS.reaper, dawSaveProject: save });
+    results.a = {
+      chapterId: 'a',
+      state: 'stale',
+      reasons: [],
+      basis: { label: 'Saved project', modifiedAt: '2026-12-30T10:00:00Z', stale: true },
+    } as CoverageResult;
+    open(api, ['a']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show result: Chapter a' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Save in REAPER and check again' }));
+    await waitFor(() => expect(starts).toEqual([{ id: 'a', model: 'small' }]));
+    expect(save).toHaveBeenCalledOnce();
+    const dialog = screen.getByRole('dialog', { name: 'Check recordings' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Save in REAPER/ })).toBeNull());
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 });
