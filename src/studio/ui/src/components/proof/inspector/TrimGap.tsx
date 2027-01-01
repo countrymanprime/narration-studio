@@ -10,7 +10,9 @@ import { DEAD_AIR_LIMIT } from '../../editing/cleanup/cleanupOps';
 import { cleanupRows } from '../../editing/cleanup/cleanupRows';
 import { useCleanupDeps } from '../../editing/cleanup/useCleanupDeps';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
+import type { ReviewOptions } from '../../../studio/commands/reviewFinding';
 import { projectChangedInDaw } from '../../../studio/journal/createJournal';
+import { overlay } from '../../../overlay/overlayService';
 import { IconButton } from '../../primitives/IconButton';
 import { dawNameOf } from './InspectorActions';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -19,6 +21,14 @@ import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 export const TRIM_LABEL = `Trim the gap to ${DEAD_AIR_LIMIT} s`;
 
 const PARAMS = { limit: DEAD_AIR_LIMIT };
+
+/** A trim the DAW made, offered to the decision it leads to, so one press is one history entry (#4585). */
+export interface PressedTrim extends NonNullable<ReviewOptions['also']> {
+  /** What the trim did, said with the decision. */
+  said: string;
+  /** Set by whoever records the trim with its decision; left unset, the trim is recorded on its own. */
+  claimed: boolean;
+}
 
 /** Whether a note is a gap Proof can trim: a pacing note not decided yet, with a gap the finding measured (mock `row.ty === 'pacing' && !row.res`). */
 export function trimmableGap(finding: Finding): boolean {
@@ -31,7 +41,7 @@ export function trimmableGap(finding: Finding): boolean {
  * has no second implementation. A trim the DAW made is one change there with its own Undo, and `onTrimmed` then decides the note
  * Fix in edit, so the Clean up tab counts it as done. Shown only for a gap note not decided yet.
  */
-export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert: boolean; onTrimmed: () => void }) {
+export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert: boolean; onTrimmed: (trim: PressedTrim) => void | Promise<void> }) {
   const log = usePort('editCuts');
   const action = usePendingAction();
   const chapterId = finding.manuscript?.chapter_id ?? '';
@@ -73,13 +83,35 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
       setResult(undefined);
       const dawName = dawNameOf(caps);
       try {
-        const done = await applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName).run(journal.mark());
+        const command = applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName);
+        const stillOpen = journal.mark();
+        const done = await command.run(stillOpen);
         if (!done.ok) {
           setResult({ message: done.refusal.code === 'project-changed' ? projectChangedInDaw(dawName) : done.refusal.reason, failed: true });
           return;
         }
-        setResult({ message: `${outcomeSentence('gaps', done.value, PARAMS)} Undo it with Edit > Undo in ${dawName}.`, failed: Boolean(done.value.refused) });
-        if (done.value.applied.length) onTrimmed();
+        const value = done.value;
+        const said = outcomeSentence('gaps', value, PARAMS);
+        setResult({ message: said, failed: Boolean(value.refused) });
+        // The trim on its own in the history: when no decision takes it along.
+        const alone = async () => {
+          // The decision was a wait: the history is another project's by now, and takes no entry for this trim (#4069).
+          if (!(await stillOpen())) return setResult({ message: projectChangedInDaw(dawName), failed: true });
+          const recorded = await journal.act({ ...command, run: async () => done });
+          if (!recorded.ok) return setResult({ message: recorded.refusal.reason, failed: true });
+          if (!value.refused && value.applied.length) overlay.toastUndo(said, () => journal.undo(recorded.value.id), { entry: recorded.value.id });
+        };
+        if (!value.applied.length || value.refused || !command.undo) return await alone();
+        const trim: PressedTrim = {
+          said,
+          claimed: false,
+          touches: command.touches,
+          dawAction: command.dawAction?.(value),
+          undo: (still) => command.undo!.call(command, value, still),
+          dawSettled: () => command.dawSettled?.() === true,
+        };
+        await onTrimmed(trim);
+        if (!trim.claimed) await alone();
       } catch (error) {
         setResult({ message: notAskedSentence('the DAW', error), failed: true });
       }

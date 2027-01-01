@@ -74,8 +74,9 @@ func TestPassageMapStampIsTheBuiltinRecordersTakeName(t *testing.T) {
 	}
 }
 
-// With the DAW, the host reads the chapter's linked track when the run ends and stamps the last item and its active take.
-func TestPassageMapStampIsTheLinkedTracksLastItem(t *testing.T) {
+// With the DAW, the host reads the chapter's linked track when a take begins and again when the run ends, and stamps the item
+// the take recorded and its active take, here one recorded over an earlier place with a later item after it (#5051).
+func TestPassageMapStampIsTheItemTheTakeRecorded(t *testing.T) {
 	host, ids := newReadAloudReaperHost(t)
 	book, err := passageMapBook(host.manuscript)()
 	if err != nil {
@@ -92,10 +93,15 @@ func TestPassageMapStampIsTheLinkedTracksLastItem(t *testing.T) {
 		{PID: first.ID, Kind: passagemap.KindStart},
 		{PID: first.ID, Word: first.Words, Sec: 3, Kind: passagemap.KindStop, Prev: &passagemap.Place{PID: first.ID, Word: first.Words}},
 	}
-	reader := &fakeTrackStates{state: bridge.TrackState{Items: []bridge.TrackItem{
-		{ItemGUID: "{AAAAAAAA-0000-4000-8000-000000000001}", TakeGUID: "{BBBBBBBB-0000-4000-8000-000000000001}"},
-		{ItemGUID: "{AAAAAAAA-0000-4000-8000-000000000002}", TakeGUID: "{BBBBBBBB-0000-4000-8000-000000000002}"},
-	}}}
+	item := func(n, file string, at float64) bridge.TrackItem {
+		return bridge.TrackItem{ItemGUID: "{AAAAAAAA-0000-4000-8000-00000000000" + n + "}", TakeGUID: "{BBBBBBBB-0000-4000-8000-00000000000" + n + "}", SourceFile: file, Position: at}
+	}
+	first2 := []bridge.TrackItem{item("1", "one.wav", 0), item("2", "two.wav", 60)}
+	reader := &fakeTrackStates{state: bridge.TrackState{Items: first2}}
+	host.noteTakeSources(host.services(), reader, ids[0])
+	<-host.takeSources.read
+	reader.asked = nil
+	reader.state = bridge.TrackState{Items: []bridge.TrackItem{first2[0], item("3", "three.wav", 0), first2[1]}}
 	marks, err := host.passageMapIn(host.services(), reader).RecordRun(ids[0], run)
 	if err != nil {
 		t.Fatal(err)
@@ -104,9 +110,14 @@ func TestPassageMapStampIsTheLinkedTracksLastItem(t *testing.T) {
 		t.Fatalf("asked REAPER about %v", reader.asked)
 	}
 	for _, mark := range marks {
-		if mark.ItemGUID != "{AAAAAAAA-0000-4000-8000-000000000002}" || mark.TakeGUID != "{BBBBBBBB-0000-4000-8000-000000000002}" {
+		if mark.ItemGUID != "{AAAAAAAA-0000-4000-8000-000000000003}" || mark.TakeGUID != "{BBBBBBBB-0000-4000-8000-000000000003}" {
 			t.Fatalf("mark = %+v", mark)
 		}
+	}
+	// A run with no take of the app's behind it (one started in the DAW) cannot be told, and is left unstamped.
+	marks, err = host.passageMapIn(host.services(), reader).RecordRun(ids[0], run)
+	if err != nil || marks[0].ItemGUID != "" {
+		t.Fatalf("with no take of the app's: %+v, %v", marks, err)
 	}
 	// A chapter with no linked track never asks the DAW, and its run is kept unstamped.
 	reader.asked = nil

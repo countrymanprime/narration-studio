@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
 import type { EditCut } from '../../../api/contracts/editCuts';
 import { usePort } from '../../../ports/usePort';
@@ -39,6 +39,19 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   const reducible = caps ? available(caps, 'range_gain') : false;
   const repairable = caps ? available(caps, 'click_repair') : false;
   const dawName = caps?.daw ?? '';
+  // A trim is recorded with the guid `<chapter>/<item>@<start>` (below): a gap is trimmed when a cut of its item starts inside it.
+  // Read from the cuts themselves, so the lists that ask follow every undo, whatever made it (#4585).
+  const trimmed = useCallback(
+    ({ itemGuid, sec, end }: Pick<CleanupRow, 'itemGuid' | 'sec' | 'end'>): boolean =>
+      itemGuid !== undefined &&
+      cuts.some((cut) => {
+        const at = cut.guid.lastIndexOf('@');
+        if (cut.pid !== '' || at < 0 || !cut.guid.slice(0, at).endsWith(`/${itemGuid}`)) return false;
+        const start = Number(cut.guid.slice(at + 1));
+        return Number.isFinite(start) && start >= sec && start <= end;
+      }),
+    [cuts],
+  );
   return useMemo(() => {
     if (!caps) return undefined;
     const cutOf = ({ chapterId, itemGuid, start, end }: RangeTrim, undoSteps: number) => {
@@ -71,28 +84,28 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         return { ok: false, changed: false, message: refused, undoSteps: 0, refused };
       }
     };
-    const record = async (range: RangeTrim, result: DawResult): Promise<void> => {
-      if (!result.changed) return;
-      const change = await log.editingCutRecord(range.chapterId, cutOf(range, result.undoSteps));
-      latest.current = { ...latest.current, cuts: change.cuts };
-      latest.current.onCuts(change.cuts);
+    const show = (next: Parameters<CleanupCuts['onCuts']>[0]) => {
+      latest.current = { ...latest.current, cuts: next };
+      latest.current.onCuts(next);
     };
-    // A trim is recorded with the guid `<chapter>/<item>@<start>` (above): a gap is trimmed when a cut of its item starts inside it.
-    const trimmed = ({ itemGuid, sec, end }: Pick<CleanupRow, 'itemGuid' | 'sec' | 'end'>): boolean =>
-      itemGuid !== undefined &&
-      latest.current.cuts.some((cut) => {
-        const at = cut.guid.lastIndexOf('@');
-        if (cut.pid !== '' || at < 0 || !cut.guid.slice(0, at).endsWith(`/${itemGuid}`)) return false;
-        const start = Number(cut.guid.slice(at + 1));
-        return Number.isFinite(start) && start >= sec && start <= end;
-      });
+    const record = async (range: RangeTrim, result: DawResult): Promise<readonly string[]> => {
+      if (!result.changed) return [];
+      const change = await log.editingCutRecord(range.chapterId, cutOf(range, result.undoSteps));
+      show(change.cuts);
+      return change.changed;
+    };
+    const takeBack: NonNullable<CleanupDeps['takeBack']> = {
+      undoLast: (steps) => daw.undoLast('cut_range', steps),
+      forget: async (chapterId, id) => show((await log.editingCutRemove(chapterId, id)).cuts),
+    };
     return {
       trim,
       checkTrim,
       record,
+      takeBack,
       trimmed,
       ...(reducible ? { reduce: (request) => daw.reduceRangeGain(request) } : {}),
       ...(repairable ? { repair: (request) => daw.repairClick(request) } : {}),
     } satisfies CleanupDeps;
-  }, [daw, log, caps !== null, dawName, reducible, repairable]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [daw, log, caps !== null, dawName, reducible, repairable, trimmed]); // eslint-disable-line react-hooks/exhaustive-deps
 }

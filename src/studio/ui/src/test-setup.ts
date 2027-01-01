@@ -1,6 +1,6 @@
 import { afterAll, afterEach, vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { resetOpenOnce } from './components/connection/useOpenOnce';
 import { resetPickHold } from './input/pickHold';

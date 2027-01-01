@@ -1,4 +1,4 @@
-import { dawUndoRefusal, PROJECT_CHANGED } from '../../../../studio/journal/createJournal';
+import { dawUndoRefusal, PROJECT_CHANGED, takeBackUnsaved } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
 import type { EditCut, EditCutRequest, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
@@ -210,7 +210,24 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         deps.onCuts(change.cuts);
         if (mute) message = mutedSentence(made.size, plan.dawName);
       } catch (e) {
-        return partly(`${why(e)} ${plan.dawName} made the cut: undo it there (Edit > Undo).`);
+        const steps = res.undoSteps;
+        const askable = steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS;
+        const { takenBack, result } = await takeBackUnsaved(askable ? () => deps.daw.undoLast(CUT_KIND, steps) : undefined, {
+          what: mute ? 'The mute' : 'The cut',
+          why: why(e),
+          dawName: plan.dawName,
+          stillOpen,
+        });
+        if (result.ok || result.refusal.code !== 'record_failed') return result;
+        if (takenBack) undoSteps -= steps;
+        // With earlier ranges kept, the message over them counts what is left rather than saying nothing changed.
+        if (takenBack && ids.length) {
+          const total = summary.audible.length;
+          return partly(
+            `${total - made.size} of the ${plural(total, 'word', 'words')} ${total - made.size === 1 ? 'was' : 'were'} not ${mute ? 'muted' : 'deleted'}: ${why(e).replace(/[.\s]+$/, '')}.`,
+          );
+        }
+        return partly(result.refusal.reason);
       }
     }
     const note = span ? subWordNote(span, appliedSpan(summary.audible)) : '';
@@ -255,6 +272,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         finish(made);
       }
     },
+    dawSettled: () => dawUndone,
     async undo({ ids, undoSteps }, stillOpen = () => true) {
       // A cut the DAW made is taken back there first, and only if its history still ends with these cuts (the journal asked, and the DAW checks again);
       // the app's records are forgotten once the DAW has put the audio back, so the words never read as restored over audio that is still cut.
