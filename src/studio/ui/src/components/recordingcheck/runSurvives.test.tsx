@@ -257,7 +257,7 @@ describe('a check outlives its dialog (#4090)', () => {
   });
 });
 
-// A take stops the narrator's check and the run goes on by itself after it (#5114).
+// A take stops the narrator's check and the run goes on by itself after it (#5062).
 describe('a check waits for a take', () => {
   const started = async () => {
     const h = host();

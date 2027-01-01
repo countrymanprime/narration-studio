@@ -193,6 +193,11 @@ func coverageRecordedFractions(service *coverage.Service, store *settings.Store)
 // emitCoverage is the coverage service's state callback: a check that just ended is reported once as a job end, then
 // every state goes out as the live event.
 func (h *Host) emitCoverage(state coverage.State) {
+	if state.ForTake && !state.Background {
+		h.backgroundChecks.mu.Lock()
+		h.backgroundChecks.narratorWaits = true
+		h.backgroundChecks.mu.Unlock()
+	}
 	if h.coverageHeard != nil {
 		h.coverageHeard(state)
 	}

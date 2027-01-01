@@ -351,8 +351,6 @@ func (s *Service) finish(running *job) {
 		running.state.ForTake = true
 		if running.request.Background {
 			s.gaveWay[running.basis.ChapterID] = true
-		} else {
-			s.narratorWaits = true
 		}
 	}
 	delete(s.jobs, running.runID)

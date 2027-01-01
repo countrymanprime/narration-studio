@@ -103,7 +103,7 @@ export type CoverageState = {
   firstPassModel?: string;
   recheckModel?: string;
   recheckWindows?: number;
-  /** Set on a run that ended because a take started: the chapter is started again once the take is over (#5114). */
+  /** Set on a run that ended because a take started: the chapter is started again once the take is over (#5062). */
   forTake?: boolean;
   /** The take is over, so what waited for it can be started again. It names no run. */
   resume?: boolean;

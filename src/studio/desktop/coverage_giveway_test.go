@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"desktop/internal/contractfile"
+	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,11 +88,12 @@ func TestTheNarratorsOwnCheckWaitsForTheTakeAndIsToldWhenItIsOver(t *testing.T) 
 	}
 	host.backgroundCheckTick(now.Add(time.Hour)) // the take still runs
 	release()
-	host.backgroundCheckTick(now.Add(time.Hour + coverage.BackgroundQuiet - time.Second))
+	// The take was last seen at +1h; the quiet is counted from a look later, since it may have ended just after.
+	host.backgroundCheckTick(now.Add(time.Hour + coverage.BackgroundQuiet))
 	if resumes() != 0 {
 		t.Fatal("told to go on before the quiet was over")
 	}
-	host.backgroundCheckTick(now.Add(time.Hour + coverage.BackgroundQuiet))
+	host.backgroundCheckTick(now.Add(time.Hour + coverage.BackgroundQuiet + backgroundCheckInterval))
 	host.backgroundCheckTick(now.Add(2 * time.Hour))
 	if resumes() != 1 {
 		t.Fatalf("told to go on %d times, want once", resumes())
@@ -127,7 +130,7 @@ func TestACheckStartedDuringATakeWaitsForIt(t *testing.T) {
 	}
 }
 
-// Record, then Cancel while the background check is still stopping: the cancel holds (#5114).
+// Record, then Cancel while the background check is still stopping: the cancel holds (#5062).
 func TestACancelAfterThePressOfRecordHolds(t *testing.T) {
 	host, sidecar, now := staleCoverageHost(t)
 	stop := make(chan struct{})
@@ -241,5 +244,79 @@ func TestAPressOfRecordDoesNotBringBackACancelledCheck(t *testing.T) {
 
 	if again := host.backgroundCheckTick(now.Add(2 * time.Minute)); again.ChapterID != "" {
 		t.Fatalf("the cancelled check started again: %+v", again)
+	}
+}
+
+// A take shorter than the time between two looks still holds the check back for the whole quiet.
+func TestAShortTakeBetweenTwoLooksStillHoldsTheResumeBack(t *testing.T) {
+	host, sidecar, now := staleCoverageHost(t)
+	sidecar.use(heldCoverageSidecar())
+	var resumed atomic.Int32
+	host.coverageHeard = func(state coverage.State) {
+		if state.Resume {
+			resumed.Add(1)
+		}
+	}
+	host.backgroundChecksOff(t)
+	if got := decodeAnswer(t)(host.CoverageStart("c-0001", nil)); got["status"] != "started" {
+		t.Fatalf("start = %v", got)
+	}
+	host.backgroundCheckTick(now)
+	host.startingRecording(nil, nil)() // begins and ends between two looks
+	ended(t, host)
+
+	host.backgroundCheckTick(now.Add(backgroundCheckInterval))
+	if resumed.Load() != 0 {
+		t.Fatal("told to go on straight after a short take")
+	}
+	host.backgroundCheckTick(now.Add(backgroundCheckInterval + coverage.BackgroundQuiet + backgroundCheckInterval))
+	if resumed.Load() != 1 {
+		t.Fatalf("told to go on %d times, want once", resumed.Load())
+	}
+}
+
+// backgroundChecksOff keeps the looks from starting a check of their own.
+func (h *Host) backgroundChecksOff(t *testing.T) {
+	t.Helper()
+	off := "false"
+	if err := h.saveSettings(coverage.SettingsTool, "global", map[string]*string{"background_checks": &off}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A check that gave way and then cannot start is tried once, not at every look.
+func TestAGivenWayCheckThatCannotStartIsNotTriedAtEveryLook(t *testing.T) {
+	host, sidecar, now := runningBackgroundCheck(t)
+	host.startingRecording(nil, nil)()
+	ended(t, host)
+	var launches atomic.Int32
+	sidecar.use(func(context.Context, string, ...string) (coverage.Child, error) {
+		launches.Add(1)
+		return nil, errors.New("no sidecar")
+	})
+
+	for look := range 8 {
+		host.backgroundCheckTick(now.Add(time.Duration(look+1) * time.Minute))
+		ended(t, host)
+	}
+
+	if got := launches.Load(); got != 1 {
+		t.Fatalf("launched %d times, want once", got)
+	}
+}
+
+// A DAW that died during a take of the app's does not hold every later check for it.
+func TestATakeWhoseDawStoppedAnsweringDoesNotHoldChecks(t *testing.T) {
+	host, _, _ := staleCoverageHost(t)
+	host.mu.Lock()
+	host.readAloudRecordingChapter = "c-0001"
+	host.mu.Unlock()
+	setReachability(host, fakeBackgroundHeartbeat{})
+	if host.takeRuns() {
+		t.Fatal("a take whose DAW is gone still counts")
+	}
+	setReachability(host, fakeBackgroundHeartbeat{reachable: true})
+	if !host.takeRuns() {
+		t.Fatal("a take whose DAW answers without a transport does not count")
 	}
 }

@@ -123,7 +123,7 @@ type State struct {
 	FirstPassModel string `json:"firstPassModel,omitempty"`
 	RecheckModel   string `json:"recheckModel,omitempty"`
 	RecheckWindows int    `json:"recheckWindows,omitempty"`
-	// ForTake is set on a run that ended because a take started (#5114): the page waits and starts the chapter again.
+	// ForTake is set on a run that ended because a take started (#5062): the page waits and starts the chapter again.
 	ForTake bool `json:"forTake,omitempty"`
 	// Resume says the take is over, so the chapters that waited can be started again; it names no run.
 	Resume bool `json:"resume,omitempty"`
@@ -247,12 +247,9 @@ type Service struct {
 	// preparing are the chapters whose run is being prepared, between the limit check and the sidecar launching.
 	// +checklocks:mu
 	preparing map[string]bool
-	// gaveWay is the chapters whose last background run stopped for a take, and narratorWaits is set while a run of the
-	// narrator's stopped for one and the page was not yet told the take is over.
+	// gaveWay is the chapters whose last background run stopped for a take and has not been started again.
 	// +checklocks:mu
 	gaveWay map[string]bool
-	// +checklocks:mu
-	narratorWaits bool
 	// state is the state last sent, what State answers.
 	// +checklocks:mu
 	state State
@@ -334,6 +331,8 @@ func (s *Service) Start(request Request) (State, error) {
 		return State{}, unknown(ReasonBusy, fmt.Sprintf("%d recording checks are already running", limit))
 	}
 	s.preparing[request.ChapterID] = true
+	// This attempt uses up a give-way, also when it cannot start, so a failing chapter is not tried at every look.
+	delete(s.gaveWay, request.ChapterID)
 	s.mu.Unlock()
 
 	running, err := s.prepareAndLaunch(request)
@@ -347,7 +346,6 @@ func (s *Service) Start(request Request) (State, error) {
 	s.jobs[running.runID] = running
 	s.state = running.state
 	state := s.state
-	delete(s.gaveWay, request.ChapterID)
 	s.mu.Unlock()
 	s.notify(state)
 	s.watchers.Add(1)
@@ -384,7 +382,6 @@ func (s *Service) Cancel() {
 		running.byNarrator = true
 	}
 	clear(s.gaveWay)
-	s.narratorWaits = false
 	s.mu.Unlock()
 	s.cancelWhere(func(*job) bool { return true })
 }
@@ -416,17 +413,6 @@ func (s *Service) GaveWay(chapterID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gaveWay[chapterID]
-}
-
-// ResumeAfterTake tells the page the take is over, when a check of the narrator's stopped for one since the last call.
-func (s *Service) ResumeAfterTake() {
-	s.mu.Lock()
-	waited := s.narratorWaits
-	s.narratorWaits = false
-	s.mu.Unlock()
-	if waited {
-		s.notify(State{Phase: PhaseIdle, Resume: true})
-	}
 }
 
 // cancelWhere cancels the running jobs that match, and returns them.
