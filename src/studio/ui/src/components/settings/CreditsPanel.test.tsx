@@ -1566,6 +1566,34 @@ describe('CreditsPanel: a project values save that fails while they are typed (#
   });
 });
 
+describe('CreditsPanel: a failure that asks nothing of its own (#5046)', () => {
+  it('the leave question’s Save says why itself when the values are refused', async () => {
+    const { api } = renderPanel();
+    const title = () => screen.getByLabelText('Title') as HTMLInputElement;
+    await waitFor(() => expect(title().disabled).toBe(false));
+    vi.spyOn(api, 'saveCreditsProjectValues').mockRejectedValue(new Error('disk full'));
+    await act(async () => void fireEvent.change(title(), { target: { value: 'Neon' } }));
+    let saved: unknown;
+    await act(async () => void (saved = await registry.save()));
+    expect(saved).toMatchObject({ saved: false });
+    expect(questions()).toBe(0);
+  });
+
+  it('a template save that fails after the panel is gone only says so', async () => {
+    const { api } = renderPanel();
+    const picker = () => screen.getByRole('combobox', { name: 'Template' }) as HTMLSelectElement;
+    await waitFor(() => expect(picker().options.length).toBeGreaterThanOrEqual(3));
+    let fail: () => void = () => {};
+    vi.spyOn(api, 'saveCreditsTemplate').mockImplementation(() => new Promise((_, reject) => (fail = () => reject(new Error('disk full')))));
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'A text' } });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save template' })));
+    cleanup();
+    await act(async () => fail());
+    await findToast('The template was not saved: disk full');
+    expect(questions()).toBe(0);
+  });
+});
+
 describe('CreditsPanel: a template save that failed and was cancelled (#5046)', () => {
   it('keeps the text and sends nothing more', async () => {
     const { api } = renderPanel();

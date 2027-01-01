@@ -588,6 +588,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       } catch (error) {
         valuesRefused.current = true;
         sendingValues.current = null;
+        redraw();
         throw error instanceof SaveTimeout ? new SaveTimeout('the host did not answer') : error;
       }
     };
