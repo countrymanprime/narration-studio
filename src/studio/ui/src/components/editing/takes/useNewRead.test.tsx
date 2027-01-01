@@ -155,4 +155,22 @@ describe('the keyboard around a new read', () => {
     expect(document.activeElement).toBe(here.elsewhere);
     here.remove();
   });
+
+  it('goes to the line when the closing question gave it back to the button that then leaves', async () => {
+    const here = page();
+    const button = document.body.appendChild(document.createElement('button'));
+    button.setAttribute('data-tuse', 'after:f1');
+    const api = createMockApi();
+    const use = api.dawUseRetake.bind(api);
+    vi.spyOn(api, 'dawUseRetake').mockImplementation(async (...args) => {
+      // No press of the narrator's: the dialog handing the focus back.
+      button.focus();
+      return use(...args);
+    });
+    await mount(true, api).press();
+    button.remove();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Script with what was heard');
+    here.remove();
+  });
 });

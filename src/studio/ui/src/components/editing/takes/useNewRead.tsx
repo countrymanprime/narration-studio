@@ -74,6 +74,27 @@ function retakeCommand(
   };
 }
 
+/** How many frames the takes have to be read again before the keyboard is left as it is (about ten seconds). */
+const REREAD_FRAMES = 600;
+
+/**
+ * Gives `place` the keyboard after a retake was used, and again if it is lost before the takes are read again: the closing
+ * question hands the keyboard back to **Use the new read…**, which then leaves the takes with it. A narrator who clicked or
+ * typed meanwhile keeps their place (the ask has ended).
+ */
+function keepPlace(ask: ReturnType<typeof askFocus>, place: () => HTMLElement | null): void {
+  const button = (at: Element) => at.matches('[data-tuse]');
+  const follow = (frames: number) =>
+    requestAnimationFrame(() => {
+      const gone = !document.querySelector('[data-tuse]');
+      if (gone && focusIsLost()) ask.give(place);
+      if (frames > 0 && !gone) follow(frames - 1);
+      else ask.cancel();
+    });
+  ask.give(place, { also: button });
+  follow(REREAD_FRAMES);
+}
+
 /** **Use the new read…** on a retake: asks first, moves it in the DAW and offers Undo. `changed` reads the takes again. */
 export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () => void): (passage: LinePassage, take: LineTake) => Promise<void> {
   const api = usePort('replaceAudio');
@@ -116,8 +137,7 @@ export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () =
           ask.cancel();
           return void overlay.toast(result.refusal.reason, { tone: 'error' });
         }
-        ask.give(place);
-        ask.cancel();
+        keepPlace(ask, place);
         overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
       } catch (e) {
         overlay.toast(`${dawName} could not use the new read: ${apiErrorMessage(e)}`, { tone: 'error' });
