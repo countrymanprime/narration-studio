@@ -10,7 +10,7 @@ import (
 	"desktop/internal/dawport"
 )
 
-// A take stops a running recording check, and Record never waits for it (#5062).
+// A take stops a running background check, and Record never waits for it (#5062).
 
 // runningBackgroundCheck is a host whose background check is running and stays so until it is asked to stop.
 func runningBackgroundCheck(t *testing.T) (*Host, *switchableSidecar, time.Time) {
@@ -36,7 +36,7 @@ func TestAPressOfRecordStopsARunningCheckAndItIsCheckedAfterTheTake(t *testing.T
 
 	release := host.startingRecording(nil, nil) // the press, before the DAW has answered
 
-	if state := ended(t, host); state.Phase != coverage.PhaseCancelled || state.Message != "Stopped for your take. The items already transcribed are kept for the next check." {
+	if state := ended(t, host); state.Phase != coverage.PhaseCancelled {
 		t.Fatalf("state = %+v", state)
 	}
 	if during := host.backgroundCheckTick(now.Add(time.Minute)); during.ChapterID != "" {
@@ -50,8 +50,8 @@ func TestAPressOfRecordStopsARunningCheckAndItIsCheckedAfterTheTake(t *testing.T
 	ended(t, host)
 }
 
-// The narrator's own check gives way too.
-func TestAPressOfRecordStopsTheNarratorsOwnCheck(t *testing.T) {
+// The narrator's own check is theirs: a take leaves it running.
+func TestAPressOfRecordLeavesTheNarratorsOwnCheckRunning(t *testing.T) {
 	host, sidecar, _ := staleCoverageHost(t)
 	sidecar.use(heldCoverageSidecar())
 	if got := decodeAnswer(t)(host.CoverageStart("c-0001", nil)); got["status"] != "started" {
@@ -59,10 +59,15 @@ func TestAPressOfRecordStopsTheNarratorsOwnCheck(t *testing.T) {
 	}
 
 	host.startingRecording(nil, nil)()
+	host.chapterSyncEmits.Wait()
 
-	if state := ended(t, host); state.Phase != coverage.PhaseCancelled {
-		t.Fatalf("state = %+v", state)
+	if !host.services().coverage.Busy() {
+		t.Fatal("the narrator's check was stopped")
 	}
+	if _, err := host.CoverageCancel(); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, host)
 }
 
 // A take the narrator starts in REAPER itself is only known from its heartbeat.

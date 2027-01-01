@@ -372,20 +372,15 @@ func (s *Service) CancelBackground() {
 	}
 }
 
-// StopForTake asks every running check to stop because a take is starting (#5062), the narrator's own too, and does not
-// wait for any of them: what each transcribed stays cached. It returns the chapters whose check the host had started on
-// its own, so it can start them again later.
-func (s *Service) StopForTake() []string {
-	var background []string
-	for _, running := range s.cancelWhere(func(running *job) bool {
-		running.forTake = true
-		return true
-	}) {
-		if running.request.Background {
-			background = append(background, running.basis.ChapterID)
-		}
+// StopBackground asks the runs the host started on its own to stop because a take is starting (#5062), and does not wait
+// for them: what each transcribed stays cached. It returns their chapters, so the host can start them again later. The
+// narrator's own runs are left alone.
+func (s *Service) StopBackground() []string {
+	var chapters []string
+	for _, running := range s.cancelWhere(func(running *job) bool { return running.request.Background }) {
+		chapters = append(chapters, running.basis.ChapterID)
 	}
-	return background
+	return chapters
 }
 
 // cancelWhere cancels the running jobs that match, and returns them.

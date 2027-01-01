@@ -226,8 +226,8 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 	return decision
 }
 
-// giveWayToTake stops the running recording checks because a take is starting or REAPER records (#5062). It returns at
-// once, so a press of Record never waits for a check; a check the host had started on its own is started again later.
+// giveWayToTake stops a running background check because a take is starting or REAPER records (#5062). It returns at
+// once, so a press of Record never waits for it, and the check is started again later. The narrator's own check is left running.
 func (h *Host) giveWayToTake() {
 	svc := h.services()
 	if svc.coverage == nil {
@@ -236,7 +236,7 @@ func (h *Host) giveWayToTake() {
 	h.chapterSyncEmits.Add(1)
 	go func() {
 		defer h.chapterSyncEmits.Done()
-		stopped := svc.coverage.StopForTake()
+		stopped := svc.coverage.StopBackground()
 		b := &h.backgroundChecks
 		b.mu.Lock()
 		defer b.mu.Unlock()

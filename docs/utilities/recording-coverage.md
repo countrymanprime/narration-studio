@@ -63,10 +63,10 @@ A background check is not the narrator's own Check recording:
   (`process.WithLowPriority`: `BELOW_NORMAL_PRIORITY_CLASS` on Windows, nice 10 elsewhere).
 - A check the narrator starts in **Check recordings** pre-empts it.
 
-**A take stops every running check** (`Host.giveWayToTake`, #5062): a press of Record in the app (DAW or built-in
-recorder) and a take REAPER's heartbeat reports ask each run to stop through its `.cancel` file, and return at once, so
-Record never waits. The run ends as cancelled with "Stopped for your take.", its transcribed items stay cached, and a
-background check so stopped is started again after the take. The first-time notice is not raised while a take runs.
+**A take stops a running background check** (`Host.giveWayToTake`, #5062): a press of Record in the app (DAW or built-in
+recorder) and a take REAPER's heartbeat reports ask it to stop through its `.cancel` file, and return at once, so Record
+never waits. Its transcribed items stay cached and it is started again after the take. A check the narrator started keeps
+running. The first-time notice is not raised while a take runs.
 
 `chaptersync:state`'s `background` says why none runs (`wait`), how many changed chapters wait (`queued`) and the model pair
 (`firstPassModel`, `recheckModel`). The app shows a running background check, and the chapters that wait with their reason, at

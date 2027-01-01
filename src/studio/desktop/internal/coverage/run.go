@@ -38,8 +38,6 @@ const (
 
 // job is one run: what it was built from and where its files are.
 type job struct {
-	// forTake is set when the run was stopped for a take (StopForTake), guarded by Service.mu.
-	forTake     bool
 	runID       string
 	request     Request
 	basis       ChapterBasis
@@ -284,12 +282,6 @@ func (s *Service) readProgress(running *job) {
 // writes each words file atomically, so a file that exists is finished), writes
 // the ledger record and, for a complete run, the stored result, and removes the
 // run's folder.
-// What a check says once it has stopped early.
-const (
-	cancelledMessage      = "Cancelled. The items already transcribed are kept for the next check."
-	stoppedForTakeMessage = "Stopped for your take. The items already transcribed are kept for the next check."
-)
-
 func (s *Service) finish(running *job) {
 	code, _ := running.child.ExitCode()
 	stored, harvestErr := running.words.harvest(running.plan.items, running.wordsDir())
@@ -314,12 +306,7 @@ func (s *Service) finish(running *job) {
 			message = finishedMessage(cmp.Or(running.basis.Heading, running.basis.Title), parsed.Summary)
 		}
 	case code == exitCancelled:
-		outcome, phase, message = evidence.LedgerPartial, PhaseCancelled, cancelledMessage
-		s.mu.Lock()
-		if running.forTake {
-			message = stoppedForTakeMessage
-		}
-		s.mu.Unlock()
+		outcome, phase, message = evidence.LedgerPartial, PhaseCancelled, "Cancelled. The items already transcribed are kept for the next check."
 	default:
 		s.mu.Lock()
 		message = running.lastError
