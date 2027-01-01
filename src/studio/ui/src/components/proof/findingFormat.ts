@@ -23,6 +23,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const ANALYZER_LABELS: Record<string, string> = {
   'transcript-compare': 'Local AI compare',
+  'recording-retake': 'Recording check',
   'story-bible': 'Story Bible',
   'take-review': 'Take review',
   'take-comparison': 'Take comparison',
@@ -103,6 +104,8 @@ export function findingSummary(finding: Finding): string {
   if (group) return group;
   const delivery = deliveryEvidence(finding);
   if (delivery) return deliverySummary(delivery);
+  const retake = retakeSentence(finding);
+  if (retake) return retake;
   const again = repeatOf(finding);
   if (again) return `Said twice: “${shortQuote(again)}”`;
   const expected = finding.manuscript?.expected;
@@ -113,6 +116,18 @@ export function findingSummary(finding: Finding): string {
   if (expected) return `“${expected}”`;
   if (recorded) return `“${recorded}”`;
   return categoryLabel(finding.category);
+}
+
+/** "¶ 12 was read again after the last audio, at 00:14:02.000.", for a retake the recording check listed (#5114). Undefined for any other finding,
+ * and for one listed before it named its paragraph. */
+export function retakeSentence(finding: Pick<Finding, 'evidence' | 'time_range'>): string | undefined {
+  const { after_last_audio: after, paragraph, last_paragraph: last, stops_at: stopsAt } = finding.evidence ?? {};
+  if (!after || typeof paragraph !== 'number') return undefined;
+  const several = typeof last === 'number' && last > paragraph;
+  const which = several ? `¶ ${paragraph} to ${last} were` : `¶ ${paragraph} was`;
+  const at = finding.time_range ? `, at ${noteTime(finding.time_range.start)}` : '';
+  const upTo = text(stopsAt) ? `, up to ‘${text(stopsAt)}’` : '';
+  return `${which} read again after the last audio${at}${upTo}.`;
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined);

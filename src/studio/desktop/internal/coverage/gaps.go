@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // GapKind is what a gap in the recording is: the stretch of script
@@ -56,12 +57,14 @@ type GapLine struct {
 	Text         *string  `json:"text,omitempty"`
 	RepeatOf     *string  `json:"repeatOf,omitempty"`
 	// AfterLastAudio marks chapter text read again after the last audio, wherever in the chapter it stands (#5114).
-	AfterLastAudio bool            `json:"afterLastAudio,omitempty"`
-	Position       *RegionPosition `json:"position,omitempty"`
-	Before         *RegionPosition `json:"before,omitempty"`
-	After          *RegionPosition `json:"after,omitempty"`
-	Confidence     *float64        `json:"confidence"`
-	ConfReason     string          `json:"confReason"`
+	AfterLastAudio bool `json:"afterLastAudio,omitempty"`
+	// StopsAt is the last word of a retake that stops before its paragraph ends.
+	StopsAt    string          `json:"-"`
+	Position   *RegionPosition `json:"position,omitempty"`
+	Before     *RegionPosition `json:"before,omitempty"`
+	After      *RegionPosition `json:"after,omitempty"`
+	Confidence *float64        `json:"confidence"`
+	ConfReason string          `json:"confReason"`
 }
 
 // Unfinished counts the paragraphs not read at the start and at the end of the
@@ -180,6 +183,11 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 			line.RepeatOf = &extra.RepeatOf.Text
 			// The last line said again right where it ends is an ordinary retake, which Editing shows; only one from further back is not.
 			line.AfterLastAudio = retake && extra.RepeatOf.End-1 != *after
+			if end := extra.RepeatOf.End; line.AfterLastAudio && stopsInside(report.Tokens, end) {
+				if said := strings.Fields(extra.RepeatOf.Text); len(said) > 0 {
+					line.StopsAt = strings.TrimFunc(said[len(said)-1], func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+				}
+			}
 		}
 		found = append(found, placed{paragraph, *after + 1, line})
 	}
@@ -194,6 +202,15 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 		gaps = append(gaps, p.gap)
 	}
 	return gaps, unfinished
+}
+
+// stopsInside reports whether a stretch that ends before token end stops before its last paragraph does.
+func stopsInside(tokens []TokenLine, end int) bool {
+	if end <= 0 || end >= len(tokens) {
+		return false
+	}
+	last, next := tokens[end-1].ParagraphID, tokens[end].ParagraphID
+	return last != nil && next != nil && *last == *next
 }
 
 func gapID(kind GapKind, paragraphIDs []string, token int) string {

@@ -413,3 +413,37 @@ func TestTheCardAnswersARetakeFromItsFindingAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestARetakeIsListedWithItsParagraphsAndItsPlace: the note says which paragraphs were read again, the word a retake that
+// stops half way got to, and where it is, so it can be heard (#5114).
+func TestARetakeIsListedWithItsParagraphsAndItsPlace(t *testing.T) {
+	f := newFixture(t)
+	text, again := "the white rabbit", "The White Rabbit"
+	f.current.Paragraphs = []string{"p-0", "p-1", "p-2"}
+	f.current.Gaps = []coverage.GapLine{{
+		ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1", "p-2"}, TokenCount: 3, Text: &text, RepeatOf: &again,
+		AfterLastAudio: true, StopsAt: "Rabbit",
+		Position: &coverage.RegionPosition{ItemGUID: "{A}", SourceTime: 40}, After: &coverage.RegionPosition{ItemGUID: "{B}", SourceTime: 3},
+	}}
+	f.current.Place = func(position coverage.RegionPosition) (Placed, bool) {
+		if position.ItemGUID == "{A}" {
+			return Placed{Seconds: 842, File: "a.wav", ItemEnd: 44}, true
+		}
+		return Placed{Seconds: 849, File: "b.wav", ItemEnd: 9}, true
+	}
+	if err := f.service.Record("c-1", true); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("listed = %v %v", listed, err)
+	}
+	got := listed[0]
+	if got.Evidence["paragraph"] != float64(2) || got.Evidence["last_paragraph"] != float64(3) || got.Evidence["stops_at"] != "Rabbit" {
+		t.Fatalf("evidence = %+v", got.Evidence)
+	}
+	// It ends in another item: the audio to hear stops where its own file's does.
+	if r := got.TimeRange; r == nil || r.Start != 842 || r.End != 849 || *r.SourceStart != 40 || *r.SourceEnd != 44 || got.Source.File != "a.wav" {
+		t.Fatalf("time = %+v, file %q", got.TimeRange, got.Source.File)
+	}
+}
