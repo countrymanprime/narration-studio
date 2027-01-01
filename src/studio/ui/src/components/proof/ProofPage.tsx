@@ -906,11 +906,13 @@ export function ProofPage({
     from: (at: Element) => boolean = (at) => !!at.closest('[role="menu"], [data-chapter-picker]'),
     /** Brings the row into view, scrolled no further than needed. */
     reveal = false,
-    /** What takes the keyboard: the selected note's row, or the page where the chapter has no notes. */
-    target = () => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(),
+    /** A control that takes the keyboard instead. Without one, the selected note's row does, or the page where the chapter has no notes. */
+    control?: () => HTMLElement | null,
   ) => {
     const ask = askFocus();
-    rowAsked.current = ask;
+    // Only a wait for a row: one for a control, read as that, took the keyboard to the row when the chapter drew before the control had it (#5173).
+    rowAsked.current = control ? null : ask;
+    const target = control ?? (() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace());
     let tries = 40;
     let timer = 0;
     const stop = () => {
