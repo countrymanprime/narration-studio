@@ -49,7 +49,7 @@ describe('sayTakeMessage (#4455)', () => {
     await ctrlZ();
     expect(shown()).toEqual([['1 pickup is open again. The take is kept.', 'Remove the take']]);
     await ctrlZ();
-    expect(shown()).toEqual([['Removed the take.', undefined]]);
+    expect(shown()).toEqual([['Removed the last take.', undefined]]);
   });
 
   it('names the chapter whose take it removed (#4777)', async () => {
@@ -57,7 +57,7 @@ describe('sayTakeMessage (#4455)', () => {
     await ctrlZ();
     await ctrlZ();
     await ctrlZ();
-    expect(shown()).toEqual([['Removed the take of Chapter 1: Down the Rabbit-Hole.', undefined]]);
+    expect(shown()).toEqual([['Removed the last take in Chapter 1: Down the Rabbit-Hole.', undefined]]);
   });
 
   it('its answers take the one place every undo answers in (#4694)', async () => {
@@ -72,7 +72,7 @@ describe('sayTakeMessage (#4455)', () => {
     await ctrlZ();
     await ctrlZ();
     overlay.getSnapshot().toasts[0].action!.onAction();
-    await vi.waitFor(() => expect(shown()).toEqual([['Removed the take.', undefined]]));
+    await vi.waitFor(() => expect(shown()).toEqual([['Removed the last take.', undefined]]));
     expect(journal.newest()).toBeNull();
   });
 
@@ -81,7 +81,7 @@ describe('sayTakeMessage (#4455)', () => {
     const pressed = overlay.getSnapshot().toasts[0]!;
     pressed.action!.onAction();
     overlay.dismissToast(pressed.id); // as the toast region does on a press
-    await vi.waitFor(() => expect(shown()).toEqual([['Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.', undefined]]));
+    await vi.waitFor(() => expect(shown()).toEqual([['Removed the last take. 1 pickup is open again and 1 suspected line was removed from Pickups.', undefined]]));
     expect(journal.newest()).toBeNull();
   });
 });

@@ -364,7 +364,7 @@ describe('a pickup session in the Booth', () => {
     expect(h.items().filter((item) => item.done)).toEqual([]);
     expect(await screen.findByText('Pickups · 3 of 3 left')).toBeTruthy();
     expect(await journal.entries()).toEqual([]);
-    expect(toasts()).toContain('Removed the take. 2 pickups are open again.');
+    expect(toasts()).toContain('Removed the last take. 2 pickups are open again.');
   });
 
   it('Undo on a pickup take the DAW will not take back says why, then that the lines are open', async () => {

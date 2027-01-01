@@ -2911,7 +2911,7 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
 
   it("pickShownToasts: an undo's answer stands in front of an error and an older Undo, at once (#4781)", () => {
     const older = { ...info(1, 'Bookmark added.'), undo: { entry: 1 } };
-    const answer = { ...info(3, 'Removed the take.'), answer: true };
+    const answer = { ...info(3, 'Removed the last take.'), answer: true };
     const q = [older, failure(2), answer];
     expect(pickShownToasts(q, 1, new Set([1])).map((m) => m.id)).toEqual([3]);
     expect(pickShownToasts(q, 3, new Set([1, 2])).map((m) => m.id)).toEqual([3, 2, 1]);
@@ -2919,7 +2919,7 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
 
   it('pickShownToasts: the pointer holds the stack against a new answer, but not against the answer to the press that put it there (#4781)', () => {
     const older = { ...info(1, 'Bookmark added.'), undo: { entry: 1 } };
-    const answer = { ...info(2, 'Removed the take.'), answer: true };
+    const answer = { ...info(2, 'Removed the last take.'), answer: true };
     expect(pickShownToasts([older, answer], 1, new Set([1]), true).map((m) => m.id)).toEqual([1]);
     expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true).map((m) => m.id)).toEqual([2]);
     expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true, new Set([1])).map((m) => m.id)).toEqual([1]);
@@ -3477,9 +3477,9 @@ describe('TypeScript review of ebc0c6ecb on #4253: the rules each mutant broke',
 
 describe('screen-reader walkthrough of 63f4f82c4 on #4253', () => {
   const queue = (count: number) => Array.from({ length: count }, (_, i) => info(i + 1, `Note ${i + 1}.`));
-  // A: a toast already read out was read again whenever a new toast reordered the stack (its node was moved in its live region): a new take read "Removed the take." again.
+  // A: a toast already read out was read again whenever a new toast reordered the stack (its node was moved in its live region): a new take read "Removed the last take." again.
   it('moves no drawn toast and no read-out line in the DOM when a new toast reorders the stack', () => {
-    const removed = info(1, 'Removed the take.');
+    const removed = info(1, 'Removed the last take.');
     const { rerender } = render(<ToastRegion messages={[removed]} dismiss={vi.fn()} />);
     const node = document.querySelector('[data-toast-id="1"]')!;
     const status = node.parentElement!;

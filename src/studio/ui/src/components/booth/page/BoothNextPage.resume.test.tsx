@@ -124,7 +124,7 @@ describe('a chapter with a recording', () => {
     });
     await waitFor(() => expect(screen.getByRole('group', { name: 'Recorded: complete' }).textContent).toBe('Complete'));
     await waitFor(() => expect(screen.getByText(/^At ¶ 1 of 3$/)).toBeTruthy());
-    expect(document.body.textContent).not.toMatch(/of audio left/);
+    expect(document.body.textContent).not.toMatch(/to the end/);
   });
 
   it('says about for a chapter known only by its track’s length', async () => {
