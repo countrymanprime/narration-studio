@@ -267,10 +267,16 @@ func TestTheFileIsNarratorData(t *testing.T) {
 func TestARetakeIsListedAndKeepsItsDecisionThroughLaterChecks(t *testing.T) {
 	f := newFixture(t)
 	again := "and then"
-	retake := func(id string) coverage.GapLine {
-		return coverage.GapLine{ID: id, Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true, ConfReason: coverage.ConfNoWordScores}
+	// Each reading is its own audio: an item, and where in its source the words start and end.
+	retake := func(id, item string, at float64) coverage.GapLine {
+		return coverage.GapLine{
+			ID: id, Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true,
+			ConfReason: coverage.ConfNoWordScores,
+			Position:   &coverage.RegionPosition{ItemGUID: item, SourceTime: at},
+			After:      &coverage.RegionPosition{ItemGUID: item, SourceTime: at + 1},
+		}
 	}
-	f.current.Gaps = []coverage.GapLine{retake("extra:p-1:9"), retake("extra:p-1:9:2")}
+	f.current.Gaps = []coverage.GapLine{retake("extra:p-1:9", "a", 10), retake("extra:p-1:9:2", "a", 20)}
 	listed := func() []findings.Finding {
 		t.Helper()
 		if err := f.service.Record("c-1", true); err != nil {
@@ -296,7 +302,7 @@ func TestARetakeIsListedAndKeepsItsDecisionThroughLaterChecks(t *testing.T) {
 	}
 
 	// A later check: the words before moved, so the gap ids and the record did.
-	f.current = Current{EvidenceKey: "rec-2", Gaps: []coverage.GapLine{retake("extra:p-1:14"), retake("extra:p-1:14:2")}}
+	f.current = Current{EvidenceKey: "rec-2", Gaps: []coverage.GapLine{retake("extra:p-1:14", "a", 10.1), retake("extra:p-1:14:2", "a", 20)}}
 	later := listed()
 	if len(later) != 2 || f.summary(t).Total != 2 {
 		t.Fatalf("later = %+v, total %d", later, f.summary(t).Total)
@@ -328,5 +334,47 @@ func TestACheckWithNoRetakeReadsAndWritesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(f.project, filepath.FromSlash(findings.Dir), RetakeAnalyzer)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a folder was made: %v", err)
+	}
+}
+
+// An answer stays with the audio it was given about: a reading deleted in the DAW takes its answer with it, and neither the same
+// words read again nor the reading beside it inherits it.
+func TestAnAnswerNeverMovesToAnotherReadingOfTheSameWords(t *testing.T) {
+	again := "and then"
+	retake := func(id, item string, at float64) coverage.GapLine {
+		return coverage.GapLine{
+			ID: id, Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true,
+			ConfReason: coverage.ConfNoWordScores,
+			Position:   &coverage.RegionPosition{ItemGUID: item, SourceTime: at},
+			After:      &coverage.RegionPosition{ItemGUID: item, SourceTime: at + 1},
+		}
+	}
+	for name, c := range map[string]struct{ before, after []coverage.GapLine }{
+		"deleted, then read again":          {[]coverage.GapLine{retake("extra:p-1:9", "a", 10)}, []coverage.GapLine{retake("extra:p-1:9", "b", 10)}},
+		"the first of two deleted":          {[]coverage.GapLine{retake("extra:p-1:9", "a", 10), retake("extra:p-1:9:2", "b", 10)}, []coverage.GapLine{retake("extra:p-1:9", "b", 10)}},
+		"recorded elsewhere in one item":    {[]coverage.GapLine{retake("extra:p-1:9", "a", 10)}, []coverage.GapLine{retake("extra:p-1:9", "a", 30)}},
+		"with no place in the audio at all": {[]coverage.GapLine{{ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, RepeatOf: &again, AfterLastAudio: true}}, []coverage.GapLine{{ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, RepeatOf: &again, AfterLastAudio: true}}},
+	} {
+		f := newFixture(t)
+		f.current.Gaps = c.before
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := f.service.Ignore("c-1", "extra:p-1:9"); err != nil {
+			t.Fatal(name, err)
+		}
+		f.current = Current{EvidenceKey: "rec-2"}
+		if err := f.service.Record("c-1", false); err != nil {
+			t.Fatal(name, err)
+		}
+		f.current = Current{EvidenceKey: "rec-3", Gaps: c.after}
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(name, err)
+		}
+		reviews, err := f.service.Reviews("c-1")
+		open, listErr := f.store.List(findings.Query{Analyzer: RetakeAnalyzer, Status: findings.StatusUnreviewed})
+		if err != nil || listErr != nil || len(reviews) != 0 || len(open) != 1 {
+			t.Errorf("%s: reviews = %v, open = %d, %v %v", name, reviews, len(open), err, listErr)
+		}
 	}
 }
