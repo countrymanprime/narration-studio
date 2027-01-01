@@ -24,12 +24,15 @@ export function CheckActivityPanel({
   percent,
   startedAt,
   ticking,
+  waiting = false,
   now = Date.now,
 }: {
   view: ActivityView;
   percent: number;
   startedAt?: number;
   ticking: boolean;
+  /** Set while the run waits for a take: it says so, and nothing is said to be done. */
+  waiting?: boolean;
   now?: () => number;
 }) {
   const elapsed = useElapsed(startedAt, ticking, now);
@@ -39,8 +42,8 @@ export function CheckActivityPanel({
       label="Check activity"
       percent={percent}
       running={ticking}
-      phase={PHASE_LABEL[view.phase]}
-      phaseTone={view.phase === 'done' ? 'success' : 'progress'}
+      phase={waiting ? 'Waiting' : PHASE_LABEL[view.phase]}
+      phaseTone={waiting ? 'neutral' : view.phase === 'done' ? 'success' : 'progress'}
       detail={models}
       time={clock(elapsed)}
       figures={[

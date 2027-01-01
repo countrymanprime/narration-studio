@@ -61,6 +61,9 @@ type Config struct {
 	// Machine reads this computer's processors and free memory each time a stage starts, for the plan of how many
 	// transcriptions it runs at once (PlanWorkers); nil reads the processors and leaves the memory unknown.
 	Machine func() Machine
+	// TakeRunning says whether a take runs now: a check that starts under one is stopped at once, as one a take found
+	// running is. nil means never.
+	TakeRunning func() bool
 }
 
 // Child is a started sidecar: *process.Child satisfies it.
@@ -120,6 +123,10 @@ type State struct {
 	FirstPassModel string `json:"firstPassModel,omitempty"`
 	RecheckModel   string `json:"recheckModel,omitempty"`
 	RecheckWindows int    `json:"recheckWindows,omitempty"`
+	// ForTake is set on a run that ended because a take started (#5062): the page waits and starts the chapter again.
+	ForTake bool `json:"forTake,omitempty"`
+	// Resume says the take is over, so the chapters that waited can be started again; it names no run.
+	Resume bool `json:"resume,omitempty"`
 	// Activity is what the check is doing now (activity.go): the transcriptions running at once, the chunks done, the passages the larger
 	// model was asked to re-check. Nil until the sidecar has written its first count.
 	Activity *Activity `json:"activity,omitempty"`
@@ -240,6 +247,9 @@ type Service struct {
 	// preparing are the chapters whose run is being prepared, between the limit check and the sidecar launching.
 	// +checklocks:mu
 	preparing map[string]bool
+	// gaveWay is the chapters whose last background run stopped for a take and has not been started again.
+	// +checklocks:mu
+	gaveWay map[string]bool
 	// state is the state last sent, what State answers.
 	// +checklocks:mu
 	state State
@@ -266,7 +276,7 @@ func New(config Config, launch Launcher, changed func(State)) *Service {
 		results:   resultStore{dir: resultsDir(config.Project), reporter: config.Reporter, cache: newResultCache()},
 		summaries: &summaryStore{dir: summariesDir(config.Project), reporter: config.Reporter},
 		state:     State{Phase: PhaseIdle, Message: "Save the REAPER project, then check a chapter's recording."},
-		jobs:      map[string]*job{}, preparing: map[string]bool{},
+		jobs:      map[string]*job{}, preparing: map[string]bool{}, gaveWay: map[string]bool{},
 	}
 }
 
@@ -321,6 +331,8 @@ func (s *Service) Start(request Request) (State, error) {
 		return State{}, unknown(ReasonBusy, fmt.Sprintf("%d recording checks are already running", limit))
 	}
 	s.preparing[request.ChapterID] = true
+	// This attempt uses up a give-way, also when it cannot start, so a failing chapter is not tried at every look.
+	delete(s.gaveWay, request.ChapterID)
 	s.mu.Unlock()
 
 	running, err := s.prepareAndLaunch(request)
@@ -341,6 +353,10 @@ func (s *Service) Start(request Request) (State, error) {
 		defer s.watchers.Done()
 		s.watch(running)
 	}()
+	// A take that began while the run was being prepared found nothing to stop.
+	if s.config.TakeRunning != nil && s.config.TakeRunning() {
+		s.StopForTake()
+	}
 	return state, nil
 }
 
@@ -361,6 +377,12 @@ func (s *Service) checkingLocked(chapterID string) bool {
 // Cancel asks every running sidecar to stop through its .cancel file. The items
 // each finished stay cached and the run records a partial outcome.
 func (s *Service) Cancel() {
+	s.mu.Lock()
+	for _, running := range s.jobs {
+		running.byNarrator = true
+	}
+	clear(s.gaveWay)
+	s.mu.Unlock()
 	s.cancelWhere(func(*job) bool { return true })
 }
 
@@ -372,16 +394,25 @@ func (s *Service) CancelBackground() {
 	}
 }
 
-// StopBackground asks the runs the host started on its own to stop because a take is starting (#5062), and does not wait
-// for them: what each transcribed stays cached. It returns their chapters, so the host can start them again later. The
-// narrator's own runs are left alone, and so is a run already asked to stop: one the narrator cancelled is never started
-// again by a take.
-func (s *Service) StopBackground() []string {
-	var chapters []string
-	for _, running := range s.cancelWhere(func(running *job) bool { return running.request.Background && !running.asked }) {
-		chapters = append(chapters, running.basis.ChapterID)
-	}
-	return chapters
+// StopForTake asks every running check to stop because a take is starting (#5062), and does not wait for any of them:
+// what each transcribed stays cached. A run already asked to stop is left as it was, so one the narrator cancelled stays
+// cancelled.
+func (s *Service) StopForTake() {
+	s.cancelWhere(func(running *job) bool {
+		if running.asked {
+			return false
+		}
+		running.forTake = true
+		return true
+	})
+}
+
+// GaveWay reports whether the chapter's last background run stopped for a take, so it may be started again although
+// nothing changed since.
+func (s *Service) GaveWay(chapterID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gaveWay[chapterID]
 }
 
 // cancelWhere cancels the running jobs that match, and returns them.

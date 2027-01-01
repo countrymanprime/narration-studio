@@ -11,7 +11,7 @@ import { doneText, PAUSED_TEXT, queuedText, runningDetail, runningText } from '.
 
 /** What the chip says: the narrator's own check while its dialog is closed, a background check running, chapters waiting, everything done, or paused. */
 export type BackgroundCorner =
-  | { kind: 'mine'; percent: number; headline: string; detail: string }
+  | { kind: 'mine'; percent: number; headline: string; detail: string; waiting?: boolean }
   | { kind: 'running'; state: CoverageState; title: string; done: number }
   | { kind: 'queued' }
   | { kind: 'done'; done: number }
@@ -94,7 +94,9 @@ export function BackgroundCheckStatus({
   const label = corner.kind === 'mine' ? 'Recording check' : 'Background recording check';
   const short =
     corner.kind === 'mine'
-      ? `Checking · ${Math.round(corner.percent)}%`
+      ? corner.waiting
+        ? 'Check waiting'
+        : `Checking · ${Math.round(corner.percent)}%`
       : corner.kind === 'running'
         ? `Checking · ${Math.round(corner.state.percent)}%`
         : corner.kind === 'queued'
@@ -104,7 +106,9 @@ export function BackgroundCheckStatus({
             : 'Checks paused';
   const headline =
     corner.kind === 'mine'
-      ? `${corner.headline} · ${Math.round(corner.percent)}%`
+      ? corner.waiting
+        ? corner.headline
+        : `${corner.headline} · ${Math.round(corner.percent)}%`
       : corner.kind === 'running'
         ? runningText(corner.title, corner.state)
         : corner.kind === 'queued'
@@ -122,7 +126,7 @@ export function BackgroundCheckStatus({
       {corner.kind === 'running' && <ProgressBar label={`Checking ${corner.title} in the background`} value={corner.state.percent} running size="thin" />}
       {corner.kind === 'mine' && (
         <>
-          <ProgressBar label={corner.headline} value={corner.percent} running size="thin" />
+          <ProgressBar label={corner.headline} value={corner.percent} running={!corner.waiting} size="thin" />
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={onShow}>
               Show

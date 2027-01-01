@@ -96,6 +96,8 @@ export const coverageStateSchema = z.object({
   firstPassModel: z.string().optional(),
   recheckModel: z.string().optional(),
   recheckWindows: z.number().optional(),
+  forTake: z.boolean().optional(),
+  resume: z.boolean().optional(),
   activity: coverageActivitySchema.optional(),
 }) satisfies z.ZodType<CoverageState>;
 

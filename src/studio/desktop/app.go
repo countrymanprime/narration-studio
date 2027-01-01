@@ -463,6 +463,8 @@ type Host struct {
 	chapterSyncEvents func(chapterSyncState)
 	// chapterSyncRuns serialises chapter syncs (chaptersync.go).
 	chapterSyncRuns chapterSyncRuns
+	// coverageHeard, set by a test, hears every coverage state the host sends the page.
+	coverageHeard func(coverage.State)
 	// chapterSyncEmits counts the chaptersync:state reads emitCoverage starts, so a test can wait for them to finish with the project folder.
 	chapterSyncEmits sync.WaitGroup
 	// chapterSyncEmitMu keeps one emitChapterSyncState at a time: each reads the state and sends it, so two started by quick link changes cannot
@@ -855,6 +857,7 @@ func (h *Host) configureLocked(next config) {
 	h.coverage = coverage.New(coverage.Config{
 		Project: h.config.projectFolder, Python: h.config.comparePython, Backend: h.config.compareBackend, Ledger: h.ledger,
 		ProjectFile: func() (string, error) { return selectedProjectFile(projectFolder, settingsStore) },
+		TakeRunning: h.takeRuns,
 		ChapterAudio: func(project tracks.Project) tracks.Project {
 			return chapterAudio(coverageReporter, projectFolder, project)
 		},

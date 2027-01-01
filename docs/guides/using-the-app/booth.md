@@ -777,9 +777,10 @@ press **Check recordings** chapter by chapter.
 - **It asks first.** The first time a recorded chapter is ready to check, **Check recordings in the background?** names the
   models it would use (`tiny`, with `small` double-checking what `tiny` was unsure of). Nothing is checked until you choose
   **Check in the background**; **Not now** turns background checks off.
-- **It waits for you.** A take stops a running background check, and Record never waits for it; what was listened to is
-  kept. A check you started with **Check recordings** keeps running. No background check starts while you record, and the question above is not raised
-  during a take. About 45 seconds after a take is stopped and saved, the app checks what you just read, while you read
+- **It waits for you.** A take stops a running check, and Record never waits for it; what was listened to is kept. A
+  check you started with **Check recordings** says **Waits for your take** and goes on by itself, the stopped chapter
+  first, once you have not recorded for about 45 seconds; **Stop checking** still ends it. No background check starts
+  while you record, and the question above is not raised during a take. About 45 seconds after a take is stopped and saved, the app checks what you just read, while you read
   ahead, and the Booth keeps following your voice.
 - **It checks only new audio.** Earlier takes are not checked again unless you change a model or the recording changes.
 - **It stays out of the way.** It uses half of this computer's processors, a quarter while the Booth follows your reading, and

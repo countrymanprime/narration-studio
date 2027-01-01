@@ -173,3 +173,31 @@ describe('overallPercent', () => {
     expect(overallPercent(s)).toBe(0);
   });
 });
+
+describe('runReducer waiting for a take', () => {
+  const forTake = (runId: string): RunAction => ({ type: 'ended', runId, phase: 'cancelled', message: '', forTake: true });
+
+  it('puts every chapter a take stopped first in line and keeps the finished ones', () => {
+    let s = apply(
+      idleRun,
+      { type: 'begin', ids: ['a', 'b', 'c', 'd'], limit: 2 },
+      { type: 'answered', id: 'a', answer: started('r1') },
+      { type: 'answered', id: 'b', answer: started('r2') },
+      { type: 'ended', runId: 'r1', phase: 'complete', message: '' },
+      { type: 'answered', id: 'c', answer: started('r3') },
+      forTake('r2'),
+      forTake('r3'),
+    );
+    expect(s).toMatchObject({ step: 'running', waiting: true, active: {}, finished: ['a'], messages: {} });
+    s = apply(s, { type: 'resume' });
+    expect(Object.keys(s.active).sort()).toEqual(['b', 'c']);
+    expect(s.ids.slice(s.next)).toEqual(['d']);
+  });
+
+  it('keeps the end of a run no answer has named yet, and ignores a resume when nothing waits', () => {
+    const begun = apply(idleRun, { type: 'begin', ids: ['a'] });
+    expect(apply(begun, { type: 'resume' })).toBe(begun);
+    const s = apply(begun, forTake('r1'), { type: 'answered', id: 'a', answer: started('r1') });
+    expect(s).toMatchObject({ step: 'running', waiting: true, active: {}, next: 0 });
+  });
+});

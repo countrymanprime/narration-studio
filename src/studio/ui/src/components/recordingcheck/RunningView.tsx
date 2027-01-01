@@ -34,7 +34,7 @@ export function RunningView({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="m-0 min-w-0 flex-1 text-[var(--text-muted)]">{model ? `Checking with ${model}…` : 'Checking…'}</p>
+        <p className="m-0 min-w-0 flex-1 text-[var(--text-muted)]">{run.waiting ? 'Waits for your take' : model ? `Checking with ${model}…` : 'Checking…'}</p>
         <Button variant="secondary" onClick={onStop}>
           Stop checking
         </Button>
@@ -47,7 +47,7 @@ export function RunningView({
           </Button>
         </div>
       ) : null}
-      <CheckActivityPanel view={view} percent={overall} startedAt={run.startedAt} ticking />
+      <CheckActivityPanel view={view} percent={overall} startedAt={run.startedAt} ticking={!run.waiting} waiting={run.waiting} />
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {run.ids.map((id) => {
           const chapter = chapters.find((candidate) => candidate.id === id);

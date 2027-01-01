@@ -1,0 +1,11 @@
+{
+  "runId": "run-1",
+  "chapterId": "c-0001",
+  "phase": "cancelled",
+  "percent": 0,
+  "stage": "START",
+  "message": "Cancelled. The items already transcribed are kept for the next check.",
+  "recordId": "record-1",
+  "background": false,
+  "forTake": true
+}

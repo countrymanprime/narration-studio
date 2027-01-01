@@ -38,6 +38,8 @@ export interface CheckRunStore {
   /** Runs `ended` once, when the run in progress is over, whether or not a dialog shows it by then: for an opener that reads what the check changed. */
   whenEnded: (ended: () => void) => void;
   clearAsk: () => void;
+  /** Ends a run that waits for a take without a word: its chapters are another project's. */
+  dropWaiting: () => void;
   /** A dialog shows the run: it reports the end itself. Returns the way to let go; the last one gone leaves the telling to the store. */
   attach: () => () => void;
   attached: () => boolean;
@@ -58,7 +60,9 @@ export function checkRunStore(coverage: CoverageApi, system: Pick<SystemApi, 'su
   // Heard by the store, which outlives the shell the picker takes down. A download asked for in one project is not offered in the next, where its
   // chapter ids name other chapters; a switch the host refused changes nothing.
   system.subscribeProjectAttach((state) => {
-    if (state.attached) made.clearAsk();
+    if (!state.attached) return;
+    made.clearAsk();
+    made.dropWaiting();
   });
   stores.set(coverage, made);
   return made;
@@ -98,6 +102,8 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
   // Each chapter the reducer has handed out is started once. It holds at most "Chapters at once" of them, and the host allows that many because
   // every start names the same number.
   function start(): void {
+    // A chapter put back in line for a take is no longer asked for, so its turn starts it again.
+    if (view.run.waiting) for (const id of view.run.ids.slice(view.run.next)) requested.delete(id);
     for (const [id, active] of Object.entries(view.run.active)) {
       if (active.phase !== 'starting' || requested.has(id)) continue;
       requested.add(id);
@@ -143,13 +149,16 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
   }
 
   coverage.subscribeCoverage((state) => {
+    // The take is over: what waited for it is started again.
+    if (state.resume) return dispatch({ type: 'resume' });
     if (!state.runId) return;
     if (state.phase !== 'running') over.add(state.runId);
     // A check cancelled somewhere else (Proof's card, a project closing) stops the whole run: the next chapter must not start over that press.
-    if (state.phase === 'cancelled' && Object.values(view.run.active).some((one) => one.runId === state.runId)) return dispatch({ type: 'stop' });
+    if (state.phase === 'cancelled' && !state.forTake && Object.values(view.run.active).some((one) => one.runId === state.runId))
+      return dispatch({ type: 'stop' });
     if (state.phase === 'running') dispatch({ type: 'progress', runId: state.runId, percent: state.percent, pass: state.pass, activity: state.activity });
     else if (state.phase === 'complete' || state.phase === 'cancelled' || state.phase === 'failed')
-      dispatch({ type: 'ended', runId: state.runId, phase: state.phase, message: state.message, activity: state.activity });
+      dispatch({ type: 'ended', runId: state.runId, phase: state.phase, message: state.message, activity: state.activity, forTake: state.forTake });
   });
   // A page loaded while the host checks follows that run. A background check has its own place on the page.
   coverage.coverageState().then(
@@ -188,6 +197,9 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
     },
     clearAsk: () => {
       if (view.ask) publish({ ...view, ask: undefined });
+    },
+    dropWaiting: () => {
+      if (view.run.waiting) dispatch({ type: 'halt' });
     },
     attach: () => {
       attached += 1;
