@@ -157,6 +157,8 @@ describe('EditingPage', () => {
     expect(screen.getByRole('group', { name: /What is marked\. Flagged by the small model/ })).toBeTruthy();
     expect(screen.getByRole('toolbar', { name: 'Playback and selection' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Keys' })).toBeTruthy();
+    // The transport says its keys, which is also how their labels find the buttons (#5144).
+    expect(screen.getByRole('button', { name: 'Play from here' }).getAttribute('aria-keyshortcuts')).toBe('Space');
     expect(word('p1:3').textContent).toContain('quiet');
     expect(document.querySelector('#drawer')).toBeNull();
     expect(document.querySelector('#timeline')).toBeNull();

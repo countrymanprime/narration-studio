@@ -72,3 +72,50 @@ test('at 150 % text no label lies on a button of the bar', async ({ page }) => {
     expect(await onButtons(page)).toBe(0);
   }
 });
+
+test('a shown key does what its label says with Alt held, both ways of "Select words"', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { selected: false });
+  await page.keyboard.press('Escape');
+  const picked = () => page.locator('[data-bar-summary] b').textContent();
+  await page.keyboard.down('Alt');
+  await expect(page.locator('[data-keys-layer]')).toBeVisible();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(picked).toBe('2 words');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(picked).toBe('1 word');
+  await page.keyboard.up('Alt');
+});
+
+test("the takes' keys stand by the line's takes button only while it is in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { selected: false });
+  const row = page.locator('[data-keys-beside]');
+  await expect(row).toBeVisible();
+  await page.locator('[data-script]').evaluate((script) => script.scrollTo({ top: script.scrollHeight }));
+  await expect(row).toBeHidden();
+});
+
+test('a press of Keys leaves the keyboard where it was', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { selected: false });
+  await page.keyboard.press('Escape');
+  await page.locator('[data-script]').focus();
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(page.locator('[data-script]')).toBeFocused();
+});
+
+test('at 960 wide the chapter keys cover no button of the header, and with the drawer over the script Keys is off', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page, { selected: false });
+  const covered = await page.evaluate(() => {
+    const chip = document.querySelector('[data-keys-span] [data-key-label]')!.getBoundingClientRect();
+    return [...document.querySelectorAll('header button')]
+      .map((button) => button.getBoundingClientRect())
+      .filter((b) => chip.right > b.left && chip.left < b.right && chip.bottom > b.top && chip.top < b.bottom).length;
+  });
+  expect(covered).toBe(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+C');
+  await expect(page.getByRole('button', { name: 'Keys', exact: true })).toHaveAttribute('aria-disabled', 'true');
+});

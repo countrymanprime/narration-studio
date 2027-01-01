@@ -1,4 +1,3 @@
-import type { CommandId } from '../../../input/commands.catalog';
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
@@ -42,7 +41,7 @@ import { useDawPlayPosition } from '../follow/useDawPlayPosition';
 import { useFollowScroll } from '../follow/useFollowScroll';
 import { Legend } from '../flags/Legend';
 import { useAcceptWords } from '../flags/useAcceptWords';
-import { EDITING_FOOTER_SPEC, editOffHints, editingKeyHints, enterHintLabel } from '../keys/editingKeyHints';
+import { EDITING_FOOTER_SPEC, editOffHints, editingKeyHints, enterHintLabel, editingKeyCommands } from '../keys/editingKeyHints';
 import { useEditingKeys } from '../keys/useEditingKeys';
 import { useMarkMenuSections } from '../menu/marks/useMarkMenuSections';
 import { useEditingWordMenu } from '../menu/useEditingWordMenu';
@@ -576,7 +575,7 @@ export function EditingBody(props: EditingBodyProps) {
   useCommand('keys.toggle', keys.toggle);
   const commands = useCommandRegistry();
   const shownHints = hints.filter((hint) => !hint.off);
-  useKeysUnderAlt(keys.shown, [...shownHints.map((hint) => hint.id!.slice('hint-'.length).split('@')[0] as CommandId), 'keys.toggle'], keymap);
+  useKeysUnderAlt(keys.shown, [...editingKeyCommands(shownHints), 'keys.toggle'], keymap);
   const flagPid = state.flag ? (state.flag.startsWith('dup:') ? state.flag.slice(4) : doc.items[doc.index.get(state.flag) ?? -1]?.pid) : undefined;
   const flagPara = flagPid ? doc.paras.find((p) => p.p.id === flagPid) : undefined;
   const underLines = new Set<string>([...lines.byId.keys(), ...(flagPid ? [flagPid] : []), ...(current ? [current] : [])]);

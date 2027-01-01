@@ -121,3 +121,11 @@ export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDIT
     ];
   });
 }
+
+/** The commands the labels drawn name, both of a label that names two: what a held Alt must not turn into another chord. */
+export function editingKeyCommands(hints: readonly KeyHintItem[]): CommandId[] {
+  return hints.flatMap((hint) => {
+    const id = hint.id?.slice('hint-'.length).split('@')[0];
+    return EDITING_FOOTER_SPEC.filter((spec) => spec.id === id).flatMap((spec) => [spec.id, ...(spec.or ? [spec.or] : []), ...(spec.with ? [spec.with] : [])]);
+  });
+}
