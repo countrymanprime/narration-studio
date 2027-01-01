@@ -379,6 +379,26 @@ describe('the Clean up tab', () => {
     expect(toast.mock.calls[0]?.[0]).toBe('Reduced 3 breaths by 9 dB.');
   });
 
+  it('a reduction that stops half way offers Undo for what it did, and the history counts only that', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const no = 'REAPER is recording.';
+    reduce.mockResolvedValueOnce(ok()).mockResolvedValueOnce({ ok: false, changed: false, message: no, undoSteps: 0, refused: no });
+    const more = [
+      finding({ id: 'b3', start: 70, end: 70.3, cls: 'breath', db: -21 }),
+      finding({ id: 'b4', start: 80, end: 80.3, cls: 'breath', db: -21, take: 'take-2' }),
+    ];
+    const deps = { trim, record, reduce, takeBack: { undoLast: vi.fn(), forget: vi.fn(), canUndo: true } };
+    const { journal } = mount({ findings: [...FINDINGS, ...more], deps });
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    fireEvent.click(chip(/^Breaths/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to 3 selected' }));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalled());
+    const [entry] = await journal.entries();
+    expect(entry?.label).toBe('Reduced 2 breaths by 9 dB');
+    expect(toastUndo.mock.calls[0]?.[0]).toBe(`Reduced 2 breaths by 9 dB. ${no}`);
+    expect(toastUndo.mock.calls[0]?.[2]).toEqual({ entry: entry?.id, tone: 'error' });
+  });
+
   it('a finding with no take or source time is left alone as stale, and nothing is sent for it', async () => {
     mount({ findings: [finding({ id: 'b1', start: 20, end: 20.4, cls: 'breath', db: -22, take: null })] });
     await screen.findByRole('button', { name: /^Gaps 0/ });
@@ -467,12 +487,14 @@ describe('the Clean up tab', () => {
     for (let i = 0; i < saved; i++) record.mockResolvedValueOnce(undefined);
     record.mockRejectedValueOnce(new Error('the disk is full'));
     const undoLast = vi.fn(async () => ({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 }));
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
     mount({ deps: { trim, record, takeBack: { undoLast, forget: vi.fn() } } });
     await screen.findByRole('button', { name: /^Gaps 2/ });
     fireEvent.click(screen.getByRole('button', { name: 'Apply to 2 selected' }));
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(toast.mock.calls[0]).toEqual([said, { tone: 'error' }]);
-    expect(undoLast.mock.calls).toEqual([[1]]);
+    // A gap that stayed trimmed keeps its Undo; with none left there is nothing to take back.
+    await waitFor(() => expect(saved ? toastUndo : toast).toHaveBeenCalled());
+    expect((saved ? toastUndo : toast).mock.calls[0]?.[0]).toBe(said);
+    expect(undoLast.mock.calls).toEqual([['cut_range', 1]]);
   });
 
   it('a DAW refusal changes nothing and shows its sentence', async () => {

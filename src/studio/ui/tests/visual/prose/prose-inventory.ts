@@ -147,6 +147,12 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/editing/takes/prep/PrepConfirm.tsx', text: 'Undo it in …: …. The figures are measured again afterwards.', class: 'overlay' },
   {
+    file: 'components/editing/takes/prep/PrepConfirm.tsx',
+    text: 'It is one undo step. Undo takes it back; the figures are measured again afterwards.',
+    class: 'overlay',
+  },
+  { file: 'components/editing/takes/prep/PrepConfirm.tsx', text: 'Undo takes it back: …. The figures are measured again afterwards.', class: 'overlay' },
+  {
     file: 'components/editing/takes/split/SplitConfirm.tsx',
     text: 'reads the line twice. Cut it at … , where the second read starts, so the line has two takes to choose between. Nothing is deleted.',
     class: 'overlay',

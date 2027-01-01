@@ -46,6 +46,10 @@ var actionNouns = map[dawport.ActionKind][2]string{
 	dawport.ActionStackTakes:   {"stacking of takes", "stackings of takes"},
 	dawport.ActionUnstackTakes: {"un-stacking of takes", "un-stackings of takes"},
 	dawport.ActionSplitTake:    {"split", "splits"},
+	// Each is one undo point, so the plural only reaches a run of them.
+	dawport.ActionLevelMatch:  {"level change", "level changes"},
+	dawport.ActionRangeGain:   {"lowering of stretches", "lowerings of stretches"},
+	dawport.ActionClickRepair: {"click repair", "click repairs"},
 	// A chain edit is one undo point, so the plural only reaches a run of them.
 	dawport.ActionAddRangeFX:    {"effect added", "effects added"},
 	dawport.ActionRemoveRangeFX: {"effect taken off", "effects taken off"},

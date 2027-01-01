@@ -592,7 +592,7 @@ func TestSplitTakeIsExperimentalAndAnswersADawResult(t *testing.T) {
 		return [][]string{{"TAKE_SPLIT", command[1], hideItem, hideTake, newTake, "15.500", "1"}}
 	}).(dawport.TakeSplitter)
 	got, err := splitter.SplitTake(t.Context(), hideItem, hideTake, 15.5)
-	want := dawport.OK("Split the take into 2 takes in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	want := dawport.OK("Split the take into 2 takes in REAPER.", true).WithUndoSteps(1)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("SplitTake = %+v, %v; want %+v", got, err, want)
 	}
@@ -659,7 +659,7 @@ func TestReduceRangeGainIsExperimentalAndAnswersADawResult(t *testing.T) {
 		return [][]string{{"RANGE_GAIN_REDUCED", command[1], hideItem, hideTake, "2", "9.0", "1"}}
 	})
 	got, err := reducer.ReduceRangeGain(t.Context(), request)
-	want := dawport.OK("Lowered 2 stretches by 9 dB in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	want := dawport.OK("Lowered 2 stretches by 9 dB in REAPER.", true).WithUndoSteps(1)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ReduceRangeGain = %+v, %v; want %+v", got, err, want)
 	}
@@ -733,7 +733,7 @@ func TestRepairClickIsExperimentalAndAnswersADawResult(t *testing.T) {
 		return [][]string{{"CLICKS_REPAIRED", command[1], hideItem, hideTake, "2", "1"}}
 	})
 	got, err := repairer.RepairClick(t.Context(), request)
-	want := dawport.OK("Repaired 2 clicks in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	want := dawport.OK("Repaired 2 clicks in REAPER.", true).WithUndoSteps(1)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("RepairClick = %+v, %v; want %+v", got, err, want)
 	}
@@ -1358,13 +1358,13 @@ func TestSetFXRangeParamAndBypassFXRangeAreOneUndoStepOrNone(t *testing.T) {
 		none dawport.Result
 	}{
 		{func() (dawport.Result, error) { return editor.SetFXRangeParam(t.Context(), fxTarget(), 1, 0, -6.5) },
-			dawport.OK("Set Voice/Radio.RfxChain to -6.5 dB in REAPER. Undo it there in one step.", true),
+			dawport.OK("Set Voice/Radio.RfxChain to -6.5 dB in REAPER.", true),
 			dawport.OK("That setting of Voice/Radio.RfxChain is already -6.5 dB in REAPER, so nothing changed.", false)},
 		{func() (dawport.Result, error) { return editor.BypassFXRange(t.Context(), fxTarget(), true) },
-			dawport.OK("Voice/Radio.RfxChain bypassed in REAPER. Undo it there in one step.", true),
+			dawport.OK("Voice/Radio.RfxChain bypassed in REAPER.", true),
 			dawport.OK("Voice/Radio.RfxChain is already bypassed in REAPER, so nothing changed.", false)},
 		{func() (dawport.Result, error) { return editor.BypassFXRange(t.Context(), fxTarget(), false) },
-			dawport.OK("Voice/Radio.RfxChain turned back on in REAPER. Undo it there in one step.", true),
+			dawport.OK("Voice/Radio.RfxChain turned back on in REAPER.", true),
 			dawport.OK("Voice/Radio.RfxChain is already on in REAPER, so nothing changed.", false)},
 	}
 	for i, tc := range cases {

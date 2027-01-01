@@ -8,12 +8,15 @@ export function PrepConfirmBody({
   cuts = 0,
   items = 0,
   leftOut,
+  canUndo = false,
 }: {
   step: PrepStepId;
   dawName: string;
   cuts?: number;
   items?: number;
   leftOut?: string;
+  /** Whether the app can take the step back itself. */
+  canUndo?: boolean;
 }) {
   if (!isTrim(step)) {
     return (
@@ -23,9 +26,13 @@ export function PrepConfirmBody({
           item&apos;s volume in {dawName}, replacing a volume you set on it by hand.
         </p>
         {leftOut && <p className="m-0">{leftOut}</p>}
-        <p className="m-0 text-[var(--text-muted)]">
-          It is one undo step in {dawName}. Undo it in {dawName}; the figures are measured again afterwards.
-        </p>
+        {canUndo ? (
+          <p className="m-0 text-[var(--text-muted)]">It is one undo step. Undo takes it back; the figures are measured again afterwards.</p>
+        ) : (
+          <p className="m-0 text-[var(--text-muted)]">
+            It is one undo step in {dawName}. Undo it in {dawName}; the figures are measured again afterwards.
+          </p>
+        )}
       </div>
     );
   }
@@ -35,9 +42,15 @@ export function PrepConfirmBody({
       <p className="m-0">
         {STEP_TEXT[step].label}: cut {what} in this passage ({plural(cuts, 'cut')}). The audio moves to the muted Cuts track; nothing is deleted.
       </p>
-      <p className="m-0 text-[var(--text-muted)]">
-        Undo it in {dawName}: {cuts === 1 ? 'one undo step' : `${cuts} undo steps, one per cut`}. The figures are measured again afterwards.
-      </p>
+      {canUndo ? (
+        <p className="m-0 text-[var(--text-muted)]">
+          Undo takes it back: {cuts === 1 ? 'one undo step' : `${cuts} undo steps, one per cut`}. The figures are measured again afterwards.
+        </p>
+      ) : (
+        <p className="m-0 text-[var(--text-muted)]">
+          Undo it in {dawName}: {cuts === 1 ? 'one undo step' : `${cuts} undo steps, one per cut`}. The figures are measured again afterwards.
+        </p>
+      )}
     </div>
   );
 }

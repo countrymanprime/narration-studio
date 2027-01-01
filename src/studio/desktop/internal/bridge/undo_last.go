@@ -15,6 +15,7 @@ const MaxUndoLastSteps = 12
 // app recorded last (narration_transport.lua keeps them). The host never sends a label.
 var UndoKinds = map[string]bool{"cut_range": true, "replace_range": true, "restore_replacement": true, "use_retake": true, "restore_retake": true, "use_take": true, "hide_takes": true,
 	"stack_takes": true, "unstack_takes": true, "split_take": true, "record_take": true,
+	"level_match": true, "range_gain": true, "click_repair": true,
 	"add_range_fx": true, "remove_range_fx": true, "set_fx_param": true, "bypass_fx": true, "enable_fx": true}
 
 // ErrUndoKind is a kind not in UndoKinds: nothing was sent.

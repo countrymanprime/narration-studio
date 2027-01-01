@@ -505,7 +505,10 @@ export type DawActionKind =
   | 'remove_range_fx'
   | 'set_fx_param'
   | 'bypass_fx'
-  | 'enable_fx';
+  | 'enable_fx'
+  | 'level_match'
+  | 'range_gain'
+  | 'click_repair';
 
 /** The action kinds this build knows, in the order of DawActionKind. */
 export const DAW_ACTION_KINDS = [
@@ -525,6 +528,9 @@ export const DAW_ACTION_KINDS = [
   'set_fx_param',
   'bypass_fx',
   'enable_fx',
+  'level_match',
+  'range_gain',
+  'click_repair',
 ] as const satisfies readonly DawActionKind[];
 
 /** What `dawLastAction` answers of the DAW's next undo point for a kind (dawport.LastAction): `this` when it is that kind's, `other`
