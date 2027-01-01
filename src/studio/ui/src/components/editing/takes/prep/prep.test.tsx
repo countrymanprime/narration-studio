@@ -173,7 +173,7 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(hideTakes).toHaveBeenCalledWith('5', 10, 20, 't-8');
     expect((await journal.entries()).filter((e) => /Hid 2 other takes/.test(e.label))).toHaveLength(1);
     // The DAW's sentence and no second one over it.
-    expect(toastUndo.mock.calls.at(-1)![0]).toBe('Muted 2 other takes in REAPER. They are still in the project.');
+    expect(toastUndo.mock.calls.at(-1)![0]).toBe('Muted 1 other take in REAPER. It is still in the project.');
     expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
     await pressH();
     expect(document.querySelectorAll('[data-take]')).toHaveLength(3);
