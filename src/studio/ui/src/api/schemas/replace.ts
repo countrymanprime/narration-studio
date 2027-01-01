@@ -5,6 +5,8 @@ import type {
   Narrators,
   NarratorsChange,
   ReplaceAnswer,
+  RetakeAnswer,
+  RetakePlan,
   ReplaceFileAnswer,
   ReplaceFilePeaks,
   ReplacePlan,
@@ -134,3 +136,10 @@ export const replaceFilePeaksSchema = z
     (answer) => (answer.peaks === undefined) !== (answer.reason === undefined),
     'peaks, or the reason there are none',
   ) satisfies z.ZodType<ReplaceFilePeaks>;
+
+// Use the new read: src/studio/desktop/bindings_retake.go.
+export const retakePlanSchema = z
+  .object({ result: dawResultSchema, paragraph: z.number(), lastParagraph: z.number(), stopsAt: z.string(), shift: z.number() })
+  .strict() satisfies z.ZodType<RetakePlan>;
+
+export const retakeAnswerSchema = z.object({ result: dawResultSchema, findingId: z.string() }).strict() satisfies z.ZodType<RetakeAnswer>;

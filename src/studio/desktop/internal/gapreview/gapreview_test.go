@@ -447,3 +447,29 @@ func TestARetakeIsListedWithItsParagraphsAndItsPlace(t *testing.T) {
 		t.Fatalf("time = %+v, file %q", got.TimeRange, got.Source.File)
 	}
 }
+
+// A used retake stands in its old read's place, so the next check does not hear it: it stays listed, to be put back (#5114).
+func TestAUsedRetakeStaysListedAfterTheNextCheck(t *testing.T) {
+	f := newFixture(t)
+	text := "the white rabbit"
+	f.current.Gaps = []coverage.GapLine{{ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, RepeatOf: &text, AfterLastAudio: true}}
+	if err := f.service.Record("c-1", true); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+	if err != nil || len(listed) != 1 {
+		t.Fatal(listed, err)
+	}
+	listed[0].Evidence["used"] = true
+	if _, err := f.store.MergeAnalyzerFindings(RetakeAnalyzer, "c-1", listed); err != nil {
+		t.Fatal(err)
+	}
+	f.current.Gaps = nil
+	if err := f.service.Record("c-1", false); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+	if err != nil || len(after) != 1 || after[0].NotInLatestRun {
+		t.Fatalf("after = %+v, %v", after, err)
+	}
+}

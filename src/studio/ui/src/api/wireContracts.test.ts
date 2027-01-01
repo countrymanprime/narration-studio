@@ -59,6 +59,8 @@ import {
   narratorsChangeSchema,
   narratorsSchema,
   replaceAnswerSchema,
+  retakeAnswerSchema,
+  retakePlanSchema,
   replaceFileAnswerSchema,
   replaceFilePeaksSchema,
   replacePlanSchema,
@@ -4919,6 +4921,10 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'editingReplacementsList',
       'editingReplacementRemove',
       'replaceFilePeaks',
+      'retakePlan',
+      'dawUseRetake',
+      'dawRestoreRetake',
+      'retakeForget',
       'marksList',
       'marksTypesChanged',
       'marksAdd',
@@ -6740,6 +6746,22 @@ describe('the script prep bindings', () => {
     expect(scriptPrepChapterSchema.safeParse({ ...chapter, extra: true }).success).toBe(false);
     expect(scriptPrepSchema.safeParse({ ...list, extra: [] }).success).toBe(false);
     expect(scriptPrepSchema.safeParse({ ...list, words: [] }).success).toBe(false);
+  });
+});
+
+describe('Use the new read (bindings_retake.go): the mock answers through the schemas the host goldens pass', () => {
+  it('plans, uses, puts back and forgets a retake, refusing what is not there to do', async () => {
+    const api = createMockApi();
+    const chapterId = 'chapter-1';
+    expectMatches(retakePlanSchema, await api.retakePlan(chapterId, 'f1'), 'mock retake plan');
+    expectMatches(retakeAnswerSchema, await api.dawUseRetake(chapterId, 'f1'), 'mock use');
+    expect((await api.dawUseRetake(chapterId, 'f1')).result.ok).toBe(false);
+    expectMatches(retakePlanSchema, await api.retakePlan(chapterId, 'f1'), 'mock plan of a used retake');
+    expectMatches(retakeAnswerSchema, await api.dawRestoreRetake(chapterId, 'f1'), 'mock put back');
+    expect((await api.dawRestoreRetake(chapterId, 'f1')).result.ok).toBe(false);
+    await api.dawUseRetake(chapterId, 'f1');
+    expectMatches(retakeAnswerSchema, await api.retakeForget(chapterId, 'f1'), 'mock forget');
+    expect((await api.retakePlan(chapterId, 'f1')).result.ok).toBe(true);
   });
 });
 

@@ -319,6 +319,8 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   dawRepairClick: READ_THEN_WRITE,
   dawReplaceRange: READ_THEN_WRITE,
   dawRestoreReplacement: LATE_REFUSAL,
+  dawUseRetake: LATE_REFUSAL,
+  dawRestoreRetake: LATE_REFUSAL,
   workspaceHideTakes: LATE_REFUSAL,
   masterPlayQuietest: LATE_REFUSAL,
   workspacePreviewTake: LATE_REFUSAL,

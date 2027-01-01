@@ -29,11 +29,11 @@ func TestARetakeAfterTheLastAudioIsListedLastAndCannotBeChosenYet(t *testing.T) 
 		t.Fatalf("candidates = %+v", resolved.View.Candidates)
 	}
 	retake := resolved.View.Candidates[1]
-	if retake.Label != afterAudioLabel || retake.Action != ActionNone || !retake.Usable || retake.UseReason == "" || retake.Active || retake.SourceLength != 1 {
+	if retake.Label != afterAudioLabel || retake.Action != ActionNone || !retake.Usable || retake.UseReason != "" || retake.Active || retake.SourceLength != 1 {
 		t.Fatalf("retake = %+v", retake)
 	}
 	choice, _ := resolved.Choice(retake.ID)
-	if got := Use(t.Context(), Actors{}, choice); got.Outcome != OutcomeRefused || got.Message != retake.UseReason {
+	if got := Use(t.Context(), Actors{}, choice); got.Outcome != OutcomeRefused {
 		t.Fatalf("Use = %+v", got)
 	}
 	if got := Hide(t.Context(), (&fakeHider{}).hide, resolved, retake.ID); got.OK {

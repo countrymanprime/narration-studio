@@ -216,6 +216,18 @@ func (s *Service) Record(chapterID string, heard bool) error {
 			fresh = append(fresh, finding)
 		}
 	}
+	// A retake that was used stands in its old read's place, so this check does not hear it after the last audio. It stays
+	// listed, so the old read can be put back.
+	before, err := s.config.Findings.List(findings.Query{Analyzer: RetakeAnalyzer, ChapterID: chapterID, IncludeNotInLatestRun: true})
+	if err != nil {
+		return err
+	}
+	for _, finding := range before {
+		if used, _ := finding.Evidence["used"].(bool); used && !slices.ContainsFunc(fresh, func(f findings.Finding) bool { return f.ID == finding.ID }) {
+			finding.NotInLatestRun = false
+			fresh = append(fresh, finding)
+		}
+	}
 	_, err = s.config.Findings.SaveAnalyzerFindings(RetakeAnalyzer, chapterID, fresh)
 	return err
 }
@@ -413,6 +425,9 @@ func describeRetake(finding *findings.Finding, current Current, gap coverage.Gap
 	}
 	if first > 0 {
 		finding.Evidence["paragraph"], finding.Evidence["last_paragraph"] = first, last
+	}
+	if gap.RepeatEnd > gap.RepeatFirst {
+		finding.Evidence["first_token"], finding.Evidence["end_token"] = gap.RepeatFirst, gap.RepeatEnd
 	}
 	if gap.StopsAt != "" {
 		finding.Evidence["stops_at"] = gap.StopsAt

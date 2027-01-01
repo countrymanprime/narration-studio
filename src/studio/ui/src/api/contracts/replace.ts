@@ -115,6 +115,14 @@ export const REPLACE_MIN_SECONDS = 0.05;
 /** The largest level change, either way, in dB. */
 export const REPLACE_MAX_GAIN_DB = 24;
 
+/** What RetakePlan answers, for the question before a retake after the last audio takes the old read's place (#5114): the paragraphs it
+ * reads again, the word it stops at when it stops half way, and the seconds the audio after the old read moves (later when positive). A
+ * refusal is `result`'s, with nothing else set. */
+export type RetakePlan = { result: DawResult; paragraph: number; lastParagraph: number; stopsAt: string; shift: number };
+
+/** What DawUseRetake, DawRestoreRetake and RetakeForget answer. */
+export type RetakeAnswer = { result: DawResult; findingId: string };
+
 export interface ReplaceAudioApi {
   /** The project's other narrators and their files, each file checked against the disk. */
   replaceNarrators(): Promise<Narrators>;
@@ -144,6 +152,14 @@ export interface ReplaceAudioApi {
   editingReplacementsList(chapterId: string): Promise<Replacements>;
   /** Forgets a replacement: what the journal calls once the app's Undo took the DAW edit back. */
   editingReplacementRemove(chapterId: string, id: string): Promise<ReplacementsChange>;
+  /** Works out what using a retake after the last audio would do. `findingId` is the recording check's note for it. */
+  retakePlan(chapterId: string, findingId: string): Promise<RetakePlan>;
+  /** Puts the retake in the old read's place in the DAW, in one undo step, and settles its note. */
+  dawUseRetake(chapterId: string, findingId: string): Promise<RetakeAnswer>;
+  /** Put the old read back: works after a restart; the new read goes after the last audio and the note opens again. */
+  dawRestoreRetake(chapterId: string, findingId: string): Promise<RetakeAnswer>;
+  /** Opens a used retake's note again: what the journal calls once the app's Undo took the DAW edit back. */
+  retakeForget(chapterId: string, findingId: string): Promise<RetakeAnswer>;
   /** Their file's waveform, or why there is none. */
   replaceFilePeaks(fileId: string): Promise<ReplaceFilePeaks>;
 }

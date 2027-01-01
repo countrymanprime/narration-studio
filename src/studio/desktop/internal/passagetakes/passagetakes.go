@@ -31,11 +31,12 @@ const (
 	ActionMakeActive = "make_active"
 	// ActionPickLane makes the retake's lane the only one playing (pick_retake_lane, one undo step).
 	ActionPickLane = "pick_lane"
-	// ActionNone is a take that can be heard and compared and not yet chosen; UseReason says why.
+	// ActionNone is a retake after the last audio: it is not chosen as a take, it takes the old read's place (the host's DawUseRetake).
 	ActionNone = "none"
 
-	afterAudioLabel     = "Retake after the last audio"
-	afterAudioUseReason = "The app cannot put this retake in place of the old read yet."
+	afterAudioLabel = "Retake after the last audio"
+	// LanesSentence is why a retake cannot be moved on a track that keeps takes in fixed item lanes.
+	LanesSentence = "This chapter's track keeps takes in fixed item lanes. The app cannot move a retake there yet."
 )
 
 // Candidate is one take the narrator can hear against the passage and choose.
@@ -111,6 +112,8 @@ type Retake struct {
 	TakeGUID                      string
 	FirstParagraph, LastParagraph int
 	SourceStart, SourceEnd        float64
+	// UseReason is why this retake cannot take the old read's place, or empty.
+	UseReason string
 }
 
 // Resolved is Alternates plus what is needed to act on a candidate.
@@ -178,7 +181,7 @@ func Resolve(in Input) (Resolved, error) {
 		b.firstRead(item)
 	}
 	b.laneRetakes(track, item)
-	b.afterAudio(retakes)
+	b.afterAudio(retakes, track.FixedLanes)
 
 	view.Candidates = b.candidates
 	for i := range view.Candidates {
@@ -320,7 +323,7 @@ func (b *builder) firstRead(item tracks.Item) {
 }
 
 // afterAudio lists the retakes whose audio the saved project still holds, last.
-func (b *builder) afterAudio(retakes []Retake) {
+func (b *builder) afterAudio(retakes []Retake, lanes bool) {
 	number := 0
 	for _, retake := range retakes {
 		_, item, found := b.in.Project.ItemByGUID(retake.ItemGUID)
@@ -346,6 +349,10 @@ func (b *builder) afterAudio(retakes []Retake) {
 			rate = 1
 		}
 		at := item.Position + max(from, 0)/rate
+		why := retake.UseReason
+		if why == "" && lanes {
+			why = LanesSentence
+		}
 		label := afterAudioLabel
 		if number > 1 {
 			label = fmt.Sprintf("%s %d", label, number)
@@ -353,7 +360,7 @@ func (b *builder) afterAudio(retakes []Retake) {
 		b.add(Candidate{
 			ID: "after:" + retake.ID, Source: SourceAfterAudio, Action: ActionNone, Label: label,
 			Detail: fmt.Sprintf("%s · %s", label, fileName(file)), ItemGUID: item.GUID, TakeGUID: item.Takes[item.ActiveTake].GUID,
-			SourceFile: file, SourceStart: start, SourceLength: length, Usable: reason == "", Reason: reason, UseReason: afterAudioUseReason, At: &at,
+			SourceFile: file, SourceStart: start, SourceLength: length, Usable: reason == "", Reason: reason, UseReason: why, At: &at,
 		}, Choice{})
 	}
 }

@@ -1062,6 +1062,14 @@ export function DawRestoreReplacement(chapterID: string, replacementID: string):
 }
 
 /**
+ * DawRestoreRetake puts the old read back (one undo step in the DAW): the new read goes after the last audio, and the answer
+ * says where. It works after a restart.
+ */
+export function DawRestoreRetake(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(2993811782, chapterID, findingID);
+}
+
+/**
  * DawRoll stops the recording this app started on chapterID's linked track and records again from at (project seconds),
  * keeping the earlier audio as a take (SND-6a, docs/reference/daw/capabilities.md; the research mock's roll). The page sends the chapter
  * id, a time and whether the narrator confirmed, never a GUID: the track is the chapter's link, read here
@@ -1223,6 +1231,14 @@ export function DawUndoLast(kind: string, steps: number): $CancellablePromise<st
  */
 export function DawUnstackTakes(chapterID: string, passageIDs: string[]): $CancellablePromise<string> {
     return $Call.ByID(368811149, chapterID, passageIDs);
+}
+
+/**
+ * DawUseRetake puts the retake in the old read's place in the DAW (one undo step there), marks its finding used and settles
+ * it. The old read is set aside, never deleted.
+ */
+export function DawUseRetake(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(2716780663, chapterID, findingID);
 }
 
 /**
@@ -2934,6 +2950,20 @@ export function ReplaceNarrators(): $CancellablePromise<string> {
  */
 export function ReplacePlan(chapterID: string, firstToken: number, lastToken: number, fileID: string, sourceStart: number, sourceEnd: number): $CancellablePromise<string> {
     return $Call.ByID(1619504105, chapterID, firstToken, lastToken, fileID, sourceStart, sourceEnd);
+}
+
+/**
+ * RetakeForget opens a used retake's finding again: what the app's Undo calls once the DAW has taken the move back.
+ */
+export function RetakeForget(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(3050622145, chapterID, findingID);
+}
+
+/**
+ * RetakePlan works out what using a retake would do, and changes nothing.
+ */
+export function RetakePlan(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(1551641339, chapterID, findingID);
 }
 
 /**

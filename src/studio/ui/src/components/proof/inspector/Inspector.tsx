@@ -11,6 +11,7 @@ import { categoryLabel, noteTime, repeatOf, retakeSentence } from '../findingFor
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { fixKindOf, savedMessage, type FixKind } from '../resolution';
 import { DecisionButtons } from './DecisionButtons';
+import { PutOldReadBack } from './PutOldReadBack';
 import { DIFF_CLASS, quoteClass } from './quoteStyle';
 import { EvidenceChangedBanner } from './EvidenceChangedBanner';
 import { FindingThread, type FindingThreadApi } from './FindingThread';
@@ -240,7 +241,8 @@ export function Inspector({
       >
         {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
         {/* A retake's sentence is the reason for the note, so it stands first (#5114). */}
-        {retake && saidTwiceLine}
+        {retake && !shown.evidence?.used && saidTwiceLine}
+        {retake && shown.evidence?.used ? <PutOldReadBack finding={shown} disabled={inert} onDone={() => onReadAgain?.()} /> : null}
         {quotes && (
           <div className="flex flex-col gap-1">
             <Quote label="Script" markup={quotes.script} which="script" />

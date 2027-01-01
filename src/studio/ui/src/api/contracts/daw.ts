@@ -492,6 +492,8 @@ export type DawActionKind =
   | 'record_take'
   | 'replace_range'
   | 'restore_replacement'
+  | 'use_retake'
+  | 'restore_retake'
   | 'use_take'
   | 'hide_takes'
   | 'stack_takes'
@@ -509,6 +511,8 @@ export const DAW_ACTION_KINDS = [
   'record_take',
   'replace_range',
   'restore_replacement',
+  'use_retake',
+  'restore_retake',
   'use_take',
   'hide_takes',
   'stack_takes',

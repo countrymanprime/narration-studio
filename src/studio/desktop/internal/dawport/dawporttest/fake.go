@@ -626,6 +626,22 @@ func (r replaceRangeRole) RestoreReplacement(context.Context, dawport.RestoreReq
 	return got.WithUndoSteps(1), nil
 }
 
+// UseRetake and RestoreRetake answer as REAPER's use_retake and restore_retake do: one undo step each.
+func (r replaceRangeRole) UseRetake(context.Context, dawport.UseRetakeRequest) (dawport.RetakeMoved, error) {
+	got, err := r.result("UseRetake", "Used the new read.")
+	if err != nil {
+		return dawport.RetakeMoved{}, err
+	}
+	return dawport.RetakeMoved{Result: got.WithUndoSteps(1)}, nil
+}
+func (r replaceRangeRole) RestoreRetake(context.Context, string) (dawport.RetakeMoved, error) {
+	got, err := r.result("RestoreRetake", "The old read is back in its place.")
+	if err != nil {
+		return dawport.RetakeMoved{}, err
+	}
+	return dawport.RetakeMoved{Result: got.WithUndoSteps(1), At: 30}, nil
+}
+
 type fxRangeRole struct{ role }
 
 // ApplyFXToRange and RemoveFXFromRange answer as REAPER's apply_fx_range and remove_fx_range do: one undo step each.

@@ -75,7 +75,13 @@ const NO_LINES: ReadonlyMap<string, LinePassage> = new Map();
  * after a reload; a keep or an undo made here shows at once and gives way as soon as the lines read a different active take. A line with one
  * take has nothing to choose between and no kept take.
  */
-export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, LinePassage> = NO_LINES, shared?: LineBusy): KeepTakes {
+export function useKeepTakes(
+  journal: KeepJournal,
+  lines: ReadonlyMap<string, LinePassage> = NO_LINES,
+  shared?: LineBusy,
+  /** What choosing a retake after the last audio does: it takes the old read's place (useNewRead). */
+  onRetake?: (passage: LinePassage, take: LineTake) => Promise<void>,
+): KeepTakes {
   const daw = usePort('daw');
   const [pending, setPending] = useState<Record<string, Pending>>({});
   const entries = useRef<Record<string, number>>({});
@@ -152,8 +158,11 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
   const busy = shared ?? own.current;
   const keep = useCallback(
     async (passage: LinePassage, take: LineTake) => {
-      // The keys reach every take: one that cannot be chosen yet says why.
-      if (take.useReason) return void overlay.toast(take.useReason);
+      // The keys and the menu reach every take: a retake is not kept, it takes the old read's place.
+      if (take.retake) {
+        if (take.useReason) return void overlay.toast(take.useReason);
+        return void (await onRetake?.(passage, take));
+      }
       const doing = busy.get(passage.id);
       if (doing) {
         if (doing === 'hide') overlay.toast(LINE_BUSY);
@@ -166,7 +175,7 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
         busy.delete(passage.id);
       }
     },
-    [keepNow, busy],
+    [keepNow, busy, onRetake],
   );
   return { kept, undoable, keep, undoKeep };
 }
