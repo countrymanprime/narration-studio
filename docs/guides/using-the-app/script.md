@@ -32,12 +32,12 @@ While the manuscript is being read, the page shows the same three columns as gre
 
 The first time you open the page, a small tip over the reader says to select text to mark it, add a note, or look it up. **Got it** hides it for good (the keyboard goes to the line in view), and so does selecting text; it is not shown again (see [First-use tips](#first-use-tips)).
 
-A bar under the reader lists its keys: **↑** **↓** scroll;
+Hold **Alt** for a moment, or click **Keys** in the reader's header, and the keys show where they act, as on [the Booth](booth.md#the-keys). **↑** **↓** scroll;
 **←** **→** change the prep state of the chapter in view; **Shift+←** **Shift+→** select words (see [Select text](#select-text)); **Alt+↑** **Alt+↓** go to the previous or next chapter (the
 credits included) and say where you land, such as "Chapter 2, The Pool of Tears, ¶ 1 of 26"; **B**
 bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one (the credits cannot be bookmarked, and it says so); **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
-under **Keyboard & pedals** in [Settings](settings.md) shows its new key here. **Alt+[** **Alt+]** go to the previous or
-next bookmark and are listed with the other shortcuts, not on the bar. While words are selected the bar shows what the keys do then.
+under **Keyboard & pedals** in [Settings](settings.md) shows its new key there. **Alt+[** **Alt+]** go to the previous or
+next bookmark and are listed with the other shortcuts. While words are selected the keys shown are the ones that work on them.
 
 When you go to a chapter from the [jump menu](navigation.md#jump-to-or-run) or with **Alt+↑** **Alt+↓**, focus moves to that chapter's heading in the reader and the place is announced, so the next **Tab** and a screen reader start there. The heading shows a focus ring while you are using the keyboard. A chapter chosen in the chapter list beside the text leaves focus in the list, so **↓** steps to the next chapter; where the list is a drawer, choosing one closes it and puts focus on that chapter's heading. Closing the Booth, the side panel or the credits dialog gives the keyboard back to the text too: the line in view, or the **Fill in** button that is left.
 

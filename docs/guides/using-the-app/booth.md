@@ -577,7 +577,7 @@ Each chapter opens where you left off in it, in this order:
    opens at the next step instead.
 3. **The word you last read to in that chapter**, per project, on this computer: switching chapters, leaving the Booth and
    restarting the app keep it for every chapter, not only the last one. Open the Booth from the sidebar and it returns to the
-   project's last chapter ([switching project](navigation.md#the-header-and-the-footer) opens it on that
+   project's last chapter ([switching project](navigation.md#the-header) opens it on that
    project's own remembered chapter). A reading session that is running comes first, on its chapter. When none is kept, it opens on
    the chapter the DAW is on, else the chapter you last had open in the Script, else the first chapter with text.
 4. **A word you chose**, in a chapter with nothing recorded, else **the top of the chapter**, wherever you last read to in it, and the

@@ -141,7 +141,7 @@ function notePanelHeld(): boolean {
 
 /**
  * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
- * recording check, its waveform window and its notes; the Inspector for the selected note on the right and the key hints at the foot.
+ * recording check, its waveform window and its notes; the Inspector for the selected note on the right.
  * The host filters and sorts the notes (`FindingsQuery`); a decision goes through the Inspector's stale-evidence guard and moves on
  * to the next note with an Undo.
  */
@@ -150,6 +150,7 @@ const PROOF_KEY_PLACES = {
   current: 'tr[data-row][aria-current="true"]',
   line: 'tr',
   keepClear: '[data-chapter-picker]',
+  toWindow: true,
   beside: '[aria-label="Proof tools"] button',
 };
 
@@ -1117,7 +1118,11 @@ export function ProofPage({
             <ProofHeader
               progress={progress}
               // The Retry takes its width from the picker, so a failed read adds no line to the row.
-              chapterBar={<div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[23.5rem]' : 'contents'}>{stepper}</div>}
+              chapterBar={
+                <div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[23.5rem]' : 'max-w-max min-w-0 grow basis-[15rem]'}>
+                  {stepper}
+                </div>
+              }
               tools={
                 <div className="flex items-center gap-2" data-after-retry="" tabIndex={-1} role="group" aria-label="Proof tools">
                   <KeysButton shown={keys.shown} onToggle={keys.toggle} ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])} />

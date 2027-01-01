@@ -151,7 +151,7 @@ function useListProject(projectFolder: string | undefined): { state: 'agrees' | 
 const noSubscribe = () => () => undefined;
 
 /** The page: the empty state with no manuscript, the host's sentence when the chapters cannot be read, else the three columns. */
-const SCRIPT_KEY_PLACES = { text: '[data-keys-text]', current: '[data-keys-current]', line: 'p', keepClear: '[data-keys-keep]' };
+const SCRIPT_KEY_PLACES = { text: '[data-keys-text]', current: '[data-keys-current]', line: 'p', keepClear: '[data-keys-keep]', selection: true };
 
 export function ScriptPage(props: ScriptPageProps) {
   const chapters = useChapters();
@@ -794,7 +794,10 @@ function ScriptWorkspace({
 
   const toolbar: ReactNode = (
     <>
-      <KeysButton shown={keys.shown} onToggle={keys.toggle} ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])} />
+      {/* On a phone-sized page it gives its room to the chapter's name: Alt and its key still work. */}
+      <span className="inline-flex max-sm:hidden">
+        <KeysButton shown={keys.shown} onToggle={keys.toggle} ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])} />
+      </span>
       {/* The message goes after a while; the way to read again stays, first in the group so no other button moves (#3850). */}
       {(unread || unreadAgain.busy) && (
         // Once everything is read the button goes: the keyboard goes to the group's next control.

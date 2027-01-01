@@ -243,7 +243,7 @@ and never a whole window. Hold an arrow and the waveform scrolls on smoothly at 
 Reduce, a press jumps and a hold repeats whole steps. The arrow turns off at the start or end of the chapter, and a selected range stays on
 its audio while the view moves; there is no scrollbar. With the waveform focused (Tab to it), **←** and **→**
 scroll a tenth of what shows, **Shift** or **Page Up** and **Page Down** a whole window, **Home** and **End** go to either end of the
-chapter, and **+** and **-** zoom. The key strip reads **Scroll** for the arrows while the waveform has the keyboard. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
+chapter, and **+** and **-** zoom. While the waveform has the keyboard the shown keys read **Scroll** for the arrows. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
 brings them into view; the cursor stays where it was, and moving it lets the waveform return to its line. Drawing or moving a range keeps
 the waveform where you scrolled it. Positions on the waveform and the timeline strip (the window's span, a range's edges, **Play from**) are written to the millisecond, `hh:mm:ss.fff` ("00:00:05.540"), with a dot before the milliseconds so they are not read as frames.
 

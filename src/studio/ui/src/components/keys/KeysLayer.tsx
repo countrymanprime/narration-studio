@@ -6,7 +6,7 @@ import { Button } from '../primitives/Button';
 import { Icon } from '../primitives/Icon';
 import { KeyChord } from '../primitives/KeyCap';
 import { KeyHint } from '../primitives/KeyHint';
-import { useHeldHints, type KeyHintItem } from '../primitives/KeyHints';
+import { useHeldHints, type KeyHintItem } from '../../input/keyHint';
 import { overlaps } from '../primitives/toastPlacement';
 import type { KeysShown } from '../../input/useKeysShown';
 
@@ -43,6 +43,10 @@ export interface KeysPlaces {
   current: string;
   line: string;
   keepClear: string;
+  /** The page scrolls: the lower right group stands at the bottom edge of the window, not of the page. */
+  toWindow?: boolean;
+  /** The line being read is the last line of the browser's own selection. */
+  selection?: boolean;
   /** What labels over a group of buttons may not cover; they may cover the rest of `keepClear`. Text only: a wide box is clear beside its words. */
   names?: string;
   /** The button the labels in place `keys` stand just above and left of; without it they are at the text's lower right. */
@@ -89,9 +93,20 @@ type Box = { left: number; right: number; top: number; bottom: number; width: nu
 function place(page: HTMLElement, layer: HTMLElement, text: Element, places: KeysPlaces): void {
   const frame = layer.getBoundingClientRect();
   const area = text.getBoundingClientRect();
+  // A label that stands in for something on screen, or whose key acts only where the keyboard is, shows only then.
+  const inWindow = (box: DOMRect) => box.height > 0 && box.top < window.innerHeight && box.bottom > 0;
+  for (const holder of layer.querySelectorAll<HTMLElement>('[data-keys-unless], [data-keys-focus]')) {
+    const { keysUnless, keysFocus } = holder.dataset;
+    const covered = keysUnless !== undefined && [...page.querySelectorAll(keysUnless)].some((other) => inWindow(other.getBoundingClientRect()));
+    const elsewhere = keysFocus !== undefined && !document.activeElement?.matches(keysFocus);
+    holder.style.display = covered || elsewhere ? 'none' : '';
+  }
   const word = text.querySelector(places.current);
-  const at = word?.getBoundingClientRect();
-  const line = word?.closest(places.line);
+  const picked = places.selection ? window.getSelection() : null;
+  const range = picked && picked.rangeCount > 0 && !picked.isCollapsed ? picked.getRangeAt(0) : null;
+  const lines = range && typeof range.getClientRects === 'function' ? range.getClientRects() : undefined;
+  const at = lines?.length ? lines[lines.length - 1] : word?.getBoundingClientRect();
+  const line = word?.closest(places.line) ?? (range?.endContainer.parentElement ?? null)?.closest(places.line);
   const height = (line && Number.parseFloat(getComputedStyle(line).lineHeight)) || at?.height || 0;
   // The band of the two lines, across the text: the line being read and the next, as far as the text shows. Below it is not text.
   const until = at ? Math.min(area.bottom, at.top + 2 * height) : 0;
@@ -113,14 +128,15 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const top = layer.querySelector<HTMLElement>('[data-keys-top]');
   if (top) top.style.top = `${area.top - frame.top + 8}px`;
   const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
-  if (bottom) bottom.style.bottom = `${frame.bottom - area.bottom + 8}px`;
+  if (bottom) bottom.style.bottom = `${frame.bottom - Math.min(places.toWindow ? frame.bottom : area.bottom, window.innerHeight) + 8}px`;
 
   const boxes = (selector: string) => [...page.querySelectorAll(selector)].map((other) => other.getBoundingClientRect());
   const messages = [...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect());
   const taken: Box[] = [...boxes(places.keepClear), ...messages];
   // What the chips of a group may not cover: fewer things, and the labels already placed.
   const held: Box[] = [...(places.names ? [...page.querySelectorAll(places.names)].map(textBox) : []), ...messages];
-  const clearOf = (box: Box, others: readonly Box[]) => box.left >= frame.left && box.right <= frame.right && !others.some((other) => overlaps(box, other));
+  const clearOf = (box: Box, others: readonly Box[]) =>
+    box.left >= frame.left && box.right <= frame.right && box.top >= 0 && box.bottom <= window.innerHeight && !others.some((other) => overlaps(box, other));
   const fitAmong = (label: HTMLElement, others: readonly Box[]): boolean => {
     const box = label.getBoundingClientRect();
     const fits = clearOf(box, others);
@@ -204,10 +220,12 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
 
   // Keys about one control of the text (a line's takes) stand in a row to its right, only while it is in view.
   for (const beside of layer.querySelectorAll<HTMLElement>('[data-keys-beside]')) {
-    const control = buttonFor(page, text, beside.dataset.keysBeside!);
+    // The control may be a toolbar drawn outside the page's own box.
+    const control = buttonFor(document.body, text, beside.dataset.keysBeside!);
     beside.style.visibility = control ? '' : 'hidden';
     if (!control) continue;
-    beside.style.left = `${control.right - frame.left + 8}px`;
+    const left = beside.dataset.keysBefore === undefined ? control.right + 8 : control.left - beside.offsetWidth - 8;
+    beside.style.left = `${left - frame.left}px`;
     beside.style.top = `${control.top + control.height / 2 - frame.top - beside.offsetHeight / 2}px`;
     for (const label of beside.querySelectorAll<HTMLElement>('[data-key-label]')) fitAmong(label, taken);
   }
@@ -219,7 +237,7 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const row = layer.querySelector<HTMLElement>('[data-keys-line]');
   if (row) {
     const tall = row.getBoundingClientRect().height;
-    const inView = !!at && !!band && at.top >= area.top && at.bottom <= area.bottom;
+    const inView = !!at && !!band && at.top >= area.top && at.bottom <= Math.min(area.bottom, window.innerHeight);
     const free = (y: number) => y >= area.top && y + tall <= area.bottom && !taken.some((other) => other.bottom > y && other.top < y + tall);
     const spot = !inView ? undefined : [band.top - tall - 4, band.bottom + 4].find(free);
     row.style.visibility = spot === undefined ? 'hidden' : '';
@@ -371,12 +389,12 @@ export function KeysLayer({
       if (records.some((record) => !layer.current?.contains(record.target))) later();
     });
     changes.observe(document.body, { childList: true, subtree: true, attributes: true });
-    const events = ['resize', 'transitionend', 'animationend', 'scroll'] as const;
-    for (const name of events) window.addEventListener(name, later, true);
+    const events = ['resize', 'transitionend', 'animationend', 'scroll', 'focusin', 'focusout', 'selectionchange'] as const;
+    for (const name of events) (name === 'selectionchange' ? document : window).addEventListener(name, later, true);
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();
-      for (const name of events) window.removeEventListener(name, later, true);
+      for (const name of events) (name === 'selectionchange' ? document : window).removeEventListener(name, later, true);
     };
   }, [shown, page, places, textOf, onClose, hints]);
   // The button has just been drawn or gone: the top row is placed again with it.
@@ -421,10 +439,15 @@ export function KeysLayer({
     top?.onPress();
   };
   // Keys that stay take the first Esc, so that cap's label says what Esc does now.
-  const drawn = shown === 'kept' ? now.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : now;
+  const relabelled = shown === 'kept' ? now.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : now;
+  // On a page with no Esc of its own just now, the way to close kept keys is still said.
+  const drawn =
+    shown === 'kept' && !now.some((hint) => hint.keys.join() === 'Esc')
+      ? [...relabelled, { id: 'hint-keys.hide', keys: ['Esc'], label: 'Hide keys', place: 'keys' as const }]
+      : relabelled;
   const at = (where: KeyHintItem['place']) => drawn.filter((hint) => hint.place === where);
   const always = (
-    <div data-keys-always="" className={`flex items-center justify-end gap-2 ${places.keysBy ? 'absolute' : ''}`}>
+    <div data-keys-always="" className={`flex flex-wrap items-center justify-end gap-2 ${places.keysBy ? 'absolute' : ''}`}>
       {at('keys').map((hint) =>
         hint.id === 'hint-help.shortcuts' ? (
           <span key={hint.id} data-key-label={hint.id} className="pointer-events-auto inline-flex">
@@ -436,7 +459,7 @@ export function KeysLayer({
             </Button>
           </span>
         ) : (
-          <span key={hint.id} aria-hidden="true">
+          <span key={`${hint.id}${hint.unless ?? ''}`} aria-hidden="true" data-keys-unless={hint.unless}>
             <Label hint={hint} />
           </span>
         ),
@@ -500,6 +523,7 @@ export function KeysLayer({
                 data-keys-group={hint.group}
                 data-keys-fallback={hint.fallback}
                 data-keys-span={hint.span ? '' : undefined}
+                data-keys-focus={hint.focus}
                 className="absolute flex flex-col items-start"
               >
                 {/* Over every line: a neighbour's line runs behind it. */}
@@ -508,7 +532,12 @@ export function KeysLayer({
               </span>
             ))}
             {besides.map((target) => (
-              <span key={target} data-keys-beside={target} className="absolute flex items-center gap-2">
+              <span
+                key={target}
+                data-keys-beside={target}
+                data-keys-before={at('beside').some((hint) => hint.target === target && hint.before) ? '' : undefined}
+                className="absolute flex items-center gap-2"
+              >
                 {at('beside')
                   .filter((hint) => hint.target === target)
                   .map((hint) => (
@@ -517,7 +546,7 @@ export function KeysLayer({
               </span>
             ))}
           </div>
-          <div data-keys-bottom="" className="absolute right-2 flex max-w-[60%] flex-col items-end gap-1">
+          <div data-keys-bottom="" className="absolute right-2 flex max-w-[60%] flex-col items-end gap-1 [&>[data-keys-always]]:max-w-full">
             <div data-keys-rest="" aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
                 <Label key={hint.id} hint={hint} />

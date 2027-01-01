@@ -1,4 +1,4 @@
-import type { KeyHintItem, KeyStrip } from '../components/primitives/KeyHints';
+import type { KeyHintItem, KeyStrip } from './keyHint';
 import { sliderStep } from './sliderStep';
 import type { CommandId } from './commands.catalog';
 import { serializeGesture, type Gesture } from './gestures';
@@ -118,6 +118,7 @@ export type FooterSpec = readonly {
   target?: KeyHintItem['target'];
   stacked?: boolean;
   span?: boolean;
+  unless?: string;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string }[];
   /** What stands here while a slider has the keyboard (`KeyHintItem.held`): these caps and words, whatever the command's keys are. */
@@ -148,6 +149,9 @@ export const STOP_FIRST_FOR_VOICE = 'Stop this take first, then change the voice
 /** Why Num 0 chooses no Narrator (#3581): the struck hint's tooltip and the "Who is in" dialog say it. */
 export const NARRATOR_OFF_REASON = 'The Narrator track is turned off as not a voice';
 const NARRATOR_OFF = { when: 'narratorOff', reason: NARRATOR_OFF_REASON } as const;
+
+const SELECTED_NOTE = 'tr[data-row][aria-current="true"]';
+const DECISIONS = '[aria-label="Resolution"] button';
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
@@ -180,7 +184,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     {
       id: 'proof.chapter.prev',
       with: ['proof.chapter.next'],
-      label: 'Chapter',
+      label: 'Previous / next chapter',
       // The arrows are the slider's there, also when Chapter has other keys (#4833).
       held: { window: { keys: ['←', '→'], label: 'Window' }, 'window-edge': { keys: ['←', '→'], label: 'Edge' } },
       place: 'button',
@@ -188,6 +192,13 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
       stacked: true,
       span: true,
     },
+    // With the selected row out of view, or a button too far down to see, their keys are named at the bottom of the window (`unless`).
+    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', place: 'keys', unless: SELECTED_NOTE },
+    { id: 'proof.note.hear', label: 'Hear', place: 'keys', unless: SELECTED_NOTE },
+    { id: 'proof.decide.pickup', label: 'Pickup', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.edit', label: 'Edit', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.waive', label: 'Fine', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.defer', label: 'Defer', place: 'keys', unless: DECISIONS },
     { id: 'proof.escape', label: 'All chapters', when: 'chapterView', place: 'keys' },
     { id: 'undo.last', label: 'Undo', place: 'keys' },
     { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
@@ -246,7 +257,24 @@ export function footerHints(
   active: ReadonlySet<FooterCondition> = new Set(),
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, place, target, stacked, span, held: fixed, besideSlider } of spec) {
+  for (const {
+    id,
+    with: more = [],
+    label,
+    coldLabel,
+    pickupLabel,
+    when,
+    off,
+    every,
+    pin,
+    place,
+    target,
+    stacked,
+    span,
+    unless,
+    held: fixed,
+    besideSlider,
+  } of spec) {
     if (when && !active.has(when)) continue;
     // A pair with one key taken away keeps its word beside the key that is left (#4857).
     const gestures = [id, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
@@ -265,6 +293,7 @@ export function footerHints(
         ...(target ? { target } : {}),
         ...(stacked ? { stacked } : {}),
         ...(span ? { span } : {}),
+        ...(unless ? { unless } : {}),
         ...(held ? { held } : {}),
         ...(struck ? { off: true, offReason: struck.reason } : {}),
       });

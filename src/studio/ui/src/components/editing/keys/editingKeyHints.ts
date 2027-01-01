@@ -1,4 +1,4 @@
-import type { KeyHintItem } from '../../primitives/KeyHints';
+import type { KeyHintItem } from '../../../input/keyHint';
 import type { CommandId } from '../../../input/commands.catalog';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';

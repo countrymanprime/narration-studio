@@ -44,7 +44,7 @@ function DecisionButton({
   return (
     // The hint of a button that is off says why, and is the button's own.
     <TooltipTarget text={wrapped && !disabledReason ? `${label} (${chord})` : ''} className="flex min-w-0">
-      <Button {...button} disabledReason={disabledReason} variant="secondary" size="lg" className={`min-w-0 grow ${className}`}>
+      <Button {...button} aria-keyshortcuts={chord} disabledReason={disabledReason} variant="secondary" size="lg" className={`min-w-0 grow ${className}`}>
         <span className="flex min-w-0 grow flex-wrap items-center justify-center gap-x-1.5">
           <span ref={name}>{label}</span>
           {keys && (

@@ -54,7 +54,8 @@ test('a link: the line is marked and focused, the header names it until the narr
     return row.contains(focused) || Boolean(row.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   expect(followsTheLine, 'Tab goes on from the line, not to the top of the page').toBe(true);
-  await reader(page).hover();
+  // Near the top: the focused control's hint can lie over the reader's middle.
+  await reader(page).hover({ position: { x: 20, y: 20 } });
   await page.mouse.wheel(0, -2000);
   await expect(heading(page)).not.toContainText('Chapter 40');
 });
@@ -128,7 +129,7 @@ test('a reader under 120 px tall still shows the line a bookmark lands on', asyn
     .getByRole('list', { name: 'Chapters' })
     .getByRole('button', { name: /Chapter 2\b/ })
     .click();
-  await page.setViewportSize({ width: 960, height: 300 });
+  await page.setViewportSize({ width: 960, height: 260 });
   const height = await reader(page).evaluate((element) => element.clientHeight);
   expect(height, 'the reader is low enough for this to test anything').toBeLessThan(120);
   await page.keyboard.press('Alt+BracketRight');

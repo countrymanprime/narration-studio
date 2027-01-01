@@ -2,14 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell, shellPages } from './AppShell';
-import { pageNameFor, RAIL_PAGES } from './railPages';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { DawMockSeed } from '../../api/dawMock';
 import type { AudacityLink } from '../../api/contracts/daw';
 import { brand } from '../../brand.gen';
-import { KeyHints } from '../primitives/KeyHints';
 import { EnginePanelProvider } from '../engine/EnginePanelContext';
 
 afterEach(cleanup);
@@ -689,45 +687,6 @@ describe('AppShell zoom chip placement', () => {
   });
 });
 
-// #2251 item 35: the page's key reminders are a real page footer, full width along the bottom of the main column like the header, outside
-// the page's scrolling content and its cards.
-describe('AppShell page footer', () => {
-  it('draws the page key hints in the shell footer under the scrolling content', () => {
-    renderShell({
-      children: (
-        <div data-testid="card">
-          <KeyHints hints={[{ keys: ['Space'], label: 'Play' }]} />
-        </div>
-      ),
-    });
-    const hints = screen.getByRole('note', { name: 'Keyboard shortcuts' });
-    const footer = document.querySelector('[data-page-footer]')!;
-    expect(footer.contains(hints)).toBe(true);
-    expect(screen.getByTestId('card').contains(hints)).toBe(false);
-    // A sibling of the header and the scroller inside <main>: the same width as the header, and last.
-    const main = screen.getByRole('main');
-    expect(footer.parentElement).toBe(main);
-    expect(main.lastElementChild).toBe(footer);
-    expect(screen.getByRole('banner').parentElement).toBe(main);
-    expect(footer.className).toContain('flex-none');
-  });
-
-  it('is empty, with no line or height, on a page with no key reminders', () => {
-    renderShell();
-    const footer = document.querySelector('[data-page-footer]')!;
-    expect(footer.childElementCount).toBe(0);
-    expect(footer.className).not.toMatch(/border|p[xy]?-/);
-  });
-
-  // #3529: a sentence names where a move goes from RAIL_PAGES; it must be the rail's own list.
-  it('RAIL_PAGES is the rail and Settings, as the jump menu lists them', () => {
-    expect(RAIL_PAGES).toEqual(shellPages({ hasManuscript: true, dawFileLinked: true }).map((page) => ({ name: page.label, path: page.id })));
-    expect(pageNameFor('/editing/chapter-2?x=1')).toBe('Editing');
-    expect(pageNameFor('/nowhere')).toBeUndefined();
-  });
-});
-
-// #4273: a page opens at its top, not where the last one was scrolled to.
 describe('AppShell scroll', () => {
   it('goes to the top on a change of page, and stays put on a move within one', () => {
     const api = createMockApi();

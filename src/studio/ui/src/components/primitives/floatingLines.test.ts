@@ -17,7 +17,6 @@ const EDGES: Record<string, { strong: string[]; hairline: string[] }> = {
   'Listbox.tsx': { strong: [`border ${FRAME}`], hairline: [`border-t ${HAIRLINE}`] },
   'Kbd.tsx': { strong: [`border-b-2 ${FRAME}`], hairline: [] },
   'KeyCap.tsx': { strong: [`border-b-2 ${FRAME}`], hairline: [] },
-  'KeyHints.tsx': { strong: [], hairline: [`border-t ${HAIRLINE}`] },
 };
 
 const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
