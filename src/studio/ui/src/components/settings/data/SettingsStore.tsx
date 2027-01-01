@@ -99,20 +99,23 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
       // By the value saved, not the row: one row can hold several.
       const keyOf = ({ row, scope }: SettingChange) => `${row.field!.tool}.${row.field!.key}:${scope}`;
       const current = (change: SettingChange) => latest.current.get(keyOf(change)) === change;
-      const stillWanted = () => mounted.current && wanted();
+      // Leaving Settings stops the question, not the saves: a removed model's uses still move. Only the caller's `wanted` stops what is left to save.
+      const stillAsking = () => mounted.current && wanted();
       const saved = new Set<SettingChange>();
       const why = new Map<SettingChange, string>();
       let pending = changes.filter((change) => change.row.field);
       for (const change of pending) latest.current.set(keyOf(change), change);
       const reasons = (refused: readonly SettingChange[]): string => {
         const said = [...new Set(refused.map((change) => why.get(change)))].join(' ');
-        return refused.length === 1 ? said : `${[...new Set(refused.map((change) => change.label ?? change.row.label))].join(', ')}: ${said}`;
+        return refused.length === 1 && changes.length === 1
+          ? said
+          : `${[...new Set(refused.map((change) => change.label ?? change.row.label))].join(', ')}: ${said}`;
       };
       const save = async () => {
         const refused: SettingChange[] = [];
         for (const change of pending.filter(current)) {
-          // A page that was closed (or a project that was switched) stops here: the rest would be written to whatever is open by then.
-          if (!stillWanted()) break;
+          // A reset whose page was closed (or project switched) stops here: the rest would be written to whatever is open by then.
+          if (!wanted()) break;
           const { row, scope, value } = change;
           try {
             await system.saveSettings(row.field!.tool, scope, { [row.field!.key]: value });
@@ -132,7 +135,7 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
         if (pending.length > 0) throw new Error(reasons(pending));
       };
       batches.current += 1;
-      if (!(await saveOrAsk(overlay, { of: `rows:${batches.current}`, failed, save, wanted: stillWanted }))) {
+      if (!(await saveOrAsk(overlay, { of: `rows:${batches.current}`, failed, save, wanted: stillAsking }))) {
         // The question (or, with the page gone, the message) has said it; each row keeps its reason.
         announce('');
         for (const change of pending.filter(current)) markRow(change.row.id, why.get(change));
