@@ -223,7 +223,9 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         // With earlier ranges kept, the message over them counts what is left rather than saying nothing changed.
         if (takenBack && ids.length) {
           const total = summary.audible.length;
-          return partly(`${total - made.size} of the ${total} words were not ${mute ? 'muted' : 'deleted'}: ${why(e).replace(/[.\s]+$/, '')}.`);
+          return partly(
+            `${total - made.size} of the ${plural(total, 'word', 'words')} ${total - made.size === 1 ? 'was' : 'were'} not ${mute ? 'muted' : 'deleted'}: ${why(e).replace(/[.\s]+$/, '')}.`,
+          );
         }
         return partly(result.refusal.reason);
       }
