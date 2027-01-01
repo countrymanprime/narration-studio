@@ -271,7 +271,7 @@ On Production, **Jump to or run** (Ctrl+K) has **Open Recording check rules**: a
 
 ![Production - the Recording check rules dialog opened from Jump to or run](../../images/ui/production-recording-check-rules.webp)
 
-When the saved REAPER project is older than the recorded audio, the result says so and offers **Save in REAPER and check again**, which saves the project and starts the check.
+When the saved REAPER project is older than the recorded audio, the result says so and offers **Save in REAPER and check again**, which saves the project and starts the check. A result that says the saved project file could not be read offers **Save in REAPER**, which writes the file again.
 
 ## Stage readiness
 

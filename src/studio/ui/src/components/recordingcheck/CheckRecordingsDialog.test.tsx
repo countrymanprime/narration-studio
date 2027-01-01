@@ -830,4 +830,18 @@ describe('a check made from an older saved project', () => {
     expect(await screen.findByText('The saved file is older than the recorded audio.')).toBeTruthy();
     expect(screen.queryByText(/save the project in your DAW/)).toBeNull();
   });
+
+  it('offers the save for a saved project file that cannot be read, and reads the result again', async () => {
+    const save = vi.fn(async () => saved);
+    const made = host({ dawCapabilities: async () => DAW_SETUPS.reaper, dawSaveProject: save });
+    made.results.a = { chapterId: 'a', state: 'stale', reasons: ['project_unreadable'] } as CoverageResult;
+    open(made.api, ['a']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show result: Chapter a' }));
+    expect(await screen.findByText('The saved REAPER project file could not be read.')).toBeTruthy();
+    made.results.a = never('a');
+    await userEvent.click(screen.getByRole('button', { name: 'Save in REAPER' }));
+    await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
+    expect(save).toHaveBeenCalledOnce();
+    expect(made.starts).toEqual([]);
+  });
 });
