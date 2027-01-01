@@ -111,6 +111,8 @@ function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: (
     if (!save.saving) pressed.current = false;
   }, [save.saving]);
   const older = 'The saved file is older than the recorded audio';
+  // Until the DAW has said what it can do, the result says only what is known: it never sends the narrator there on a guess (#5053).
+  if (!caps) return <p className="text-[var(--text-muted)]">{older}.</p>;
   if (!canSaveFromApp(caps)) return <p className="text-[var(--text-muted)]">{`${older}: save the project in your DAW, then check again.`}</p>;
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -118,6 +120,7 @@ function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: (
       <Button
         // The button goes with the old basis, so the keyboard stays in the dialog.
         ref={keepFocusOnRemoval}
+        data-starts={recheck ? true : undefined}
         variant="secondary"
         size="sm"
         pending={save.saving}
@@ -126,7 +129,7 @@ function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: (
           save.onSave();
         }}
       >
-        {recheck ? `Save in ${caps!.daw} and check again` : `Save in ${caps!.daw}`}
+        {recheck ? `Save in ${caps.daw} and check again` : `Save in ${caps.daw}`}
       </Button>
     </div>
   );
