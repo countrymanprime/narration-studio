@@ -289,6 +289,31 @@ test("holding Enter on a toast's Retry activates no other control", async ({ pag
   await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
 });
 
+// The toasts of a stack are one width, so each one's buttons stand at the right edge whatever the length of its text (#5143). A toast alone is only as wide as its text, so the check needs two.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 800 },
+]) {
+  test(`every toast's buttons stand at its right edge, whatever its text's length: ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/?mockNoProject=1');
+    await settlePage(page);
+    await raiseToast(page, 'Saved.', null, 'info');
+    await raiseToast(page, 'Take saved.', 'Undo', 'info');
+    await raiseToast(page, 'The chapter list could not be read, so the counts on this page may be out of date until it is read again.');
+    const toasts = page.locator('[data-toast-region] [data-tone]');
+    await expect(toasts).toHaveCount(3);
+    const measured = await toasts.evaluateAll((nodes: HTMLElement[]) =>
+      nodes.map((toast) => {
+        const dismiss = toast.querySelector<HTMLElement>('[data-toast-dismiss]')!;
+        return { width: toast.offsetWidth, spare: toast.offsetWidth - dismiss.offsetLeft - dismiss.offsetWidth };
+      }),
+    );
+    expect(new Set(measured.map((m) => m.width)).size, 'the stack is one width').toBe(1);
+    for (const m of measured) expect(m.spare, JSON.stringify(measured)).toBeLessThanOrEqual(8);
+  });
+}
+
 // A double click on a toast's Retry or Dismiss acts on one toast: when the bottom toast goes, the one above slides down under the pointer between the clicks (#4063, #4227).
 test('a double click on Dismiss dismisses one toast of a stack', async ({ page }) => {
   await page.goto('/?mockNoProject=1');

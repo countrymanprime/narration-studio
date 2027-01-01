@@ -126,20 +126,6 @@ async function findCutDialogActions(page: Page): Promise<string[]> {
   );
 }
 
-// Every toast's Dismiss stands at the toast's right edge, whatever the length of its text (#5143).
-async function findStrandedToastButtons(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone]')).flatMap((toast) => {
-      const dismiss = toast.querySelector<HTMLElement>('[data-toast-dismiss]');
-      if (!dismiss || !toast.offsetWidth) return [];
-      // Layout offsets, so a toast that is still sliding in measures like one at rest.
-      const spare = toast.offsetWidth - dismiss.offsetLeft - dismiss.offsetWidth;
-      if (spare <= 8) return [];
-      return [`the toast "${toast.querySelector('[data-toast-text]')?.textContent?.trim()}" has its buttons ${spare}px short of its right edge`];
-    }),
-  );
-}
-
 // Every visible text box, select and textarea, with its accessible name and rendered width. A control in the layout with
 // no width is still returned (that is the collapse being looked for); one that is not rendered (display: none, hidden), that
 // sits in an aria-hidden or inert subtree, or that is visually hidden (a box one pixel tall or less, as a screen-reader-only
@@ -337,7 +323,6 @@ async function captureAt(page: Page, entry: StateEntry, viewport: Viewport, prob
   problems.push(...checkControlWidths(controls, entry.narrowControls, viewport.name));
   problems.push(...findMixedRowHeights(await measureRowControls(page), viewport.name));
   problems.push(...(await findCutDialogActions(page)));
-  problems.push(...(await findStrandedToastButtons(page)));
   // The alignment audit's DOM rules: a hit fails the capture unless the project's layoutDebt declares it.
   const layout = await page.evaluate(scanLayout);
   const layoutDebt = (appDrivers as { layoutDebt?: readonly LayoutDebt[] }).layoutDebt ?? [];
