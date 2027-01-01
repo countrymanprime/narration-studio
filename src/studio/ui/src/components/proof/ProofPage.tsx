@@ -620,9 +620,10 @@ export function ProofPage({
       let atOnce = true;
       guarded(() => {
         step(direction, place);
-        // A question held the step up: it ends on the selected note's row, not back on the arrow, where Space would step again (#4961).
+        // A question held the step up. Pressed or answered with the mouse on a control, it ends on the selected note's row, not back on the
+        // arrow, where Space would step again (#4961). A key from the page or a row keeps that place, whichever way the question was answered.
         if (atOnce) return;
-        if (byMouse || lastPressWasPointer()) followRef.current(chosenScope.current);
+        if (byMouse || (place === 'control' && lastPressWasPointer())) followRef.current(chosenScope.current);
         // Pressed and answered with keys on a control that stays: back on it, not on the chapter list the new chapter may hand it to.
         else if (place === 'control' && pressed instanceof HTMLElement) followRef.current(chosenScope.current, pressed);
       });

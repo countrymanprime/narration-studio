@@ -62,6 +62,8 @@ test('Undo of a note in another chapter opens that chapter on it', async ({ page
   await go(page, 'Proof');
   await expect(selected(page)).toHaveCount(1);
   await selected(page).click();
+  // The chapter is drawn before the next press: one pressed while the row's chapter is still opening is lost.
+  await expect(page.locator('[data-chapter-picker]')).toHaveAccessibleName(/^Chapter: Chapter 1:/);
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/chapter=chapter-2/);
   await expect(selected(page)).toHaveCount(1);

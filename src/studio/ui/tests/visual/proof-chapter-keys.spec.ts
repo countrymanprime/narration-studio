@@ -115,6 +115,26 @@ for (const size of [
     await expect(selected(page)).toBeInViewport({ ratio: 1 });
   });
 
+  for (const answer of ['clicked', 'pressed with Enter']) {
+    for (const from of ['a row', 'the page']) {
+      test(`a step from ${from}, its Unsaved changes answer ${answer}, keeps the keyboard's place (${at})`, async ({ page }) => {
+        await proof(page, size);
+        const box = page.getByRole('textbox', { name: 'Add a note' });
+        await box.fill('Typed and not saved.');
+        if (from === 'a row') await selected(page).focus();
+        else await box.blur();
+        await page.keyboard.press('ArrowRight');
+        const discard = page.getByRole('alertdialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard & continue' });
+        if (answer === 'clicked') await discard.click();
+        else await discard.press('Enter');
+        await drawn(page, 2);
+        await page.waitForTimeout(600);
+        if (from === 'a row') await expect(selected(page)).toBeFocused();
+        else await onThePage(page);
+      });
+    }
+  }
+
   test(`a step with the keyboard on a chapter arrow leaves it there (${at})`, async ({ page }) => {
     await proof(page, size);
     const next = page.getByRole('button', { name: /^Next chapter/ });
@@ -137,9 +157,16 @@ for (const size of [
     await page.keyboard.press('Escape');
     const tile = page.getByRole('button', { name: /Chapter 1\b.*open/ }).first();
     await tile.focus();
+    // The chapter list's button never has it on the way, so a screen reader says the row and not the list.
+    await page.evaluate(() =>
+      document.addEventListener('focusin', (event) => {
+        if ((event.target as Element).matches('[data-chapter-picker]')) Object.assign(window, { pickerFocused: true });
+      }),
+    );
     await page.keyboard.press('Enter');
     await chapter(page, 1);
     await expect(selected(page)).toBeFocused();
+    expect(await page.evaluate(() => 'pickerFocused' in window)).toBe(false);
   });
 
   test(`a second step straight after the first, from a row, ends on the last chapter's row (${at})`, async ({ page }) => {
