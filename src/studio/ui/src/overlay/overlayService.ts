@@ -171,9 +171,9 @@ export type OverlayService = {
    * "Undone: <what>", the journal's label. One message at a time (`UNDO_ANSWER_TOPIC`); the message reads itself out (#4246, #4694).
    */
   sayUndone: (what: string, entry?: number, pressed?: boolean) => void;
-  /** Gives the name of a change by its journal entry, for the answer to a message's own Undo; returns the way to take it back. */
   /** Lets the app act on a refused press in place of its message (the DAW dialog for a press refused because the DAW is off). One taker. */
   takesRefusals: (take: (code: string) => boolean) => void;
+  /** Gives the name of a change by its journal entry, for the answer to a message's own Undo; returns the way to take it back. */
   namesUndone: (nameOf: (entry: number) => string | undefined) => () => void;
   /** What `sayUndone` does for this entry instead of saying a sentence: for a change that leaves part of its toast's news standing (#4455). Set after the entry's `toastUndo`. */
   undoSays: (entry: number, say: () => void) => void;

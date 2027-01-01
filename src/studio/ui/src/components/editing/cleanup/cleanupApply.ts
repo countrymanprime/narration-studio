@@ -171,7 +171,7 @@ export function applyCleanupCommand(
             continue;
           }
           const reason = result.refused ?? result.message;
-          if (!outcome.applied.length) return { ok: false, refusal: { code: 'daw_refused', reason } };
+          if (!outcome.applied.length) return { ok: false, refusal: { code: result.code ?? 'daw_refused', reason } };
           return done({ ...outcome, refused: reason });
         }
         let recordError: string | undefined;

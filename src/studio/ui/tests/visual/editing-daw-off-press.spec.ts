@@ -17,7 +17,7 @@ async function openThenQuiet(page: Page): Promise<void> {
   });
   await goToPage(page, 'Editing');
   const words = script(page).locator('[data-k][data-kind="w"]');
-  await words.nth(3).click();
+  await words.nth(20).click();
   await page.evaluate(() => window.__NARRATION_MOCK_DAW__!.quiet());
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible({ timeout: 30_000 });
@@ -46,5 +46,21 @@ for (const size of [
       await expect(dialog).toBeHidden();
       await expect(script(page)).toBeFocused();
     });
+  });
+}
+
+for (const [what, key] of [
+  ['Space', 'Space'],
+  ['Hide the other takes', 'h'],
+] as const) {
+  test(`${what} with REAPER off opens the dialog at once, with no question first`, async ({ page }) => {
+    await openThenQuiet(page);
+    await script(page).focus();
+    await page.keyboard.press(key);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Start REAPER' })).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(script(page)).toBeFocused();
   });
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { notAskedSentence } from '../../../../studio/dawNames';
 import { DAW_CHOSEN_CHAIN, type DawFxRangeChoice } from '../../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx } from '../../../../api/contracts/wordFx';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import type { DawClient } from '../../../../ports/daw';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import type { Range, SelSummary } from '../../model';
@@ -110,7 +110,7 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
         .then((res) => {
           if (!res.ok) {
             setState({ phase: 'idle' });
-            return overlay.toast(`The DAW’s FX window was not opened: ${res.refused ?? res.message}`, { tone: 'error' });
+            return overlay.toast(`The DAW’s FX window was not opened: ${res.refused ?? res.message}`, pressError(res.code));
           }
           target.current = { range, ...tokens };
           setState({ phase: 'choosing', text: range.text, choice: null, heardAt: null, problem: '', busy: false });

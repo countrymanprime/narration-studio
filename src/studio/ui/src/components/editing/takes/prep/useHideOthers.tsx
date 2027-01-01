@@ -170,6 +170,8 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       if (!keptTake) return void overlay.toast(KEEP_FIRST);
       const others = othersOf(passage);
       if (others.length === 0) return void overlay.toast(NO_OTHERS);
+      // Before the question: a DAW that cannot do it says so now, and one that is off opens its dialog (#5053).
+      if (!gate.ok) return void overlay.toast(gate.reason, pressError(gate.code));
       const doing = busy.get(passage.id);
       if (doing) {
         // The same Hide pressed again is already on its way; a Keep still pending would change which take the others are the others of.
@@ -185,7 +187,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
     },
     // `othersOf` reads `kept` and `hidden`, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kept, hidden, busy, hideAsked],
+    [kept, hidden, busy, hideAsked, gate],
   );
 
   const toggle = useCallback(

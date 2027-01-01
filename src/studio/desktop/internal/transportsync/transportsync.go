@@ -107,9 +107,8 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 
 // off reports an error that says the DAW is not connected or not answering.
 func off(err error) bool {
-	var refused *dawport.NotSupportedError
-	if errors.As(err, &refused) {
-		return refused.Support.Reason == dawport.ReasonStandalone || refused.Support.Reason == dawport.ReasonNotRunning
+	if refused, ok := dawport.RefusedFrom(err); ok {
+		return refused.Code == dawport.CodeDawOff
 	}
 	if errors.Is(err, bridge.ErrAnswerLate) {
 		return false // REAPER took the command: it is there.
