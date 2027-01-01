@@ -11,11 +11,10 @@ const SIZES = [
   { width: 1440, height: 900 },
 ];
 
-async function open(page: Page, { selected, zoom = 0 }: { selected: boolean; zoom?: number }): Promise<void> {
+async function open(page: Page, { selected }: { selected: boolean }): Promise<void> {
   await page.goto('/?mockChapterLink=confirmed');
   await settlePage(page);
   await goToPage(page, 'Editing');
-  for (let step = 0; step < zoom; step += 1) await page.keyboard.press('Control+Equal');
   await page.locator('[data-script] [data-k][data-kind="w"]').nth(60).click();
   if (selected) await page.keyboard.press('Shift+ArrowRight');
   await page.getByRole('button', { name: 'Keys', exact: true }).click();
@@ -64,10 +63,13 @@ for (const size of SIZES) {
   });
 }
 
-test('at 150 % text no label lies on a button of the bar', async ({ page }) => {
-  await page.setViewportSize({ width: 960, height: 640 });
+/** The app's 150 % zoom of the smallest window is a page this size (a browser's zoom is not the test browser's to press). */
+const ZOOMED = { width: 640, height: 427 };
+
+test('at 150 % zoom no label lies on a button of the bar', async ({ page }) => {
+  await page.setViewportSize(ZOOMED);
   for (const selected of [false, true]) {
-    await open(page, { selected, zoom: 5 });
+    await open(page, { selected });
     await expect(page.locator('[data-keys-layer] [data-key-label="hint-help.shortcuts"]')).toBeVisible();
     expect(await onButtons(page)).toBe(0);
   }
@@ -130,9 +132,9 @@ test('with the cursor on the lowest line in view the five keys are still on the 
     await expect.poll(async () => (await chips(page)).filter((chip) => chip.word === word && chip.onBar).length, { message: word }).toBe(1);
 });
 
-test('at 150 % text every label keeps its words inside its box', async ({ page }) => {
-  await page.setViewportSize({ width: 960, height: 640 });
-  await open(page, { selected: false, zoom: 5 });
+test('at 150 % zoom every label keeps its words inside its box', async ({ page }) => {
+  await page.setViewportSize(ZOOMED);
+  await open(page, { selected: false });
   const spilling = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('[data-keys-layer] [data-key-label]')]
       .filter((label) => getComputedStyle(label).visibility !== 'hidden')
