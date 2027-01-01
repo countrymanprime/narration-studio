@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -39,6 +40,13 @@ const AnalyzerName = "recording-check"
 // RetakeAnalyzer is Finding.Analyzer of a retake after the last audio (#5114), which the check itself lists: the paragraph
 // is heard twice until the narrator settles it, so it is a finding before anyone accepts anything.
 const RetakeAnalyzer = "recording-retake"
+
+// UsedKey marks a retake's evidence as standing in the old read's place; UsedOnceKey that it was put there and has not been
+// put back, whatever a later check hears.
+const (
+	UsedKey     = "used"
+	UsedOnceKey = "used_once"
+)
 
 // what names the file for the narrator in a persist notice or an error.
 const what = "recording check review"
@@ -216,8 +224,54 @@ func (s *Service) Record(chapterID string, heard bool) error {
 			fresh = append(fresh, finding)
 		}
 	}
-	_, err = s.config.Findings.SaveAnalyzerFindings(RetakeAnalyzer, chapterID, fresh)
-	return err
+	// A check reads the saved project, so what it hears after a retake was used is not the last word: heard after the last
+	// audio again, the project may not be saved yet, or the move was undone in the DAW. Either way the note opens, since the
+	// paragraph may be said twice. A lasting mark keeps it, so a later check that no longer hears it there settles it again and
+	// the old read can still be put back.
+	before, err := s.config.Findings.List(findings.Query{Analyzer: RetakeAnalyzer, ChapterID: chapterID, IncludeNotInLatestRun: true})
+	if err != nil {
+		return err
+	}
+	decide := map[string]findings.Status{}
+	for _, finding := range before {
+		used, _ := finding.Evidence[UsedKey].(bool)
+		once, _ := finding.Evidence[UsedOnceKey].(bool)
+		if !used && !once {
+			continue
+		}
+		heard := slices.IndexFunc(fresh, func(f findings.Finding) bool { return f.ID == finding.ID })
+		if heard >= 0 {
+			fresh[heard].Evidence[UsedOnceKey] = true
+			if used {
+				decide[finding.ID] = findings.StatusUnreviewed
+			}
+			continue
+		}
+		finding.NotInLatestRun = false
+		finding.Evidence = maps.Clone(finding.Evidence)
+		finding.Evidence[UsedKey], finding.Evidence[UsedOnceKey] = true, true
+		if !used {
+			decide[finding.ID] = findings.StatusAccepted
+		}
+		fresh = append(fresh, finding)
+	}
+	if _, err := s.config.Findings.SaveAnalyzerFindings(RetakeAnalyzer, chapterID, fresh); err != nil {
+		return err
+	}
+	for _, finding := range fresh {
+		status, changed := decide[finding.ID]
+		if !changed {
+			continue
+		}
+		var fix []findings.Fix
+		if status == findings.StatusAccepted {
+			fix = []findings.Fix{findings.FixEdit}
+		}
+		if _, _, err := s.config.Findings.RecordDecision(finding.ID, finding.EvidenceVersion, status, "", s.now().UTC().Format(time.RFC3339), fix...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Accept turns a gap of the chapter's current result into one note, with the accepted decision, and answers it.
@@ -413,6 +467,9 @@ func describeRetake(finding *findings.Finding, current Current, gap coverage.Gap
 	}
 	if first > 0 {
 		finding.Evidence["paragraph"], finding.Evidence["last_paragraph"] = first, last
+	}
+	if gap.RepeatEnd > gap.RepeatFirst {
+		finding.Evidence["first_token"], finding.Evidence["end_token"] = gap.RepeatFirst, gap.RepeatEnd
 	}
 	if gap.StopsAt != "" {
 		finding.Evidence["stops_at"] = gap.StopsAt

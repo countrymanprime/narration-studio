@@ -1,0 +1,9 @@
+{
+  "findingId": "f00d",
+  "result": {
+    "changed": true,
+    "message": "Done.",
+    "ok": true,
+    "undoSteps": 1
+  }
+}

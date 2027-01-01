@@ -447,3 +447,103 @@ func TestARetakeIsListedWithItsParagraphsAndItsPlace(t *testing.T) {
 		t.Fatalf("time = %+v, file %q", got.TimeRange, got.Source.File)
 	}
 }
+
+// A used retake stands in its old read's place, so the next check does not hear it: it stays listed, to be put back (#5114).
+func TestAUsedRetakeStaysListedAfterTheNextCheck(t *testing.T) {
+	f := newFixture(t)
+	text := "the white rabbit"
+	f.current.Gaps = []coverage.GapLine{{ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, RepeatOf: &text, AfterLastAudio: true}}
+	if err := f.service.Record("c-1", true); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+	if err != nil || len(listed) != 1 {
+		t.Fatal(listed, err)
+	}
+	listed[0].Evidence["used"] = true
+	if _, err := f.store.MergeAnalyzerFindings(RetakeAnalyzer, "c-1", listed); err != nil {
+		t.Fatal(err)
+	}
+	f.current.Gaps = nil
+	if err := f.service.Record("c-1", false); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+	if err != nil || len(after) != 1 || after[0].NotInLatestRun {
+		t.Fatalf("after = %+v, %v", after, err)
+	}
+}
+
+// A move undone in the DAW itself leaves the retake after the last audio again: the next check opens its note, which was
+// settled by the move. A decision the narrator made by hand stays.
+func TestARetakeMovedBackInTheDAWOpensItsNoteAgain(t *testing.T) {
+	for name, used := range map[string]bool{"used": true, "decided by hand": false} {
+		f := newFixture(t)
+		text := "the white rabbit"
+		f.current.Gaps = []coverage.GapLine{{ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, RepeatOf: &text, AfterLastAudio: true}}
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(err)
+		}
+		listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+		if err != nil || len(listed) != 1 {
+			t.Fatal(listed, err)
+		}
+		if used {
+			listed[0].Evidence["used"] = true
+			if _, err := f.store.MergeAnalyzerFindings(RetakeAnalyzer, "c-1", listed); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := f.store.RecordDecision(listed[0].ID, listed[0].EvidenceVersion, findings.StatusAccepted, "", "2027-01-01T00:00:00Z", findings.FixEdit); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := f.store.Get(listed[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := findings.StatusAccepted
+		if used {
+			want = findings.StatusUnreviewed
+		}
+		if got.Review.Status != want || got.Evidence[UsedKey] != nil {
+			t.Errorf("%s: review %+v, evidence %v", name, got.Review, got.Evidence)
+		}
+	}
+}
+
+// Used, then checked before the project is saved (the retake is still heard), then saved and checked again: the way back is
+// still there (#5114).
+func TestACheckBeforeTheSaveDoesNotLoseThatARetakeWasUsed(t *testing.T) {
+	f := newFixture(t)
+	text := "the white rabbit"
+	gaps := []coverage.GapLine{{ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, RepeatOf: &text, AfterLastAudio: true}}
+	f.current.Gaps = gaps
+	record := func(heard bool) findings.Finding {
+		t.Helper()
+		if err := f.service.Record("c-1", heard); err != nil {
+			t.Fatal(err)
+		}
+		listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+		if err != nil || len(listed) != 1 {
+			t.Fatal(listed, err)
+		}
+		return listed[0]
+	}
+	first := record(true)
+	first.Evidence[UsedKey], first.Evidence[UsedOnceKey] = true, true
+	if _, err := f.store.MergeAnalyzerFindings(RetakeAnalyzer, "c-1", []findings.Finding{first}); err != nil {
+		t.Fatal(err)
+	}
+	unsaved := record(true)
+	if unsaved.Review.Status != findings.StatusUnreviewed || unsaved.Evidence[UsedKey] != nil || unsaved.Evidence[UsedOnceKey] != true {
+		t.Fatalf("heard again: %+v %v", unsaved.Review, unsaved.Evidence)
+	}
+	f.current.Gaps = nil
+	saved := record(false)
+	if saved.Review.Status != findings.StatusAccepted || saved.Review.Fix != findings.FixEdit || saved.Evidence[UsedKey] != true {
+		t.Fatalf("saved and checked: %+v %v", saved.Review, saved.Evidence)
+	}
+}

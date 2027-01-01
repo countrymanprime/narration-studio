@@ -56,7 +56,7 @@
       "sourceStart": 0,
       "takeGuid": "{33333333-0000-0000-0000-000000000003}",
       "usable": true,
-      "useReason": "The app cannot put this retake in place of the old read yet."
+      "useReason": "This chapter's track keeps takes in fixed item lanes. The app cannot move a retake there yet."
     }
   ],
   "chapterId": "ch-1",

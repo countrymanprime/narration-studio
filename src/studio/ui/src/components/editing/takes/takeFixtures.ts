@@ -28,7 +28,7 @@ const take = (id: string, patch: Partial<LineTake> = {}): LineTake => ({
 export function retakePassage(): LinePassage {
   const passage = measuredPassage();
   const first = passage.takes[0]!;
-  const retake = { ...first, id: 'after:f1', label: 'Retake after the last audio', active: false, evidence: undefined, useReason: 'Not yet.' };
+  const retake = { ...first, id: 'after:f1', label: 'Retake after the last audio', active: false, evidence: undefined, retake: 'f1', useReason: 'Not yet.' };
   return { ...passage, takes: [first, retake] };
 }
 

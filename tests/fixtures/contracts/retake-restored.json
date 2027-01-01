@@ -1,0 +1,9 @@
+{
+  "findingId": "f00d",
+  "result": {
+    "changed": true,
+    "message": "Done. The new read is after the last audio, at 00:14:02.000.",
+    "ok": true,
+    "undoSteps": 1
+  }
+}

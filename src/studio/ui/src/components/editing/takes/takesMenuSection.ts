@@ -30,13 +30,13 @@ export function registerTakesMenuSection(source: TakesMenuSource): () => void {
       };
       // A line with one take in its place has nothing to choose between: no Keep for it. A take that cannot be chosen yet is listed, off.
       const several = choosableTakes(passage.takes).length > 1;
-      const offered = passage.takes.filter((t) => several || t.useReason);
+      const offered = passage.takes.filter((t) => several || t.retake);
       const gate = source.gate();
       const keepItems = offered.map((t): ContextMenuItem => {
         const off = t.useReason ?? (!gate.ok ? gate.reason : !t.usable ? (t.reason ?? 'This take cannot be chosen.') : undefined);
         return {
           key: `keep-take-${t.id}`,
-          label: `Keep ${t.label}${t.active ? ' (active)' : ''}`,
+          label: t.retake ? `Use the new read (${t.label})…` : `Keep ${t.label}${t.active ? ' (active)' : ''}`,
           ...(off !== undefined ? { unavailable: off } : {}),
           onSelect: () => source.keep(passage, t),
         };

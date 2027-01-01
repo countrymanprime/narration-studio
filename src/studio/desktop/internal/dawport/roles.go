@@ -691,6 +691,25 @@ type ReplaceRangeRequest struct {
 	SourceSection float64
 }
 
+// UseRetakeRequest names the old read (seconds Start..End of ItemGUID) and the retake (RetakeStart in RetakeItemGUID's item
+// to RetakeEnd in RetakeEndItemGUID's), all on one track, the fade at each seam and the host's id for the change.
+type UseRetakeRequest struct {
+	ItemGUID          string
+	Start, End        float64
+	RetakeItemGUID    string
+	RetakeStart       float64
+	RetakeEndItemGUID string
+	RetakeEnd         float64
+	FadeMs            int
+	ID                string
+}
+
+// RetakeMoved is what UseRetake and RestoreRetake answer. At is the project second the new read starts at after a put-back.
+type RetakeMoved struct {
+	Result Result
+	At     float64
+}
+
 // RangeReplaced is what ReplaceRange did. Result is the call's answer; ReplacementItem is the engine's id of the new audio, what
 // RestoreReplacement is given back, and CutItem the narrator's piece set aside; Shift is the seconds the audio after the words moved
 // (their read's length less the words'). All empty or 0 on a refusal.
@@ -744,6 +763,11 @@ type RangeReplacer interface {
 	ImportTheirAudio(ctx context.Context, name, path string) (TheirAudio, error)
 	ReplaceRange(ctx context.Context, request ReplaceRangeRequest) (RangeReplaced, error)
 	RestoreReplacement(ctx context.Context, request RestoreRequest) (Result, error)
+	// UseRetake moves a retake the narrator read after the chapter's last audio into the old read's place, sets the old read
+	// aside where it is not heard, and closes the gap; one undo point. RestoreRetake moves both back by the change's id, without
+	// the engine's history; one undo point. A read that is not as it was left is RefusedStale.
+	UseRetake(ctx context.Context, request UseRetakeRequest) (RetakeMoved, error)
+	RestoreRetake(ctx context.Context, id string) (RetakeMoved, error)
 }
 
 // RangeFXApplier puts one of the engine's own saved chains on the middle piece of a range, and takes it off again (the piece is
@@ -951,6 +975,9 @@ const ActionRecordTake ActionKind = "record_take"
 const (
 	ActionReplaceRange       ActionKind = "replace_range"
 	ActionRestoreReplacement ActionKind = "restore_replacement"
+	// ActionUseRetake is a retake put in the old read's place (UseRetake), ActionRestoreRetake both moved back.
+	ActionUseRetake     ActionKind = "use_retake"
+	ActionRestoreRetake ActionKind = "restore_retake"
 )
 
 // ActionUseTake is a take made the one that plays (Keep Take, Use this take): set_active_take on an item's takes, or a retake
@@ -979,7 +1006,7 @@ const (
 
 // Valid is whether k is a kind this build knows.
 func (k ActionKind) Valid() bool {
-	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseTake || k == ActionHideTakes || k == ActionStackTakes || k == ActionUnstackTakes || k == ActionSplitTake ||
+	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseRetake || k == ActionRestoreRetake || k == ActionUseTake || k == ActionHideTakes || k == ActionStackTakes || k == ActionUnstackTakes || k == ActionSplitTake ||
 		k == ActionAddRangeFX || k == ActionRemoveRangeFX || k == ActionSetFXParam || k == ActionBypassFX || k == ActionEnableFX
 }
 

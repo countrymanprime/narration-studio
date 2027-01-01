@@ -4,6 +4,9 @@ import { type FeedbackRow, row, subscription } from './row';
 // prettier-ignore
 export const editingFeedback: Record<string, FeedbackRow> = {
   // Editing check panel
+  'src/components/editing/takes/useNewRead.tsx::retakePlan#1': row('click', 'file-io', 'none', 'none', 'dialog', 'toast', 'no', 'ok', 'Use the new read… on a retake: the answer opens the question (what moves and by how much); a refusal or a failed call is the host\'s sentence in an error toast and nothing opens.'),
+  'src/components/editing/takes/useNewRead.tsx::dawUseRetake#1': row('click', 'file-io', 'dialog', 'dialog', 'toast', 'toast', 'no', 'ok', 'Use new read closes the question and journals the move; the DAW\'s sentence is a toast with Undo and the takes are read again; a refusal or a failed call is an error toast and nothing moved.'),
+  'src/components/editing/takes/useNewRead.tsx::retakeForget#1': row('click', 'file-io', 'none', 'none', 'ui', 'toast', 'no', 'ok', 'Undo of using a retake: once the DAW has taken its one point back, its note opens again; a refusal comes back through the journal as the toast\'s own failure.'),
   'src/components/editing/cleanup/CleanupTab.tsx::findingsList#1': row('mount', 'file-io', 'na', 'na', 'ui', 'inline', 'na', 'ok', 'The Clean up tab reads the chapter\'s findings with its candidates when it opens; a failed read is an inline alert in the tab.'),
   'src/components/editing/cleanup/useCleanupDeps.ts::editingCutCheck#1': row('click', 'file-io', 'none', 'none', 'toast', 'toast', 'no', 'ok', 'Asked before the DAW is: a cut the records would refuse is said, and nothing is changed.'),
   'src/components/editing/cleanup/useCleanupDeps.ts::editingCutRecord#1': row('click', 'file-io', 'none', 'none', 'toast', 'toast', 'no', 'ok', 'Clean up\'s Apply on Gaps records each gap the DAW shortened as a wordless cut, then the tab toasts what it shortened with Undo; a refused record takes that trim back and says so in an error toast.'),

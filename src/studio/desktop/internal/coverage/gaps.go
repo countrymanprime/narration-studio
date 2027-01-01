@@ -59,12 +59,15 @@ type GapLine struct {
 	// AfterLastAudio marks chapter text read again after the last audio, wherever in the chapter it stands (#5114).
 	AfterLastAudio bool `json:"afterLastAudio,omitempty"`
 	// StopsAt is the last word of a retake that stops before its paragraph ends.
-	StopsAt    string          `json:"-"`
-	Position   *RegionPosition `json:"position,omitempty"`
-	Before     *RegionPosition `json:"before,omitempty"`
-	After      *RegionPosition `json:"after,omitempty"`
-	Confidence *float64        `json:"confidence"`
-	ConfReason string          `json:"confReason"`
+	StopsAt string `json:"-"`
+	// RepeatFirst and RepeatEnd are the chapter tokens a retake reads again: from RepeatFirst up to, not including, RepeatEnd.
+	RepeatFirst int             `json:"-"`
+	RepeatEnd   int             `json:"-"`
+	Position    *RegionPosition `json:"position,omitempty"`
+	Before      *RegionPosition `json:"before,omitempty"`
+	After       *RegionPosition `json:"after,omitempty"`
+	Confidence  *float64        `json:"confidence"`
+	ConfReason  string          `json:"confReason"`
 }
 
 // Unfinished counts the paragraphs not read at the start and at the end of the
@@ -183,6 +186,9 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 			line.RepeatOf = &extra.RepeatOf.Text
 			// The last line said again right where it ends is an ordinary retake, which Editing shows; only one from further back is not.
 			line.AfterLastAudio = retake && extra.RepeatOf.End-1 != *after
+			if line.AfterLastAudio {
+				line.RepeatFirst, line.RepeatEnd = extra.RepeatOf.Start, extra.RepeatOf.End
+			}
 			if end := extra.RepeatOf.End; line.AfterLastAudio && stopsInside(report.Tokens, end) {
 				if said := strings.Fields(extra.RepeatOf.Text); len(said) > 0 {
 					line.StopsAt = strings.TrimFunc(said[len(said)-1], func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })

@@ -156,3 +156,57 @@ func restoreMessage(words int) string {
 		return fmt.Sprintf("Put your audio back for %d words in REAPER.", words)
 	}
 }
+
+// UseRetake moves the retake into the old read's place, in one undo step (bridge's use_retake).
+func (r rangeReplacer) UseRetake(ctx context.Context, request dawport.UseRetakeRequest) (dawport.RetakeMoved, error) {
+	if r.allowed != nil {
+		if refused, ok := dawport.RefusedFrom(r.allowed(dawport.CapReplaceRange)); ok {
+			return dawport.RetakeMoved{Result: refused}, nil
+		}
+	}
+	got, err := r.actions.UseRetake(ctx, bridge.UseRetakeRequest{ItemGUID: request.ItemGUID, Start: request.Start, End: request.End,
+		RetakeGUID: request.RetakeItemGUID, RetakeStart: request.RetakeStart, RetakeEndGUID: request.RetakeEndItemGUID,
+		RetakeEnd: request.RetakeEnd, FadeMs: request.FadeMs, ID: request.ID})
+	return retakeAnswer(got, err, "Used the new read. The old read is on the Cuts track.",
+		"The words or the retake are no longer in the REAPER project as they were checked, so nothing changed. Check the recording again.")
+}
+
+// RestoreRetake moves both reads back, in one undo step (bridge's restore_retake).
+func (r rangeReplacer) RestoreRetake(ctx context.Context, id string) (dawport.RetakeMoved, error) {
+	if r.allowed != nil {
+		if refused, ok := dawport.RefusedFrom(r.allowed(dawport.CapReplaceRange)); ok {
+			return dawport.RetakeMoved{Result: refused}, nil
+		}
+	}
+	got, err := r.actions.RestoreRetake(ctx, id)
+	var stale *bridge.StaleError
+	sentence := "The new read is no longer as the app left it in REAPER, so nothing changed."
+	if errors.As(err, &stale) && stale.Reason == "cut" {
+		sentence = "The old read is no longer on the Cuts track as the app left it, so nothing changed."
+	}
+	return retakeAnswer(got, err, "The old read is back in its place.", sentence)
+}
+
+// retakeAnswer words a retake move's answer: done when it went through, staleSentence for a read that is not as expected.
+func retakeAnswer(got bridge.RetakeMoved, err error, done, staleSentence string) (dawport.RetakeMoved, error) {
+	var stale *bridge.StaleError
+	var refusal *bridge.RefusalError
+	refused := func(result dawport.Result) (dawport.RetakeMoved, error) {
+		return dawport.RetakeMoved{Result: result}, nil
+	}
+	switch {
+	case errors.As(err, &stale):
+		return refused(dawport.RefusedStale(staleSentence))
+	case errors.Is(err, bridge.ErrBadReplacement):
+		return refused(dawport.Refused("The words and the retake cannot be moved as they are, so nothing changed."))
+	case errors.Is(err, bridge.ErrRecording):
+		return refused(dawport.Refused("REAPER is recording. Stop recording first."))
+	case errors.Is(err, bridge.ErrScriptOutdated):
+		return refused(dawport.Refused(messageReplaceScriptOutdated))
+	case errors.As(err, &refusal):
+		return refused(dawport.Refused(refusal.Sentence))
+	case err != nil:
+		return dawport.RetakeMoved{}, err
+	}
+	return dawport.RetakeMoved{Result: dawport.OK(done, true).WithUndoSteps(got.UndoPoints), At: got.At}, nil
+}
