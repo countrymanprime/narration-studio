@@ -17,6 +17,8 @@ import { HideButton } from './PrepControls';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 import { pluralWord, plural, formatCount } from '../../../../plural';
 
+/** Why a hide has no Undo where the DAW has none to give (the built-in recorder). */
+export const HIDE_STAYS = 'The app cannot undo this hide. The takes are muted, not deleted.';
 const KEEP_FIRST = 'Keep a take first.';
 const NO_OTHERS = 'There are no other takes to hide.';
 
@@ -54,7 +56,7 @@ const refusal = (r: DawResult): Result<never> => {
  * Mutes the other takes in the DAW (one undo step there). Nothing is deleted. A DAW that muted nothing is a refusal, so no entry is made.
  * Undo takes that step back in the DAW, then `onUndone` shows the takes in the page again.
  */
-function hideCommand(daw: DawClient, passage: LinePassage, keptId: string, count: number, onUndone: () => void): Command<DawResult> {
+function hideCommand(daw: DawClient, passage: LinePassage, keptId: string, count: number, canUndo: boolean, onUndone: () => void): Command<DawResult> {
   return {
     label: `Hid ${formatCount(count)} other ${pluralWord(count, 'take')}`,
     touches: [`takes/${passage.id}`],
@@ -69,13 +71,17 @@ function hideCommand(daw: DawClient, passage: LinePassage, keptId: string, count
       if (!result.ok || !result.changed) return refusal(result);
       return { ok: true, value: result };
     },
-    dawAction: () => ({ kind: 'hide_takes', steps: 1 }),
-    async undo() {
-      const res = await daw.undoLast('hide_takes', 1).catch((error: unknown) => ({ ok: false, message: apiErrorMessage(error), code: 'unconfirmed' }));
-      if (!res.ok) return dawUndoRefusal(res);
-      onUndone();
-      return { ok: true, value: res };
-    },
+    ...(canUndo
+      ? {
+          dawAction: () => ({ kind: 'hide_takes' as const, steps: 1 }),
+          async undo() {
+            const res = await daw.undoLast('hide_takes', 1).catch((error: unknown) => ({ ok: false, message: apiErrorMessage(error), code: 'unconfirmed' }));
+            if (!res.ok) return dawUndoRefusal(res);
+            onUndone();
+            return { ok: true as const, value: res };
+          },
+        }
+      : { notUndoableReason: HIDE_STAYS }),
   };
 }
 
@@ -93,6 +99,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const { caps: dawCaps } = useDawCapabilities();
   const dawName = dawCaps ? (dawCaps.daw === 'none' ? 'the built-in recorder' : dawCaps.daw) : 'the DAW';
+  const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
   const hiddenIds = useCallback((id: string): readonly string[] => hidden[id] ?? [], [hidden]);
   const othersOf = (passage: LinePassage): string[] => {
@@ -112,20 +119,21 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
     async (passage: LinePassage, keptTake: LineTake, others: string[]) => {
       const yes = await overlay.confirm({
         title: 'Hide the other takes?',
-        body: <HideOthersConfirmBody keptLabel={keptTake.label} count={others.length} dawName={dawName} />,
+        body: <HideOthersConfirmBody keptLabel={keptTake.label} count={others.length} dawName={dawName} canUndo={canUndo} />,
         confirmLabel: 'Hide takes',
       });
       if (!yes) return;
       const showAgain = () => setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
-      const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, showAgain));
+      const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, canUndo, showAgain));
       if (!result.ok) return void overlay.toast(result.refusal.reason, { tone: 'error' });
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
       const { id, value } = result.value;
       // The DAW's own sentence alone: two lines beside Undo, and one count.
-      overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
+      if (canUndo) overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
+      else overlay.toast(value.message);
     },
-    [daw, dawName, journal],
+    [daw, dawName, canUndo, journal],
   );
 
   const hideOthers = useCallback(
@@ -150,7 +158,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
     },
     // `othersOf` reads `kept` and `hidden`, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dawName, kept, hidden, busy, hideAsked],
+    [kept, hidden, busy, hideAsked],
   );
 
   const toggle = useCallback(

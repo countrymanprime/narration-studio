@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axe from 'axe-core';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ApiProvider } from '../../../../api/ApiContext';
 import { createMockApi } from '../../../../api/mockApi';
@@ -23,6 +23,7 @@ import { TakeLines } from '../TakeLines';
 import { useTakesGate } from '../useTakesGate';
 import type { LinePassage } from '../types';
 import { HideOthersConfirmBody } from './HideOthersConfirm';
+import { HIDE_STAYS } from './useHideOthers';
 import { evidenceOf, longPausePassage, ONE_PAUSE, withPause } from './prepFixtures';
 import { PrepConfirmBody } from './PrepConfirm';
 import { useHideOthers } from './useHideOthers';
@@ -183,8 +184,38 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
+  // The journal asks the DAW about the kind the entry names, so an entry naming another kind, or none, is refused.
+  const onlyAHide = () => createJournal({ dawName: () => 'REAPER', dawLastAction: async (action) => (action?.kind === 'hide_takes' ? 'this' : 'other') });
+
+  it('a refused Undo leaves the takes hidden', async () => {
+    journal = onlyAHide();
+    mount();
+    await flush();
+    vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: false, changed: false, message: 'No.', undoSteps: 0, refused: 'No.' });
+    await keepT8();
+    await pressH();
+    const [entry] = await journal.entries();
+    await act(async () => expect(await journal.undo(entry!.id)).toMatchObject({ ok: false, refusal: { reason: 'No.' } }));
+    expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
+  });
+
+  it('offers no Undo, and promises none, where the DAW has none to give (the built-in recorder)', async () => {
+    mount(longPausePassage(), 'builtin');
+    await flush();
+    await keepT8();
+    await pressH();
+    // Keep take still has its own Undo; the hide's message is a plain one.
+    expect(toastUndo.mock.calls.map(([said]) => said).filter((said) => /Muted/.test(String(said)))).toEqual([]);
+    expect(toast.mock.calls.at(-1)![0]).toMatch(/^Muted/);
+    render(confirm.mock.calls[0][0].body as ReactElement);
+    expect(document.body.textContent).not.toMatch(/Undo brings them back/);
+    const [entry] = await journal.entries();
+    expect(await journal.undo(entry!.id)).toMatchObject({ ok: false, refusal: { reason: HIDE_STAYS } });
+  });
+
   // #5053: the hide is taken back from inside the app, not with the DAW's own Undo.
   it('its Undo takes the hide back in the DAW and shows the takes again', async () => {
+    journal = onlyAHide();
     mount();
     await flush();
     const undoLast = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 });
@@ -288,7 +319,7 @@ describe('nothing-is-deleted', () => {
   });
 
   it('the confirmation says the takes are muted and still in the project', () => {
-    render(<HideOthersConfirmBody keptLabel="T-8" count={2} dawName="REAPER" />);
+    render(<HideOthersConfirmBody keptLabel="T-8" count={2} dawName="REAPER" canUndo />);
     expect(document.body.textContent).toMatch(/muted/);
     expect(document.body.textContent).toMatch(/not deleted/i);
     expect(document.body.textContent).toMatch(/one undo step in REAPER/);

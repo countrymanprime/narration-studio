@@ -71,6 +71,8 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
   const how = useMemo<StackHow | null>(() => (dawFailed ? { kind: 'refused', reason: NO_ANSWER } : dawCaps ? planStack(dawCaps) : null), [dawCaps, dawFailed]);
 
+  const canUndo = dawCaps?.capabilities.undo_last?.available === true;
+
   const ids = useMemo(() => lines.map((l) => l.id).join('\n'), [lines]);
   useEffect(() => {
     let live = true;
@@ -210,19 +212,20 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
           body: (
             <p className="m-0">
               Hide {plural(others.length, 'other read', 'other reads')} ({others.join(', ')}) of this passage. They are muted and put out of the way, never
-              deleted, and Undo brings them back.
+              deleted{canUndo ? ', and Undo brings them back' : ''}.
             </p>
           ),
           confirmLabel: 'Hide the other reads',
         })
         .then(async (yes) => {
           if (!yes) return;
-          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length));
+          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length, canUndo));
           if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
-          overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
+          if (canUndo) overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
+          else overlay.toast(result.value.value.message);
         });
     },
-    [merged, settings, journal, daw],
+    [merged, settings, journal, daw, canUndo],
   );
 
   const latest = useRef({ requestStack, requestUnstack, requestCleanUp, reasonFor, merged, settings, passageOf, count, refresh });

@@ -142,6 +142,7 @@ export function cleanUpCommand(
   line: { id: string; chapterId: string; firstToken: number; lastToken: number },
   keptId: string,
   count: number,
+  canUndo: boolean,
 ): Command<DawResult> {
   return {
     label: `Hid ${plural(count, 'other read', 'other reads')}`,
@@ -152,10 +153,14 @@ export function cleanUpCommand(
       if (!res.ok || !res.changed) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
       return { ok: true, value: res };
     },
-    dawAction: () => ({ kind: 'hide_takes', steps: 1 }),
-    async undo() {
-      const res = await daw.undoLast('hide_takes', 1).catch((e: unknown) => ({ ...failed(e), code: 'unconfirmed' as const }));
-      return res.ok ? { ok: true, value: res } : dawUndoRefusal(res);
-    },
+    ...(canUndo
+      ? {
+          dawAction: () => ({ kind: 'hide_takes' as const, steps: 1 }),
+          async undo() {
+            const res = await daw.undoLast('hide_takes', 1).catch((e: unknown) => ({ ...failed(e), code: 'unconfirmed' as const }));
+            return res.ok ? { ok: true as const, value: res } : dawUndoRefusal(res);
+          },
+        }
+      : { notUndoableReason: 'The app cannot undo this hide. The reads are muted, not deleted.' }),
   };
 }
