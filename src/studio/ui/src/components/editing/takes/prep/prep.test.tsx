@@ -186,7 +186,7 @@ describe('hide-others-needs-a-kept-take-first', () => {
 
   it('leaves a retake after the last audio where it is: it is not one of the other takes', async () => {
     const passage = longPausePassage();
-    const retake = { ...passage.takes[0]!, id: 'after:f1', label: 'Retake after the last audio', active: false, useReason: 'Not yet.' };
+    const retake = { ...passage.takes[0]!, id: 'after:f1', label: 'Retake after the last audio', active: false, retake: 'f1', useReason: 'Not yet.' };
     mount({ ...passage, takes: [...passage.takes, retake] });
     await flush();
     await keepT8();

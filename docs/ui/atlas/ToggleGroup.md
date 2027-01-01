@@ -21,7 +21,6 @@ Storybook title: `Primitives/ToggleGroup`. Source: `src/components/primitives/To
 - `src/components/editing/cleanup/CleanupHeader.tsx`
 - `src/components/editing/cleanup/CleanupInspector.tsx`
 - `src/components/editing/output/OutputControls.tsx`
-- `src/components/editing/stack/RetryBar.tsx`
 - `src/components/engine/VoicesCard.tsx`
 - `src/components/master/DiagnosticsSection.tsx`
 - `src/components/production/report/ReportDialog.tsx`

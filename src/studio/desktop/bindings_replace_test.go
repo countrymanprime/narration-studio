@@ -30,10 +30,14 @@ const (
 type fakeReplacer struct {
 	imported []string
 	replaced []dawport.ReplaceRangeRequest
-	restored []dawport.RestoreRequest
-	answer   dawport.RangeReplaced
-	restore  dawport.Result
-	err      error
+	used     []dawport.UseRetakeRequest
+	retake   dawport.RetakeMoved
+	// retakeRestored are the ids RestoreRetake was asked to put back.
+	retakeRestored []string
+	restored       []dawport.RestoreRequest
+	answer         dawport.RangeReplaced
+	restore        dawport.Result
+	err            error
 }
 
 func (f *fakeReplacer) ImportTheirAudio(_ context.Context, name, path string) (dawport.TheirAudio, error) {
@@ -48,6 +52,16 @@ func (f *fakeReplacer) ImportTheirAudio(_ context.Context, name, path string) (d
 func (f *fakeReplacer) ReplaceRange(_ context.Context, request dawport.ReplaceRangeRequest) (dawport.RangeReplaced, error) {
 	f.replaced = append(f.replaced, request)
 	return f.answer, f.err
+}
+
+func (f *fakeReplacer) UseRetake(_ context.Context, request dawport.UseRetakeRequest) (dawport.RetakeMoved, error) {
+	f.used = append(f.used, request)
+	return f.retake, f.err
+}
+
+func (f *fakeReplacer) RestoreRetake(_ context.Context, id string) (dawport.RetakeMoved, error) {
+	f.retakeRestored = append(f.retakeRestored, id)
+	return f.retake, f.err
 }
 
 func (f *fakeReplacer) RestoreReplacement(_ context.Context, request dawport.RestoreRequest) (dawport.Result, error) {

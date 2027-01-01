@@ -4,7 +4,6 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { HeardWord } from './align';
 import { DUP_HEAD_WORDS, DUP_MIN_PAUSE, duplicateRead, saysScriptAgain, splitDuplicateTake } from './duplicates';
-import { canStack, type StackPassage } from './stacking';
 
 const SCRIPT = '“Serpent!” screamed the Pigeon, and flapped away.';
 
@@ -102,13 +101,6 @@ describe('splitDuplicateTake: the two takes a cut makes', () => {
     expect(a).toMatchObject({ id: 'T05-12a', start: 600 });
     expect(b).toMatchObject({ id: 'T05-12b', start: 621.2 });
     expect(a.len + b.len).toBeCloseTo(take.len + 600 - 600, 1);
-  });
-
-  it('duplicate-is-not-a-retry-group-until-split: one take read twice cannot be stacked; the two takes it is split into can', () => {
-    const whole: StackPassage = { id: 'ps5-15', chapterId: '5', kept: false, takes: [take] };
-    expect(canStack(whole)).toBe(false);
-    const split = splitDuplicateTake({ id: 'T05-12', start: 600, len: 25 }, 612.5);
-    expect(canStack({ ...whole, takes: split })).toBe(true);
   });
 });
 

@@ -65,11 +65,11 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/editing/range/fx/FxDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
 - `src/components/editing/range/replace/ReplacementMark.tsx`
-- `src/components/editing/stack/RetryBar.tsx`
 - `src/components/editing/stack/StackControls.tsx`
 - `src/components/editing/stack/StackDialog.tsx`
 - `src/components/editing/takes/TakeChip.tsx`
 - `src/components/editing/takes/TakeCompare.tsx`
+- `src/components/editing/takes/TakeLines.tsx`
 - `src/components/editing/takes/prep/PrepControls.tsx`
 - `src/components/editing/takes/split/SplitButton.tsx`
 - `src/components/editing/voicesample/SampleMark.tsx`
@@ -135,6 +135,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/inspector/FindingThread.tsx`
 - `src/components/proof/inspector/Inspector.tsx`
 - `src/components/proof/inspector/InspectorActions.tsx`
+- `src/components/proof/inspector/PutOldReadBack.tsx`
 - `src/components/proof/notes/NotesTable.tsx`
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`

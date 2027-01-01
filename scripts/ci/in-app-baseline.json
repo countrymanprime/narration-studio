@@ -477,12 +477,9 @@
       "${plan.dawName} splits the item at both ends and puts the chain on the middle piece only. Nothing else moves. It is one undo step in ${plan.dawName}: Edit > Undo there takes it off, and Remove joins the pieces again."
     ],
     "src/studio/ui/src/components/editing/stack/stackCommand.ts": [
-      "${why(e)} ${how.dawName} stacked the takes: undo it there (Edit > Undo).",
-      "Undo it in ${how.dawName}.",
       "Undo it in ${how.dawName}."
     ],
     "src/studio/ui/src/components/editing/stack/stackPlan.ts": [
-      "${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.",
       "${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back."
     ],
     "src/studio/ui/src/components/editing/takes/prep/PrepConfirm.tsx": [

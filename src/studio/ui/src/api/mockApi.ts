@@ -1227,6 +1227,8 @@ function recordingUndo(
   | 'readAloudRecordStopDawTake'
   | 'dawReplaceRange'
   | 'dawRestoreReplacement'
+  | 'dawUseRetake'
+  | 'dawRestoreRetake'
 > {
   const labels = MOCK_DAW_UNDO_LABELS;
   const record =
@@ -1255,6 +1257,16 @@ function recordingUndo(
     dawRestoreReplacement: async (...args) => {
       const answer = await api.dawRestoreReplacement(...args);
       history.record(labels.restoreReplacement, answer.result);
+      return answer;
+    },
+    dawUseRetake: async (...args) => {
+      const answer = await api.dawUseRetake(...args);
+      history.record(labels.useRetake, answer.result);
+      return answer;
+    },
+    dawRestoreRetake: async (...args) => {
+      const answer = await api.dawRestoreRetake(...args);
+      history.record(labels.restoreRetake, answer.result);
       return answer;
     },
     // A stopped take leaves REAPER's own points (one per stop), which record_take undoes.

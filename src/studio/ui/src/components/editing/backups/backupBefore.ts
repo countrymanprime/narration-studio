@@ -1,11 +1,10 @@
 import type { DawResult } from '../../../api/contracts/daw';
 import type { DawClient } from '../../../ports/daw';
 import type { Result } from '../../../studio/journal/createJournal';
-import type { ChapterDoc, Range } from '../model';
+import type { Range } from '../model';
 import { cutWordsOf, tokensOf, type RangeLocator } from '../range/common/locate';
 import { beforeCut, type BeforeCutStep } from '../range/cut/cutCommand';
 import { beforeFx, type BeforeFxStep } from '../range/fx/fxCommand';
-import { beforeStack, type BeforeStackStep } from '../stack/stackCommand';
 import { NO_BACKUP, NO_WORDS } from './backupsText';
 
 /** The first and last alignment tokens of the words a backup is made around. */
@@ -14,10 +13,9 @@ type BackupTokens = { firstToken: number; lastToken: number; said?: number[] };
 /** What a backup needs of the DAW: the clone itself, and the table it lands in so the record can name it. */
 export type BackupDaw = Pick<DawClient, 'backupAround' | 'backups'>;
 
-/** Where the page's words are, for a backup: the chapter's locator for words, and the tokens under a stretch of seconds (a stack's region). */
+/** Where the page's words are, for a backup: the chapter's locator for words. */
 export interface BackupPlaces {
   locator(chapterId: string): RangeLocator | null;
-  tokensIn(chapterId: string, span: { start: number; end: number }): BackupTokens | null;
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -52,15 +50,6 @@ function spanOf(locator: RangeLocator, ranges: readonly Range[]): BackupTokens |
   };
 }
 
-/** The tokens of the script words heard (now) inside a span of seconds, first to last, or null when none is (a stack's region). */
-export function tokensIn({ doc, locator }: { doc: ChapterDoc; locator: RangeLocator }, span: { start: number; end: number }): BackupTokens | null {
-  const tokens = doc.items
-    .filter((i) => i.t0 !== null && i.t1 !== null && i.t1 > span.start && i.t0 < span.end)
-    .map((i) => locator.token(i.key))
-    .filter((t): t is number => t !== undefined);
-  return tokens.length ? { firstToken: Math.min(...tokens), lastToken: Math.max(...tokens) } : null;
-}
-
 const STEP = 'Back up the audio';
 
 /** The backup step for a delete: one clone around every range of the cut. */
@@ -81,32 +70,23 @@ const fxBackupStep = (daw: BackupDaw, places: BackupPlaces): BeforeFxStep => ({
   },
 });
 
-/** The backup step for a stack: one clone around the whole region the takes move in. */
-const stackBackupStep = (daw: BackupDaw, places: BackupPlaces): BeforeStackStep => ({
-  name: STEP,
-  run: ({ chapterId, region, label }) => backupBefore(daw, chapterId, places.tokensIn(chapterId, region), label),
-});
-
 function drop<T>(list: T[], step: T): void {
   const i = list.indexOf(step);
   if (i >= 0) list.splice(i, 1);
 }
 
 /**
- * Puts the backup step in the delete, effect and stack slots, so a DAW that changes the audio itself backs it up before each of them, and
+ * Puts the backup step in the delete and effect slots, so a DAW that changes the audio itself backs it up before each of them, and
  * returns the function that takes them out again. The page that mounts the editor calls it once with its DAW client and the places of its
  * words (`EditingBody`). The prep steps (#1271) and the split have no slot that takes it yet.
  */
 export function installBackupSteps(daw: BackupDaw, places: BackupPlaces): () => void {
   const cut = cutBackupStep(daw, places);
   const fx = fxBackupStep(daw, places);
-  const stack = stackBackupStep(daw, places);
   beforeCut.push(cut);
   beforeFx.push(fx);
-  beforeStack.push(stack);
   return () => {
     drop(beforeCut, cut);
     drop(beforeFx, fx);
-    drop(beforeStack, stack);
   };
 }

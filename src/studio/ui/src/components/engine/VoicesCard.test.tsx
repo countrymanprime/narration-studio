@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -15,7 +16,10 @@ import { isolatedIfRtl } from '../../visibleText';
 
 vi.mock('../../daw/useIsRecording', () => ({ useIsRecording: vi.fn(() => false) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 const track = (guid: string, name: string, depth: number, isFolder = false): Track => ({
   guid,
@@ -103,6 +107,7 @@ describe('the Voices card', () => {
   it('says the unread characters once, whichever chapter is picked', async () => {
     const api = createMockApi();
     api.guideDialogueCues = vi.fn(async () => Promise.reject(new Error('busy')));
+    fakeClock();
     render(
       <ApiProvider api={api}>
         <VoicesCard
@@ -122,12 +127,13 @@ describe('the Voices card', () => {
       </ApiProvider>,
     );
     const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
-    await waitFor(() => expect(said()).toEqual(['The characters could not be read: busy']));
-    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(1));
+    await failTwiceMore();
+    await waitFor(() => expect(said()).toEqual(['The characters could not be read. The app keeps trying. Reason: busy']));
+    const reads = vi.mocked(api.guideDialogueCues).mock.calls.length;
     act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
     await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Chapter' }), 'ch9');
     expect(screen.getByRole('table', { name: 'Voices of Chapter 9' })).toBeTruthy();
-    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(reads + 1));
     await act(async () => {});
     expect(said()).toEqual([]);
     expect(screen.getAllByText('Could not be read')).toHaveLength(1);

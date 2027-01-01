@@ -56,6 +56,39 @@ export type ReplaceAudioMockDeps = {
 
 type StoredReplacement = Omit<Replacement, 'paragraph' | 'stale' | 'staleReason' | 'active'> & { paragraphs: string[]; ordinals: number[] };
 
+/** The retake after the last audio, as the host answers for one of the recording check's notes: the mock keeps only which are in place. */
+function createRetakeMock(deps: ReplaceAudioMockDeps): Pick<ReplaceAudioApi, 'retakePlan' | 'dawUseRetake' | 'dawRestoreRetake' | 'retakeForget'> {
+  const used = new Set<string>();
+  const gate = async () => {
+    await deps.ready;
+    return (await deps.available?.()) ?? null;
+  };
+  const inPlace = "This retake is already in the old read's place.";
+  return {
+    retakePlan: async (_chapterId, findingId) => {
+      const off = (await gate()) ?? (used.has(findingId) ? refused(inPlace) : null);
+      const none = { paragraph: 0, lastParagraph: 0, stopsAt: '', shift: 0 };
+      return off ? { result: off, ...none } : { result: ok('', false), paragraph: 12, lastParagraph: 12, stopsAt: '', shift: 1.4 };
+    },
+    dawUseRetake: async (_chapterId, findingId) => {
+      const off = (await gate()) ?? (used.has(findingId) ? refused(inPlace) : null);
+      if (off) return { result: off, findingId };
+      used.add(findingId);
+      return { result: ok('Used the new read. The old read is on the Cuts track.', true), findingId };
+    },
+    dawRestoreRetake: async (_chapterId, findingId) => {
+      const off = (await gate()) ?? (used.has(findingId) ? null : refused("This retake is not in the old read's place, so there is nothing to put back."));
+      if (off) return { result: off, findingId };
+      used.delete(findingId);
+      return { result: ok('The old read is back in its place. The new read is after the last audio, at 00:14:02.000.', true), findingId };
+    },
+    retakeForget: async (_chapterId, findingId) => {
+      used.delete(findingId);
+      return { result: ok('', false), findingId };
+    },
+  };
+}
+
 export function createReplaceAudioMock(deps: ReplaceAudioMockDeps): ReplaceAudioApi {
   let narrators: Narrator[] = [];
   let replacements: StoredReplacement[] = [];
@@ -195,6 +228,7 @@ export function createReplaceAudioMock(deps: ReplaceAudioMockDeps): ReplaceAudio
   const answer = (chapterId: string, result: DawResult, replacementId = ''): ReplaceAnswer => ({ result, replacementId, replacements: chapterList(chapterId) });
 
   return {
+    ...createRetakeMock(deps),
     replaceNarrators: async () => {
       await deps.ready;
       return list();

@@ -78,11 +78,12 @@ import type { PlaylistSegment } from '../../proof/playlist';
 import { docTimeOf, doubledCut, doubledStart, stretchOrigin, wordAt, type ChapterRead } from './chapterSource';
 import { EditingOutput } from '../output/EditingOutput';
 import { EditingHeader } from './EditingHeader';
-import { installBackupSteps, tokensIn } from '../backups/backupBefore';
+import { installBackupSteps } from '../backups/backupBefore';
 import { FxMarkersContext } from '../range/fx/fxMarkers';
 import { registerSelectionAction } from '../bar/selectionActions';
 import { SelectionActionButton } from '../bar/SelectionActionButton';
 import { useShowInDawTakeControl } from '../takes/useShowInDaw';
+import { useNewRead } from '../takes/useNewRead';
 import { escapeClosesPanel } from '../../primitives/focusReturn';
 import { useDrawerKeyboard } from '../../primitives/useDrawerKeyboard';
 import { IconButton } from '../../primitives/IconButton';
@@ -258,7 +259,8 @@ export function EditingBody(props: EditingBodyProps) {
   const currentLine = current ? (lines.byId.get(current) ?? null) : null;
   const dockTake = currentLine?.takes.find((t) => t.active)?.label ?? null;
   const lineBusy = useMemo(createLineBusy, []);
-  const keep = useKeepTakes(journal, lines.byId, lineBusy);
+  const newRead = useNewRead(journal, lines.reread);
+  const keep = useKeepTakes(journal, lines.byId, lineBusy, newRead);
   const passageOf = useCallback((sel: WordMenuSelection) => lineOfKey(sel.doc, lines.byId, sel.keys[0]), [lines.byId]);
   const currentRef = useRef(currentLine);
   currentRef.current = currentLine;
@@ -314,16 +316,12 @@ export function EditingBody(props: EditingBodyProps) {
         id: line.id,
         chapterId,
         kept: keptId !== null,
-        keptId,
         takes: takes.map((t) => ({ id: t.id, label: t.label, start, len: t.sourceLength })),
         script: line.script,
-        firstToken: line.firstToken,
-        lastToken: line.lastToken,
-        hidden: hide.hiddenIds(line.id),
       });
     }
     return out;
-  }, [lines.byId, doc, keep.kept, hide, chapterId]);
+  }, [lines.byId, doc, keep.kept, chapterId]);
   const stack = useStackRetries({ journal, chapterId, lines: stackLines, passageOf: (sel) => stackLines.find((l) => l.id === passageOf(sel)?.id) ?? null });
 
   // Ranges: delete and mute, FX, accept.
@@ -367,7 +365,6 @@ export function EditingBody(props: EditingBodyProps) {
     () =>
       installBackupSteps(daw, {
         locator: (id) => (id === backupPlaces.current.chapterId ? backupPlaces.current.locator : null),
-        tokensIn: (id, span) => (id === backupPlaces.current.chapterId ? tokensIn(backupPlaces.current, span) : null),
       }),
     [daw],
   );
@@ -771,7 +768,7 @@ export function EditingBody(props: EditingBodyProps) {
                 sourceLabel={sourceLabel}
                 duplicateAt={keep.kept[pid] ? null : doubledAt(pid)}
                 gate={gate}
-                onKeep={(take) => void keep.keep(line!, take)}
+                onKeep={(take) => keep.keep(line!, take)}
                 onPlay={playTake}
               />
             ) : null}
@@ -843,7 +840,7 @@ function useOpenAt(
     done.current.passage = true;
     setLineOpen(id, true);
     // A link from a retake's own note also names the finding (#5114): that retake stands last, below the edge.
-    const retake = link.findingId ? lines.byId.get(id)?.takes.find((t) => t.id === `after:${link.findingId}`) : undefined;
+    const retake = link.findingId ? lines.byId.get(id)?.takes.find((t) => t.retake === link.findingId) : undefined;
     if (retake) {
       requestAnimationFrame(() => {
         const ask = retakeFocus.current;
