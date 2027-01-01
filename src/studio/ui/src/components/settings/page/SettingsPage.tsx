@@ -288,7 +288,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const loading = !settled && cat !== 'models';
   const broken = Boolean(store.readError.global) && !loaded && cat !== 'models';
   const unreadable = broken ? `${store.readError.global}. Nothing can be changed until the file can be read.` : '';
-  useReadAgain(broken, () => store.reload(), { name: 'your settings', why: unreadable });
+  useReadAgain(broken, () => store.reload(), { name: 'your settings' });
   const crumb = searching ? (text ? 'Search results' : filter === 'changed' ? 'Changed from the default' : 'Set for this project') : categoryLabel(cat);
 
   let content;
