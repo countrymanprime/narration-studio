@@ -6,7 +6,9 @@ package passagetakes
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,11 +24,18 @@ import (
 const (
 	SourceItemTake   = "item_take"
 	SourceLaneRetake = "lane_retake"
+	// SourceAfterAudio is a retake the recording check found after the chapter's last audio (#5114).
+	SourceAfterAudio = "after_audio"
 
 	// ActionMakeActive makes the take the item's active one (set_active_take, one undo step).
 	ActionMakeActive = "make_active"
 	// ActionPickLane makes the retake's lane the only one playing (pick_retake_lane, one undo step).
 	ActionPickLane = "pick_lane"
+	// ActionNone is a take that can be heard and compared and not yet chosen; UseReason says why.
+	ActionNone = "none"
+
+	afterAudioLabel     = "Retake after the last audio"
+	afterAudioUseReason = "The app cannot put this retake in place of the old read yet."
 )
 
 // Candidate is one take the narrator can hear against the passage and choose.
@@ -47,6 +56,10 @@ type Candidate struct {
 	// Usable is false when the take cannot be heard or chosen, and Reason says why.
 	Usable bool   `json:"usable"`
 	Reason string `json:"reason,omitempty"`
+	// UseReason is set for a take that can be heard and compared but not chosen, and says why.
+	UseReason string `json:"useReason,omitempty"`
+	// At is the project second a retake after the last audio starts at; its item's start says nothing about it.
+	At *float64 `json:"at,omitempty"`
 }
 
 // Alternates is the Takes panel's read: the passage as the host snapped it and every candidate for it.
@@ -85,6 +98,19 @@ type Input struct {
 	// Marks are the chapter's runs in the Booth's passage map (passagemap.Service.List): where each take the Booth recorded
 	// began and ended in the text, with the DAW's ids. A passage the Booth recorded is placed from them (TK-1 part 2).
 	Marks []passagemap.Resolved
+	// Retakes are the chapter's retakes after the last audio, as the recording check listed them.
+	Retakes []Retake
+}
+
+// Retake is one retake after the last audio: the stretch of an item's source that reads the paragraphs from FirstParagraph
+// (its place among the chapter's paragraphs, from 1) to LastParagraph again.
+type Retake struct {
+	ID       string
+	ItemGUID string
+	// TakeGUID is the take the words were heard on; empty when the list did not keep it.
+	TakeGUID                      string
+	FirstParagraph, LastParagraph int
+	SourceStart, SourceEnd        float64
 }
 
 // Resolved is Alternates plus what is needed to act on a candidate.
@@ -112,7 +138,15 @@ func Resolve(in Input) (Resolved, error) {
 	resolved := Resolved{View: view, choices: map[string]Choice{}, input: in}
 
 	view.FirstParagraph, view.LastParagraph = paragraphSpan(in.View, in.FirstToken, in.LastToken)
+	retakes := retakesOf(in.Retakes, view.FirstParagraph, view.LastParagraph)
 	itemGUID, found := firstMappedItem(in.Project, mappedSpans(in, view.FirstParagraph, view.LastParagraph))
+	// A retake the Booth recorded is in its map too. Where the old read is not, the map names the retake's item: the
+	// item the check heard the passage on is the old read's.
+	if found && slices.ContainsFunc(retakes, func(r Retake) bool { return r.ItemGUID == itemGUID }) {
+		if heard, ok := heardItem(in); ok && heard != itemGUID {
+			found = false
+		}
+	}
 	if !found {
 		itemIndex, heard := majorityItem(tokens[in.FirstToken : in.LastToken+1])
 		if !heard {
@@ -137,9 +171,14 @@ func Resolve(in Input) (Resolved, error) {
 	view.ItemGUID = item.GUID
 	view.PassageID = "passage-" + findings.StableID("passage", in.ChapterID, strconv.Itoa(view.FirstParagraph), strconv.Itoa(view.LastParagraph), item.GUID)
 
-	b := &builder{in: in, target: item, seen: map[string]bool{}}
+	b := &builder{in: in, view: view, target: item, seen: map[string]bool{}}
 	b.itemTakes(item)
+	// A line read once on its item still needs that read listed, to set a retake beside it.
+	if len(retakes) > 0 && len(item.Takes) == 1 {
+		b.firstRead(item)
+	}
 	b.laneRetakes(track, item)
+	b.afterAudio(retakes)
 
 	view.Candidates = b.candidates
 	for i := range view.Candidates {
@@ -154,6 +193,7 @@ func Resolve(in Input) (Resolved, error) {
 
 type builder struct {
 	in         Input
+	view       Alternates
 	target     tracks.Item
 	seen       map[string]bool
 	candidates []Candidate
@@ -162,6 +202,10 @@ type builder struct {
 
 func (b *builder) add(candidate Candidate, choice Choice) {
 	key := candidate.ItemGUID + "|" + candidate.TakeGUID
+	// A retake after the last audio is another stretch, often of the very same take.
+	if candidate.Source == SourceAfterAudio {
+		key = candidate.ID
+	}
 	if b.seen[key] {
 		return
 	}
@@ -226,6 +270,91 @@ func (b *builder) laneRetakes(track tracks.Track, target tracks.Item) {
 			Active: retake.Plays, ItemGUID: item.GUID, TakeGUID: item.Takes[item.ActiveTake].GUID,
 			SourceFile: file, SourceStart: start, SourceLength: length, Usable: reason == "", Reason: reason,
 		}, Choice{LineID: line.LineID})
+	}
+}
+
+func retakesOf(retakes []Retake, first, last int) []Retake {
+	var out []Retake
+	for _, retake := range retakes {
+		if retake.FirstParagraph <= last+1 && retake.LastParagraph >= first+1 {
+			out = append(out, retake)
+		}
+	}
+	return out
+}
+
+// heardItem is the live item the check heard most of the asked words on.
+func heardItem(in Input) (string, bool) {
+	index, heard := majorityItem(in.View.Tokens[in.FirstToken : in.LastToken+1])
+	if !heard {
+		return "", false
+	}
+	item, ok := alignmentItemAt(in.View.Items, index)
+	return item.ItemGUID, ok && item.Live && item.ItemGUID != ""
+}
+
+// firstRead lists the one take of the passage's item, as the stretch the passage was heard in.
+func (b *builder) firstRead(item tracks.Item) {
+	file, start, length, reason := takeRange(item, 0)
+	if reason == "" {
+		from, to := math.Inf(1), math.Inf(-1)
+		for _, token := range passageTokens(b.in.View, b.view) {
+			if token.Item == nil || token.Start == nil || token.End == nil {
+				continue
+			}
+			if heard, ok := alignmentItemAt(b.in.View.Items, *token.Item); ok && heard.ItemGUID == item.GUID {
+				from, to = min(from, *token.Start), max(to, *token.End)
+			}
+		}
+		if from >= item.SourceStart && to > from && to <= item.SourceStart+length {
+			start, length = start+from-item.SourceStart, to-from
+		}
+	}
+	take := item.Takes[0]
+	b.add(Candidate{
+		ID: "take:" + item.GUID + ":" + take.GUID, Source: SourceItemTake, Action: ActionMakeActive,
+		Label: "Take 1", Detail: fmt.Sprintf("In its place in the chapter · %s", fileName(file)), Active: true,
+		ItemGUID: item.GUID, TakeGUID: take.GUID, SourceFile: file, SourceStart: start, SourceLength: length,
+		Usable: reason == "", Reason: reason,
+	}, Choice{})
+}
+
+// afterAudio lists the retakes whose audio the saved project still holds, last.
+func (b *builder) afterAudio(retakes []Retake) {
+	number := 0
+	for _, retake := range retakes {
+		_, item, found := b.in.Project.ItemByGUID(retake.ItemGUID)
+		if !found || item.ActiveTake < 0 || item.ActiveTake >= len(item.Takes) {
+			continue
+		}
+		// Another take made active since the check plays other audio: not the retake.
+		if retake.TakeGUID != "" && item.Takes[item.ActiveTake].GUID != retake.TakeGUID {
+			continue
+		}
+		file, start, length, reason := takeRange(item, item.ActiveTake)
+		from, to := retake.SourceStart-item.SourceStart, retake.SourceEnd-item.SourceStart
+		if reason == "" {
+			// Trimmed since the check: the words are not where they were heard.
+			if from < -rangeSlack || to <= from || to > length+rangeSlack {
+				continue
+			}
+			start, length = start+max(from, 0), to-from
+		}
+		number++
+		rate := item.Takes[item.ActiveTake].PlayRate
+		if rate <= 0 {
+			rate = 1
+		}
+		at := item.Position + max(from, 0)/rate
+		label := afterAudioLabel
+		if number > 1 {
+			label = fmt.Sprintf("%s %d", label, number)
+		}
+		b.add(Candidate{
+			ID: "after:" + retake.ID, Source: SourceAfterAudio, Action: ActionNone, Label: label,
+			Detail: fmt.Sprintf("%s · %s", label, fileName(file)), ItemGUID: item.GUID, TakeGUID: item.Takes[item.ActiveTake].GUID,
+			SourceFile: file, SourceStart: start, SourceLength: length, Usable: reason == "", Reason: reason, UseReason: afterAudioUseReason, At: &at,
+		}, Choice{})
 	}
 }
 

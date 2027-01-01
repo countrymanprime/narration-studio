@@ -12,7 +12,7 @@ import { TakeEvidence } from './TakeEvidence';
 import { matchedShare, takeDiff } from './diff';
 import { placedLabel, suggestionFor } from './evidence';
 import { useTakeControls } from './takeControls';
-import type { LinePassage, LineTake, TakesGate } from './types';
+import { choosableTakes, type LinePassage, type LineTake, type TakesGate } from './types';
 
 export interface TakeLinesProps {
   passage: LinePassage;
@@ -65,6 +65,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
   // Only the first part of a long take plays in the DAW's preview: the length said is that part's, and says so.
   const playedOf = played === null ? '' : `${played.of < take.sourceLength - 0.5 ? 'the first ' : ''}${clock(played.of)}`;
   const kept = keptId === take.id;
+  const keepOff = take.useReason ?? (!gate.ok ? gate.reason : !take.usable ? (take.reason ?? 'This take cannot be chosen.') : undefined);
   return (
     <div
       id={takeRowId(passage.id, take.id)}
@@ -80,7 +81,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-['IBM_Plex_Mono',ui-monospace,monospace] font-medium">{take.label}</span>
-          <StatusBadge tone={statusTone(state)} label={statusLabel(state)} shape="tag" />
+          {take.useReason ? null : <StatusBadge tone={statusTone(state)} label={statusLabel(state)} shape="tag" />}
           {firstReadId === take.id ? <StatusBadge tone={statusTone('first_read')} label={statusLabel('first_read')} shape="tag" /> : null}
           {suggestedId === take.id ? <StatusBadge tone={statusTone('suggested_take')} label={statusLabel('suggested_take')} shape="tag" /> : null}
         </span>
@@ -118,13 +119,13 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
             data-tplay={take.id}
             onClick={() => onPlay(take)}
           />
-          {kept || passage.takes.length < 2 ? null : (
+          {!take.useReason && (kept || choosableTakes(passage.takes).length < 2) ? null : (
             <IconButton
               action="keepTake"
               size="sm"
               label={`Keep ${take.label}`}
               data-tkeep={take.id}
-              {...(!gate.ok ? { disabledReason: gate.reason } : !take.usable ? { disabledReason: take.reason ?? 'This take cannot be chosen.' } : {})}
+              {...(keepOff === undefined ? {} : { disabledReason: keepOff })}
               onClick={() => onKeep(take)}
             />
           )}
@@ -140,6 +141,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
           .filter((part) => part !== null)
           .join(' · ')}
         {!take.usable && take.reason ? ` · ${take.reason}` : ''}
+        {take.useReason ? ` · ${take.useReason}` : ''}
       </div>
       {take.evidence ? <TakeEvidence evidence={take.evidence} /> : null}
       {parts ? <Diff parts={parts} /> : null}
@@ -173,7 +175,10 @@ export function TakeLines(props: TakeLinesProps) {
           This take reads the line twice. The second read starts at {clock(props.duplicateAt, { full: true })}.
         </p>
       ) : null}
-      <Suggested suggestion={suggestion} labelOf={labelOf} />
+      {/* One take in the line's place beside a retake that cannot be kept yet leaves nothing to suggest (#5114). */}
+      {choosableTakes(passage.takes).length < passage.takes.length && choosableTakes(passage.takes).length < 2 ? null : (
+        <Suggested suggestion={suggestion} labelOf={labelOf} />
+      )}
       <div className="flex flex-col divide-y divide-[var(--border)]">
         {passage.takes.map((t) => (
           <TakeRow key={t.id} {...props} take={t} suggestedId={suggestion.take} />

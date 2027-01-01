@@ -1467,6 +1467,78 @@ describe('EditingPage', () => {
       await waitFor(() => expect(cursorKey()).toBe('w-p2:0'));
       expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
     });
+    // #5114: the link is about the retake, which stands last in the takes, so its Play is brought into view and focused.
+    it('leaves a narrator who has gone on while the takes were read where they are', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => {
+        await held;
+        const retake = { ...take, id: 'after:f1', source: 'after_audio', action: 'none', label: 'Retake after the last audio', active: false };
+        const candidates = [
+          { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: true },
+          { ...retake, useReason: 'No.' },
+        ];
+        return { chapterId, firstToken, lastToken, firstParagraph: 0, lastParagraph: 0, words: 1, passageId: 'x', itemGuid: 'g', candidates };
+      };
+      const scrolled = vi.fn();
+      const had = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+        if (this.getAttribute('aria-label') === 'Play Retake after the last audio') scrolled();
+      };
+      const note = { id: 'f1', category: 'duplicate_read', manuscript: { chapter_id: 'c1', span: { paragraph_id: 'p2' } } };
+      mount({ chapterId: 'c1', passageId: 'p2', findingId: 'f1', api: { workspaceTakes, findingsGet: async () => note } as never });
+      await script();
+      fireEvent.pointerDown(word('p2:1'));
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'Script with what was heard' }), { key: 'ArrowRight', code: 'ArrowRight' });
+      await act(async () => release());
+      const play = await screen.findByRole('button', { name: 'Play Retake after the last audio' });
+      await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+      expect(document.activeElement === play).toBe(false);
+      expect(scrolled).not.toHaveBeenCalled();
+      HTMLElement.prototype.scrollIntoView = had;
+    });
+    // The next paragraph's own line said twice is not what a retake after the last audio is about.
+    it('opens no Read twice card of the next line for a retake’s note', async () => {
+      const note = {
+        id: 'f-far',
+        category: 'duplicate_read',
+        evidence: { after_last_audio: true },
+        manuscript: { chapter_id: 'c1', span: { paragraph_id: 'p1' } },
+      };
+      const findingsGet = vi.fn(async () => note);
+      mount({ chapterId: 'c1', findingId: 'f-far', api: { workspaceAlignment: withRepeat, findingsGet } as never });
+      await script();
+      await waitFor(() => expect(findingsGet).toHaveBeenCalled());
+      await act(async () => {});
+      expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
+    });
+    it('opens a retake’s note on that retake, and another link to the line on neither', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 0,
+        lastParagraph: 0,
+        words: 1,
+        passageId: 'x',
+        itemGuid: 'g',
+        candidates: [
+          { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: true },
+          { ...take, id: 'after:f1', source: 'after_audio', label: 'Retake after the last audio', active: false, useReason: 'Not yet.' },
+          { ...take, id: 'after:f2', source: 'after_audio', label: 'Retake after the last audio 2', active: false, useReason: 'Not yet.' },
+        ],
+      });
+      const note = { id: 'f2', category: 'duplicate_read', manuscript: { chapter_id: 'c1', span: { paragraph_id: 'p2' } } };
+      const api = { workspaceTakes, findingsGet: async () => note } as never;
+      mount({ chapterId: 'c1', passageId: 'p2', findingId: 'f2', api });
+      await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Play Retake after the last audio 2'));
+      cleanup();
+      mount({ chapterId: 'c1', passageId: 'p2', api });
+      const play = await screen.findByRole('button', { name: 'Play Retake after the last audio' });
+      expect(document.activeElement === play).toBe(false);
+    });
     // SN-E9: the editing check's "Clean up in Editing" opens the page with the drawer on Clean up.
     it.each([
       ['is still being read', () => new Promise<never>(() => {})],
@@ -1791,6 +1863,36 @@ describe('EditingPage', () => {
       expect(within(drawer).queryByRole('region', { name: 'Retries' })).toBeNull();
       expect(screen.queryByText(/How retries are kept/)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Stack retries as takes' })).toBeNull();
+    });
+
+    // A retake after the last audio does not stand in the line's place: beside one take there is no stack to take apart.
+    it('offers no Un-stack for a line whose only other take is a retake', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      const retake = { ...take, id: 'after:f1', source: 'after_audio', action: 'none', label: 'Retake after the last audio', active: false };
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 0,
+        lastParagraph: 0,
+        words: 1,
+        passageId: 'x',
+        itemGuid: 'g',
+        candidates: [
+          { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: false },
+          { ...retake, useReason: 'No.' },
+        ],
+      });
+      const stack = { id: 's', chapterId: 'c1', passageId: 'p1', base: 'take:g:t', offsets: { 'after:f1': 5 }, mode: 'edits', undoSteps: 1, at: '' };
+      const editingStacksList = vi.fn(async () => ({ chapterId: 'c1', stacks: [stack] }));
+      mount({ chapterId: 'c1', api: { workspaceTakes, editingStacksList } as never });
+      await script();
+      await waitFor(() => expect(document.querySelector('[data-tchip="p1"]')).not.toBeNull());
+      fireEvent.click(document.querySelector<HTMLElement>('[data-tchip="p1"]')!);
+      await waitFor(() => expect(document.querySelector('[data-takes="p1"]')).not.toBeNull());
+      await waitFor(() => expect(editingStacksList).toHaveBeenCalled());
+      await act(async () => {});
+      expect(document.querySelector('[data-unstack]')).toBeNull();
     });
 
     it('Undo choice takes a kept take back', async () => {

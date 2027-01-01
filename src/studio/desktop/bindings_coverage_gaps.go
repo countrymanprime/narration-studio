@@ -84,7 +84,7 @@ func (h *Host) placeInProject() func(coverage.RegionPosition) (gapreview.Placed,
 		_, item, _ := read.ItemByGUID(position.ItemGUID)
 		placed := gapreview.Placed{Seconds: at}
 		if item.ActiveTake >= 0 && item.ActiveTake < len(item.Takes) {
-			placed.File = item.Takes[item.ActiveTake].SourceFile
+			placed.File, placed.TakeGUID = item.Takes[item.ActiveTake].SourceFile, item.Takes[item.ActiveTake].GUID
 		}
 		rate := item.PlayRate
 		if rate <= 0 {

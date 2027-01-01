@@ -68,7 +68,7 @@ const candidate = (take: string): PassageTake => ({
   usable: true,
 });
 
-function setup(marks: PassageMark[] | Error) {
+function setup(marks: PassageMark[] | Error, candidates: PassageTake[] = [candidate('{T1}'), candidate('{T2}')]) {
   const asked: number[][] = [];
   const workspaceTakes = vi.fn(async (chapterId: string, firstToken: number, lastToken: number): Promise<WorkspaceTakesResult> => {
     asked.push([firstToken, lastToken]);
@@ -81,7 +81,7 @@ function setup(marks: PassageMark[] | Error) {
       words: lastToken - firstToken + 1,
       passageId: 'passage-p2',
       itemGuid: '{ITEM}',
-      candidates: [candidate('{T1}'), candidate('{T2}')],
+      candidates,
     };
   });
   const passageMapList = vi.fn(async () => {
@@ -120,6 +120,13 @@ describe('useLines reads the Booth’s passage map', () => {
 });
 
 describe('useLines while the chapter is read again (#4110)', () => {
+  it('places a retake after the last audio where it starts, not where its item does', async () => {
+    const retake: PassageTake = { ...candidate('{T2}'), source: 'after_audio', action: 'none', useReason: 'Not yet.', at: 842 };
+    const { result } = setup(ROLLED_BACK, [candidate('{T1}'), retake]);
+    await waitFor(() => expect(result.current.byId.size).toBe(1));
+    expect(result.current.byId.get('p2')!.takes[1]).toMatchObject({ start: 842, useReason: 'Not yet.' });
+  });
+
   it('keeps the lines it has until the new read answers, so open takes and a running comparison stay', async () => {
     const { workspaceTakes } = setup(ROLLED_BACK);
     const api = createMockApi({ workspaceTakes, passageMapList: async () => ROLLED_BACK });

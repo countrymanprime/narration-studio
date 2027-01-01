@@ -30,12 +30,14 @@ func pin(t *testing.T, name string, value any) {
 	contractfile.Check(t, name, stable)
 }
 
-// What WorkspaceTakes sends: a passage with a take from each source (the item itself and fixed-lane retakes), then a
+// What WorkspaceTakes sends: a passage with a take from each source (the item itself, fixed-lane retakes and a
+// retake after the last audio), then a
 // passage nothing was heard on.
 func TestContractWorkspaceTakes(t *testing.T) {
 	// The passage was heard on item B, a retake on a fixed lane with a second take of its own: a candidate from each of
-	// EP6's sources.
+	// EP6's sources, and a retake after the last audio, listed last.
 	mixed := resolve(t, func(in *Input) {
+		in.Retakes = []Retake{{ID: "f1", ItemGUID: guidB, FirstParagraph: 1, LastParagraph: 1, SourceStart: in.Project.Tracks[1].Items[0].SourceStart, SourceEnd: in.Project.Tracks[1].Items[0].SourceStart + 1}}
 		in.View.Items[0] = coverage.AlignmentItem{Index: 0, ItemGUID: guidB, Live: true, TakeGUID: take3}
 		second := take("lane-b-second.wav", "lane-b-second.wav", 1, false)
 		second.GUID = "{66666666-0000-0000-0000-000000000006}"

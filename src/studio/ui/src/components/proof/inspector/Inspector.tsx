@@ -116,7 +116,7 @@ export function Inspector({
   onOpenBooth: (chapterId: string) => void;
   around?: ReactNode;
   /** Opens a note on Editing: a line said twice is fixed there. Absent: the note offers no link. */
-  onOpenEditing?: (chapterId: string, findingId: string) => void;
+  onOpenEditing?: (chapterId: string, findingId?: string, passageId?: string) => void;
   spot?: ReactNode;
   typeControl?: ReactNode;
   /** The note the page last saved a decision for and the quiet window since, so a press for another note just after is ignored (a double press, a held key). The page holds it: the Inspector remounts for the next note. Absent, nothing is ignored. */
@@ -183,6 +183,27 @@ export function Inspector({
   // A line said twice is a second take, fixed on Editing (issue #2251 item 30): the chapter to open it in.
   const saidTwice = onOpenEditing && repeatOf(shown) ? shown.manuscript?.chapter_id : undefined;
   const heading = shown.time_range ? noteTime(shown.time_range.start) : repeatOf(shown) ? 'Said twice' : categoryLabel(shown.category);
+  const retake = Boolean(shown.evidence?.after_last_audio);
+  const saidTwiceLine = saidTwice && (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      <span>
+        {retake
+          ? (retakeSentence(shown) ?? 'Said twice. The second read is after the last audio, at the end of the chapter.')
+          : 'Said twice. The second take is on Editing, where you can keep both, compare them or delete one.'}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={inert}
+        onClick={() =>
+          // A retake far from its paragraph has no second read marked there: the paragraph's takes list it.
+          retake ? onOpenEditing?.(saidTwice, shown.id, shown.manuscript?.span?.paragraph_id) : onOpenEditing?.(saidTwice, shown.id)
+        }
+      >
+        Open in Editing
+      </Button>
+    </p>
+  );
 
   return (
     <aside
@@ -218,6 +239,8 @@ export function Inspector({
         className={`relative flex flex-col gap-3 ${sideBySide && pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1' : 'flex-none'} ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
       >
         {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
+        {/* A retake's sentence is the reason for the note, so it stands first (#5114). */}
+        {retake && saidTwiceLine}
         {quotes && (
           <div className="flex flex-col gap-1">
             <Quote label="Script" markup={quotes.script} which="script" />
@@ -225,17 +248,7 @@ export function Inspector({
           </div>
         )}
         {around}
-        {saidTwice && shown.evidence?.after_last_audio ? (
-          <p className="text-sm">{retakeSentence(shown) ?? 'Said twice. The second read is after the last audio, at the end of the chapter.'}</p>
-        ) : null}
-        {saidTwice && !shown.evidence?.after_last_audio && (
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            <span>Said twice. The second take is on Editing, where you can keep both, compare them or delete one.</span>
-            <Button variant="secondary" size="sm" disabled={inert} onClick={() => onOpenEditing?.(saidTwice, shown.id)}>
-              Open in Editing
-            </Button>
-          </p>
-        )}
+        {!retake && saidTwiceLine}
         {spot}
         {trimmableGap(shown) && (
           <TrimGap

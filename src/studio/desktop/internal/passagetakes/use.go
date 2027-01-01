@@ -54,6 +54,9 @@ func Use(ctx context.Context, actors Actors, choice Choice) Outcome {
 	if !candidate.Usable {
 		return refused(ReasonUnusable, candidate.Reason)
 	}
+	if candidate.UseReason != "" {
+		return refused(ReasonUnusable, candidate.UseReason)
+	}
 	if candidate.Active {
 		return Outcome{Outcome: OutcomeDone, Message: "That take is already the one playing, so nothing changed."}
 	}
