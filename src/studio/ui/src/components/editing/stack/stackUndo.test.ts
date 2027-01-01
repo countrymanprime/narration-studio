@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DawResult } from '../../../api/contracts/daw';
-import { stackPlanOf, type StackPassage, type StackPlan } from '../model/stacking';
+import { unstackPlanOf, type StackPassage, type StackPlan } from '../model/stacking';
 import { splitCommand } from '../takes/split/splitCommand';
-import { stackCommand, unstackCommand, type StackDone } from './stackCommand';
+import { unstackCommand, type StackDone } from './stackCommand';
 import type { StackActing } from './stackPlan';
 
-// #5053: a stack, an un-stack and a split are taken back from the app, each by its own kind, and the app's records follow.
+// #5053: an un-stack and a split are taken back from the app, each by its own kind, and the app's records follow.
 const done: DawResult = { ok: true, changed: true, message: 'Done in REAPER.', undoSteps: 1 };
 const REAPER: StackActing = { kind: 'daw', dawName: 'REAPER' };
 const plan = {
@@ -17,14 +17,15 @@ const ran: StackDone = { message: 'Done.', takes: 1 };
 
 function deps(undoLast = vi.fn(async () => done), canUndo = true) {
   const log = { editingStackRecord: vi.fn(async () => ({}) as never), editingStackRemove: vi.fn(async () => ({}) as never) };
-  return { log, undoLast, deps: { daw: { stackTakes: async () => done, unstackTakes: async () => done, undoLast }, log, canUndo, onChange: vi.fn() } };
+  return { log, undoLast, deps: { daw: { unstackTakes: async () => done, undoLast }, log, canUndo, onChange: vi.fn() } };
 }
 const ask = { chapterId: 'chapter-1', plan };
 
-describe.each([
-  ['stack', stackCommand, 'stack_takes', 'editingStackRemove'],
-  ['un-stack', unstackCommand, 'unstack_takes', 'editingStackRecord'],
-] as const)('the undo of a %s', (_name, command, kind, record) => {
+describe('the undo of an un-stack', () => {
+  const command = unstackCommand;
+  const kind = 'unstack_takes';
+  const record = 'editingStackRecord';
+
   it('asks the DAW by its own kind, then puts the records back', async () => {
     const t = deps();
     const made = command(t.deps, REAPER, ask);
@@ -70,7 +71,7 @@ describe('the records an un-stack undo writes', () => {
       ],
       stack: { offsets: { [`${id}-2`]: 10 } },
     }) as unknown as StackPassage;
-  const real = stackPlanOf([stacked('p-1', 10), stacked('p-2', 40)], 'unstack');
+  const real = unstackPlanOf([stacked('p-1', 10), stacked('p-2', 40)]);
 
   it('keeps the offset each take was stacked with, and a retry writes only what is left', async () => {
     const t = deps();
@@ -96,18 +97,15 @@ describe('the records an un-stack undo writes', () => {
       takes: [...stacked('p-1', 10).takes, { id: 'p-1-3', label: 'T-3', start: 10, len: 4 }],
       stack: { offsets: { 'p-1-2': 6, 'p-1-3': 12 } },
     } as unknown as StackPassage;
-    const made = unstackCommand(t.deps, REAPER, { chapterId: 'chapter-1', plan: stackPlanOf([passage], 'unstack', ['p-1-3']) });
+    const made = unstackCommand(t.deps, REAPER, { chapterId: 'chapter-1', plan: unstackPlanOf([passage], ['p-1-3']) });
     expect(await made.undo!.call(made, ran)).toMatchObject({ ok: true });
     expect(t.log.editingStackRecord.mock.calls).toHaveLength(1);
     expect((t.log.editingStackRecord.mock.calls[0] as unknown as [string, { moves: unknown }])[1].moves).toEqual([{ takeId: 'p-1-3', offset: 12 }]);
   });
 
-  it.each([
-    ['stack', stackCommand],
-    ['un-stack', unstackCommand],
-  ] as const)('a %s by a tool that works in several steps has no Undo', (_name, command) => {
-    const steps = { kind: 'steps', dawName: 'Audacity', steps: ['a', 'b'] } as unknown as StackActing;
-    expect(command(deps().deps, steps, ask).undo).toBeUndefined();
+  it('an un-stack by a tool that works in several steps has no Undo', () => {
+    const steps: StackActing = { kind: 'steps', dawName: 'Audacity' };
+    expect(unstackCommand(deps().deps, steps, ask).undo).toBeUndefined();
   });
 });
 

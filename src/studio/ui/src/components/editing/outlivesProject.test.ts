@@ -6,7 +6,7 @@ import { bypassCommand, compareCommand } from './effects/EffectSettings';
 import { beforeCut, cutCommand, DEFAULT_CUT } from './range/cut/cutCommand';
 import { applyFxCommand, beforeFx, removeFxCommand } from './range/fx/fxCommand';
 import { replaceCommand } from './range/replace/replaceCommand';
-import { beforeStack, stackCommand, unstackCommand } from './stack/stackCommand';
+import { unstackCommand } from './stack/stackCommand';
 import { trimCommand } from './takes/prep/prepSteps';
 import { createJournal, PROJECT_CHANGED, type Command } from '../../studio/journal/createJournal';
 
@@ -40,7 +40,6 @@ const stackAsk = {
   chapterId: 'c',
   plan: { takes: 2, shift: false, groups: [{ passage: { id: 'p', takes: [] }, base: { id: 'b', start: 0 }, moves: [] }] },
 } as never;
-const stackSteps = { chapterId: 'c', plan: { takes: 2, shift: false, region: { start: 0, end: 1 }, groups: [] } } as never;
 const cut = () => cutCommand({ daw, log, onCuts: onChange }, plan, { chapterId: 'c', summary, options: DEFAULT_CUT, mute: false, locator });
 const addFxAsk = { chapterId: 'c', range, chain: { id: 'x', name: 'X' }, locator } as never;
 const addFx = () => applyFxCommand(fxDeps, plan, addFxAsk);
@@ -66,7 +65,6 @@ describe('a command that outlives its project', () => {
     ['add effect', addFx],
     ['remove effect', removeFx],
     ['bypass', bypass],
-    ['stack', () => stackCommand({ daw, log, onChange } as never, { kind: 'native', dawName: 'REAPER' } as never, stackAsk)],
     ['unstack', () => unstackCommand({ daw, log, onChange } as never, { kind: 'native', dawName: 'REAPER' } as never, stackAsk)],
     [
       'cleanup',
@@ -138,11 +136,10 @@ describe('a command that outlives its project', () => {
         }),
     ],
     ['add effect', () => applyFxCommand(fxDeps, { kind: 'backup-then-daw', dawName: 'Audacity' } as never, addFxAsk)],
-    ['stack', () => stackCommand({ daw, log, onChange } as never, { kind: 'steps', dawName: 'Audacity' } as never, stackSteps)],
   ])('%s: a project that changes during the backup gets no DAW edit', async (_name, command) => {
     calls = [];
     const step = { name: 'backup', run: async () => (calls.push('daw.backup'), { ok: true as const, value: {} }) };
-    const lists = [beforeCut, beforeFx, beforeStack] as { push(s: unknown): void; pop(): void }[];
+    const lists = [beforeCut, beforeFx] as { push(s: unknown): void; pop(): void }[];
     lists.forEach((list) => list.push(step));
     try {
       // Only this step goes first, so the count below is the backup alone.

@@ -128,7 +128,6 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/editing/page/useLines.ts': 2,
   'src/components/editing/range/cut/useCutWords.tsx': 1,
   'src/components/editing/range/replace/ReplaceDialog.tsx': 1,
-  'src/components/editing/stack/RetryBar.tsx': 1,
   'src/components/editing/takes/prep/usePrepSteps.tsx': 1,
   'src/components/editing/takes/useTakeAudition.ts': 1,
   'src/components/engine/useLiveTracks.ts': 1,
