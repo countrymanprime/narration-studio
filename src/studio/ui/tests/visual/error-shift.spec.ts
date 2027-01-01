@@ -51,7 +51,8 @@ const provokedCallSettled = (page: Page, after: number): Promise<boolean> =>
 
 /**
  * The box of every element drawn on the page, keyed by its path from the body, and the box of the first `neighbour`. Not measured: an element with role status or alert and what is in
- * it (the message itself), the state's slot, the toasts, and anything in a fixed layer (a toast, a tooltip, an overlay). An element left out does
+ * it (the message itself), the state's slot, the toasts, and anything in a fixed layer (a toast, a tooltip, an overlay), with the
+ * portal's own wrapper on the body, which draws nothing and holds only such layers (a dialog's). An element left out does
  * not count in its siblings' positions in the path, so an error that appears does not rename the elements after it.
  */
 function measure({ slot, neighbour }: { slot?: string; neighbour?: string }): { boxes: Boxes; neighbour?: string } {
@@ -71,11 +72,16 @@ function measure({ slot, neighbour }: { slot?: string; neighbour?: string }): { 
       fixed.set(el, answer);
       return answer;
     };
+    const isPortal = (el: Element): boolean =>
+      el.parentElement === document.body &&
+      el.getBoundingClientRect().height === 0 &&
+      el.children.length > 0 &&
+      [...el.children].every((child) => inFixedLayer(child));
     const boxes: Record<string, string> = {};
     const walk = (el: Element, path: string) => {
       const counts: Record<string, number> = {};
       for (const child of el.children) {
-        if (child.matches(selector) || inFixedLayer(child)) continue;
+        if (child.matches(selector) || inFixedLayer(child) || isPortal(child)) continue;
         const tag = child.tagName.toLowerCase();
         counts[tag] = (counts[tag] ?? 0) + 1;
         const at = `${path}>${tag}[${counts[tag]}]`;
