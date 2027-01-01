@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readableFailure } from '../../api/errorMessage';
-import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../hooks/useErrorToast';
-import { overlay } from '../../overlay/overlayService';
 import { answerOrder } from '../../studio/answerOrder';
-import { shortened } from '../../visibleText';
 import { untilAbandoned } from '../engine/useLiveTracks';
 import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { useReadAgain } from '../layout/useReadAgain';
 
 /** One read's Retry: `unread` until the read works, `busy` while a press is out. */
 export type ReadAgain = {
@@ -101,32 +99,19 @@ export function useToldRead<T>({ what, ask, show, of = '' }: { what: string; ask
 }
 
 /**
- * One message for the `reads` of a page or dialog that failed: the only one by its name, several as parts of `whole` with the reason of the first. It
- * is rewritten as they fail and work, and goes with the last. Returns the Retry, for the message and for the page: it reads all that failed, and those of
+ * The `reads` of a page or dialog that failed are read again by the app, together (`useReadAgain`, #5046). If they keep failing, one message with no button
+ * says so: the only one by its name, several as parts of `whole`. Returns the Retry for the page's own button: it reads all that failed, and those of
  * `noticed`, which the page says in its own words.
  */
 export function useReadsMessage(reads: readonly ReadAgain[], whole: string, noticed: readonly ReadAgain[] = []): () => Promise<void> | undefined {
   const failed = reads.filter((read) => read.failure).sort((a, b) => a.failure!.at - b.failure!.at);
-  const [first] = failed;
-  const message = first ? `${failed.length > 1 ? `Parts of ${whole}` : first.what} could not be read: ${first.failure!.why}` : '';
-  const newest = failed.at(-1)?.failure!.at ?? 0;
-  const said = useRef({ message, newest });
+  const unread = [...failed, ...noticed.filter((read) => read.failure)];
   const retry = () => {
-    const before = message;
-    const out = [...failed, ...noticed.filter((read) => read.failure)].map((read) => read.run()).filter((read) => read !== undefined);
-    if (out.length === 0) return undefined;
-    // Once for the press, when its last read has answered; a message rewritten meanwhile has said it, unless it has left since.
-    return Promise.all(out).then(() => {
-      const now = said.current.message;
-      if (now === before || !overlay.getSnapshot().toasts.some((toast) => toast.text === shortened(now, TOAST_ERROR_MAX_CHARS))) sayAgain();
-    });
+    const out = unread.map((read) => read.run()).filter((read) => read !== undefined);
+    return out.length === 0 ? undefined : Promise.all(out).then(() => undefined);
   };
-  const sayAgain = useErrorToast(message, () => void retry());
-  useEffect(() => {
-    const was = said.current;
-    said.current = { message, newest };
-    // One more has failed and the sentence is the same: the narrator may have closed it.
-    if (message && message === was.message && newest > was.newest) sayAgain();
-  }, [message, newest, sayAgain]);
+  const [first] = failed;
+  const name = failed.length > 1 ? `parts of ${whole}` : first && `${first.what.charAt(0).toLowerCase()}${first.what.slice(1)}`;
+  useReadAgain(unread.length > 0, () => retry() ?? Promise.resolve(), { name, why: first?.failure!.why });
   return retry;
 }
