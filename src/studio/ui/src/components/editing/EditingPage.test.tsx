@@ -122,6 +122,10 @@ function AppTellsStore({ folder }: { folder: string }) {
   return null;
 }
 
+/** Keeps the keys shown, as a press of the Keys button does (#5144). */
+const showKeys = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+const keysText = () => document.querySelector('[data-keys-layer]')?.textContent ?? '';
+
 describe('EditingPage', () => {
   it('shows in the chapter menu how far a chapter is now recorded, without being opened again', async () => {
     let percent = 20;
@@ -152,7 +156,7 @@ describe('EditingPage', () => {
     expect(screen.getByRole('group', { name: 'Chapter' })).toBeTruthy();
     expect(screen.getByRole('group', { name: /What is marked\. Flagged by the small model/ })).toBeTruthy();
     expect(screen.getByRole('toolbar', { name: 'Playback and selection' })).toBeTruthy();
-    expect(screen.getByRole('note', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keys' })).toBeTruthy();
     expect(word('p1:3').textContent).toContain('quiet');
     expect(document.querySelector('#drawer')).toBeNull();
     expect(document.querySelector('#timeline')).toBeNull();
@@ -205,16 +209,6 @@ describe('EditingPage', () => {
     mount({ projectFolder: '/gone' });
     await script();
     expect(cursorKey()).toBeNull();
-  });
-
-  // #2251 item 35: the key hints are the shell's page footer, full width under the page, not a row inside the page's card.
-  it('the key hints are drawn in the shell page footer', async () => {
-    const footer = document.body.appendChild(document.createElement('div'));
-    mount({ footer });
-    await script();
-    const hints = screen.getByRole('note', { name: 'Keyboard shortcuts' });
-    expect(hints.parentElement).toBe(footer);
-    footer.remove();
   });
 
   it('no-manuscript-and-no-text-states', async () => {
@@ -1030,27 +1024,22 @@ describe('EditingPage', () => {
       expect((await within(open).findByRole('alert')).textContent).toContain('Link a REAPER project file before starting REAPER.');
     });
 
-    it('says why Delete, Mute and Add FX are off in the key hints, with no strip over the bar', async () => {
+    it('names no key for Delete, Mute and Add FX while they are off (#5144)', async () => {
       mount({ setup: 'reaper-off' });
       await script();
-      const why = DAW_SETUPS['reaper-off'].capabilities['cut_range'].message!;
-      // R4TA-8: the key hints do not offer what is off: they stay listed, struck through with the reason after them, so the footer keeps its length (#4060).
-      await waitFor(() => expect(document.querySelector('#keyhints')!.textContent).toContain(why));
-      const hints = document.querySelector<HTMLElement>('#keyhints')!;
-      for (const label of ['Delete words and audio', 'Add FX']) {
-        const hint = within(hints).getByText(label);
-        expect(hint.className).toContain('line-through');
-        expect(hint.parentElement!.textContent).toContain(why);
-      }
-      expect(within(hints).getByText('Play from here').className).not.toContain('line-through');
-      expect(screen.queryByText('Delete, Mute and Add FX are off.')).toBeNull();
+      await act(async () => {});
+      await showKeys();
+      await waitFor(() => expect(keysText()).not.toContain('Delete'));
+      expect(keysText()).not.toContain('Add FX');
+      expect(keysText()).toContain('Play');
     });
 
     it('offers the keys while the edits are on', async () => {
       mount({ setup: 'reaper' });
       await script();
       await act(async () => {});
-      expect(document.querySelector('#keyhints')!.textContent).toContain('Delete words and audio');
+      await showKeys();
+      expect(keysText()).toContain('Delete');
     });
 
     it('blames the connection, not what the engine has not built: Audacity quiet says it is not answering, never "Record is not available with Audacity yet"', async () => {
@@ -1358,12 +1347,13 @@ describe('EditingPage', () => {
   });
 
   describe('the Enter hint names what Enter does here', () => {
-    const hint = () => screen.getByRole('note', { name: 'Keyboard shortcuts' }).textContent ?? '';
+    const hint = keysText;
     it('points at T on a word that is not flagged, and says Keep take once the takes are open', async () => {
       mount();
       await script();
       press('ArrowRight');
       await waitFor(() => expect(cursorKey()).toBe('w-p1:0'));
+      await showKeys();
       expect(hint()).toContain('Keep take (T picks which)');
       press('t');
       await waitFor(() => expect(hint()).not.toContain('T picks which'));
@@ -1373,6 +1363,7 @@ describe('EditingPage', () => {
       mount({ findingId: FINDING.id });
       await script();
       await waitFor(() => expect(cursorKey()).toBe('w-p1:3'));
+      await showKeys();
       expect(hint()).toContain('Open flag card');
       expect(hint()).not.toContain('Keep take');
     });
@@ -1800,7 +1791,7 @@ describe('EditingPage', () => {
       mount({ daw: silent });
       await script();
       expect(screen.getByRole('toolbar', { name: 'Playback and selection' })).toBeTruthy();
-      expect(screen.getByRole('note', { name: 'Keyboard shortcuts' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Keys' })).toBeTruthy();
     });
   });
 

@@ -91,25 +91,22 @@ test('Proof: J and K on the window change the note and leave the keyboard there'
 });
 
 for (const width of [1440, 1100]) {
-  test(`Editing: the strip says Edge on a range handle at ${width} wide, and goes back after`, async ({ page }) => {
+  test(`Editing: the keys say Edge on a range handle at ${width} wide, and go back after`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await editingDrivers.range!(page);
-    const height = async () => (await strip(page).boundingBox())!.height;
-    const word = hint(page, 'workspace.word.prev');
-    const extend = hint(page, 'editing.word.extend.prev');
+    const label = (id: string) => page.locator(`[data-keys-layer] [data-key-label="hint-${id}"]`);
     // The range is a press's: the keyboard is elsewhere until a handle takes it.
     await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    const tall = await height();
     for (const name of ['Start of range', 'End of range']) {
       await page.getByRole('slider', { name }).focus();
-      await expect(word).toContainText('Edge');
-      await expect(extend).toContainText('Edge, large step');
-      expect(await caps(page, 'workspace.word.prev')).toEqual(['Left arrow', 'Right arrow']);
-      expect(await caps(page, 'editing.word.extend.prev')).toEqual(['Shift', 'Left arrow', 'Right arrow']);
-      expect(await height()).toBe(tall);
+      await page.keyboard.down('Alt');
+      await expect(label('workspace.word.prev')).toContainText('Edge');
+      await expect(label('editing.word.extend.prev')).toContainText('Edge, large step');
+      await page.keyboard.up('Alt');
     }
     await page.getByRole('slider', { name: 'End of range' }).blur();
-    await expect(word).toContainText('Word');
-    await expect(extend).toContainText('Select words');
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    await expect(label('workspace.word.prev')).toContainText('Word back');
+    await expect(label('editing.word.extend.prev')).toContainText('Select back');
   });
 }

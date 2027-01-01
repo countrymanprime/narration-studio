@@ -1,3 +1,4 @@
+import type { CommandId } from '../../../input/commands.catalog';
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
@@ -5,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { usePort } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
-import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
+import { ariaKeyShortcuts, gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
 import { commandKey } from '../../../input/commandKey';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
@@ -17,7 +18,11 @@ import { useJournal } from '../../../studio/StudioProvider';
 import { useOutputPrefs } from '../../engine/outputPrefs';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { useTakeAudition } from '../takes/useTakeAudition';
-import { KeyHints } from '../../primitives/KeyHints';
+import { KeysButton } from '../../keys/KeysButton';
+import { KeysLayer } from '../../keys/KeysLayer';
+import { useKeysShown, useKeysUnderAlt } from '../../../input/useKeysShown';
+import { useCommand } from '../../../input/useCommand';
+import { useCommandRegistry } from '../../../input/router';
 import { keepsBackups, registerBackupsSection } from '../backups/registerBackupsSection';
 import { SelectionBar } from '../bar/SelectionBar';
 import { SelToolbar } from '../bar/SelToolbar';
@@ -179,6 +184,13 @@ function scoreOf(read: ChapterRead, key: string): { conf: number | null; reason?
 const lineOfKey = (doc: ChapterDoc, byId: ReadonlyMap<string, LinePassage>, key: string | undefined): LinePassage | null => {
   const pid = key !== undefined ? doc.items[doc.index.get(key) ?? -1]?.pid : undefined;
   return (pid && byId.get(pid)) || null;
+};
+
+const EDITING_KEY_PLACES = {
+  text: '[data-script]',
+  current: '[data-cursor]',
+  line: 'p',
+  keepClear: '[role="toolbar"][aria-label="Selection"], [data-chapter-picker], [data-script] h2',
 };
 
 /**
@@ -554,6 +566,13 @@ export function EditingBody(props: EditingBodyProps) {
       return h;
     }),
   );
+  // #5144: the keys where they act, in the key strip's old place. Nothing shows while the drawer lies over the text.
+  const panelOver = compact && panels.drawer.open;
+  const keys = useKeysShown(panelOver);
+  useCommand('keys.toggle', keys.toggle);
+  const commands = useCommandRegistry();
+  const shownHints = hints.filter((hint) => !hint.off);
+  useKeysUnderAlt(keys.shown, [...shownHints.map((hint) => hint.id!.slice('hint-'.length) as CommandId), 'keys.toggle'], keymap);
   const flagPid = state.flag ? (state.flag.startsWith('dup:') ? state.flag.slice(4) : doc.items[doc.index.get(state.flag) ?? -1]?.pid) : undefined;
   const flagPara = flagPid ? doc.paras.find((p) => p.p.id === flagPid) : undefined;
   const underLines = new Set<string>([...lines.byId.keys(), ...(flagPid ? [flagPid] : []), ...(current ? [current] : [])]);
@@ -625,7 +644,7 @@ export function EditingBody(props: EditingBodyProps) {
   const save = useSaveInDaw(reread);
 
   return (
-    <div ref={root} className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="relative flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
         <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>
@@ -696,11 +715,26 @@ export function EditingBody(props: EditingBodyProps) {
               narrow={compact}
               {...(playUnavailable ? { unavailable: playUnavailable } : {})}
               output={<EditingOutput prefs={output} onChange={changeOutput} caps={caps} />}
+              keys={
+                <KeysButton
+                  shown={keys.shown}
+                  onToggle={keys.toggle}
+                  ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])}
+                  disabledReason={panelOver ? 'Close the drawer first.' : ''}
+                />
+              }
             />
-            <KeyHints hints={hints} id="keyhints" />
           </div>
         </DrawerLayout>
       </div>
+      <KeysLayer
+        page={root}
+        places={EDITING_KEY_PLACES}
+        shown={keys.shown}
+        onClose={keys.close}
+        hints={shownHints}
+        onShowAll={() => commands.run('help.shortcuts')}
+      />
       <InHost root={root} selector="[data-script]" name="toolbar" watch={doc}>
         <SelToolbar host={scriptBox} playback={playback} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
       </InHost>

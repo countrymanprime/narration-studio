@@ -21,7 +21,9 @@ export interface KeyHintItem {
   /** Why it does nothing now: the hint's tooltip and what a screen reader adds after it. */
   offReason?: string;
   /** For a page that shows its keys where they act (#5144, `KeysLayer`), not in a strip: where this label goes. */
-  place?: 'line' | 'top' | 'bottom' | 'record' | 'voice' | 'keys';
+  place?: 'line' | 'top' | 'bottom' | 'button' | 'keys';
+  /** On such a page, the button this key presses, as a selector: the label stands over it while it is on screen. */
+  target?: string;
   /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */
   pin?: boolean;
   /**
@@ -48,7 +50,8 @@ const keyStrip = () => document.activeElement?.getAttribute('data-key-strip') as
 function asHeld(hint: KeyHintItem, strip: KeyStrip | null | undefined): KeyHintItem[] {
   const held = strip ? hint.held?.[strip] : undefined;
   if (held === null) return [];
-  if (held) return [{ label: held.label, keys: held.keys, id: hint.id }];
+  // Where its words change, it is no longer about the button it names.
+  if (held) return [{ label: held.label, keys: held.keys, id: hint.id, ...(hint.place ? { place: 'bottom' as const } : {}) }];
   return hint.keys.length > 0 ? [hint] : [];
 }
 
@@ -62,13 +65,18 @@ function asHeld(hint: KeyHintItem, strip: KeyStrip | null | undefined): KeyHintI
 const SHELL_FOOTER = 'max-[860px]:hidden';
 const NOT_IN_SHELL: RefObject<HTMLElement | null> = { current: null };
 
+/** The hints as they read for the control that has the keyboard now (`KeyHintItem.held`), drawn again when it moves. */
+export function useHeldHints(hints: readonly KeyHintItem[]): KeyHintItem[] {
+  const strip = useSyncExternalStore(onFocusMove, keyStrip, () => null);
+  return hints.flatMap((hint) => asHeld(hint, strip));
+}
+
 export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: string; children?: ReactNode }) {
   const footer = useContext(PageFooterContext);
   const ref = useRef<HTMLDivElement>(null);
   // In the shell's page footer it is a bar along the bottom of the window; the registration tells what is fixed over its edge (alignment audit XED-25).
   useToastClearance(footer ? ref : NOT_IN_SHELL);
-  const strip = useSyncExternalStore(onFocusMove, keyStrip, () => null);
-  const now = hints.flatMap((hint) => asHeld(hint, strip));
+  const now = useHeldHints(hints);
   const bar = (
     <div
       ref={ref}

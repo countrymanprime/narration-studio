@@ -83,8 +83,8 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await booth(page, '&mockVoiceFolders=1');
     await keys(page).click();
-    await expect(page.locator('[data-keys-for="voice"] [data-key-label]')).toBeVisible();
-    await expect(page.locator('[data-keys-for="record"] [data-key-label]')).not.toContainText('Num Enter');
+    await expect(page.locator('[data-keys-for*="voice"] [data-key-label]')).toBeVisible();
+    await expect(page.locator('[data-keys-for*="record"] [data-key-label]')).not.toContainText('Num Enter');
   });
 }
 

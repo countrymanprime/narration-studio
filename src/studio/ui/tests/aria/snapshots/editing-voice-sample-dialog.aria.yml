@@ -7,22 +7,22 @@
 - alert
 - status
 - dialog "Voice sample":
-  - heading "Voice sample" [level=2]
-  - button "Close"
-  - text: Character
-  # A collapsed native select exposes its last direct option; the grouped characters are under their headings.
-  - combobox "Character":
-    - option "Narration"
-  - text: /0 of \d+ samples/
-  - button "Play range"
-  - text: was beginning to get 1.5 s Label (optional)
-  - textbox "Label (optional)":
-    - /placeholder: Furious, to the court
-  - text: Note (optional)
-  - textbox "Note (optional)":
-    - /placeholder: "How you did it: pitch up, clipped, no breaths"
-  - checkbox "Make primary for Hatter" [checked]
-  - text: Make primary for Hatter Kept in the project folder
-  - button "About where the sample is kept": "?"
-  - button "Cancel"
-  - button "Save sample"
+    - heading "Voice sample" [level=2]
+    - button "Close"
+    - text: Character
+    # A collapsed native select exposes its last direct option; the grouped characters are under their headings.
+    - combobox "Character":
+        - option "Narration"
+    - text: /0 of \d+ samples/
+    - button "Play range"
+    - text: was beginning to get 1.5 s Label (optional)
+    - textbox "Label (optional)":
+        - /placeholder: Furious, to the court
+    - text: Note (optional)
+    - textbox "Note (optional)":
+        - /placeholder: 'How you did it: pitch up, clipped, no breaths'
+    - checkbox "Make primary for Hatter" [checked]
+    - text: Make primary for Hatter Kept in the project folder
+    - button "About where the sample is kept": '?'
+    - button "Cancel"
+    - button "Save sample"

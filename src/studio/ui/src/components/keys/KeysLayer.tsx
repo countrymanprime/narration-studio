@@ -6,7 +6,7 @@ import { Button } from '../primitives/Button';
 import { Icon } from '../primitives/Icon';
 import { KeyChord } from '../primitives/KeyCap';
 import { KeyHint } from '../primitives/KeyHint';
-import type { KeyHintItem } from '../primitives/KeyHints';
+import { useHeldHints, type KeyHintItem } from '../primitives/KeyHints';
 import { overlaps } from '../primitives/toastPlacement';
 import type { KeysShown } from '../../input/useKeysShown';
 
@@ -35,62 +35,111 @@ function topIsGone(text: Element): boolean {
   return !!first && first.getBoundingClientRect().bottom <= text.getBoundingClientRect().top;
 }
 
+/** What a page's text is called in its markup: the scrolling text, what is being read in it, the line around that, and what no label may cover. */
+export interface KeysPlaces {
+  text: string;
+  current: string;
+  line: string;
+  keepClear: string;
+}
+
+/** The button a label points at: the first on screen that its selector finds. One scrolled out of the text is not on screen. */
+function buttonFor(page: HTMLElement, text: Element, frame: DOMRect, selector: string): DOMRect | null {
+  for (const button of page.querySelectorAll(selector)) {
+    const box = button.getBoundingClientRect();
+    const within = text.contains(button) ? text.getBoundingClientRect() : frame;
+    if (box.width > 0 && box.top >= within.top - 1 && box.bottom <= Math.max(within.bottom, frame.bottom) + box.height) return box;
+  }
+  return null;
+}
+
 /**
- * Puts every label where it belongs and hides the ones that do not fit (#5144): nothing lies on the line being read or the one after it, on the
- * chapter's heading, or on another label. Done on the elements themselves, as a frame's work: nothing else on the page moves.
+ * Puts every label where it belongs and hides the ones that do not fit (#5144): nothing lies on the line being read or the one after it, on what
+ * the page keeps clear, or on another label. Done on the elements themselves, as a frame's work: nothing else on the page moves.
  */
-function place(page: HTMLElement, layer: HTMLElement, text: Element): void {
+function place(page: HTMLElement, layer: HTMLElement, text: Element, places: KeysPlaces): void {
   const frame = layer.getBoundingClientRect();
-  const word = text.querySelector('[data-current]');
+  const area = text.getBoundingClientRect();
+  const word = text.querySelector(places.current);
   const at = word?.getBoundingClientRect();
-  const line = word?.closest('[data-paragraph]');
+  const line = word?.closest(places.line);
   const height = (line && Number.parseFloat(getComputedStyle(line).lineHeight)) || at?.height || 0;
-  // The band of the two lines, inside the text: the line being read and the next.
-  const band = at ? { left: frame.left, right: frame.right, top: at.top - 4, bottom: at.top + 2 * height, width: frame.width, height: 2 * height } : null;
-  const clear = (height: number) => clamp(height, 0, frame.height);
+  // The band of the two lines, across the text: the line being read and the next.
+  const band = at ? { left: area.left, right: area.right, top: at.top - 4, bottom: at.top + 2 * height, width: area.width, height: 2 * height } : null;
+  const within = (y: number) => clamp(y, area.top, area.bottom);
+  const span = (element: HTMLElement | null, top: number, bottom: number) => {
+    if (!element) return;
+    Object.assign(element.style, {
+      top: `${top - frame.top}px`,
+      height: `${Math.max(0, bottom - top)}px`,
+      left: `${area.left - frame.left}px`,
+      width: `${area.width}px`,
+    });
+  };
   const [above, below] = layer.querySelectorAll<HTMLElement>('[data-keys-fade]');
-  if (above) above.style.height = `${band ? clear(band.top - frame.top) : 0}px`;
-  if (below) below.style.height = `${band ? clear(frame.bottom - band.bottom) : 0}px`;
+  span(above ?? null, area.top, band ? within(band.top) : area.top);
+  span(below ?? null, band ? within(band.bottom) : area.bottom, area.bottom);
 
-  // The row stands by the line being read, clear of the top edge's own row; with that line out of view it is left out.
-  const row = layer.querySelector<HTMLElement>('[data-keys-line]');
-  let rowShows = false;
-  if (row) {
-    const tall = row.getBoundingClientRect().height;
-    const edge = layer.querySelector('[data-keys-top]')?.getBoundingClientRect().bottom ?? frame.top;
-    const over = band ? band.top - frame.top - tall - 4 : -1;
-    const under = band ? band.bottom - frame.top + 4 : 0;
-    const above = over >= edge - frame.top;
-    const inView = !!at && at.top >= frame.top && at.bottom <= frame.bottom;
-    row.style.top = `${above ? over : under}px`;
-    rowShows = inView && (above || under + tall <= frame.height);
-    row.style.visibility = rowShows ? '' : 'hidden';
-  }
+  const top = layer.querySelector<HTMLElement>('[data-keys-top]');
+  if (top) top.style.top = `${area.top - frame.top + 8}px`;
+  const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
+  if (bottom) bottom.style.bottom = `${frame.bottom - area.bottom + 8}px`;
 
-  // A button's label stands at the bottom edge, over its button, with a short line down to it.
-  for (const pointer of layer.querySelectorAll<HTMLElement>('[data-keys-for]')) {
-    const button = page.querySelector(`[data-keys-target="${pointer.dataset.keysFor}"]`)?.getBoundingClientRect();
-    pointer.style.display = button ? '' : 'none';
-    if (button) pointer.style.left = `${clamp(button.left - frame.left, 0, frame.width - pointer.offsetWidth)}px`;
-  }
-
-  const taken = [
+  const taken: { left: number; right: number; top: number; bottom: number; width: number; height: number }[] = [
     ...(band ? [band] : []),
-    ...[...text.querySelectorAll('[data-paragraph][data-heading]'), ...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect()),
+    ...[...page.querySelectorAll(places.keepClear), ...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect()),
   ];
-  for (const label of layer.querySelectorAll<HTMLElement>('[data-key-label]')) {
-    // A row that is left out takes no room from the others.
-    if (!rowShows && row?.contains(label)) continue;
+  const fit = (label: HTMLElement): boolean => {
     const box = label.getBoundingClientRect();
     const fits = box.left >= frame.left && box.right <= frame.right && !taken.some((other) => overlaps(box, other));
     label.style.visibility = fits ? '' : 'hidden';
     if (fits) taken.push(box);
+    return fits;
+  };
+
+  // The row stands by the line being read, above it where that is free and under the next line otherwise; with the line out of view it is left out.
+  const row = layer.querySelector<HTMLElement>('[data-keys-line]');
+  if (row) {
+    const tall = row.getBoundingClientRect().height;
+    const inView = !!at && !!band && at.top >= area.top && at.bottom <= area.bottom;
+    const free = (y: number) => y >= area.top && y + tall <= area.bottom && !taken.some((other) => other.bottom > y && other.top < y + tall && other !== band);
+    const spot = !inView ? undefined : [band.top - tall - 4, band.bottom + 4].find(free);
+    row.style.visibility = spot === undefined ? 'hidden' : '';
+    if (spot !== undefined) {
+      row.style.top = `${spot - frame.top}px`;
+      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fit(label);
+    }
   }
-  // A label that was left out takes its line with it.
-  for (const pointer of layer.querySelectorAll<HTMLElement>('[data-keys-for]')) {
-    const line = pointer.querySelector<HTMLElement>('[data-keys-pointer]');
-    if (line) line.style.visibility = pointer.querySelector<HTMLElement>('[data-key-label]')?.style.visibility ?? '';
+
+  // A button's label stands over its button, or under one at the top of the page, with a short line to it; where its neighbour is in the way it
+  // goes a row further out. Left to right, so neighbours alternate.
+  const pointers = [...layer.querySelectorAll<HTMLElement>('[data-keys-for]')].map((pointer) => ({
+    pointer,
+    button: buttonFor(page, text, frame, pointer.dataset.keysFor!),
+  }));
+  pointers.sort((a, b) => (a.button?.left ?? 0) - (b.button?.left ?? 0));
+  for (const { pointer, button } of pointers) {
+    const label = pointer.querySelector<HTMLElement>('[data-key-label]');
+    const stem = pointer.querySelector<HTMLElement>('[data-keys-pointer]');
+    pointer.style.visibility = button ? '' : 'hidden';
+    if (!button || !label || !stem) continue;
+    const step = label.offsetHeight + 4;
+    const below = button.top - frame.top < label.offsetHeight + 8;
+    pointer.style.flexDirection = below ? 'column-reverse' : 'column';
+    pointer.style.left = `${clamp(button.left + button.width / 2 - frame.left - 16, 0, frame.width - pointer.offsetWidth)}px`;
+    const fits = [0, 1, 2, 3].some((row) => {
+      stem.style.height = `${8 + row * step}px`;
+      const y = below ? button.bottom - frame.top : Math.min(button.top, frame.bottom) - frame.top - pointer.offsetHeight;
+      pointer.style.top = `${clamp(y, 0, frame.height - pointer.offsetHeight)}px`;
+      return fit(label);
+    });
+    if (!fits) pointer.style.visibility = 'hidden';
   }
+
+  // The top edge after the buttons' own: on the Booth "Back to top" and the way out are all there is.
+  for (const label of top?.querySelectorAll<HTMLElement>('[data-key-label]') ?? []) fit(label);
+
+  for (const label of bottom?.querySelectorAll<HTMLElement>('[data-key-label]') ?? []) fit(label);
 }
 
 function Label({ hint, className = '' }: { hint: KeyHintItem; className?: string }) {
@@ -108,6 +157,7 @@ function Label({ hint, className = '' }: { hint: KeyHintItem; className?: string
  */
 export function KeysLayer({
   page,
+  places,
   shown,
   onClose,
   hints,
@@ -115,6 +165,8 @@ export function KeysLayer({
   onShowAll,
 }: {
   page: RefObject<HTMLElement | null>;
+  /** Fixed for the page: where its text and its current line are. */
+  places: KeysPlaces;
   shown: KeysShown;
   onClose: () => void;
   hints: readonly KeyHintItem[];
@@ -124,7 +176,8 @@ export function KeysLayer({
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const [topGone, setTopGone] = useState(false);
-  const textOf = useCallback(() => page.current?.querySelector<HTMLElement>('[data-booth-text]'), [page]);
+  const textOf = useCallback(() => page.current?.querySelector<HTMLElement>(places.text), [page, places]);
+  const now = useHeldHints(hints);
 
   useLayoutEffect(() => {
     if (!shown) return;
@@ -137,7 +190,7 @@ export function KeysLayer({
       if (!root || !own || !text) return;
       if (openOverThePage(text)) return onClose();
       setTopGone(topIsGone(text));
-      place(root, own, text);
+      place(root, own, text, places);
     };
     const later = () => {
       frame ||= requestAnimationFrame(look);
@@ -155,13 +208,13 @@ export function KeysLayer({
       changes.disconnect();
       for (const name of events) window.removeEventListener(name, later, true);
     };
-  }, [shown, page, textOf, onClose, hints]);
+  }, [shown, page, places, textOf, onClose, hints]);
   // The button has just been drawn or gone: the top row is placed again with it.
   useLayoutEffect(() => {
     const own = layer.current;
     const text = textOf();
-    if (shown && page.current && own && text) place(page.current, own, text);
-  }, [topGone, shown, page, textOf]);
+    if (shown && page.current && own && text) place(page.current, own, text, places);
+  }, [topGone, shown, page, textOf, places]);
 
   // Said once for keys that stay: a held Alt is announced only after a while, so a quick look says nothing.
   const [said, setSaid] = useState('');
@@ -183,7 +236,7 @@ export function KeysLayer({
     top?.onPress();
   };
   // Keys that stay take the first Esc, so that cap's label says what Esc does now.
-  const drawn = shown === 'kept' ? hints.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : hints;
+  const drawn = shown === 'kept' ? now.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : now;
   const at = (where: KeyHintItem['place']) => drawn.filter((hint) => hint.place === where);
   const topHint = drawn.find((hint) => hint.id === 'hint-booth.top');
   const topRow = at('top').filter((hint) => hint !== topHint);
@@ -194,15 +247,10 @@ export function KeysLayer({
         {said}
       </span>
       {shown && (
-        <div ref={layer} data-keys-layer="" className="pointer-events-none absolute inset-0 z-[3] overflow-hidden">
-          <div data-keys-fade="" aria-hidden="true" className="absolute inset-x-0 top-0 bg-[var(--bg)] opacity-25" />
-          <div data-keys-fade="" aria-hidden="true" className="absolute inset-x-0 bottom-0 bg-[var(--bg)] opacity-25" />
-          <div data-keys-line="" aria-hidden="true" className={ROW}>
-            {at('line').map((hint) => (
-              <Label key={hint.id} hint={hint} />
-            ))}
-          </div>
-          <div data-keys-top="" className={`${ROW} top-2`}>
+        <div ref={layer} data-keys-layer="" className="pointer-events-none absolute inset-0 z-[var(--z-panel)] overflow-hidden">
+          <div data-keys-fade="" aria-hidden="true" className="absolute bg-[var(--bg)] opacity-25" />
+          <div data-keys-fade="" aria-hidden="true" className="absolute bg-[var(--bg)] opacity-25" />
+          <div data-keys-top="" className={ROW}>
             {topRow.slice(0, middle).map((hint) => (
               <span key={hint.id} aria-hidden="true">
                 <Label hint={hint} />
@@ -233,15 +281,20 @@ export function KeysLayer({
               </span>
             ))}
           </div>
+          <div data-keys-line="" aria-hidden="true" className={ROW}>
+            {at('line').map((hint) => (
+              <Label key={hint.id} hint={hint} />
+            ))}
+          </div>
           <div aria-hidden="true">
-            {[...at('record'), ...at('voice')].map((hint) => (
-              <span key={hint.id} data-keys-for={hint.place} className="absolute bottom-0 flex flex-col items-start">
+            {at('button').map((hint) => (
+              <span key={hint.id} data-keys-for={hint.target} className="absolute flex flex-col items-start">
                 <Label hint={hint} />
                 <span data-keys-pointer="" className="ml-4 h-2 border-l border-[var(--line-strong)]" />
               </span>
             ))}
           </div>
-          <div className="absolute right-2 bottom-2 flex max-w-[60%] flex-col items-end gap-1">
+          <div data-keys-bottom="" className="absolute right-2 flex max-w-[60%] flex-col items-end gap-1">
             <div aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
                 <Label key={hint.id} hint={hint} />
