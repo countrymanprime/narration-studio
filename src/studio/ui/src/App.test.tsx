@@ -2837,38 +2837,7 @@ describe('App Back and Forward', () => {
       act(() => close());
     });
 
-    it('takes “did not save” away once a later Save & continue works (#5046)', async () => {
-      renderApp();
-      await screen.findByRole('heading', { level: 1, name: 'Production' });
-      let refuse = true;
-      const Refused = () => {
-        const [text, setText] = useState('typed');
-        useUnsavedDraft('probe-later', {
-          dirty: text !== '',
-          label: 'your reply',
-          save: async () => {
-            if (refuse) return false;
-            setText('');
-            return true;
-          },
-          discard: () => setText(''),
-        });
-        return null;
-      };
-      const close = openProbe(<Refused />);
-      const leave = async () => {
-        fireEvent.click(await screen.findByRole('button', { name: 'Go to Proof' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
-      };
-      await leave();
-      await findToast(/your reply did not save/i);
-      refuse = false;
-      await leave();
-      await waitFor(() => expect(toastTexts().join()).not.toMatch(/did not save/));
-      act(() => close());
-    });
-
-    it('a wire error and a save that returned false read once, with one full stop (#3446 R-2)', async () => {
+    it('a wire error reads once, with one full stop (#3446 R-2), and goes once nothing is held (#5046)', async () => {
       renderApp();
       await screen.findByRole('heading', { level: 1, name: 'Production' });
       const Wire = () => {
@@ -2885,7 +2854,9 @@ describe('App Back and Forward', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Go to Proof' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
       expect(await screen.findByText('Not saved: The app received data it could not read. What you typed is still here.')).toBeTruthy();
+      // With nothing held any more, the message is no longer true.
       act(() => close());
+      await waitFor(() => expect(toastTexts().join()).not.toMatch(/Not saved/));
     });
 
     it('the focus goes back into the question after each of the mouse events that follow a pointer press (#3446 B-1)', async () => {
