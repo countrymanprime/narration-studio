@@ -136,7 +136,8 @@ describe('reads-a-chosen-file-with-a-size-precheck', () => {
     expect(input().accept).toBe('.csv,.json');
     const csv = 'record,name,type,confidence\nentry,The Dormouse,Character,0.9';
     await choose(new File([csv], 'sheet.csv', { type: 'text/csv' }));
-    expect((screen.getByLabelText('Paste JSON or CSV') as HTMLTextAreaElement).value).toBe(csv);
+    // The file is read off the main task: wait for the text, however long a loaded runner takes.
+    await waitFor(() => expect((screen.getByLabelText('Paste JSON or CSV') as HTMLTextAreaElement).value).toBe(csv));
     expect(screen.getByText('sheet.csv')).toBeTruthy();
     await screen.findByRole('table', { name: 'What will be added' });
     expect(preview).toHaveBeenCalledWith(csv, 'csv');
