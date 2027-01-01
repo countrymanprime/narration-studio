@@ -34,6 +34,8 @@ const range = (at: number, len: number): string => clockRangeShown(at, at + len,
  */
 export function StackDialog({ direction, plan, lines, how, canUndo, onCancel, onConfirm }: StackDialogProps) {
   const stack = direction === 'stack';
+  // The take as the takes list names it; its id only where the list gave no name.
+  const nameOf = (passageId: string, takeId: string): string => lines.get(passageId)?.takes.find((t) => t.id === takeId)?.label ?? takeId;
   return (
     <div className="flex flex-col gap-3" data-stack-dialog>
       <p className="m-0" data-stack-summary>
@@ -51,7 +53,7 @@ export function StackDialog({ direction, plan, lines, how, canUndo, onCancel, on
             </div>
             {g.moves.map((m) => (
               <div key={m.takeId} className="font-mono text-sm text-[var(--text-muted)]" data-stack-move={m.takeId}>
-                {m.takeId} · {range(m.from, m.len)} → {range(m.to, m.len)}
+                {nameOf(g.passage.id, m.takeId)} · {range(m.from, m.len)} → {range(m.to, m.len)}
               </div>
             ))}
           </div>

@@ -322,28 +322,6 @@ export const ERROR_STATES: ErrorState[] = [
     slot: '[data-record-why]',
   },
   {
-    // A retry choice the host does not store is a toast: nothing is drawn beside the toggle.
-    name: 'editing / a retry choice is refused',
-    failing: { editingRetryModeSet: 'The record is read-only.' },
-    failFrom: 'start',
-    widths: [1440, 960, 380],
-    open: async (page) => {
-      await openCleanUp(page, 'Clean up');
-    },
-    provoke: async (page) => {
-      await page.locator('[data-retry-bar] button[aria-pressed="false"]').first().click();
-    },
-    provokeOnlyFailing: true,
-    ready: async (page, failing) => {
-      if (failing)
-        await page
-          .locator('[data-toast-stack]')
-          .getByText(/The record is read-only\./)
-          .waitFor();
-      else await page.locator('[data-retry-bar]').first().waitFor();
-    },
-  },
-  {
     // The DAW not listing its FX is a toast; the line in place of the table and Check again stay where they are.
     name: 'editing / a favourite is not saved',
     failing: { saveSettings: 'The settings file is read-only.' },

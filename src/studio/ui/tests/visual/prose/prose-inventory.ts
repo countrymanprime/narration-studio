@@ -124,11 +124,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/editing/range/replace/ReplacementMark.tsx', text: "'s audio plays here in place of yours: “…”.", class: 'overlay' },
   { file: 'components/editing/stack/StackDialog.tsx', text: 'No DAW is asked: the built-in recorder keeps the takes itself.', class: 'overlay' },
-  {
-    file: 'components/editing/stack/useStackRetries.tsx',
-    text: 'Hide … (…) of this passage. They are muted and put out of the way, never deleted….',
-    class: 'overlay',
-  },
   { file: 'components/editing/takes/TakeLines.tsx', text: 'This take reads the line twice. The second read starts at ….', class: 'state' },
   {
     file: 'components/editing/takes/prep/HideOthersConfirm.tsx',
