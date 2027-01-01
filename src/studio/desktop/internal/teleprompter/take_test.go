@@ -24,11 +24,22 @@ func listen(s *Service, from, read int) {
 	s.state["phase"] = "stopped"
 }
 
-// take is one take with its listening session, ended with undoSteps points in the DAW.
-func recordTake(s *Service, from, read, undoSteps int) {
+// recordTake is one take with its listening session, ended with undoSteps points in the DAW. It made the file file on a
+// track that held before.
+func recordTake(s *Service, from, read, undoSteps int, file string, before ...string) {
 	s.TakeStarted()
 	listen(s, from, read)
-	s.TakeEnded(undoSteps)
+	if ended := s.TakeEnded(undoSteps); ended != nil && file != "" {
+		s.NameTake(ended, TakeAudio{ChapterID: "c1", Before: files(before...), Files: files(file)})
+	}
+}
+
+func files(names ...string) map[string]bool {
+	held := map[string]bool{}
+	for _, name := range names {
+		held[name] = true
+	}
+	return held
 }
 
 func takeService(t *testing.T) (*Service, string) {
@@ -58,65 +69,92 @@ func ranges(pairs ...int) []recordedthrough.Range {
 	return out
 }
 
-func TestUndoingTheOnlyTakeLeavesNoReading(t *testing.T) {
+func TestATakeWhoseFileIsGoneLeavesNoReading(t *testing.T) {
 	s, project := takeService(t)
-	recordTake(s, 0, 30, 1)
-	s.UndoTake()
+	recordTake(s, 0, 30, 1, "one.wav")
+	s.DropGoneTakes("c1", files("one.wav"))
+	if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 30)) {
+		t.Fatalf("followed with the take still there = %v", got)
+	}
+	s.DropGoneTakes("c1", files())
 	if got, err := LoadReading(project, "c1"); err != nil || got != nil {
 		t.Fatalf("LoadReading = %+v, %v; want none", got, err)
 	}
+	if got := s.TakeChapters(); len(got) != 0 {
+		t.Fatalf("TakeChapters = %v, want none left", got)
+	}
 }
 
-func TestUndoingTakesGoesBackOneAtATimeNewestFirst(t *testing.T) {
+func TestTakesGoOneAtATimeAsTheirFilesGo(t *testing.T) {
 	s, project := takeService(t)
-	recordTake(s, 0, 30, 1)
+	recordTake(s, 0, 30, 1, "one.wav")
 	first, err := LoadReading(project, "c1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	recordTake(s, 20, 60, 2)
-	s.UndoTake()
+	recordTake(s, 20, 60, 2, "two.wav", "one.wav")
+	s.DropGoneTakes("c1", files("one.wav"))
 	got, err := LoadReading(project, "c1")
 	if err != nil || !reflect.DeepEqual(got, first) {
-		t.Fatalf("after one Undo = %+v, %v; want the first take's %+v", got, err, first)
+		t.Fatalf("with the second gone = %+v, %v; want the first take's %+v", got, err, first)
 	}
-	s.UndoTake()
+	s.DropGoneTakes("c1", files())
 	if got := followed(t, project); got != nil {
-		t.Fatalf("after two Undos = %v, want none", got)
+		t.Fatalf("with both gone = %v, want none", got)
 	}
-	s.UndoTake() // nothing left to take back
 }
 
-func TestATakeThatLeftNoUndoPointIsNotTheOneUndone(t *testing.T) {
+// The first of two takes deleted alone: words the second had read too stay with it (#5102).
+func TestAnOlderTakeGoneLeavesTheWordsANewerOneRead(t *testing.T) {
 	s, project := takeService(t)
-	recordTake(s, 0, 30, 1)
-	recordTake(s, 30, 40, 0) // nothing in the DAW to undo
-	s.UndoTake()
-	if got := followed(t, project); !reflect.DeepEqual(got, ranges(30, 40)) {
-		t.Fatalf("followed = %v, want the empty take's own stretch only", got)
+	recordTake(s, 0, 30, 1, "one.wav")
+	recordTake(s, 20, 60, 1, "two.wav", "one.wav")
+	s.DropGoneTakes("c1", files("two.wav"))
+	if got := followed(t, project); !reflect.DeepEqual(got, ranges(20, 60)) {
+		t.Fatalf("followed = %v, want the second take's 20-60", got)
+	}
+}
+
+// A glued or rendered item holds the take's audio under another name, and a take nobody could name cannot be told gone.
+func TestNothingIsTakenBackWhenItCannotBeTold(t *testing.T) {
+	s, project := takeService(t)
+	recordTake(s, 0, 30, 1, "one.wav", "room.wav")
+	recordTake(s, 30, 40, 1, "") // the DAW did not say what it made
+	s.DropGoneTakes("c1", files("room.wav", "glued.wav"))
+	s.DropGoneTakes("c2", files())
+	if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 40)) {
+		t.Fatalf("followed = %v, want all kept", got)
+	}
+}
+
+func TestATakeThatLeftNoUndoPointIsNotRemembered(t *testing.T) {
+	s, _ := takeService(t)
+	recordTake(s, 30, 40, 0, "none.wav")
+	if got := s.TakeChapters(); len(got) != 0 {
+		t.Fatalf("TakeChapters = %v", got)
 	}
 }
 
 func TestWordsHeardAgainAfterTheTakeKeepThePlaceAndGoWithIt(t *testing.T) {
 	s, project := takeService(t)
-	recordTake(s, 0, 30, 1)
-	recordTake(s, 40, 60, 1)
+	recordTake(s, 0, 30, 1, "one.wav")
+	recordTake(s, 40, 60, 1, "two.wav", "one.wav")
 	listen(s, 5, 10) // a rehearsal: no take
-	s.UndoTake()
+	s.DropGoneTakes("c1", files("one.wav"))
 	got, err := LoadReading(project, "c1")
 	if err != nil || got == nil || got.Read != 10 || !reflect.DeepEqual(got.Ranges, ranges(0, 30)) {
 		t.Fatalf("LoadReading = %+v, %v; want read 10 over 0-30", got, err)
 	}
 }
 
-func TestASessionThatEndsAfterItsTakeWasUndoneWritesNothing(t *testing.T) {
+func TestASessionThatEndsAfterItsTakeWasTakenBackWritesNothing(t *testing.T) {
 	s, project := takeService(t)
 	s.mu.Lock()
 	s.state = map[string]any{"phase": "running", "chapter": "c1"}
 	s.mu.Unlock()
 	s.TakeStarted() // the session running as the take starts is its own
-	s.TakeEnded(1)
-	s.UndoTake()
+	s.NameTake(s.TakeEnded(1), TakeAudio{ChapterID: "c1", Files: files("one.wav")})
+	s.DropGoneTakes("c1", files())
 	if err := s.writeTakeReading(s.session, project, "c1", 0, 30, 100, "listening", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -128,15 +166,15 @@ func TestASessionThatEndsAfterItsTakeWasUndoneWritesNothing(t *testing.T) {
 // A take started in the DAW has no TakeStarted: it is the listening session running when it stops.
 func TestATakeTheDawStartedIsTheRunningSessions(t *testing.T) {
 	s, project := takeService(t)
-	recordTake(s, 0, 30, 1)
+	recordTake(s, 0, 30, 1, "one.wav")
 	s.mu.Lock()
 	s.state, s.session = map[string]any{"phase": "running", "chapter": "c1"}, nil
 	s.mu.Unlock()
-	s.TakeEnded(1)
+	s.NameTake(s.TakeEnded(1), TakeAudio{ChapterID: "c1", Before: files("one.wav"), Files: files("daw.wav")})
 	if err := s.writeTakeReading(s.session, project, "c1", 30, 50, 100, "listening", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	s.UndoTake()
+	s.DropGoneTakes("c1", files("one.wav"))
 	if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 30)) {
 		t.Fatalf("followed = %v, want the earlier take's 0-30", got)
 	}

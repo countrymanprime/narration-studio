@@ -623,8 +623,22 @@ var emitRecordEnded = func(ended dawRecordEnded) { emitEvent("daw_record_ended",
 
 // takeEnded tells the listening service a take of the DAW's stopped, so its Undo can take back the words it followed.
 func (h *Host) takeEnded(undoSteps int) {
-	if listener := h.services().teleprompter; listener != nil {
-		listener.TakeEnded(undoSteps)
+	svc := h.services()
+	h.takeEndedWith(svc, trackStateReaderFrom(svc), undoSteps)
+}
+
+// takeEndedWith is takeEnded with the track state role the take's files are read through.
+func (h *Host) takeEndedWith(svc hostServices, reader trackStateReader, undoSteps int) {
+	if svc.teleprompter == nil {
+		return
+	}
+	ended := svc.teleprompter.TakeEnded(undoSteps)
+	h.mu.RLock()
+	before, chapterID := h.takeSources, h.readAloudRecordingChapter
+	h.mu.RUnlock()
+	// The read made as this take began; the stamp has not used it yet, since the page sends its marks after the stop.
+	if ended != nil && before != nil && before.project == svc.config.projectFolder && chapterID == before.chapterID {
+		h.nameTake(svc, reader, before, ended)
 	}
 }
 

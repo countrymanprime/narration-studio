@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"desktop/internal/dawport"
+	"desktop/internal/teleprompter"
 )
 
 // takeSources is what a chapter's track held when a take of the app's began in the DAW: the files of its items. The
@@ -22,27 +23,76 @@ func (h *Host) noteTakeSources(svc hostServices, reader trackStateReader, chapte
 	h.mu.Lock()
 	h.takeSources = before
 	h.mu.Unlock()
-	_, links, err := chapterLinksFor(svc, chapterID)
-	if err != nil || len(links) != 1 || reader == nil {
-		close(before.read)
-		return
-	}
 	go func() {
 		defer close(before.read)
 		ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
 		defer cancel()
-		state, err := dawport.ChapterAudioState(ctx, reader, links[0])
-		// A list cut short cannot say what the track held: an old item left out of it would pass for the take's.
-		if err != nil || state.ItemsTotal > len(state.Items) {
+		if held, ok := h.chapterFiles(ctx, svc, reader, chapterID); ok {
+			before.held = held
+		}
+	}()
+}
+
+// chapterFiles is the files of the items on chapterID's one linked track, or the voices of its folder: ok is false when the
+// DAW cannot be asked, does not answer, or lists only part of them.
+func (h *Host) chapterFiles(ctx context.Context, svc hostServices, reader trackStateReader, chapterID string) (map[string]bool, bool) {
+	_, links, err := chapterLinksFor(svc, chapterID)
+	if err != nil || len(links) != 1 || reader == nil {
+		return nil, false
+	}
+	state, err := dawport.ChapterAudioState(ctx, reader, links[0])
+	// A list cut short cannot say what the track held: an old item left out of it would pass for the take's.
+	if err != nil || state.ItemsTotal > len(state.Items) {
+		return nil, false
+	}
+	project, _ := liveSelectedProject(svc)
+	files := map[string]bool{}
+	for _, item := range withoutSkippedTracks(state, chapterAudioSkip(h.persist, svc.config.projectFolder, project, links[0])).Items {
+		if item.SourceFile != "" {
+			files[item.SourceFile] = true
+		}
+	}
+	return files, true
+}
+
+// nameTake reads which files the take that just ended made, the ones not there as it began, so the listening service can
+// tell when the take is gone from the DAW (#5102). before is the read made as it began.
+func (h *Host) nameTake(svc hostServices, reader trackStateReader, before *takeSources, ended *teleprompter.Take) {
+	h.takeNaming.Add(1)
+	go func() {
+		defer h.takeNaming.Done()
+		<-before.read
+		ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
+		defer cancel()
+		after, ok := h.chapterFiles(ctx, svc, reader, before.chapterID)
+		if !ok || before.held == nil {
 			return
 		}
-		project, _ := liveSelectedProject(svc)
-		held := map[string]bool{}
-		for _, item := range withoutSkippedTracks(state, chapterAudioSkip(h.persist, before.project, project, links[0])).Items {
-			held[item.SourceFile] = true
+		made := map[string]bool{}
+		for file := range after {
+			if !before.held[file] {
+				made[file] = true
+			}
 		}
-		before.held = held
+		if len(made) > 0 {
+			svc.teleprompter.NameTake(ended, teleprompter.TakeAudio{ChapterID: before.chapterID, Before: before.held, Files: made})
+		}
 	}()
+}
+
+// dropGoneTakes takes back the words of the takes the DAW no longer holds, whether the app or the DAW undid them (#5102).
+// It asks the DAW only for the chapters with a take remembered.
+func (h *Host) dropGoneTakes(svc hostServices, reader trackStateReader) {
+	if svc.teleprompter == nil {
+		return
+	}
+	for _, chapterID := range svc.teleprompter.TakeChapters() {
+		ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
+		if held, ok := h.chapterFiles(ctx, svc, reader, chapterID); ok {
+			svc.teleprompter.DropGoneTakes(chapterID, held)
+		}
+		cancel()
+	}
 }
 
 // sourcesBeforeTake hands over, once, what chapterID's track held when its last take began: ok is false when no take of
