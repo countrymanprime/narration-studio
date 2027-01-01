@@ -186,10 +186,11 @@ func TestADawThatIsOffRefusesTransportSyncWithItsCode(t *testing.T) {
 		syncer  dawport.TransportSyncer
 		support dawport.Support
 	}{
-		"no answer":     {&fakeSyncer{err: bridge.ErrNoAnswer}, available()},
-		"unavailable":   {&fakeSyncer{err: bridge.ErrUnavailable}, available()},
-		"standalone":    {&fakeSyncer{}, dawport.Support{Reason: dawport.ReasonStandalone, Message: "REAPER is not connected to this app."}},
-		"not answering": {&fakeSyncer{}, dawport.Support{Reason: dawport.ReasonNotRunning, Message: "REAPER is not answering."}},
+		"no answer":                          {&fakeSyncer{err: bridge.ErrNoAnswer}, available()},
+		"unavailable":                        {&fakeSyncer{err: bridge.ErrUnavailable}, available()},
+		"the role itself says not answering": {&fakeSyncer{err: &dawport.NotSupportedError{Support: dawport.Support{Reason: dawport.ReasonNotRunning, Message: "REAPER is not answering."}}}, available()},
+		"standalone":                         {&fakeSyncer{}, dawport.Support{Reason: dawport.ReasonStandalone, Message: "REAPER is not connected to this app."}},
+		"not answering":                      {&fakeSyncer{}, dawport.Support{Reason: dawport.ReasonNotRunning, Message: "REAPER is not answering."}},
 	} {
 		if got := run(t, c.syncer, c.support, true, "play", 3); got.OK || got.Code != dawport.CodeDawOff {
 			t.Errorf("%s: code %q (ok %v), want %q", name, got.Code, got.OK, dawport.CodeDawOff)
