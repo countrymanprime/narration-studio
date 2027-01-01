@@ -1,19 +1,18 @@
 import { Button } from '../../primitives/Button';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { canStack, isStacked, movableTakes, type RetrySettings } from '../model/stacking';
+import { canStack, isStacked, movableTakes } from '../model/stacking';
 import { RetryBar } from './RetryBar';
-import { canCleanUp } from './stackedLine';
 import { STACK_TEXT } from './stackText';
 import type { StackLine } from './types';
 
 export interface StackControlsProps {
   line: StackLine;
-  settings: RetrySettings;
   /** Why stacking is off for the line (the DAW cannot, or a take is kept), or undefined. */
   reason: string | undefined;
   onStack: () => void;
   onUnstack: () => void;
-  onCleanUp: () => void;
+  /** Whether the page offers stacking: the line's retry choice and its stack action. */
+  offerStack: boolean;
   /** The retry choice of the line changed. */
   onMode: () => void;
 }
@@ -29,25 +28,27 @@ function Action({ label, reason, onClick, attr }: { label: string; reason: strin
 }
 
 /**
- * What a line's takes offer about retries: how the line keeps them (the retry bar at the passage level, which carries the stack action under
- * stack), the un-stack of a stacked line, and the clean-up of the other reads once a take is kept in a line left in place.
+ * What a line's takes offer about retries: where stacking is offered, how the line keeps them (the retry bar at the passage level, which
+ * carries the stack action under stack); and the un-stack of a stacked line.
  */
-export function StackControls({ line, settings, reason, onStack, onUnstack, onCleanUp, onMode }: StackControlsProps) {
+export function StackControls({ line, reason, onStack, onUnstack, offerStack, onMode }: StackControlsProps) {
   const count = movableTakes(line).length;
+  if (!offerStack && !isStacked(line)) return null;
   return (
     <div className="flex flex-wrap items-center gap-2" data-stack-controls={line.id}>
-      <RetryBar
-        level="passage"
-        chapterId={line.chapterId}
-        passageId={line.id}
-        scope="passage"
-        count={canStack(line) ? count : 0}
-        reason={reason}
-        onStack={onStack}
-        onChange={onMode}
-      />
+      {offerStack ? (
+        <RetryBar
+          level="passage"
+          chapterId={line.chapterId}
+          passageId={line.id}
+          scope="passage"
+          count={canStack(line) ? count : 0}
+          reason={reason}
+          onStack={onStack}
+          onChange={onMode}
+        />
+      ) : null}
       {isStacked(line) ? <Action label={STACK_TEXT.unstack} reason={reason} onClick={onUnstack} attr="data-unstack" /> : null}
-      {canCleanUp(line, settings) ? <Action label={STACK_TEXT.cleanup} reason={undefined} onClick={onCleanUp} attr="data-cleanup" /> : null}
     </div>
   );
 }

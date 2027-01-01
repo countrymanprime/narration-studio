@@ -11,14 +11,13 @@ import { canStack, canUnstack, movableTakes, stackable, stackPlanOf, type RetryS
 import { registerTakeControl } from '../takes/takeControls';
 import { StackControls } from './StackControls';
 import { StackDialog, stackTitle, type StackDirection } from './StackDialog';
-import { cleanUpCommand, stackCommand, unstackCommand, type StackDone } from './stackCommand';
+import { stackCommand, unstackCommand, type StackDone } from './stackCommand';
 import { planStack, type StackActing, type StackHow } from './stackPlan';
-import { canCleanUp, keptReason, otherReads, stackModeOf } from './stackedLine';
+import { keptReason, stackModeOf } from './stackedLine';
 import { CHECKING, KEPT_UNSTACK, NO_ANSWER, NO_RETRIES, NO_STACKED, STACK_TEXT } from './stackText';
 import type { StackLine } from './types';
 import { returnToScript } from '../script/returnToScript';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
-import { plural } from '../../../plural';
 
 export interface StackOptions {
   journal: Pick<Journal, 'act' | 'undo'>;
@@ -27,6 +26,12 @@ export interface StackOptions {
   lines: readonly StackLine[];
   /** The line a word-menu selection is in, or null. */
   passageOf: (selection: WordMenuSelection) => StackLine | null;
+  /**
+   * Whether the page offers stacking: the choice of how retries are kept and the stack itself. Off on the Editing page until a later read is
+   * listed with where it was really recorded (#5114, #5131): every take of a line has the same start there, so a stack can move nothing. A
+   * stack already recorded can still be un-stacked.
+   */
+  offerStack?: boolean;
 }
 
 export interface StackRetries {
@@ -41,8 +46,6 @@ export interface StackRetries {
   requestStack: (passageIds?: readonly string[]) => void;
   /** Asks first, with the positions the takes return to, then puts them back. */
   requestUnstack: (passageId: string, takeIds?: readonly string[]) => Promise<void>;
-  /** Asks, then hides the other reads of a kept line left in place. Never deletes. */
-  requestCleanUp: (passageId: string) => void;
   /** Why stacking is off for the chapter or the line, or undefined. */
   reasonFor: (line?: StackLine) => string | undefined;
   /** Reads the records again (after a retry choice changed). */
@@ -53,11 +56,11 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const NO_SETTINGS: RetrySettings = { retryMode: 'leave', retryChapters: {} };
 
 /**
- * Stack retries, un-stack and the clean-up: reads the chapter's stack records and retry choices, registers the word menu section and the
+ * Stack retries and un-stack: reads the chapter's stack records and retry choices, registers the word menu section and the
  * control under a line's takes, and answers the page's calls. Every way in opens the same question; nothing reaches the DAW until it is
  * answered, and the DAW is asked before anything is recorded.
  */
-export function useStackRetries({ journal, chapterId, lines, passageOf }: StackOptions): StackRetries {
+export function useStackRetries({ journal, chapterId, lines, passageOf, offerStack = false }: StackOptions): StackRetries {
   const daw = usePort('daw');
   const log = usePort('editStacks');
   const [records, setRecords] = useState<{ stacks: EditStackList['stacks']; settings: RetrySettings; own: Record<string, RetrySettings['retryMode']> }>({
@@ -202,37 +205,9 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
     [how, merged, log, chapterId, open],
   );
 
-  const requestCleanUp = useCallback(
-    (passageId: string) => {
-      const line = merged.find((l) => l.id === passageId);
-      if (!line || !line.keptId || !canCleanUp(line, settings)) return;
-      const others = otherReads(line);
-      const keptId = line.keptId;
-      void overlay
-        .confirm({
-          title: STACK_TEXT.cleanup,
-          body: (
-            <p className="m-0">
-              Hide {plural(others.length, 'other read', 'other reads')} ({others.join(', ')}) of this passage. They are muted and put out of the way, never
-              deleted{canUndo ? ', and Undo brings them back' : ''}.
-            </p>
-          ),
-          confirmLabel: 'Hide the other reads',
-        })
-        .then(async (yes) => {
-          if (!yes) return;
-          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length, canUndo));
-          if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
-          if (canUndo) overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
-          else overlay.toast(result.value.value.message);
-        });
-    },
-    [merged, settings, journal, daw, canUndo],
-  );
-
-  const latest = useRef({ requestStack, requestUnstack, requestCleanUp, reasonFor, merged, settings, passageOf, count, refresh });
+  const latest = useRef({ requestStack, requestUnstack, reasonFor, merged, settings, passageOf, count, refresh, offerStack });
   useEffect(() => {
-    latest.current = { requestStack, requestUnstack, requestCleanUp, reasonFor, merged, settings, passageOf, count, refresh };
+    latest.current = { requestStack, requestUnstack, reasonFor, merged, settings, passageOf, count, refresh, offerStack };
   });
   useEffect(() => {
     const offMenu = registerWordMenuSection({
@@ -241,18 +216,23 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
         const l = latest.current;
         const found = l.passageOf(selection);
         const line = found && l.merged.find((m) => m.id === found.id);
-        if (!line || stackModeOf(line, l.settings) !== 'stack') return [];
+        // Offered, the menu follows the line's stack choice; not offered, a recorded stack can still be put back.
+        if (!line || (l.offerStack && stackModeOf(line, l.settings) !== 'stack')) return [];
         const off = l.reasonFor(line);
         const unavailable = off ? { unavailable: off } : {};
         return [
-          ...(canStack(line) ? [{ key: 'stack-retries', label: STACK_TEXT.action, ...unavailable, onSelect: () => l.requestStack([line.id]) }] : []),
+          ...(l.offerStack && canStack(line)
+            ? [{ key: 'stack-retries', label: STACK_TEXT.action, ...unavailable, onSelect: () => l.requestStack([line.id]) }]
+            : []),
           ...(canUnstack(line) ? [{ key: 'unstack-takes', label: STACK_TEXT.unstack, ...unavailable, onSelect: () => void l.requestUnstack(line.id) }] : []),
         ];
       },
     });
     // The jump menu's chapter command, while the chapter has retries to stack (the mock's palette entry).
     const offCommand = registerCommandProvider(() =>
-      latest.current.count > 0 ? [{ id: 'editing.stack.chapter', group: 'Editing', label: STACK_TEXT.action, run: () => latest.current.requestStack() }] : [],
+      latest.current.offerStack && latest.current.count > 0
+        ? [{ id: 'editing.stack.chapter', group: 'Editing', label: STACK_TEXT.action, run: () => latest.current.requestStack() }]
+        : [],
     );
     return () => {
       offMenu();
@@ -271,23 +251,22 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
         return (
           <StackControls
             line={line}
-            settings={settings}
             reason={reasonFor(line)}
             onStack={() => requestStack([line.id])}
             onUnstack={() => void requestUnstack(line.id)}
-            onCleanUp={() => requestCleanUp(line.id)}
+            offerStack={offerStack}
             onMode={() => refresh()}
           />
         );
       },
     });
     return offControl;
-  }, [merged, settings, reasonFor, requestStack, requestUnstack, requestCleanUp, refresh]);
+  }, [merged, settings, reasonFor, requestStack, requestUnstack, refresh, offerStack]);
 
   // The chapter's retry bar at the top of the drawer's Clean up tab (the mock's "Retries" section), while the chapter has lines with takes.
   const hasLines = merged.length > 0;
   useEffect(() => {
-    if (!hasLines) return undefined;
+    if (!hasLines || !offerStack) return undefined;
     return registerDrawerSection({
       tab: 'cleanup',
       order: 5,
@@ -304,7 +283,7 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
         />
       ),
     });
-  }, [hasLines, count]);
+  }, [hasLines, count, offerStack]);
 
-  return { how, lines: merged, settings, count, requestStack, requestUnstack, requestCleanUp, reasonFor, refresh };
+  return { how, lines: merged, settings, count, requestStack, requestUnstack, reasonFor, refresh };
 }
