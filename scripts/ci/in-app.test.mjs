@@ -29,11 +29,15 @@ test('a sentence that sends the narrator away is found, in a string and in JSX t
     'Nothing is rendered: you press Render in REAPER yourself.',
     'Do it there: do that in REAPER.',
     'It is one undo step: Undo there brings them back.',
+    'Check that REAPER is open, then try again.',
   ];
   for (const sentence of sends) assert.deepEqual(findSends('a.go', `x := "${sentence}"`), [sentence], sentence);
   assert.deepEqual(findSends('a.tsx', '<p>Press Render in REAPER to create them.</p>'), ['Press Render in REAPER to create them.']);
   assert.deepEqual(findSends('a.tsx', '        Save the project in REAPER to check it.'), ['Save the project in REAPER to check it.']);
   assert.deepEqual(findSends('a.tsx', '<p>Undo it in {dawName}.</p>'), ['Undo it in DAWNAME.']);
+  assert.equal(findSends('a.tsx', '          It is one undo step in {dawName}. Undo it in {dawName}; the figures are measured again afterwards.').length, 1);
+  assert.equal(findSends('a.tsx', "        Undo it in {dawName}: {cuts === 1 ? 'one undo step' : `${cuts} undo steps, one per cut`}. The figures are measured again afterwards.").length, 1);
+  assert.equal(findSends('a.tsx', '              Save your REAPER project into the folder (File &rsquo; Save), then check again.').length, 1);
   assert.deepEqual(findSends('a.tsx', '        Undo it in {dawName}: {steps} steps, one per item&apos;s cut.'), ['Undo it in DAWNAME: … steps, one per item’s cut.']);
 });
 

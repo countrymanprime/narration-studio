@@ -41,12 +41,26 @@ const SENDS = [
   new RegExp(String.raw`${INSTRUCTION}${VERB}\b[^.:;!?]{0,70}?\b(?:in|from) ${PLACE}`, 'i'),
   new RegExp(String.raw`${INSTRUCTION}(?:undo|change|delete|restore|arm|turn|choose|save)\b[^.:;!?]{0,40}\bthere\b`, 'i'),
   /\bin (?:the|your) DAW (?:itself|yourself)\b/i,
+  new RegExp(String.raw`\bcheck that ${PLACE} is (?:open|running)\b`, 'i'),
   new RegExp(String.raw`\bfrom this app[’']s (?:${PLACE}|DAW) folder\b`, 'i'),
   /\b(?:File Explorer|Windows Settings|Load ReaScript|Actions list)\b/,
 ];
 
 const LITERAL = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|--|#|\{\/\*)/;
+
+const ENTITIES = { '&apos;': '’', '&rsquo;': '’', '&quot;': '”' };
+
+/** A line of JSX as its reader sees it: `{dawName}` reads as the DAW's name, and any other expression, nested ones too, is left out. */
+function proseOf(code) {
+  let prose = code.replace(/&(?:apos|rsquo|quot);/g, (entity) => ENTITIES[entity]).replace(/(?<!\$)\{[\w.]*[Dd]aw[\w.]*\}/g, 'DAWNAME');
+  // From the inside out: a template literal's `${n}` goes before the braces around the expression that holds it.
+  for (let before = ''; before !== prose; ) {
+    before = prose;
+    prose = prose.replace(/\$?\{[^{}]*\}/g, '…');
+  }
+  return prose;
+}
 
 /** The sentences of a file that send the narrator somewhere else. */
 export function findSends(file, text) {
@@ -57,13 +71,10 @@ export function findSends(file, text) {
     const sentences = [...code.matchAll(LITERAL)].map((match) => match[0].slice(1, -1));
     // JSX text: the words between two tags, or a line of a .tsx file that is nothing but prose.
     if (file.endsWith('.tsx')) {
-      // `{dawName}` reads as the DAW's name; any other expression is left out of the words.
-      const prose = code
-        .replace(/&apos;/g, '’')
-        .replace(/(?<!\$)\{[\w.]*[Dd]aw[\w.]*\}/g, 'DAWNAME')
-        .replace(/(?<!\$)\{[^{}]*\}/g, '…');
+      const prose = proseOf(code);
       sentences.push(...[...prose.replace(LITERAL, '""').matchAll(/>([^<>{}]{8,})</g)].map((match) => match[1]));
-      if (!/[=({};<>"`]|(?<!\w)'/.test(prose)) sentences.push(prose);
+      // A line of code ends in ";" or holds markup, an assignment, a call or a quote; a ";" or a bracketed aside inside a sentence does not.
+      if (!/[={}<>"`]|;\s*$|\w\(|(?<!\w)'/.test(prose)) sentences.push(prose);
     }
     for (const sentence of sentences) {
       const words = sentence.trim();
