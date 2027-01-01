@@ -13,7 +13,10 @@ import { useSamplePlayer } from '../components/voicesamples/useSamplePlayer';
 import { playTestSound } from '../components/voicesamples/testSound';
 import { playSample, samplePlayerState, stopSample } from '../components/voicesamples/samplePlayerStore';
 import { APP, playThrough } from './providers';
+import * as unsavedDrafts from '../studio/drafts/unsavedDrafts';
 import {
+  askToPlayAgain,
+  withdrawPlayNotice,
   recordingSentence,
   refusedForRecording,
   registerAppAudio,
@@ -55,6 +58,38 @@ afterEach(() => {
   for (const off of undo.splice(0)) off();
   toast.mockRestore();
   vi.unstubAllGlobals();
+});
+
+describe('a-play-that-did-nothing-is-asked-about', () => {
+  const asked = () => overlay.getSnapshot().dialogs.flatMap((entry) => (entry.kind === 'confirm' ? [entry] : []));
+  const ask = (retry = vi.fn()) => (askToPlayAgain('a-play', 'No sound.', retry), retry);
+  afterEach(() => withdrawPlayNotice('a-play'));
+
+  it('asks with Retry, which a press or a held key aimed elsewhere cannot answer', async () => {
+    const retry = ask();
+    const [question] = asked();
+    expect(question!.spec).toMatchObject({ title: 'It did not play', body: 'No sound.', confirmLabel: 'Retry', armAfterMs: 500, ignoreEnterAfterMs: 500 });
+    await act(async () => question!.answer(true));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('is closed unanswered by a newer play, and by a recording with nothing sounding', async () => {
+    const retry = ask();
+    await act(async () => withdrawPlayNotice('a-play'));
+    expect(asked()).toEqual([]);
+    ask(retry);
+    await act(async () => setDawRecording('REAPER'));
+    expect(asked()).toEqual([]);
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it('is only said while the leave question is open', () => {
+    const open = vi.spyOn(unsavedDrafts, 'leaveQuestionOpen').mockReturnValue(true);
+    ask();
+    expect(asked()).toEqual([]);
+    expect(toast).toHaveBeenCalledWith('No sound.', { tone: 'error', topic: 'a-play' });
+    open.mockRestore();
+  });
 });
 
 describe('a-recording-stops-what-the-app-plays', () => {

@@ -255,6 +255,18 @@ describe('before-the-daw-answers', () => {
     expect(retries[0]).toBeUndefined();
     expect(result.current.playingId).toBe('take-1');
   });
+  it('asks in a dialog, with the hook’s own notices, when nothing played at all (#5046)', async () => {
+    const previewTake = vi.fn().mockResolvedValue({ ok: false, changed: false, message: 'Recording.', undoSteps: 0, refused: 'Recording.' });
+    const { result, unmount } = mount(null, { previewTake, projectState: vi.fn().mockResolvedValue({ playState: 'recording' }) }, undefined, true);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    const question = overlay.getSnapshot().dialogs.find((entry) => entry.kind === 'confirm');
+    expect(question?.kind === 'confirm' && question.spec.title).toBe('It did not play');
+    // Leaving the page closes it.
+    await act(async () => unmount());
+    expect(overlay.getSnapshot().dialogs).toEqual([]);
+  });
+
   it('says why and offers Retry when nothing played at all, and Retry asks the DAW again', async () => {
     const previewTake = vi
       .fn()
