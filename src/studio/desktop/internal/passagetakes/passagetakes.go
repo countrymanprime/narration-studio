@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,6 +58,8 @@ type Candidate struct {
 	Reason string `json:"reason,omitempty"`
 	// UseReason is set for a take that can be heard and compared but not chosen, and says why.
 	UseReason string `json:"useReason,omitempty"`
+	// At is the project second a retake after the last audio starts at; its item's start says nothing about it.
+	At *float64 `json:"at,omitempty"`
 }
 
 // Alternates is the Takes panel's read: the passage as the host snapped it and every candidate for it.
@@ -102,8 +105,10 @@ type Input struct {
 // Retake is one retake after the last audio: the stretch of an item's source that reads the paragraphs from FirstParagraph
 // (its place among the chapter's paragraphs, from 1) to LastParagraph again.
 type Retake struct {
-	ID                            string
-	ItemGUID                      string
+	ID       string
+	ItemGUID string
+	// TakeGUID is the take the words were heard on; empty when the list did not keep it.
+	TakeGUID                      string
 	FirstParagraph, LastParagraph int
 	SourceStart, SourceEnd        float64
 }
@@ -133,7 +138,15 @@ func Resolve(in Input) (Resolved, error) {
 	resolved := Resolved{View: view, choices: map[string]Choice{}, input: in}
 
 	view.FirstParagraph, view.LastParagraph = paragraphSpan(in.View, in.FirstToken, in.LastToken)
+	retakes := retakesOf(in.Retakes, view.FirstParagraph, view.LastParagraph)
 	itemGUID, found := firstMappedItem(in.Project, mappedSpans(in, view.FirstParagraph, view.LastParagraph))
+	// A retake the Booth recorded is in its map too. Where the old read is not, the map names the retake's item: the
+	// item the check heard the passage on is the old read's.
+	if found && slices.ContainsFunc(retakes, func(r Retake) bool { return r.ItemGUID == itemGUID }) {
+		if heard, ok := heardItem(in); ok && heard != itemGUID {
+			found = false
+		}
+	}
 	if !found {
 		itemIndex, heard := majorityItem(tokens[in.FirstToken : in.LastToken+1])
 		if !heard {
@@ -159,7 +172,6 @@ func Resolve(in Input) (Resolved, error) {
 	view.PassageID = "passage-" + findings.StableID("passage", in.ChapterID, strconv.Itoa(view.FirstParagraph), strconv.Itoa(view.LastParagraph), item.GUID)
 
 	b := &builder{in: in, view: view, target: item, seen: map[string]bool{}}
-	retakes := retakesOf(in.Retakes, view.FirstParagraph, view.LastParagraph)
 	b.itemTakes(item)
 	// A line read once on its item still needs that read listed, to set a retake beside it.
 	if len(retakes) > 0 && len(item.Takes) == 1 {
@@ -271,6 +283,16 @@ func retakesOf(retakes []Retake, first, last int) []Retake {
 	return out
 }
 
+// heardItem is the live item the check heard most of the asked words on.
+func heardItem(in Input) (string, bool) {
+	index, heard := majorityItem(in.View.Tokens[in.FirstToken : in.LastToken+1])
+	if !heard {
+		return "", false
+	}
+	item, ok := alignmentItemAt(in.View.Items, index)
+	return item.ItemGUID, ok && item.Live && item.ItemGUID != ""
+}
+
 // firstRead lists the one take of the passage's item, as the stretch the passage was heard in.
 func (b *builder) firstRead(item tracks.Item) {
 	file, start, length, reason := takeRange(item, 0)
@@ -305,6 +327,10 @@ func (b *builder) afterAudio(retakes []Retake) {
 		if !found || item.ActiveTake < 0 || item.ActiveTake >= len(item.Takes) {
 			continue
 		}
+		// Another take made active since the check plays other audio: not the retake.
+		if retake.TakeGUID != "" && item.Takes[item.ActiveTake].GUID != retake.TakeGUID {
+			continue
+		}
 		file, start, length, reason := takeRange(item, item.ActiveTake)
 		from, to := retake.SourceStart-item.SourceStart, retake.SourceEnd-item.SourceStart
 		if reason == "" {
@@ -315,6 +341,11 @@ func (b *builder) afterAudio(retakes []Retake) {
 			start, length = start+max(from, 0), to-from
 		}
 		number++
+		rate := item.Takes[item.ActiveTake].PlayRate
+		if rate <= 0 {
+			rate = 1
+		}
+		at := item.Position + max(from, 0)/rate
 		label := afterAudioLabel
 		if number > 1 {
 			label = fmt.Sprintf("%s %d", label, number)
@@ -322,7 +353,7 @@ func (b *builder) afterAudio(retakes []Retake) {
 		b.add(Candidate{
 			ID: "after:" + retake.ID, Source: SourceAfterAudio, Action: ActionNone, Label: label,
 			Detail: fmt.Sprintf("%s · %s", label, fileName(file)), ItemGUID: item.GUID, TakeGUID: item.Takes[item.ActiveTake].GUID,
-			SourceFile: file, SourceStart: start, SourceLength: length, Usable: reason == "", Reason: reason, UseReason: afterAudioUseReason,
+			SourceFile: file, SourceStart: start, SourceLength: length, Usable: reason == "", Reason: reason, UseReason: afterAudioUseReason, At: &at,
 		}, Choice{})
 	}
 }

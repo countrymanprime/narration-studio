@@ -449,7 +449,7 @@ changes, and one Undo in REAPER puts the previous lane back. The app never turns
 or the retake changed since the project was last saved, a message says so and nothing changes. What plays is read from the project as last saved in REAPER.
 
 A paragraph you read again after the chapter's last audio, as the recording check found it, is listed last, as **Retake after the last audio** (with a number when there
-are several). Play it, and compare it with the other takes, as any take. **Keep take** is off on it and says why: the app cannot put this retake in place of the old
+are several, in the order they stand in the project). Its line says where it starts. **Open in Editing** from its note brings it into view. Play it, and compare it with the other takes, as any take. **Keep take** is off on it and says why: the app cannot put this retake in place of the old
 read yet. It is not drawn on the takes timeline, stacked, hidden or suggested. **Open in Editing** on its note or check finding in Proof opens the paragraph's takes.
 
 ![Editing - Normalise from a suggestion's steps: the question says what it will change in the DAW](../../images/ui/editing-suggestion-step.webp)

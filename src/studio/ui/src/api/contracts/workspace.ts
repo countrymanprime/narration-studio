@@ -150,6 +150,8 @@ export type PassageTake = {
   reason?: string;
   /** Set for a take that can be heard and compared but not chosen, and says why. */
   useReason?: string;
+  /** The project second a retake after the last audio starts at. */
+  at?: number;
 };
 
 /** The Takes panel's read for a passage of a chapter (WorkspaceTakes): the passage as the host snapped it to whole

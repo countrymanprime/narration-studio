@@ -157,6 +157,7 @@ const passageTakeSchema = z.object({
   usable: z.boolean(),
   reason: z.string().optional(),
   useReason: z.string().optional(),
+  at: z.number().optional(),
 }) satisfies z.ZodType<PassageTake>;
 
 export const workspaceTakesResultSchema = z.object({

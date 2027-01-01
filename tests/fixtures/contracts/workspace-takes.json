@@ -45,6 +45,7 @@
     {
       "action": "none",
       "active": false,
+      "at": 20,
       "detail": "Retake after the last audio · lane-b.wav",
       "id": "after:f1",
       "itemGuid": "{BBBBBBBB-0000-0000-0000-000000000002}",

@@ -84,6 +84,8 @@ type Current struct {
 type Placed struct {
 	Seconds float64
 	File    string
+	// TakeGUID is the item's active take.
+	TakeGUID string
 	// ItemEnd is the source time the item's played audio ends at.
 	ItemEnd float64
 }
@@ -430,7 +432,7 @@ func describeRetake(finding *findings.Finding, current Current, gap coverage.Gap
 	if gap.After.ItemGUID != gap.Position.ItemGUID {
 		sourceEnd = from.ItemEnd
 	}
-	finding.Source.File = from.File
+	finding.Source.File, finding.Source.TakeGUID = from.File, from.TakeGUID
 	finding.TimeRange = &findings.TimeRange{Start: from.Seconds, End: to.Seconds, SourceStart: &sourceStart, SourceEnd: &sourceEnd}
 }
 

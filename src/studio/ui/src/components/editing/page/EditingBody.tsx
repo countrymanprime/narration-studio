@@ -829,6 +829,15 @@ function useOpenAt(
     if (!lines.byId.has(id)) return;
     done.current.passage = true;
     setLineOpen(id, true);
+    // A link to a line with a retake after the last audio is about that retake (#5114), which stands last, below the edge.
+    const retake = lines.byId.get(id)?.takes.find((t) => t.useReason);
+    if (retake) {
+      requestAnimationFrame(() => {
+        const play = document.querySelector<HTMLElement>(`[data-tplay="${retake.id}"]`);
+        play?.scrollIntoView?.({ block: 'center' });
+        play?.focus({ preventScroll: true });
+      });
+    }
   }, [link.passageId, doc, lines, dispatch, setLineOpen]);
   // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
   const [findingAttempt, setFindingAttempt] = useState(0);

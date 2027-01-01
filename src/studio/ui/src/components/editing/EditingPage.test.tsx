@@ -1437,6 +1437,26 @@ describe('EditingPage', () => {
       await waitFor(() => expect(cursorKey()).toBe('w-p2:0'));
       expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
     });
+    // #5114: the link is about the retake, which stands last in the takes, so its Play is brought into view and focused.
+    it('opens a line with a retake after the last audio on that retake', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 0,
+        lastParagraph: 0,
+        words: 1,
+        passageId: 'x',
+        itemGuid: 'g',
+        candidates: [
+          { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: true },
+          { ...take, id: 'after:f1', source: 'after_audio', label: 'Retake after the last audio', active: false, useReason: 'Not yet.' },
+        ],
+      });
+      mount({ chapterId: 'c1', passageId: 'p2', api: { workspaceTakes } as never });
+      await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Play Retake after the last audio'));
+    });
     // SN-E9: the editing check's "Clean up in Editing" opens the page with the drawer on Clean up.
     it.each([
       ['is still being read', () => new Promise<never>(() => {})],
