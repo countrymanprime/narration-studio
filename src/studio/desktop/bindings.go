@@ -575,8 +575,8 @@ func (h *Host) ManuscriptChapters() (string, error) {
 	return h.sharedRead("ManuscriptChapters", func() (string, error) {
 		// One snapshot: the folder and the service that reads the list are the same project.
 		svc := h.services()
-		// A take undone in the DAW itself is seen here, before the list says how far each chapter is recorded (#5102).
-		h.dropGoneTakes(svc, trackStateReaderFrom(svc))
+		// A take undone in the DAW itself is looked for behind this answer, which never waits for the DAW (#5102).
+		h.checkTakesBehind(svc)
 		chapters, err := svc.manuscript.Chapters()
 		if err != nil {
 			return encodeBinding(nil, err)

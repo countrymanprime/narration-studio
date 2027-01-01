@@ -107,6 +107,9 @@ type Service struct {
 	// takes is the ended takes that Undo can still take back, newest last.
 	// +checklocks:mu
 	takes []*Take
+	// unsure is set while a take ended that nobody answered for, so which take the DAW undoes next cannot be said.
+	// +checklocks:mu
+	unsure bool
 	// readingMu serialises the writes of a reading file: a session's end and a take's Undo.
 	readingMu sync.Mutex
 	// step is told each step of a start (internal/presstimeline): sidecar_spawned, sidecar_first_line, listening. nil tells

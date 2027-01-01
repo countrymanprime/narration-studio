@@ -15,6 +15,8 @@ type takeSources struct {
 	// read is closed once the DAW answered; held stays nil when it could not say.
 	read chan struct{}
 	held map[string]bool
+	// stamped is set once the passage map used the read (sourcesBeforeTake); naming the take still needs it after that.
+	stamped bool
 }
 
 // noteTakeSources reads the chapter's files as a take begins. REAPER makes the take's item only when it stops, so the
@@ -46,7 +48,8 @@ func (h *Host) chapterFiles(ctx context.Context, svc hostServices, reader trackS
 	if err != nil || state.ItemsTotal > len(state.Items) {
 		return nil, false
 	}
-	project, _ := liveSelectedProject(svc)
+	// Only the tracks are read, so a long project is not parsed again for this.
+	project, _ := liveSelectedTracks(svc)
 	files := map[string]bool{}
 	for _, item := range withoutSkippedTracks(state, chapterAudioSkip(h.persist, svc.config.projectFolder, project, links[0])).Items {
 		if item.SourceFile != "" {
@@ -99,19 +102,38 @@ func (h *Host) awaitTakeNamed() {
 	}
 }
 
-// dropGoneTakes takes back the words of the takes the DAW no longer holds, whether the app or the DAW undid them (#5102).
-// It asks the DAW only for the chapters with a take remembered, and waits passageMapStampTimeout at most for all of them.
-func (h *Host) dropGoneTakes(svc hostServices, reader trackStateReader) {
+// checkTakes takes back the words of the takes the DAW no longer holds, whether the app or the DAW undid them (#5102),
+// and gives back those of one that is there again; true when a reading changed. It asks the DAW only for the chapters with a
+// take remembered, and waits passageMapStampTimeout at most for all of them.
+func (h *Host) checkTakes(svc hostServices, reader trackStateReader) bool {
 	if svc.teleprompter == nil {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
 	defer cancel()
+	changed := false
 	for _, chapterID := range svc.teleprompter.TakeChapters() {
 		if held, ok := h.chapterFiles(ctx, svc, reader, chapterID); ok {
-			svc.teleprompter.DropGoneTakes(chapterID, held)
+			changed = svc.teleprompter.CheckTakes(chapterID, held) || changed
 		}
 	}
+	return changed
+}
+
+// checkTakesBehind is checkTakes behind a read that must not wait for the DAW, one at a time. A change is told as a
+// chaptersync:state, which has every page read the chapter list again.
+func (h *Host) checkTakesBehind(svc hostServices) {
+	if svc.teleprompter == nil || len(svc.teleprompter.TakeChapters()) == 0 || !h.takeChecking.CompareAndSwap(false, true) {
+		return
+	}
+	h.chapterSyncEmits.Add(1)
+	go func() {
+		defer h.chapterSyncEmits.Done()
+		defer h.takeChecking.Store(false)
+		if h.checkTakes(svc, trackStateReaderFrom(svc)) {
+			h.emitChapterSyncState()
+		}
+	}()
 }
 
 // sourcesBeforeTake hands over, once, what chapterID's track held when its last take began: ok is false when no take of
@@ -119,11 +141,11 @@ func (h *Host) dropGoneTakes(svc hostServices, reader trackStateReader) {
 func (h *Host) sourcesBeforeTake(ctx context.Context, project, chapterID string) (map[string]bool, bool) {
 	h.mu.Lock()
 	before := h.takeSources
-	if before == nil || before.project != project || before.chapterID != chapterID {
+	if before == nil || before.stamped || before.project != project || before.chapterID != chapterID {
 		h.mu.Unlock()
 		return nil, false
 	}
-	h.takeSources = nil
+	before.stamped = true
 	h.mu.Unlock()
 	select {
 	case <-before.read:

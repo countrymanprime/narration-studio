@@ -223,7 +223,7 @@ func TestDawUndoLastThatIsNotConfirmedSaysToLookFirst(t *testing.T) {
 // filesAdapter is the fake DAW with a track state role the test sets the items of.
 type filesAdapter struct {
 	*dawporttest.Fake
-	reader *fakeTrackStates
+	reader dawport.TrackStateReader
 }
 
 func (a filesAdapter) Role(c dawport.Capability) any {
@@ -348,18 +348,55 @@ func TestDawUndoLastOfATakeTakesBackTheWordsTheBoothFollowed(t *testing.T) {
 	f.wantFollowed()
 }
 
-// A take undone in the DAW itself is seen when the chapter list is read again, as a page does when the window is back (#5102).
-func TestATakeUndoneInTheDawStopsCountingWhenTheChaptersAreRead(t *testing.T) {
+// readChapters reads the chapter list as a page does, and waits for the check behind it.
+func (f *takeHost) readChapters() {
+	f.t.Helper()
+	if _, err := f.host.ManuscriptChapters(); err != nil {
+		f.t.Fatal(err)
+	}
+	f.host.chapterSyncEmits.Wait()
+}
+
+// The list is answered while the DAW has not said what the track holds.
+func TestTheChapterListDoesNotWaitForTheCheckOfTheTakes(t *testing.T) {
 	f := newTakeHost(t)
 	f.take("0", "2", nil, "one.wav")
+	release := make(chan struct{})
+	f.host.mu.Lock()
+	f.host.dawPortResolver = dawport.NewResolver(dawport.ResolverConfig{
+		Adapter: filesAdapter{dawporttest.NewFake(dawport.KindREAPER, dawporttest.Levels(dawport.Supported)), gatedReader{f.reader, release}},
+		Runtime: func() dawport.Runtime { return dawport.Runtime{Bridge: true, Reachable: true} },
+	})
+	f.host.mu.Unlock()
+	f.holds()
 	if _, err := f.host.ManuscriptChapters(); err != nil {
 		t.Fatal(err)
 	}
 	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+	close(release)
+	f.host.chapterSyncEmits.Wait()
+	f.wantFollowed()
+}
+
+// A take started in the DAW has no files to be known by: Undo of it in the app takes its words back, as the DAW confirms it.
+func TestUndoInTheAppOfATakeStartedInTheDawTakesItsWordsBack(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	f.holds("one.wav", "daw.wav")
+	f.listen("2", "4", func() { f.host.takeEnded(1) }) // started in the DAW, stopped by the app
+	f.undoer.undoes = func() { f.holds("one.wav") }
+	decodeDawResult(t)(f.host.DawUndoLast("record_take", 1))
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+}
+
+// A take undone in the DAW itself is seen when the chapter list is read again, as a page does when the window is back (#5102).
+func TestATakeUndoneInTheDawStopsCountingWhenTheChaptersAreRead(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	f.readChapters()
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
 	f.holds() // Edit > Undo in REAPER
-	if _, err := f.host.ManuscriptChapters(); err != nil {
-		t.Fatal(err)
-	}
+	f.readChapters()
 	f.wantFollowed()
 }
 
@@ -415,6 +452,6 @@ func TestALostStopDoesNotJoinItsTakeToTheNextOne(t *testing.T) {
 	f.listen("2", "4", func() { daw = f.listener.TakeEnded(1) }) // a take started and stopped in the DAW
 	f.listener.NameTake(daw, teleprompter.TakeAudio{ChapterID: f.chapter, Before: map[string]bool{}, Files: map[string]bool{"daw.wav": true}})
 	f.holds()
-	f.host.dropGoneTakes(f.host.services(), f.reader)
+	f.host.checkTakes(f.host.services(), f.reader)
 	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
 }
