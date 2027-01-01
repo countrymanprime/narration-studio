@@ -89,8 +89,17 @@ function heardFrom(result: WorkspaceAlignmentResult): HeardAnswer {
   let said = 0;
   for (const extra of result.extras) {
     const repeat = extra.repeatOf;
-    // A run repeats the words before it when they end where it was heard; otherwise it restarts the words after it.
-    const repeats = repeat ? (extra.afterToken !== undefined && repeat.end - 1 === extra.afterToken ? 'previous' : 'next') : undefined;
+    // A run repeats the words before it when they end where it was heard, and restarts the words after it when they come
+    // later in the text. One that reads text from further back again (a retake after the last audio, #5114) stays where it
+    // was heard until Editing shows it.
+    const heardAfter = extra.afterToken;
+    const repeats = !repeat
+      ? undefined
+      : heardAfter !== undefined && repeat.end - 1 === heardAfter
+        ? 'previous'
+        : heardAfter === undefined || repeat.start > heardAfter
+          ? 'next'
+          : undefined;
     const words: HeardWord[] = (extra.words ?? []).map((word, at) => ({
       text: word.text,
       item: word.item,

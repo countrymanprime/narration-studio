@@ -688,10 +688,20 @@ const (
 
 // retakeOf is the chapter text a run said after the last audio reads again, wherever in the chapter it stands (#5114): nil
 // when no stretch holds retakeShare of the run, when it is too short to tell, when two stretches do (the same words twice
-// in the book: it is not guessed), or when the stretch was not read before (readTo is one past the last token heard).
-func retakeOf(run, doc []string, readTo int) *Repeat {
+// in the book: it is not guessed), or when the stretch itself was not mostly heard before: a skipped paragraph read at the
+// end is its only reading, not a second one.
+func retakeOf(run, doc []string, heard []bool) *Repeat {
 	found := likeStretch(run, doc)
-	if found == nil || found.End > readTo {
+	if found == nil {
+		return nil
+	}
+	before := 0
+	for i := found.Start; i < found.End; i++ {
+		if heard[i] {
+			before++
+		}
+	}
+	if float64(before) < retakeShare*float64(found.End-found.Start) {
 		return nil
 	}
 	rest := slices.Clone(doc)
@@ -780,11 +790,11 @@ func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) []*Repe
 		out[k] = RepeatOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, a.TokenParagraph, before, after)
 		// After the last audio heard, what is read again may stand anywhere in the chapter.
 		if after == nil && before != nil {
-			readTo := 0
+			said := make([]bool, len(a.DocTokens))
 			for _, h := range heard {
-				readTo = max(readTo, h.doc+1)
+				said[h.doc] = said[h.doc] || h.audio < extra[0]
 			}
-			if far := retakeOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, readTo); far != nil && (out[k] == nil || far.End-far.Start > out[k].End-out[k].Start) {
+			if far := retakeOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, said); far != nil && (out[k] == nil || far.End-far.Start > out[k].End-out[k].Start) {
 				out[k] = far
 			}
 		}

@@ -576,6 +576,13 @@ func TestARunAfterTheLastAudioIsTiedToTheTextItReadsAgain(t *testing.T) {
 			t.Errorf("%s: repeats = %+v, want %d to %d", name, got, c.start, c.end)
 		}
 	}
+	// A paragraph skipped and read only at the end is read once: it is not said twice.
+	skipped := []string{p1, p2, p3, "sierra tango uniform victor whiskey xray", "yankee zulu amber basil cedar dahlia"}
+	for _, repeat := range far(p1+" "+p3+" "+skipped[3]+" "+skipped[4]+" "+p2, skipped...) {
+		if repeat != nil {
+			t.Errorf("a skipped paragraph read at the end: repeat = %+v, want none", repeat)
+		}
+	}
 	// The same words twice in the book are not guessed at, and a few words or an aside say nothing.
 	for name, got := range map[string][]*Repeat{
 		"twice in the book": far(p1+" "+p2+" "+p1+" "+p3+" "+p1, p1, p2, p1, p3),

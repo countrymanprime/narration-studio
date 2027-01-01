@@ -98,10 +98,13 @@ A chapter shows its **Recording check** card and its recording:
   [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. A track REAPER has that
   the saved project does not yet (one just created) is not missing: the card says to save the project in REAPER, and offers no link. **Show the findings** lists what the check found, each with the suggested
   decision: **Accept** turns one into a note with that decision, and **Ignore** keeps it out of your notes and is
-  remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice** (a paragraph you read again after the last audio too, on that paragraph, as **Read again after the last audio**; the same words standing twice in the book stay extra words), with the
+  remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice**, with the
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on
   [Editing](editing.md#a-line-said-twice), where you hear both reads, delete one, or split the line into two takes when
-  it is one take the DAW can split.
+  it is one take the DAW can split. A paragraph you read again after the last audio is listed the same way, on that
+  paragraph, as **Read again after the last audio** with the first and last words; it has no **Open in Editing** yet.
+  Nothing is listed for it when the same words stand twice in the book, when the paragraph was never read in its place,
+  or when several retakes run on together at the end. A chapter checked before this version needs checking again.
 
   ![Proof - the recording check's findings: a line said twice listed as Said twice, suggesting Fix in edit, with Open in Editing](../../images/ui/proof-check-findings.webp)
 

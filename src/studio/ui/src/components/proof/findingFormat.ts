@@ -64,6 +64,12 @@ export const chapterLabel = (finding: Finding): string =>
 
 /** The chapter words a duplicate read says again (issue #2251 item 30): Transcript Compare's EXTRA or the recording check's extra gap that
  * repeats the text beside it. Undefined for any other finding. */
+/** A long quotation as its first and last words, so a row stays two lines: a retake can be several paragraphs (#5114). */
+export function shortQuote(text: string): string {
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length <= 14 ? text : `${words.slice(0, 7).join(' ')} … ${words.slice(-5).join(' ')}`;
+}
+
 export const repeatOf = (finding: Pick<Finding, 'category' | 'evidence'>): string | undefined =>
   finding.category === 'duplicate_read' ? text(finding.evidence?.repeat_of) : undefined;
 
@@ -92,7 +98,7 @@ export function findingSummary(finding: Finding): string {
   const delivery = deliveryEvidence(finding);
   if (delivery) return deliverySummary(delivery);
   const again = repeatOf(finding);
-  if (again) return `Said twice: “${again}”`;
+  if (again) return `Said twice: “${shortQuote(again)}”`;
   const expected = finding.manuscript?.expected;
   const recorded = finding.manuscript?.recorded;
   if (expected && recorded) return `“${expected}” read as “${recorded}”`;
