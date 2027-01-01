@@ -205,8 +205,8 @@ describe('hide-others-needs-a-kept-take-first', () => {
     await keepT8();
     await pressH();
     // Keep take still has its own Undo; the hide's message is a plain one.
-    expect(toastUndo.mock.calls.map(([said]) => said).filter((said) => /Muted/.test(String(said)))).toEqual([]);
-    expect(toast.mock.calls.at(-1)![0]).toMatch(/^Muted/);
+    expect(toastUndo.mock.calls.filter((call: unknown[]) => /mute/.test(String(call[0])))).toEqual([]);
+    expect(toast.mock.calls.at(-1)![0]).toMatch(/nothing to mute/);
     render(confirm.mock.calls[0][0].body as ReactElement);
     expect(document.body.textContent).not.toMatch(/Undo brings them back/);
     const [entry] = await journal.entries();

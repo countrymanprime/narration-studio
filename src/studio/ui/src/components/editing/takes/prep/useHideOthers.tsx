@@ -18,7 +18,7 @@ import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 import { pluralWord, plural, formatCount } from '../../../../plural';
 
 /** Why a hide has no Undo where the DAW has none to give (the built-in recorder). */
-export const HIDE_STAYS = 'The app cannot undo this hide. The takes are muted, not deleted.';
+export const HIDE_STAYS = 'The app cannot undo this hide. Nothing was deleted, and you can look at the takes again here.';
 const KEEP_FIRST = 'Keep a take first.';
 const NO_OTHERS = 'There are no other takes to hide.';
 
