@@ -143,9 +143,6 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/script/page/ScriptPage.tsx': 1,
   'src/components/script/page/rail/words/DefinitionBlock.tsx': 1,
   'src/components/script/scriptPageHost.ts': 1,
-  'src/components/storybible/source/NamePronunciation.tsx': 1,
-  'src/components/storybible/source/PronunciationCandidates.tsx': 1,
-  'src/components/storybible/voicesamples/VoiceSamplesBody.tsx': 1,
   'src/hooks/useStaleRecordedNotice.ts': 1,
 };
 
