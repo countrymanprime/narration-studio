@@ -21,12 +21,12 @@ describe('saveOrAsk', () => {
     }
   });
 
-  it('asks after two failures, saves again on Try again, and stops on Cancel', async () => {
+  it('asks after two failures, saves again on Retry, and stops on Cancel', async () => {
     const yes = overlayWith(true);
     const save = failing(2);
     expect(await saveOrAsk(yes, { failed: 'Not saved', save })).toBe(true);
     expect(save).toHaveBeenCalledTimes(3);
-    expect(yes.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Not saved', body: 'the disk is full', confirmLabel: 'Try again' }));
+    expect(yes.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Not saved', body: 'the disk is full', confirmLabel: 'Retry' }));
 
     const no = overlayWith(false);
     const never = failing(9);

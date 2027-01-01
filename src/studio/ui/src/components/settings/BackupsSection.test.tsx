@@ -352,7 +352,7 @@ describe('BackupsSection toasts', () => {
     expect(toastTexts()).toEqual([]);
   });
 
-  it('Try again saves the same change again', async () => {
+  it('Retry saves the same change again', async () => {
     let refused = true;
     const saveSettings = vi.fn(async () => (refused ? Promise.reject(new Error('locked')) : createMockApi().bootstrap()));
     renderSection({ overrides: { saveSettings } });

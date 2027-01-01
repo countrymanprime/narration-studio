@@ -42,7 +42,7 @@ describe('ClearProjectData', () => {
 });
 
 describe('ScopedFieldsPanel save', () => {
-  it('asks about a save that fails twice, and Try again saves the same edit', async () => {
+  it('asks about a save that fails twice, and Retry saves the same edit', async () => {
     const api = createMockApi();
     const real = api.saveSettings;
     let refused = true;

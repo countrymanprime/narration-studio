@@ -563,7 +563,7 @@ describe('KeyboardPanel', () => {
     expect(toastTexts()).toContain('The shortcut was not saved: the host refused it');
   });
 
-  it('Try again saves the same shortcut again', async () => {
+  it('Retry saves the same shortcut again', async () => {
     let refuse = true;
     const base = createMockApi();
     const saveSettings = vi.fn(async (...args: Parameters<NarrationApi['saveSettings']>) => {

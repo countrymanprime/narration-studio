@@ -6,7 +6,7 @@ const ARM_MS = 500;
 
 /**
  * A save or change of the narrator's that failed is never left to a message (#5046): it is tried once more by itself, then asked about in a dialog with
- * **Try again** and **Cancel**. What they typed stays where it is. Resolves with whether it was saved.
+ * **Retry** and **Cancel**. What they typed stays where it is. Resolves with whether it was saved.
  *
  * `failed` says what did not happen ("The settings were not saved"). `repeatable: false` is for a change that must not be sent twice by itself.
  * `wanted` is false once there is nothing left to ask about (the panel is gone): the failure is then only reported.
@@ -33,7 +33,7 @@ export async function saveOrAsk(
       const again = await overlay.confirm({
         title: failed,
         body: why,
-        confirmLabel: 'Try again',
+        confirmLabel: 'Retry',
         armAfterMs: ARM_MS,
         ignoreEnterAfterMs: ARM_MS,
       });
