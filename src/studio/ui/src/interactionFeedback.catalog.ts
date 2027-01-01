@@ -79,6 +79,8 @@ export const SILENT_CATCHES: Record<string, string> = {
     "The bookmarks Retry: a failure is recorded in the store's `errors` again, so the keys and the jump menu go on saying it.",
   'src/components/script/bookmarks/model/useBookmarks.ts#3':
     "The bookmarks asked again after the store was emptied: the same record and the same later reads as the mount's; it is not asked again while the failure stands.",
+  'src/components/layout/useReadAgain.ts#1':
+    'A read the app makes again by itself: the failure is already the caller’s to show ("Not read", then one message), and it is read again.',
   'src/components/layout/RunningMark.tsx#1': 'The session state read as the header mark mounts: a failed read draws no mark and the next state event sets it.',
   'src/components/layout/RunningMark.tsx#2':
     'A refused stop from the header mark: its reason is logged here and the narrator is told by the error toast that follows.',
@@ -103,8 +105,6 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/studio/useChapters.ts#2':
     "The chapter list read again because the caller asked (a dialog's Check again): the failure is recorded in the store's `errors` for the page that shows it.",
   'src/components/production/ProductionPage.tsx#1':
-    "The quiet re-read of a list kept from before (#5046): the failure is recorded in the store's `errors`, counted, and reported once the tries are spent.",
-  'src/components/production/ProductionPage.tsx#2':
     "Retry reads the shared chapter list again beside the overview: the failure is recorded in the store's `errors` and is the page's error card (with this Retry), so the rejection of the read has nobody left to tell.",
   'src/hooks/useDawGoesToChapter.ts#1':
     "The DAW's move to the chapter the page opened (Booth.follow_chapter_in_daw, Editing and Pickups): a failed call leaves the DAW where it was, which is where the narrator put it, and the page's own DAW notices say whether the DAW answers. A refusal (a chapter with no linked track) is the same: nothing moved, nothing lost.",

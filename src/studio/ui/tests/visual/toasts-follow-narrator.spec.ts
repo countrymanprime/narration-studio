@@ -286,15 +286,20 @@ for (const [read, card, name] of [
     await page.goto('/');
     const button = page.getByRole('region', { name: card }).getByRole('button', { name });
     await expect(button).toBeVisible();
-    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
-    await expect(drawn(page, /could not be read from this project/)).toHaveCount(0, { timeout: 25_000 });
+    // The pickups are read again by the app itself, so their message waits for the third failure and is not said again (#5046).
+    const quiet = read === 'pickupsList';
+    // 12 s until it is said and 20 s until it leaves.
+    if (quiet) test.setTimeout(60_000);
+    const said = drawn(page, quiet ? /The pickups could not be read\. The app keeps trying/ : /could not be read from this project/);
+    await expect(said).toBeVisible({ timeout: 20_000 });
+    await expect(said).toHaveCount(0, { timeout: 25_000 });
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(button).toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
     await expect(button).not.toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
-    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
+    if (!quiet) await expect(said).toBeVisible();
 
     await settlePage(page);
     for (const width of [960, 1440]) {
@@ -321,7 +326,8 @@ for (const [read, card, name] of [
 test('Production, the credits: the panel keeps a Retry in their place, with the keyboard on it (#3850)', async ({ page }) => {
   await refuseSlowly(page, 'creditsStatuses');
   await page.goto('/');
-  await expect(drawn(page, /The credits could not be read/)).toBeVisible();
+  // Said once the app has read them again twice by itself (#5046).
+  await expect(drawn(page, /The credits could not be read\. The app keeps trying/)).toBeVisible({ timeout: 20_000 });
   await page.getByRole('row', { name: /Opening credits/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Credits…' }).click();
   const panel = page.getByRole('dialog', { name: 'Opening credits' });
@@ -337,7 +343,8 @@ test('Production, the credits: the panel keeps a Retry in their place, with the 
 
 test('Production, credit templates that cannot be read: the rows are gone and the pipeline keeps the Retry (#3850)', async ({ page }) => {
   await page.goto('/?mockCreditsRead=fails');
-  await expect(drawn(page, /The credits could not be read/)).toBeVisible();
+  // Said once the app has read them again twice by itself (#5046).
+  await expect(drawn(page, /The credits could not be read\. The app keeps trying/)).toBeVisible({ timeout: 20_000 });
   const pipeline = page.getByRole('region', { name: 'Chapter pipeline' });
   await expect(pipeline.getByRole('row', { name: /credits/ })).toHaveCount(0);
   await expect(pipeline.getByRole('button', { name: READ_AGAIN })).toBeVisible();
@@ -474,15 +481,20 @@ for (const read of ['extractionList', 'extractionSources', 'extractionScanState'
     await page.goto('/story-bible');
     const button = page.getByRole('region', { name: 'Entries' }).getByRole('button', { name: READ_AGAIN });
     await expect(button).toBeVisible();
-    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
-    await expect(drawn(page, /could not be read from this project/)).toHaveCount(0, { timeout: 25_000 });
+    // The pickups are read again by the app itself, so their message waits for the third failure and is not said again (#5046).
+    const quiet = read === 'pickupsList';
+    // 12 s until it is said and 20 s until it leaves.
+    if (quiet) test.setTimeout(60_000);
+    const said = drawn(page, quiet ? /The pickups could not be read\. The app keeps trying/ : /could not be read from this project/);
+    await expect(said).toBeVisible({ timeout: 20_000 });
+    await expect(said).toHaveCount(0, { timeout: 25_000 });
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(button).toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
     await expect(button).not.toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
-    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
+    if (!quiet) await expect(said).toBeVisible();
 
     await settlePage(page);
     for (const width of [960, 1024, 1440]) {
