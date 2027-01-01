@@ -175,7 +175,10 @@ export function TakeLines(props: TakeLinesProps) {
           This take reads the line twice. The second read starts at {clock(props.duplicateAt, { full: true })}.
         </p>
       ) : null}
-      <Suggested suggestion={suggestion} labelOf={labelOf} />
+      {/* One take in the line's place beside a retake that cannot be kept yet leaves nothing to suggest (#5114). */}
+      {choosableTakes(passage.takes).length < passage.takes.length && choosableTakes(passage.takes).length < 2 ? null : (
+        <Suggested suggestion={suggestion} labelOf={labelOf} />
+      )}
       <div className="flex flex-col divide-y divide-[var(--border)]">
         {passage.takes.map((t) => (
           <TakeRow key={t.id} {...props} take={t} suggestedId={suggestion.take} />
