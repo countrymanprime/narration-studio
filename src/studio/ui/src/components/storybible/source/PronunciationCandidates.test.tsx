@@ -2,7 +2,7 @@
 // #2595: the dictionaries' candidates for a Story Bible name, each with its source, are in the name's own row on both pages. Use makes one
 // the name's pronunciation through the shared journalled commands: a registry source is asked by the host, a record of the narrator's
 // dictionary is written as it is.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -103,20 +103,16 @@ describe("a name's dictionary candidates", () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('a failed read is an error toast with Retry, which asks every source again (#2919)', async () => {
+  it('a failed read is asked of every source again by the app, with no message for a failure that passes (#5046)', async () => {
     const api = createMockApi();
     const ask = vi.spyOn(api, 'pronunciationCandidates').mockRejectedValueOnce(new Error('The dictionaries did not answer.'));
     const toast = vi.spyOn(overlay, 'toast');
     render(<Row api={api} />);
     await userEvent.click(screen.getByRole('button', { name: 'From the dictionaries' }));
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith('The dictionaries could not be read: The dictionaries did not answer.', expect.objectContaining({ tone: 'error' })),
-    );
-    const [, options] = toast.mock.calls.find(([text]) => text === 'The dictionaries could not be read: The dictionaries did not answer.')!;
-    expect(options).toMatchObject({ action: { label: 'Retry' } });
-    act(() => options!.action!.onAction());
-    expect(await screen.findByRole('list', { name: 'Dictionary candidates for Alice' })).toBeTruthy();
+    await screen.findByRole('button', { name: 'Check again' });
+    expect(await screen.findByRole('list', { name: 'Dictionary candidates for Alice' }, { timeout: 4000 })).toBeTruthy();
     expect(ask).toHaveBeenCalledTimes(2);
+    expect(toast).not.toHaveBeenCalled();
     toast.mockRestore();
   });
 });

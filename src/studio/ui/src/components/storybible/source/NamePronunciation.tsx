@@ -13,7 +13,6 @@ import { OnlinePronunciationLookup } from '../OnlinePronunciationLookup';
 import { PronSourceTag } from './PronSourceTag';
 import type { NameRow } from './pronunciationRows';
 import type { PronunciationSources } from './usePronunciationSources';
-import { useErrorToast } from '../../../hooks/useErrorToast';
 import { pronounceFromCandidate, pronounceFromSource, pronounceOwn, pronounceUseAlternate } from '../../../studio/commands/pronounce';
 import type { PronunciationCandidateRow } from '../../../api/contracts/pronunciationSources';
 import { CandidatesCheckAgain, PronunciationCandidateList, usePronunciationCandidates } from './PronunciationCandidates';
@@ -94,7 +93,6 @@ export function NamePronunciation({
   const journal = useJournalOrOwn();
   const port = usePort('pronunciationSources');
   const mutation = usePendingAction();
-  const sayUnread = useErrorToast(sources.error, sources.retry);
   // Once the dictionaries answer their Retry goes: the keyboard moves to the source beside it, or to the name's field.
   const sourceCell = useRef<HTMLDivElement>(null);
   const [retryFocus] = useState(() =>
@@ -221,8 +219,7 @@ export function NamePronunciation({
             size="sm"
             label="Read the dictionaries again"
             onClick={() => {
-              sources.retry();
-              sayUnread();
+              void sources.retry();
             }}
           />
         )}

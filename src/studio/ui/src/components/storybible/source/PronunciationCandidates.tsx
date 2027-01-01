@@ -4,7 +4,7 @@ import { USER_DICTIONARY_SOURCE, type PronunciationCandidateRow, type Pronunciat
 import { hearNameAction } from '../../../icons.catalog';
 import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { subscribeUserDictionaryChanged } from '../../../studio/commands/userDictionary';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
@@ -22,8 +22,8 @@ const NONE: Answer = { candidates: [], misses: [] };
 
 /**
  * What every local dictionary and the narrator's own dictionary say for one word (#2595), read when `enabled` (each source is a sidecar
- * run, so a closed list asks nothing) and again after the narrator's dictionary changes. A failed read is an error toast with
- * Retry, and `retry` reads again.
+ * run, so a closed list asks nothing) and again after the narrator's dictionary changes. A failed read is read again by the app (`useReadAgain`), and
+ * `retry` reads again.
  */
 export function usePronunciationCandidates(word: string, enabled = true): CandidatesView {
   const port = usePort('pronunciationSources');
@@ -37,26 +37,23 @@ export function usePronunciationCandidates(word: string, enabled = true): Candid
     if (!enabled || !word.trim()) return;
     let live = true;
     setView((prior) => ({ status: waiting.current ? prior.status : 'loading', answer: prior.answer }));
-    const answered = (failed: boolean) => {
+    const answered = () => {
       const done = waiting.current;
       waiting.current = undefined;
-      if (!done) return;
-      // A Retry that fails in the same words changes nothing, so it is said again.
-      if (failed) sayAgain.current?.();
-      done();
+      done?.();
     };
     port.pronunciationCandidates(word).then(
       (answer) => {
         if (!live) return;
         setFailure(null);
         setView({ status: 'ready', answer });
-        answered(false);
+        answered();
       },
       (error: unknown) => {
         if (!live) return;
         setFailure(apiErrorMessage(error));
         setView({ status: 'error', answer: NONE });
-        answered(true);
+        answered();
       },
     );
     return () => {
@@ -71,13 +68,12 @@ export function usePronunciationCandidates(word: string, enabled = true): Candid
       }),
     [],
   );
-  // Reading changes nothing, so the failure's toast offers Retry (#2919); it goes once a read answers.
-  const sayAgain = useRef<() => void>(undefined);
-  sayAgain.current = useErrorToast(failure && `The dictionaries could not be read: ${failure}`, () => void retry());
+  // The app reads again by itself; `CandidatesCheckAgain` stays in the list's place (#5046).
+  useReadAgain(failure !== null, retry, { name: 'the dictionaries', why: failure ?? undefined });
   return { ...view, retry };
 }
 
-/** Said in place of the list when the read failed (the toast said why): Check again reads every source again. */
+/** Said in place of the list when the read failed: Check again reads every source again. */
 export function CandidatesCheckAgain({ view }: { view: CandidatesView }) {
   return (
     <Button variant="secondary" size="sm" onClick={() => void view.retry()}>
