@@ -6,9 +6,8 @@ import { stopAndSay, stopFailedToast } from '../../../playback/stopAndSay';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
-import { registerAppAudio } from '../../../playback/appAudio';
+import { askToPlayAgain, registerAppAudio } from '../../../playback/appAudio';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
-import { retryAction } from '../../primitives/Toast';
 import { clamp } from '../../../clamp';
 import { usePort } from '../../../ports/usePort';
 import type { OutputPrefs } from '../../engine/outputPrefs';
@@ -16,7 +15,7 @@ import { useRangePlayer } from '../../engine/useRangePlayer';
 import { APP, playReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import type { LinePassage, LineTake } from './types';
 
-/** The Retry a take that did not play offers is one toast at a time; a newer play or leaving the page withdraws it. */
+/** A take that did not play asks one question at a time; a newer play or leaving the page withdraws it. */
 const TAKE_TOPIC = 'editing-take-retry';
 
 /** Said when a take is no longer under its line: at once for its play, and for a Retry pressed after it left. */
@@ -75,8 +74,10 @@ export function useTakeAudition({
   passageOf,
   stopChapter,
   // One topic for every notice, so "stopped playing" replaces the "Played in the app instead." still up.
-  notify = (text, retry, failed) =>
-    overlay.toast(text, { topic: TAKE_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }),
+  notify = (text, retry, failed) => {
+    if (retry) return askToPlayAgain(TAKE_TOPIC, text, retry);
+    overlay.toast(text, { topic: TAKE_TOPIC, ...(failed ? { tone: 'error' } : {}) });
+  },
 }: TakeAuditionOptions): TakeAudition {
   const daw = usePort('daw');
   // Where the take that plays is, in seconds from its start: from the app's player, or as the DAW streams it.
