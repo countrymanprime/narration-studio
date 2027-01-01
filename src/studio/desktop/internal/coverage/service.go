@@ -130,6 +130,8 @@ type State struct {
 	// Activity is what the check is doing now (activity.go): the transcriptions running at once, the chunks done, the passages the larger
 	// model was asked to re-check. Nil until the sidecar has written its first count.
 	Activity *Activity `json:"activity,omitempty"`
+	// HasRetakes says a completed run heard text read again after the last audio (#5114): the host lists it. Not on the wire.
+	HasRetakes bool `json:"-"`
 }
 
 // Request is one coverage run.

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"desktop/internal/findings"
+	"desktop/internal/gapreview"
 	"desktop/internal/liveflags"
 	"desktop/internal/stages"
 )
@@ -19,6 +20,7 @@ const (
 	AnalyzerTranscriptCompare = "transcript-compare"
 	AnalyzerTakeReview        = "take-review"
 	AnalyzerTeleprompter      = liveflags.AnalyzerName
+	AnalyzerRecordingRetake   = gapreview.RetakeAnalyzer
 )
 
 // pickupCategories are every category a tool or proofer raises
@@ -46,11 +48,14 @@ var knownSources = map[string]sourceSpec{
 	AnalyzerTeleprompter:      {label: "Read-aloud flags"},
 }
 
-// retiredSources are sources nothing runs any more. Their saved findings are
-// still read, as plain pickups the narrator decides on Proof, but a retired
-// source is reported only for a chapter that has some.
-var retiredSources = map[string]sourceSpec{
-	AnalyzerTakeReview: {label: "Take review", absentResolved: true},
+// occasionalSources are reported only for a chapter that has some of their
+// findings: sources nothing runs any more, whose saved findings are still read
+// as plain pickups the narrator decides on Proof, and the recording check's
+// retakes after the last audio (#5114), which it saves only after a complete
+// check of the whole chapter.
+var occasionalSources = map[string]sourceSpec{
+	AnalyzerTakeReview:      {label: "Take review", absentResolved: true},
+	AnalyzerRecordingRetake: {label: "Retakes after the last audio", absentResolved: true},
 }
 
 // FindingsReader is the read-only part of the findings store the roll-up
@@ -101,7 +106,7 @@ func gatherSources(ctx context.Context, reader FindingsReader, judges map[string
 	for _, analyzer := range analyzers {
 		spec, known := knownSources[analyzer]
 		if !known {
-			spec, known = retiredSources[analyzer]
+			spec, known = occasionalSources[analyzer]
 		}
 		if !known {
 			spec = sourceSpec{label: analyzer}

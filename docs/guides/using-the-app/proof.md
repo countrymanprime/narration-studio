@@ -103,6 +103,9 @@ A chapter shows its **Recording check** card and its recording:
   [Editing](editing.md#a-line-said-twice), where you hear both reads, delete one, or split the line into two takes when
   it is one take the DAW can split. A paragraph you read again after the last audio is listed the same way, on that
   paragraph, as **Read again after the last audio** with the first and last words; it has no **Open in Editing** yet, unless what you read again is the very end of what you had read.
+  A retake of something further back is also listed as a **Said twice** note as soon as the check finishes, so it is not lost if
+  you never open the card. **Accept** and **Ignore** on the card decide that note, and a later check that hears the same retake
+  keeps your decision.
   Nothing is listed for it when the same words stand twice in the book, when the paragraph was never read in its place,
   or for a retake too short to tell apart. Several retakes read one after another at the end are each listed on their own. A chapter checked before this version needs checking again.
 

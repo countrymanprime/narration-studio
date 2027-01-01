@@ -268,3 +268,23 @@ func TestSignalProviderJudgeErrorFails(t *testing.T) {
 		t.Fatal("a judge that cannot answer must fail the provider (the engine turns that into provider_error)")
 	}
 }
+
+// A retake the latest complete check did not hear is settled (#5114): it is not left open on a note the queue no longer lists. One
+// it does hear holds the stage open, and a chapter that never had one is not told about retakes.
+func TestSignalProviderARetakeGoneFromTheLatestCheckIsResolved(t *testing.T) {
+	p := newTestProject(t)
+	provider := NewSignalProvider(Config{Findings: p.findings, Runs: map[string]RunJudge{AnalyzerTranscriptCompare: currentCompare(false)}})
+	for _, entry := range pickupsOf(t, provider, p.view()).Evidence {
+		if entry.Label == "Retakes after the last audio" {
+			t.Fatalf("told about retakes with none: %+v", entry)
+		}
+	}
+	p.save(t, AnalyzerRecordingRetake, testChapter, testFinding("retake", AnalyzerRecordingRetake, testChapter, findings.CategoryDuplicateRead))
+	if signal := pickupsOf(t, provider, p.view()); signal.State != stages.SignalNotMet || !slices.Equal(openFindingIDs(signal), []string{"retake"}) {
+		t.Fatalf("heard: %q open=%v", signal.State, openFindingIDs(signal))
+	}
+	p.save(t, AnalyzerRecordingRetake, testChapter)
+	if signal := pickupsOf(t, provider, p.view()); signal.State != stages.SignalMet {
+		t.Fatalf("no longer heard: %q (%s), want met", signal.State, signal.Reason)
+	}
+}

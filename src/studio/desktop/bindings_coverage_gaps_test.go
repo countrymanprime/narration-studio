@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"desktop/internal/coverage"
+	"desktop/internal/findings"
 	"desktop/internal/gapreview"
 )
 
@@ -200,5 +201,39 @@ func TestACheckThatChangesTheGapsDropsTheOldIgnoredEntries(t *testing.T) {
 	raw, err := os.ReadFile(gapreview.File(f.project))
 	if err != nil || !json.Valid(raw) || !strings.Contains(string(raw), f.gapID) {
 		t.Fatalf("the file's history was dropped: %s %v", raw, err)
+	}
+}
+
+// A finished check that heard a line read again after the last audio lists it, with no press (#5114).
+func TestACheckListsARetakeAfterTheLastAudio(t *testing.T) {
+	project := coverageProject(t)
+	results := `COVERAGE|{"schemaVersion":1,"chapterId":"c-0001","bodyTokens":6,"presentTokens":6,"missingTokens":0,"extraTokens":6,"longestMissingRun":0,"alignment":{"maxMisreadRun":8,"minAnchorRun":3},"items":{"analyzed":1,"muted":0,"playedSeconds":8,"transcribed":1,"reused":0},"analysis":{"model":"small","language":null,"equivalencesHash":null}}` + "\n"
+	results += `COVERAGE_PARAGRAPH|{"id":"p-000001","tokens":6,"present":6,"longestMissingRun":0}` + "\n"
+	for i := range 6 {
+		results += fmt.Sprintf(`COVERAGE_TOKEN|{"i":%d,"p":"p-000001","w":%d,"text":"door","status":"read","heard":null,"item":null,"start":null,"end":null}`+"\n", i, i)
+	}
+	results += `COVERAGE_EXTRA|{"text":"the door was shut and locked","tokens":6,"start":null,"end":null,"afterToken":5,"repeatOf":{"start":0,"end":3,"first":0,"last":3,"text":"the door was"}}` + "\n"
+	host := coverageHost(t, project, true, func(_ context.Context, _ string, args ...string) (coverage.Child, error) {
+		values := map[string]string{}
+		for i := 0; i+1 < len(args); i++ {
+			if strings.HasPrefix(args[i], "--") {
+				values[args[i]] = args[i+1]
+			}
+		}
+		code := 0
+		if err := os.WriteFile(values["--out"], []byte(results), 0o600); err != nil {
+			code = 1
+		}
+		_ = os.WriteFile(values["--progress"], []byte("DONE|100|Finished\n"), 0o600)
+		return &coverageChild{code: &code}, nil
+	})
+	if started := decodeAnswer(t)(host.CoverageStart("c-0001", nil)); started["status"] != "started" {
+		t.Fatalf("start = %v", started)
+	}
+	host.services().coverage.Wait()
+
+	listed, err := host.services().findings.List(findings.Query{Analyzer: gapreview.RetakeAnalyzer})
+	if err != nil || len(listed) != 1 || listed[0].Category != findings.CategoryDuplicateRead {
+		t.Fatalf("listed = %+v, %v", listed, err)
 	}
 }

@@ -481,21 +481,24 @@ func TestNoProjectIsAnEmptyList(t *testing.T) {
 }
 
 func TestAGapDecidedFixInEditLeavesTheList(t *testing.T) {
-	f := newFixture(t)
-	gap := f.speech["c-0001"].Gaps[0]
-	f.findings = append(f.findings, findings.Finding{
-		ID: "f-gap", Analyzer: "recording-check", Category: findings.CategoryPickup, ConfidenceReason: coverage.ConfNoWordScores,
-		Manuscript: &findings.Manuscript{ChapterID: "c-0001"}, Evidence: map[string]any{"gap_id": gap.ID, "evidence_key": "rec-1"},
-		Review: findings.ReviewState{Status: findings.StatusAccepted, Fix: findings.FixEdit},
-	})
-	list := mustList(t)(f.service().List())
-	for _, pickup := range list.Pickups {
-		if pickup.ID == speechID("c-0001", gap.ID) || pickup.FindingID == "f-gap" {
-			t.Fatalf("an edit is still listed: %+v", pickup)
+	// The recording check's own notes and its retake notes (#5114) alike.
+	for _, analyzer := range []string{"recording-check", "recording-retake"} {
+		f := newFixture(t)
+		gap := f.speech["c-0001"].Gaps[0]
+		f.findings = append(f.findings, findings.Finding{
+			ID: "f-gap", Analyzer: analyzer, Category: findings.CategoryPickup, ConfidenceReason: coverage.ConfNoWordScores,
+			Manuscript: &findings.Manuscript{ChapterID: "c-0001"}, Evidence: map[string]any{"gap_id": gap.ID, "evidence_key": "rec-1"},
+			Review: findings.ReviewState{Status: findings.StatusAccepted, Fix: findings.FixEdit},
+		})
+		list := mustList(t)(f.service().List())
+		for _, pickup := range list.Pickups {
+			if pickup.ID == speechID("c-0001", gap.ID) || pickup.FindingID == "f-gap" {
+				t.Fatalf("an edit is still listed: %+v", pickup)
+			}
 		}
-	}
-	if len(list.Pickups) != 3 {
-		t.Fatalf("pickups = %d, want 3", len(list.Pickups))
+		if len(list.Pickups) != 3 {
+			t.Fatalf("pickups = %d, want 3", len(list.Pickups))
+		}
 	}
 }
 
