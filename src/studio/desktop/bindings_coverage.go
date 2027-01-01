@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -202,6 +203,10 @@ func (h *Host) emitCoverage(state coverage.State) {
 		h.coverageHeard(state)
 	}
 	if event, ended := h.coverageRuns.observe(state); ended {
+		// Listed before the end is sent, so a page that reads the findings on hearing it has them.
+		if state.Phase == coverage.PhaseComplete {
+			h.recordRetakes(state.ChapterID, state.HasRetakes)
+		}
 		h.publishJobEnded(event)
 		h.kickRetention("check-ended")
 		// The chapter's status on chaptersync:state changes with its check: the ledger record and
@@ -217,6 +222,18 @@ func (h *Host) emitCoverage(state coverage.State) {
 	h.mu.RUnlock()
 	if ctx != nil {
 		emitEvent(coverageStateEvent, state)
+	}
+}
+
+// recordRetakes lists the chapter's retakes after the last audio as findings. A failure costs the listing, not the check,
+// whose card still shows them.
+func (h *Host) recordRetakes(chapterID string, heard bool) {
+	review, err := h.gapReview()
+	if err == nil {
+		err = review.Record(chapterID, heard)
+	}
+	if err != nil {
+		log.Printf("the retakes of a recording check were not listed: %v", err)
 	}
 }
 

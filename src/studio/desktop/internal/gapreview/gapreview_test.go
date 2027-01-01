@@ -261,3 +261,72 @@ func TestTheFileIsNarratorData(t *testing.T) {
 		t.Fatalf("temporary file left: %v", leftover)
 	}
 }
+
+// A retake after the last audio is a finding as soon as a check hears it (#5114), and the same retake in a later check is the same
+// finding with what was decided on it.
+func TestARetakeIsListedAndKeepsItsDecisionThroughLaterChecks(t *testing.T) {
+	f := newFixture(t)
+	again := "and then"
+	retake := func(id string) coverage.GapLine {
+		return coverage.GapLine{ID: id, Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, TokenCount: 2, Text: &again, RepeatOf: &again, AfterLastAudio: true, ConfReason: coverage.ConfNoWordScores}
+	}
+	f.current.Gaps = []coverage.GapLine{retake("extra:p-1:9"), retake("extra:p-1:9:2")}
+	listed := func() []findings.Finding {
+		t.Helper()
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	first := listed()
+	if len(first) != 2 || first[0].ID == first[1].ID || first[0].Category != findings.CategoryDuplicateRead || first[0].Review.Status != findings.StatusUnreviewed {
+		t.Fatalf("listed = %+v", first)
+	}
+
+	if err := f.service.Ignore("c-1", "extra:p-1:9"); err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := f.service.Accept("c-1", "extra:p-1:9:2")
+	if err != nil || accepted.Analyzer != RetakeAnalyzer || accepted.Review.Status != findings.StatusAccepted {
+		t.Fatalf("accepted = %+v, %v", accepted, err)
+	}
+
+	// A later check: the words before moved, so the gap ids and the record did.
+	f.current = Current{EvidenceKey: "rec-2", Gaps: []coverage.GapLine{retake("extra:p-1:14"), retake("extra:p-1:14:2")}}
+	later := listed()
+	if len(later) != 2 || f.summary(t).Total != 2 {
+		t.Fatalf("later = %+v, total %d", later, f.summary(t).Total)
+	}
+	reviews, err := f.service.Reviews("c-1")
+	if err != nil || reviews["extra:p-1:14"] != Ignored || reviews["extra:p-1:14:2"] != Accepted {
+		t.Fatalf("reviews = %v, %v", reviews, err)
+	}
+
+	// A check that no longer hears them marks both.
+	f.current = Current{EvidenceKey: "rec-3"}
+	if err := f.service.Record("c-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer}); err != nil || len(left) != 0 {
+		t.Fatalf("still listed = %+v, %v", left, err)
+	}
+	gone, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer, IncludeNotInLatestRun: true})
+	if err != nil || len(gone) != 2 || !gone[0].NotInLatestRun || !gone[1].NotInLatestRun {
+		t.Fatalf("gone = %+v, %v", gone, err)
+	}
+}
+
+func TestACheckWithNoRetakeReadsAndWritesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.err = errors.New("the stored result is not to be read")
+	if err := f.service.Record("c-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.project, filepath.FromSlash(findings.Dir), RetakeAnalyzer)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a folder was made: %v", err)
+	}
+}
