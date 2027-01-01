@@ -12,16 +12,16 @@ export function useCanSaveFromApp(): boolean | undefined {
 
 /**
  * **Save in <DAW>** beside a sentence about an unsaved or out-of-date project, so the narrator is not sent to the DAW for it (#5053); nothing
- * for a DAW that cannot save from the app. `onSaved` runs only after this button's own press: a save made another way (Ctrl+S) does not run it,
- * and a refused save ends the press. `then` names what it goes on to do ("and check again").
+ * for a DAW that cannot save from the app. Every save runs `onSaved`, one made another way (Ctrl+S) too, so the caller can read again; `pressed`
+ * is true only after this button's own press, and a refused save ends the press. `then` names what the press goes on to do ("and check again").
  */
-export function SaveInDawButton({ then, starts, onSaved }: { then?: string; starts?: boolean; onSaved?: () => void }) {
+export function SaveInDawButton({ then, starts, onSaved }: { then?: string; starts?: boolean; onSaved?: (pressed: boolean) => void }) {
   const { caps } = useDawCapabilities();
   const pressed = useRef(false);
   const save = useSaveInDaw(() => {
-    if (!pressed.current) return;
+    const mine = pressed.current;
     pressed.current = false;
-    onSaved?.();
+    onSaved?.(mine);
   });
   useEffect(() => {
     if (!save.saving) pressed.current = false;

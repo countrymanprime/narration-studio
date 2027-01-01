@@ -103,7 +103,12 @@ function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: (
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="text-[var(--text-muted)]">{older}.</p>
-      <SaveInDawButton then={recheck ? 'and check again' : undefined} starts={!!recheck} onSaved={recheck ?? (() => void retry())} />
+      <SaveInDawButton
+        then={recheck ? 'and check again' : undefined}
+        starts={!!recheck}
+        // Only the narrator's own press starts a check; any other save is read again.
+        onSaved={(pressed) => (pressed && recheck ? recheck() : void retry())}
+      />
     </div>
   );
 }
