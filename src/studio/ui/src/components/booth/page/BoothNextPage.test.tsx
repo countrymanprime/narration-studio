@@ -4377,7 +4377,7 @@ describe('a press of Record starts a take from every state of a chapter', () => 
   const refused = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
   const journal = (daw: DawClient): Journal =>
     createJournal({ dawName: () => 'REAPER', dawLastAction: async (action) => (action ? daw.lastAction(action.kind as DawActionKind) : 'unknown') });
-  const STATES: [string, ReturnType<typeof recorded>, (page: ReturnType<typeof renderPage>) => Promise<unknown>][] = [
+  const STATES: [string, ReturnType<typeof recorded>, (page: ReturnType<typeof renderPage>) => unknown][] = [
     ['nothing recorded', recorded(0), async () => {}],
     ['audio and no known place', recorded(60), async () => {}],
     ['recorded part way', recorded(60, false), async () => {}],
