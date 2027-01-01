@@ -8,6 +8,7 @@ import { KindChip } from '../../primitives/KindChip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { clock } from '../../../clock';
+import { headQuote } from '../findingFormat';
 
 /**
  * One finding of the check: its kind, where, what, the decision it would start with, and Accept / Ignore (or the decision made). A line said
@@ -48,11 +49,14 @@ export function FindingRow({
       <span className="font-mono text-[var(--text-muted)] tabular-nums">{at}</span>
       <span className="min-w-0 flex-1">
         {finding.full ? (
-          <TooltipTarget text={finding.full}>
-            <span tabIndex={0} aria-label={finding.full} className="rounded-sm">
-              {finding.text}
-            </span>
-          </TooltipTarget>
+          <>
+            <TooltipTarget text={headQuote(finding.full)}>
+              <span tabIndex={0} className="rounded-sm">
+                {finding.text}
+              </span>
+            </TooltipTarget>
+            <span className="sr-only"> The whole quotation: {finding.full}</span>
+          </>
         ) : (
           finding.text
         )}

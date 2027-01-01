@@ -54,6 +54,8 @@ describe('findingFormat', () => {
     };
     expect(repeatOf(again)).toBe('Curiouser and');
     expect(findingSummary(again)).toBe('Said twice: “Curiouser and”');
+    const long = Array.from({ length: 30 }, (_, n) => `w${n}`).join(' ');
+    expect(findingSummary({ ...again, evidence: { ...again.evidence, repeat_of: long } })).toBe('Said twice: “w0 w1 w2 w3 w4 w5 w6 … w25 w26 w27 w28 w29”');
     expect(evidenceRows(again).slice(0, 2)).toEqual([
       { label: 'Kind', value: 'Said twice' },
       { label: 'Said again', value: 'Curiouser and' },

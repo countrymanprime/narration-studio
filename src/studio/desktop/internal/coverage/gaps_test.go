@@ -215,7 +215,8 @@ func TestGapsAreOrderedAndStable(t *testing.T) {
 	}
 }
 
-// Text read again after the last audio is one extra gap on the paragraph it repeats; other words there are still dropped.
+// Text read again after the last audio is one extra gap on the paragraph it repeats; other words there are still dropped. Only a second
+// read of something further back than the last line said is marked as one Editing does not show.
 func TestARetakeAfterTheLastAudioIsAGapOnTheParagraphItRepeats(t *testing.T) {
 	ids := []string{"p-1", "p-2"}
 	report := Report{}
@@ -227,20 +228,29 @@ func TestARetakeAfterTheLastAudioIsAGapOnTheParagraphItRepeats(t *testing.T) {
 		report.Tokens = append(report.Tokens, TokenLine{Index: i, ParagraphID: &id, Word: i % 6, Status: "read"})
 	}
 	after := 11
-	report.Extras = []ExtraLine{
-		{Text: "golf hotel india juliet kilo lima", Tokens: 6, AfterToken: &after, RepeatOf: &ExtraRepeat{Start: 6, End: 12, Last: 6, Text: "golf hotel india juliet kilo lima"}},
-		{Text: "that is all", Tokens: 3, AfterToken: &after},
-	}
-
-	gaps, _ := ClassifyGaps(report)
-
-	var extras []GapLine
-	for _, gap := range gaps {
-		if gap.Kind == GapExtra {
-			extras = append(extras, gap)
+	for name, test := range map[string]struct {
+		repeat    ExtraRepeat
+		paragraph string
+		further   bool
+	}{
+		"an earlier paragraph":      {ExtraRepeat{Start: 0, End: 6, Last: 0, Text: "alpha bravo charlie delta echo foxtrot"}, "p-1", true},
+		"the last line, said again": {ExtraRepeat{Start: 6, End: 12, Last: 6, Text: "golf hotel india juliet kilo lima"}, "p-2", false},
+	} {
+		report.Extras = []ExtraLine{
+			{Text: test.repeat.Text, Tokens: 6, AfterToken: &after, RepeatOf: &test.repeat},
+			{Text: "that is all", Tokens: 3, AfterToken: &after},
 		}
-	}
-	if len(extras) != 1 || !extras[0].AfterLastAudio || extras[0].RepeatOf == nil || !slices.Equal(extras[0].ParagraphIDs, []string{"p-2"}) {
-		t.Fatalf("extras = %+v", extras)
+
+		gaps, _ := ClassifyGaps(report)
+
+		var extras []GapLine
+		for _, gap := range gaps {
+			if gap.Kind == GapExtra {
+				extras = append(extras, gap)
+			}
+		}
+		if len(extras) != 1 || extras[0].AfterLastAudio != test.further || extras[0].RepeatOf == nil || !slices.Equal(extras[0].ParagraphIDs, []string{test.paragraph}) {
+			t.Fatalf("%s: extras = %+v", name, extras)
+		}
 	}
 }

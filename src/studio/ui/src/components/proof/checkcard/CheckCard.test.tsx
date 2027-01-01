@@ -241,6 +241,15 @@ describe('findings', () => {
     expect(screen.getByRole('button', { name: 'Hide the findings' }).getAttribute('aria-expanded')).toBe('true');
     return mounted;
   };
+  // Editing does not show a second read far from its paragraph yet (#5114), so that row offers no way there; any other said-twice row does.
+  it('offers no Open in Editing for a retake after the last audio', async () => {
+    const retake = { ...gap('r', 'extra', 40), repeatOf: 'the end', afterLastAudio: true };
+    const beside = { ...gap('b', 'extra', 10), repeatOf: 'the start' };
+    await open({ result: result('current', [beside, retake]) });
+    const rows = (id: string) => card().querySelector<HTMLElement>(`[data-finding="${id}"]`)!;
+    expect(rows('r').textContent).toContain('Read again after the last audio');
+    expect(within(rows('r')).queryByRole('link')).toBeNull();
+  });
   it('Accept on a gap calls coverageGapAccept, shows Needs pickup and moves the row to Accepted', async () => {
     const { calls } = await open();
     await userEvent.click(screen.getByRole('button', { name: 'Accept Skipped at 00:00:20.000' }));

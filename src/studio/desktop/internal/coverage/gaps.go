@@ -173,7 +173,8 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 		}
 		if extra.RepeatOf != nil {
 			line.RepeatOf = &extra.RepeatOf.Text
-			line.AfterLastAudio = retake
+			// The last line said again right where it ends is an ordinary retake, which Editing shows; only one from further back is not.
+			line.AfterLastAudio = retake && extra.RepeatOf.End-1 != *after
 		}
 		found = append(found, placed{paragraph, *after + 1, line})
 	}
