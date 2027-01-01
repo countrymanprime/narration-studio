@@ -844,4 +844,14 @@ describe('a check made from an older saved project', () => {
     expect(save).toHaveBeenCalledOnce();
     expect(made.starts).toEqual([]);
   });
+
+  it('keeps the whole sentence and offers no save where the DAW cannot save from the app', async () => {
+    const capabilities = Object.fromEntries(Object.entries(DAW_SETUPS.reaper.capabilities).filter(([key]) => key !== 'save_project'));
+    const made = host({ dawCapabilities: async () => ({ ...DAW_SETUPS.reaper, capabilities }) as DawCapabilities });
+    made.results.a = { chapterId: 'a', state: 'stale', reasons: ['project_unreadable'] } as CoverageResult;
+    open(made.api, ['a']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show result: Chapter a' }));
+    expect(await screen.findByText(COVERAGE_REASON_TEXT.project_unreadable)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Save in/ })).toBeNull();
+  });
 });
