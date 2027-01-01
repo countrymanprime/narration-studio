@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"desktop/internal/contractfile"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,24 +53,104 @@ func TestAPressOfRecordStopsARunningCheckAndItIsCheckedAfterTheTake(t *testing.T
 	ended(t, host)
 }
 
-// The narrator's own check is theirs: a take leaves it running.
-func TestAPressOfRecordLeavesTheNarratorsOwnCheckRunning(t *testing.T) {
-	host, sidecar, _ := staleCoverageHost(t)
+// The narrator's own check waits for the take: it is stopped, and once no take has run for a while the page is told to go on.
+func TestTheNarratorsOwnCheckWaitsForTheTakeAndIsToldWhenItIsOver(t *testing.T) {
+	host, sidecar, now := staleCoverageHost(t)
+	var states []coverage.State
+	var mu sync.Mutex
+	heard := func() []coverage.State {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(states)
+	}
 	sidecar.use(heldCoverageSidecar())
+	host.coverageHeard = func(state coverage.State) {
+		mu.Lock()
+		defer mu.Unlock()
+		states = append(states, state)
+	}
 	if got := decodeAnswer(t)(host.CoverageStart("c-0001", nil)); got["status"] != "started" {
 		t.Fatalf("start = %v", got)
 	}
 
+	release := host.startingRecording(nil, nil)
+	state := ended(t, host)
+	if state.Phase != coverage.PhaseCancelled || !state.ForTake || state.Background {
+		t.Fatalf("state = %+v, want a run stopped for the take", state)
+	}
+	contractfile.Check(t, "coverage-state-for-take", contractForTake(state))
+	sidecar.use(fakeCoverageSidecar(9)) // the ticks below may start a background check of their own
+
+	resumes := func() int {
+		return len(slices.DeleteFunc(heard(), func(s coverage.State) bool { return !s.Resume }))
+	}
+	host.backgroundCheckTick(now.Add(time.Hour)) // the take still runs
+	release()
+	host.backgroundCheckTick(now.Add(time.Hour + coverage.BackgroundQuiet - time.Second))
+	if resumes() != 0 {
+		t.Fatal("told to go on before the quiet was over")
+	}
+	host.backgroundCheckTick(now.Add(time.Hour + coverage.BackgroundQuiet))
+	host.backgroundCheckTick(now.Add(2 * time.Hour))
+	if resumes() != 1 {
+		t.Fatalf("told to go on %d times, want once", resumes())
+	}
+	for _, s := range heard() {
+		if s.Resume {
+			contractfile.Check(t, "coverage-state-resume", s)
+		}
+	}
+	host.services().coverage.Wait()
+	host.chapterSyncEmits.Wait()
+}
+
+// contractForTake is a state without what differs from run to run.
+func contractForTake(state coverage.State) coverage.State {
+	state.RunID, state.RecordID, state.StartedAt, state.CompletedAt, state.Activity = "run-1", "record-1", nil, nil, nil
+	state.Percent = 0
+	return state
+}
+
+// A check started while a take runs waits like one the take found running.
+func TestACheckStartedDuringATakeWaitsForIt(t *testing.T) {
+	host, sidecar, _ := staleCoverageHost(t)
+	release := host.startingRecording(nil, nil)
+	defer release()
+	sidecar.use(heldCoverageSidecar())
+
+	if got := decodeAnswer(t)(host.CoverageStart("c-0001", nil)); got["status"] != "started" {
+		t.Fatalf("start = %v", got)
+	}
+
+	if state := ended(t, host); state.Phase != coverage.PhaseCancelled || !state.ForTake {
+		t.Fatalf("state = %+v", state)
+	}
+}
+
+// Record, then Cancel while the background check is still stopping: the cancel holds (#5114).
+func TestACancelAfterThePressOfRecordHolds(t *testing.T) {
+	host, sidecar, now := staleCoverageHost(t)
+	stop := make(chan struct{})
+	inner := heldCoverageSidecar()
+	sidecar.use(func(ctx context.Context, program string, args ...string) (coverage.Child, error) {
+		child, err := inner(ctx, program, args...)
+		return slowToEnd{child, stop}, err
+	})
+	if decision := host.backgroundCheckTick(now); decision.ChapterID == "" {
+		t.Fatalf("decision = %+v", decision)
+	}
+
 	host.startingRecording(nil, nil)()
 	host.chapterSyncEmits.Wait()
-
-	if !host.services().coverage.Busy() {
-		t.Fatal("the narrator's check was stopped")
-	}
 	if _, err := host.CoverageCancel(); err != nil {
 		t.Fatal(err)
 	}
+	close(stop)
 	ended(t, host)
+
+	if again := host.backgroundCheckTick(now.Add(2 * time.Minute)); again.ChapterID != "" {
+		t.Fatalf("the cancelled check started again: %+v", again)
+	}
 }
 
 // A take the narrator starts in REAPER itself is only known from its heartbeat.

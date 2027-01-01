@@ -38,14 +38,15 @@ const (
 
 // job is one run: what it was built from and where its files are.
 type job struct {
-	// asked is set once the run was asked to stop (cancelWhere), guarded by Service.mu.
-	asked       bool
-	runID       string
-	request     Request
-	basis       ChapterBasis
-	plan        plan
-	projectFile evidence.LedgerProjectFile
-	inputs      projectInputs
+	// asked is set once the run was asked to stop (cancelWhere), forTake once a take was why, and byNarrator once the
+	// narrator cancelled it. All three are guarded by Service.mu.
+	asked, forTake, byNarrator bool
+	runID                      string
+	request                    Request
+	basis                      ChapterBasis
+	plan                       plan
+	projectFile                evidence.LedgerProjectFile
+	inputs                     projectInputs
 	// manuscriptPath is the --manuscript argument every sidecar launch of this run uses: the real project manuscript
 	// for a manuscript chapter, or a credits row's synthetic stand-in (writeCreditsManuscript).
 	manuscriptPath string
@@ -344,6 +345,15 @@ func (s *Service) finish(running *job) {
 	running.state.Phase, running.state.Message, running.state.RecordID, running.state.CompletedAt = phase, message, record.ID, &completed
 	if phase == PhaseComplete {
 		running.state.Percent = 100
+	}
+	// A run that finished anyway, or that the narrator then cancelled, did not give way to anything.
+	if phase == PhaseCancelled && running.forTake && !running.byNarrator {
+		running.state.ForTake = true
+		if running.request.Background {
+			s.gaveWay[running.basis.ChapterID] = true
+		} else {
+			s.narratorWaits = true
+		}
 	}
 	delete(s.jobs, running.runID)
 	s.state = running.state

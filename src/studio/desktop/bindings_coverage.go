@@ -193,6 +193,9 @@ func coverageRecordedFractions(service *coverage.Service, store *settings.Store)
 // emitCoverage is the coverage service's state callback: a check that just ended is reported once as a job end, then
 // every state goes out as the live event.
 func (h *Host) emitCoverage(state coverage.State) {
+	if h.coverageHeard != nil {
+		h.coverageHeard(state)
+	}
 	if event, ended := h.coverageRuns.observe(state); ended {
 		h.publishJobEnded(event)
 		h.kickRetention("check-ended")

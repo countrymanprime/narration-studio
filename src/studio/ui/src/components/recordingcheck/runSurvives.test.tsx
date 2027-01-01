@@ -256,3 +256,56 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(cleared).toHaveBeenCalledTimes(1);
   });
 });
+
+// A take stops the narrator's check and the run goes on by itself after it (#5114).
+describe('a check waits for a take', () => {
+  const started = async () => {
+    const h = host();
+    page(h.api);
+    act(() => void openCheckRecordings(['a', 'b']));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 2 chapters' }, { timeout: 4000 }));
+    await h.emit({ runId: 'run-a', phase: 'running', percent: 40 });
+    return h;
+  };
+
+  it('says it waits, starts nothing, and starts the stopped chapter first and then the rest once the take is over', async () => {
+    const h = await started();
+    await h.emit({ runId: 'run-a', phase: 'cancelled', forTake: true });
+    expect(within(await dialog()).getByText('Waits for your take')).toBeTruthy();
+    expect(within(await dialog()).getByRole('button', { name: 'Stop checking' })).toBeTruthy();
+    expect(h.starts).toEqual(['a']);
+    expect(overlay.getSnapshot().toasts).toEqual([]);
+
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    expect((await details()).textContent).toContain('Waits for your take');
+    await userEvent.keyboard('{Escape}');
+
+    await h.emit({ runId: '', phase: 'idle', resume: true });
+    expect(h.starts).toEqual(['a', 'a']);
+    await h.emit({ runId: 'run-a', phase: 'complete' });
+    expect(h.starts).toEqual(['a', 'a', 'b']);
+  });
+
+  it('is ended by Stop checking, and a resume after that starts nothing', async () => {
+    const h = await started();
+    await h.emit({ runId: 'run-a', phase: 'cancelled', forTake: true });
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Stop checking' }));
+    await h.emit({ runId: '', phase: 'idle', resume: true });
+    expect(h.starts).toEqual(['a']);
+  });
+
+  it('is dropped without a word when another project is attached', async () => {
+    let attach: (state: { attached: boolean }) => void = () => undefined;
+    const h = host();
+    const toasts: string[] = [];
+    const store = checkRunStore(h.api, { subscribeProjectAttach: (on) => ((attach = on), () => undefined) }, { toast: (text) => toasts.push(text) });
+    store.begin(['a', 'b'], 1, {}, 'small', { toast: (text) => toasts.push(text) });
+    await vi.waitFor(() => expect(store.get().run.active.a?.phase).toBe('running'));
+    await h.emit({ runId: 'run-a', phase: 'cancelled', forTake: true });
+    attach({ attached: true });
+    await h.emit({ runId: '', phase: 'idle', resume: true });
+    expect(store.get().run.step).toBe('idle');
+    expect(h.starts).toEqual(['a']);
+    expect(toasts).toEqual([]);
+  });
+});
