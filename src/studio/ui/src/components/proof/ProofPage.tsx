@@ -1,6 +1,6 @@
 import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
 import type { PressedTrim } from './inspector/TrimGap';
-import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
+import { askFocus, focusIsLost, onNothing, type AskedFocus } from '../../hooks/focusIsLost';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
 import { LAST_NOTE_SENTENCE, movedToSentence, NO_NOTES_SENTENCE } from './notes/noteSaid';
@@ -61,7 +61,7 @@ import { inBookOrder, NOTE_KIND, noteRow, queryFor, type NoteSort } from './note
 import { openPickupsBeyondNotes, proofProgress } from './proof.selectors';
 import { ProoferSheet } from './ProoferSheet';
 import { appHasMoved } from '../../hooks/useAppHistory';
-import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, rememberSelection } from './proofMemory';
+import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, rememberSelection, showUndone, onUndone } from './proofMemory';
 import { SurroundingText } from './around/SurroundingText';
 import { useParagraphsAround } from './around/useParagraphsAround';
 import { SpotTakes } from './spot/SpotTakes';
@@ -112,6 +112,16 @@ const OTHER_ROW = 'section[aria-label="Notes"] tr[data-row]:not([aria-current])'
 
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
+
+/** Where the keyboard was when a step or an Escape left a view, which says where it goes in the next one (#4947). */
+type Place = 'page' | 'row' | 'control';
+const placeOf = (at: Element | null): Place =>
+  !at || at === document.body || at.tagName === 'MAIN'
+    ? 'page'
+    : // The list's scroll area holds a row's place while a chapter's notes are read (#4822).
+      at.matches('[data-notes-scroll]') || at.closest('section[aria-label="Notes"] tr[data-row]')
+      ? 'row'
+      : 'control';
 
 /** Long enough for a closed question to have handed the keyboard back. */
 const AFTER_HAND_BACK_MS = 200;
@@ -404,16 +414,24 @@ export function ProofPage({
   );
   // From All chapters a step opens the chapter last looked at, as the mock's `stepChapter` does; then it moves along the book.
   // Where the narrator last went, not as last drawn: a step pressed straight after Escape starts from All chapters (#4023).
+  // The place a key was pressed from, held for the view it leads to: a question about typed text takes the keyboard before the view changes.
+  const pressedFrom = useRef<Place | null>(null);
   const step = useCallback(
-    (direction: -1 | 1) => {
+    (direction: -1 | 1, place?: Place) => {
       const scope = chosenScope.current;
       if (scope === ALL_CHAPTERS) {
-        if (fallback) choose(fallback.id);
+        if (fallback) {
+          pressedFrom.current = place ?? null;
+          choose(fallback.id);
+        }
         return;
       }
       const at = chapters.findIndex((c) => c.id === scope);
       const next = chapters[at + direction];
-      if (next) choose(next.id);
+      if (next) {
+        pressedFrom.current = place ?? null;
+        choose(next.id);
+      }
     },
     [fallback, chapters, choose],
   );
@@ -442,7 +460,9 @@ export function ProofPage({
     if (findings.length === 0) return;
     const shown = findings.find((f) => f.id === selectedId);
     if (!shown) {
-      if (!(hidesAll && selectedId === null)) select(findings[0].id);
+      // A chapter opened again shows the note last chosen there, while it is still listed (#4947). A link or an Undo names its own.
+      const last = recallSelection(projectFolder, scope);
+      if (!(hidesAll && selectedId === null)) select(findings.find((f) => f.id === last)?.id ?? findings[0].id);
     } else if (shows && (all || chapterOf(shown) === scope)) {
       // The view draws after its address changes, so a key in between is kept under the view being left: the note this view shows is its own.
       rememberSelection(projectFolder, scope, shown.id);
@@ -581,7 +601,12 @@ export function ProofPage({
   }, [named, namedListed, locationKey]);
   const pickChapter = useCallback(
     (next: string) => {
-      if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) guarded(() => choose(next));
+      if (next === (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) return;
+      const place = placeOf(document.activeElement);
+      guarded(() => {
+        pressedFrom.current = place;
+        choose(next);
+      });
     },
     [guarded, choose],
   );
@@ -590,14 +615,15 @@ export function ProofPage({
     (direction: -1 | 1) => {
       const byMouse = lastPressWasPointer();
       const pressed = document.activeElement;
+      const place = placeOf(pressed);
       let atOnce = true;
       guarded(() => {
-        step(direction);
+        step(direction, place);
         // A question held the step up: it ends on the selected note's row, not back on the arrow, where Space would step again (#4961).
         if (atOnce) return;
         if (byMouse || lastPressWasPointer()) followRef.current(chosenScope.current);
-        // Pressed and answered with keys: back where the key was pressed, not on the chapter list the new chapter may hand it to.
-        else followRef.current(chosenScope.current, pressed instanceof HTMLElement && pressed !== document.body ? pressed : undefined);
+        // Pressed and answered with keys on a control that stays: back on it, not on the chapter list the new chapter may hand it to.
+        else if (place === 'control' && pressed instanceof HTMLElement) followRef.current(chosenScope.current, pressed);
       });
       atOnce = false;
     },
@@ -612,7 +638,9 @@ export function ProofPage({
         followRef.current(to);
         return to;
       };
-      guarded(() => choose(atOnce ? next : followed(next)));
+      // A tile pressed with a key goes into the chapter, to its selected note's row (#4947); a click leaves the page the keyboard.
+      const byKey = !lastPressWasPointer();
+      guarded(() => choose(atOnce && !byKey ? next : followed(next)));
       atOnce = false;
     },
     [guarded, choose],
@@ -646,26 +674,10 @@ export function ProofPage({
         onFailure: (error) => {
           failure = error;
         },
+        // The page open when Undo is pressed shows it, which may not be this one (#4949). On another page there is nothing to show.
         afterUndo: (back) => {
-          // Undo pressed in the message: the keyboard goes with the note that comes back, unless the narrator has taken it somewhere else.
-          if (focusIsLost() || document.activeElement?.closest('[data-toast-region], aside[aria-label="Note"], section[aria-label="Notes"]')) toSelectedRow();
-          replace(back);
           announcePickupListChanged();
-          setReload((n) => n + 1);
-          // Going back to the note replaces the Inspector, and with it a note typed on the one now open, so that move asks first (#3400 D1):
-          // the decision is taken back either way, and Cancel leaves the narrator where they are.
-          // The note may be in a chapter other than the one now open: go back to it, so the decision taken back is the one in view.
-          const home = chapterOf(before);
-          const leavesChapter = Boolean(home && !scopeRef.current.all && scopeRef.current.scope !== home);
-          const move = () => {
-            undone.current = request.id;
-            if (leavesChapter) leaving.current = scopeRef.current.scope;
-            select(request.id);
-            if (home && leavesChapter) choose(home);
-          };
-          // The narrator is already on that note and chapter: nothing is replaced, so nothing is asked (the same rule as `pickNote`).
-          if (request.id === selectedRef.current && !leavesChapter) move();
-          else guardedRef.current(move);
+          showUndone(before, back);
         },
       });
       // The Inspector tells a stale decision from any other failure by what the host threw, so that is what it gets back.
@@ -677,8 +689,32 @@ export function ProofPage({
       }
       return result.value.value;
     },
-    [findingsApi, journal, replace, select, choose, chapters, toSelectedRow],
+    [findingsApi, journal, chapters],
   );
+  /** Shows an Undo of a decision: the note as it was before, selected. */
+  const takenBack = (before: Finding, back: Finding) => {
+    // Undo pressed in the message: the keyboard goes with the note that comes back, unless the narrator has taken it somewhere else.
+    if (focusIsLost() || document.activeElement?.closest('[data-toast-region], aside[aria-label="Note"], section[aria-label="Notes"]')) toSelectedRow();
+    replace(back);
+    setReload((n) => n + 1);
+    // Going back to the note replaces the Inspector, and with it a note typed on the one now open, so that move asks first (#3400 D1):
+    // the decision is taken back either way, and Cancel leaves the narrator where they are.
+    // The note may be in a chapter other than the one now open: go back to it, so the decision taken back is the one in view.
+    const home = chapterOf(before);
+    const leavesChapter = Boolean(home && !scopeRef.current.all && scopeRef.current.scope !== home);
+    const move = () => {
+      undone.current = before.id;
+      if (leavesChapter) leaving.current = scopeRef.current.scope;
+      select(before.id);
+      if (home && leavesChapter) choose(home);
+    };
+    // The narrator is already on that note and chapter: nothing is replaced, so nothing is asked (the same rule as `pickNote`).
+    if (before.id === selectedRef.current && !leavesChapter) move();
+    else guardedRef.current(move);
+  };
+  const takenBackRef = useRef(takenBack);
+  takenBackRef.current = takenBack;
+  useEffect(() => onUndone((before, back) => takenBackRef.current(before, back)), []);
   const inspectorApi = useMemo(
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
     [findingsApi, journalledReview, transcriptApi],
@@ -826,6 +862,14 @@ export function ProofPage({
   // Nothing until the page is drawn: the chapter it opens on is not a view the narrator left, and coming back leaves the keyboard on the page (#4909).
   const view = !shows ? '' : all ? ALL_CHAPTERS : (chapter?.id ?? '');
   const shownView = useRef(view);
+  // Read as the view is drawn, while the control that had the keyboard is still on the page.
+  const left = useRef<{ view: string; place: Place }>({ view, place: 'page' });
+  if (left.current.view !== view) {
+    left.current = { view, place: pressedFrom.current ?? placeOf(document.activeElement) };
+    pressedFrom.current = null;
+  }
+  // The wait for a row that is not drawn yet: a step pressed again before it arrives is still a step from a row.
+  const rowAsked = useRef<AskedFocus | null>(null);
   useEffect(() => {
     const before = shownView.current;
     shownView.current = view;
@@ -833,14 +877,17 @@ export function ProofPage({
     if (before === '' || before === view) return;
     // After a click the page keeps the keyboard, never the chapter list's button, so Space plays (#4932).
     if (clickGivesThePageTheKeyboard()) return;
-    const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
-    if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
+    // From a note's row the keyboard goes to the selected note's row of the new view; from the page it stays with the page (#4947).
+    const place = rowAsked.current?.stands() ? 'row' : left.current.place;
+    // Still on the selected row (a row pressed in All chapters, which opens its chapter): nothing to move, and nothing to scroll.
+    if (place === 'row') return void (document.activeElement?.matches(SELECTED_ROW) || followRef.current(view));
+    const target = () => (place === 'page' ? pagePlace() : document.querySelector<HTMLElement>('[data-chapter-picker]'));
+    if (focusIsLost()) target()?.focus({ preventScroll: true, focusVisible: place === 'page' ? false : undefined } as FocusOptions);
     // A question about held text closes after the view has changed and hands the keyboard to the page itself, its box being gone (#4023). A press or
     // key of the narrator's own since then ends the wait.
     const ask = askFocus();
     const handedBack = window.setTimeout(() => {
-      const at = document.activeElement;
-      if (!at || at === document.body || at.tagName === 'MAIN') ask.give(picker);
+      if (onNothing()) ask.give(target, { quiet: place === 'page' });
       ask.cancel();
     }, AFTER_HAND_BACK_MS);
     return () => {
@@ -859,6 +906,7 @@ export function ProofPage({
     target = () => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(),
   ) => {
     const ask = askFocus();
+    rowAsked.current = ask;
     let tries = 40;
     let timer = 0;
     const stop = () => {
@@ -872,7 +920,11 @@ export function ProofPage({
       // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
       {
         const given = ask.give(target, { also: from });
-        if (reveal) given?.scrollIntoView?.({ block: 'nearest' });
+        // Once: the narrator scrolls on after it.
+        if (reveal && given) {
+          reveal = false;
+          given.scrollIntoView?.({ block: 'nearest' });
+        }
       }
       if (tries-- > 0) timer = window.setTimeout(give, 50);
       else stop();
@@ -886,10 +938,9 @@ export function ProofPage({
           next,
           (at) => at.matches('[data-chapter-picker]'),
           false,
-          // A note's row pressed on with an arrow key goes with its chapter: the new chapter's selected row stands in.
-          () => (pressed.isConnected ? pressed : (document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace())),
+          () => (pressed.isConnected ? pressed : null),
         )
-      : followToRow(next, () => true));
+      : followToRow(next, () => true, true));
   toRowFromMenu.current = () => void followToRow(all ? ALL_CHAPTERS : scope, () => true, true);
   const chooseChapter = (next: string) => {
     const byPointer = lastPressWasPointer();
