@@ -1389,8 +1389,7 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     expect(calls('playRange').at(-1)).toMatchObject({ until: expect.closeTo(at(t0('p-2:1') + 0.4), 3) });
     expect(state().follow).toBe(true);
   });
-  it('the default notice offers Retry on the chapter-wide topic, and Retry plays the same second', async () => {
-    const toast = vi.spyOn(overlay, 'toast');
+  it('the default notice asks with Retry, and Retry plays the same second', async () => {
     const api = createMockApi({}, { daw: {} });
     daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
     function Plain() {
@@ -1415,12 +1414,13 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     daw.refuseNextSync('REAPER is recording. Stop recording first.');
     act(() => playback.playFrom(t0('p-2:1')));
     await wait(10);
-    const call = toast.mock.calls.find(([, options]) => options?.action?.label === 'Retry');
-    expect(call?.[1]).toMatchObject({ tone: 'error', topic: 'editing-play-retry' });
+    const question = overlay.getSnapshot().dialogs.find((entry) => entry.kind === 'confirm');
+    if (question?.kind !== 'confirm') throw new Error('Nothing asks');
+    expect(question.spec.title).toBe('It did not play');
     act(() => daw.endTakeInDaw());
     await wait(10);
     const asked = calls('play').length;
-    act(() => call![1]!.action!.onAction());
+    await act(async () => question.answer(true));
     await wait(10);
     expect(calls('play').length).toBe(asked + 1);
   });

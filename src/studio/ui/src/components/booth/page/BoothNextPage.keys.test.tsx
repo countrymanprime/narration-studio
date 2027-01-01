@@ -77,7 +77,8 @@ describe('keys where they act (#5144)', () => {
     await page.down({ key: ' ', code: 'Space', altKey: true });
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(page.layer()).toBeNull());
-    expect(screen.queryByRole('button', { name: 'Keys' })).toBeNull();
+    // Unseen and out of reach (`invisible`), keeping its room.
+    expect(page.keys().closest('.invisible')).not.toBeNull();
     await page.holdAlt();
     expect(page.layer()).toBeNull();
   });
@@ -103,5 +104,44 @@ describe('keys where they act (#5144)', () => {
     });
     expect(page.layer()).toBeNull();
     document.getElementById('over')!.remove();
+  });
+
+  it('says them to a screen reader, and names what Esc does while they are kept', async () => {
+    const page = await booth();
+    await page.clickKeys();
+    await waitFor(() => expect(screen.getByText(/^Keys shown\. Escape closes them\./)).toBeTruthy());
+    expect(page.layer()?.textContent).toContain('Hide keys');
+    await page.down({ key: 'Escape', code: 'Escape' });
+    expect(screen.getByText('Keys hidden.')).toBeTruthy();
+  });
+
+  it('names Exit, not "Hide keys", while Alt holds them', async () => {
+    const page = await booth();
+    await page.holdAlt();
+    expect(page.layer()?.textContent).toContain('Exit to Script');
+    await page.letGoOfAlt();
+  });
+
+  it('hands the keyboard to the text when what held it goes with the layer', async () => {
+    const page = await booth();
+    await page.clickKeys();
+    const top = () => screen.getByRole('button', { name: 'Back to top' });
+    for (const held of [() => screen.getByRole('button', { name: /All shortcuts/ }), top]) {
+      act(() => held().focus());
+      await page.down({ key: 'Escape', code: 'Escape' });
+      expect(document.activeElement).toBe(document.querySelector('[data-booth-text]'));
+      await page.clickKeys();
+    }
+    act(() => top().focus());
+    await act(async () => void fireEvent.click(top()));
+    expect(document.activeElement).toBe(document.querySelector('[data-booth-text]'));
+  });
+
+  it('a take started with the keyboard on Keys leaves it on the text, and the button keeps its room unseen', async () => {
+    const page = await booth();
+    act(() => page.keys().focus());
+    await page.down({ key: ' ', code: 'Space' });
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-booth-text]')));
+    expect(document.querySelector('[data-keys-button]')!.closest('.invisible')).not.toBeNull();
   });
 });

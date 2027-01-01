@@ -947,6 +947,12 @@ function BoothSession({
   // From the press on: the start is looked up by where the text is cut now.
   const inTake = control.recording || control.starting || page.startPending || voices.takeQueued;
   // #5144: the keys where they act, in the key strip's old place. Nothing shows during a take or a cold read.
+  // A take started from the Keys button takes the button away: the keyboard goes to the text, not to <body>.
+  const keysSlot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if ((reading || inTake) && keysSlot.current?.contains(document.activeElement))
+      page.root.current?.querySelector<HTMLElement>('[data-booth-text]')?.focus({ preventScroll: true });
+  }, [reading, inTake, page.root]);
   // The side panel as a drawer lies over the text: labels under its shade would say nothing.
   const panelOver = side.drawer && side.open;
   const keys = useKeysShown(reading || inTake || panelOver);
@@ -1609,14 +1615,15 @@ function BoothSession({
             roomToneHint={roomTone.hint}
             keymap={keymap}
             keys={
-              reading || inTake ? null : (
+              // In a take it keeps its room, unseen and out of reach, so Record does not move in a narrow window.
+              <span ref={keysSlot} className={reading || inTake ? 'invisible inline-flex' : 'inline-flex'}>
                 <KeysButton
                   shown={keys.shown}
                   onToggle={keys.toggle}
                   ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])}
                   disabledReason={panelOver ? 'Close the side panel first.' : ''}
                 />
-              )
+              </span>
             }
             coldRead={coldRead}
             voice={

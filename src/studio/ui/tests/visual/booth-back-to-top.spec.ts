@@ -154,3 +154,24 @@ test('the right-click menu has it too', async ({ page }) => {
   await expect(line(page)).toBeVisible();
   expect(await current(page)).not.toBe(before);
 });
+
+test('a label a message would cover is left out, with the line down to its button', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await booth(page);
+  await keys(page).click();
+  const record = page.locator('[data-keys-for*="record"]');
+  await expect(record.locator('[data-key-label]')).toBeVisible();
+  const at = (await record.locator('[data-key-label]').boundingBox())!;
+  await page.evaluate(
+    ([x, y]) =>
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<div id="probe" data-toast-stack><div style="position:fixed;left:${x}px;top:${y}px;width:40px;height:10px"></div></div>`,
+      ),
+    [at.x + 4, at.y + 4] as const,
+  );
+  await expect(record.locator('[data-key-label]')).toBeHidden();
+  await expect(record.locator('[data-keys-pointer]')).toBeHidden();
+  await page.evaluate(() => document.getElementById('probe')!.remove());
+  await expect(record.locator('[data-keys-pointer]')).toBeVisible();
+});
