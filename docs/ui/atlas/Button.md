@@ -84,6 +84,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/engine/EnginePanelContext.tsx`
 - `src/components/engine/LinkChaptersDialog.tsx`
 - `src/components/engine/NestedChaptersNotice.tsx`
+- `src/components/engine/OtherProjectCard.tsx`
 - `src/components/engine/RenderConfigDialog.tsx`
 - `src/components/help/ShortcutSheet.tsx`
 - `src/components/layout/AddressGate.tsx`
