@@ -144,7 +144,7 @@ export function bypassCommand(daw: Daw, log: Log, onEffects: EffectHost['onEffec
     if (!notKept) return res;
     const action = actionOf(b ? 'bypass_fx' : 'enable_fx', res.value);
     const { result } = await takeBackUnsaved(action ? () => daw.undoLast(action.kind, action.steps) : undefined, {
-      what: b ? 'The bypass' : 'Turning the effect on',
+      what: b ? 'The bypass' : 'The change',
       why: notKept,
       dawName: fx.daw,
       stillOpen,

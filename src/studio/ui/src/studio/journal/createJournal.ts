@@ -170,12 +170,13 @@ export async function takeBackUnsaved(
 ): Promise<{ takenBack: boolean; result: Result<never> }> {
   if (!(await stillOpen())) return { takenBack: false, result: PROJECT_CHANGED };
   const back = ask ? await ask().catch(() => ({ ok: false, code: 'unconfirmed' })) : { ok: false, code: undefined };
-  const saved = `${what} could not be saved: ${why.replace(/[.\s]+$/, '')}.`;
+  // The result first and the host's reason last: a toast shows two lines.
+  const reason = `${why.replace(/[.\s]+$/, '')}.`;
   const said = back.ok
-    ? `${saved} It was taken back, so nothing changed.`
+    ? `${what} was taken back: it could not be saved. ${reason}`
     : back.code === 'unconfirmed'
-      ? `${saved} ${dawName} did not confirm the undo. Look in ${dawName}, and use Edit > Undo there if it is still needed.`
-      : `${saved} It is still in ${dawName}: undo it there (Edit > Undo).`;
+      ? `${what} could not be saved: look in ${dawName} if it is still there. ${reason}`
+      : `${what} could not be saved: undo it in ${dawName} (Edit > Undo). ${reason}`;
   return { takenBack: back.ok, result: refusal('record_failed', said) };
 }
 
