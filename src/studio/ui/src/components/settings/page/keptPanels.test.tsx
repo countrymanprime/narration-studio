@@ -42,6 +42,22 @@ describe('ClearProjectData', () => {
 });
 
 describe('ScopedFieldsPanel save', () => {
+  it('asks nothing about a save that fails once the panel is gone (#5046)', async () => {
+    const api = createMockApi();
+    let refuse: (reason: Error) => void = () => undefined;
+    const saveSettings = vi.fn(() => new Promise<never>((_, reject) => (refuse = reject)));
+    api.saveSettings = saveSettings;
+    const view = withForms(api, <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['global']} notify={vi.fn()} />);
+    const field = (await screen.findAllByRole('textbox'))[0] ?? (await screen.findAllByRole('spinbutton'))[0];
+    fireEvent.change(field!, { target: { value: '0.7' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => refuse(new Error('The settings file is read-only.')));
+    expect(questions()).toBe(0);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
   it('asks about a save that fails twice, and Retry saves the same edit', async () => {
     const api = createMockApi();
     const real = api.saveSettings;

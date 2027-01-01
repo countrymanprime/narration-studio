@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { saveOrAsk } from '../../layout/saveOrAsk';
 import { ZOOM_STEPS } from '../../../hooks/useZoom';
@@ -216,6 +216,11 @@ const percent = (level: number): string => `${Math.round(level * 100)}%`;
  */
 export function ZoomRowBody() {
   const overlay = useOverlay();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
   const system = usePort('system');
   const [level, setLevel] = useState(1);
 
@@ -237,6 +242,8 @@ export function ZoomRowBody() {
   const choose = (next: number): void =>
     void saveOrAsk(overlay, {
       of: 'zoom',
+      // A question raised after the narrator left the page would take the keyboard from wherever they are, a running take included.
+      wanted: () => mounted.current,
       failed: 'The zoom was not saved',
       save: async () => {
         const result = await system.windowSetZoom(next);

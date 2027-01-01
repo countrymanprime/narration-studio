@@ -14,17 +14,11 @@ const newest = new Map<string, symbol>();
  * `failed` says what did not happen ("The settings were not saved"). `repeatable: false` is for a change that must not be sent twice by itself.
  * `of` names what is saved ("zoom"): once a newer save of it has started, an older one that fails is neither tried again nor asked about, so a
  * **Retry** never puts an older choice back and quick presses ask once.
- * `wanted` is false once there is nothing left to ask about (the panel is gone): the failure is then only reported.
+ * `wanted` is false once there is nothing left to ask about (the panel is gone): the failure is then only reported, never asked over another page.
  */
 export async function saveOrAsk(
   overlay: Pick<OverlayService, 'confirm' | 'toast'>,
-  {
-    of,
-    failed,
-    save,
-    repeatable = true,
-    wanted = () => true,
-  }: { of: string; failed: string; save: () => Promise<unknown>; repeatable?: boolean; wanted?: () => boolean },
+  { of, failed, save, repeatable = true, wanted }: { of: string; failed: string; save: () => Promise<unknown>; repeatable?: boolean; wanted: () => boolean },
 ): Promise<boolean> {
   let mayRepeat = repeatable;
   const mine = Symbol(of);

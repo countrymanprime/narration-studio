@@ -414,6 +414,20 @@ describe('Settings: Appearance & keys', () => {
   });
 
   // Issue #2919: the select has moved on by the time the save fails, so the error toast offers Retry, which sets and saves the same level again.
+  it('a zoom save that fails after the narrator left asks nothing: it is only reported (#5046)', async () => {
+    const api = createMockApi();
+    let refuse: (reason: Error) => void = () => undefined;
+    const save = vi.spyOn(api, 'windowSaveZoom').mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await renderPage({ api });
+    await open('Appearance & keys');
+    fireEvent.change(within(row('look.zoom')).getByRole('combobox', { name: 'Zoom' }), { target: { value: '1.25' } });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    cleanup();
+    await act(async () => refuse(new Error('the zoom could not be written')));
+    expect(questions()).toBe(0);
+    await findToast('The zoom was not saved: the zoom could not be written');
+  });
+
   it('two quick zoom choices that fail ask once, about the newest (#5046)', async () => {
     const api = createMockApi();
     const save = vi.spyOn(api, 'windowSaveZoom').mockRejectedValue(new Error('the zoom could not be written'));
