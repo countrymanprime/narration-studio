@@ -95,6 +95,9 @@ func NextBackground(c BackgroundConditions, candidates []BackgroundCandidate) Ba
 	switch {
 	case !c.Enabled:
 		return BackgroundDecision{Wait: WaitOff}
+	case c.Recording:
+		// Before the notice: its question is never raised over a take (#5062).
+		return wait(WaitRecording)
 	case !c.Confirmed:
 		return wait(WaitConfirm)
 	case c.Busy:

@@ -447,6 +447,7 @@ func (h *Host) startingRecording(cancel context.CancelFunc, recorder dawport.Rec
 		h.readAloudStartsOut[seq] = readAloudStartOut{cancel: cancel, recorder: recorder}
 	}
 	h.mu.Unlock()
+	h.giveWayToTake()
 	return func() {
 		h.mu.Lock()
 		h.readAloudStarting--
