@@ -118,14 +118,14 @@ export function findingSummary(finding: Finding): string {
   return categoryLabel(finding.category);
 }
 
-/** "¶ 12 was read again after the last audio, at 14:02.", for a retake the recording check listed (#5114). Undefined for any other finding,
+/** "¶ 12 was read again after the last audio, at 00:14:02.000.", for a retake the recording check listed (#5114). Undefined for any other finding,
  * and for one listed before it named its paragraph. */
 export function retakeSentence(finding: Pick<Finding, 'evidence' | 'time_range'>): string | undefined {
   const { after_last_audio: after, paragraph, last_paragraph: last, stops_at: stopsAt } = finding.evidence ?? {};
   if (!after || typeof paragraph !== 'number') return undefined;
   const several = typeof last === 'number' && last > paragraph;
   const which = several ? `¶ ${paragraph} to ${last} were` : `¶ ${paragraph} was`;
-  const at = finding.time_range ? `, at ${clock(finding.time_range.start)}` : '';
+  const at = finding.time_range ? `, at ${noteTime(finding.time_range.start)}` : '';
   const upTo = text(stopsAt) ? `, up to ‘${text(stopsAt)}’` : '';
   return `${which} read again after the last audio${at}${upTo}.`;
 }

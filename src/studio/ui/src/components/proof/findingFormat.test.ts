@@ -183,8 +183,8 @@ describe('retakeSentence', () => {
   });
 
   it('names the paragraph, the time and where a retake that stops half way got to', () => {
-    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 12 }, 842))).toBe('¶ 12 was read again after the last audio, at 14:02.');
-    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 14 }, 842))).toBe('¶ 12 to 14 were read again after the last audio, at 14:02.');
+    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 12 }, 842))).toBe('¶ 12 was read again after the last audio, at 00:14:02.000.');
+    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 14 }, 842))).toBe('¶ 12 to 14 were read again after the last audio, at 00:14:02.000.');
     expect(retakeSentence(retake({ paragraph: 3, last_paragraph: 3, stops_at: 'rabbit-hole' }))).toBe(
       '¶ 3 was read again after the last audio, up to ‘rabbit-hole’.',
     );
