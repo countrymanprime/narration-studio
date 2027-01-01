@@ -31,8 +31,8 @@
       "Open in REAPER now": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
     },
     "src/studio/ui/src/studio/journal/createJournal.ts": {
-      "${saved} ${dawName} did not confirm the undo. Look in ${dawName}, and use Edit > Undo there if it is still needed.": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back.",
-      "${saved} It is still in ${dawName}: undo it there (Edit > Undo).": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back."
+      "${what} could not be saved: look in ${dawName} if it is still there. ${reason}": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back.",
+      "${what} could not be saved: undo it in ${dawName} (Edit > Undo). ${reason}": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back."
     }
   },
   "todo": {

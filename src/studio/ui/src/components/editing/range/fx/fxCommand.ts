@@ -364,7 +364,7 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
         return { ok: true, value: fx };
       } catch (e) {
         if (!viaDaw) return refusal('record_failed', why(e));
-        return unsaved(deps, 'remove_range_fx', dawSteps, { what: 'Removing the effect', why: why(e), dawName: plan.dawName, stillOpen });
+        return unsaved(deps, 'remove_range_fx', dawSteps, { what: 'The removal', why: why(e), dawName: plan.dawName, stillOpen });
       }
     },
     async undo(removed, stillOpen = () => true) {

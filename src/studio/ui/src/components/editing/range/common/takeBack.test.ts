@@ -14,10 +14,9 @@ const full = vi.fn((): Promise<never> => Promise.reject(new Error('the disk is f
 const locator = { token: (key: string) => Number(key.split(':')[1]) } as never;
 const plan = { kind: 'daw', dawName: 'REAPER' } as never;
 
-const saved = (what: string) => `${what} could not be saved: the disk is full.`;
-const TOOK_BACK = 'It was taken back, so nothing changed.';
-const STILL_THERE = 'It is still in REAPER: undo it there (Edit > Undo).';
-const UNCONFIRMED = 'REAPER did not confirm the undo. Look in REAPER, and use Edit > Undo there if it is still needed.';
+const takenBack = (what: string) => `${what} was taken back: it could not be saved. the disk is full.`;
+const stillThere = (what: string) => `${what} could not be saved: undo it in REAPER (Edit > Undo). the disk is full.`;
+const unconfirmed = (what: string) => `${what} could not be saved: look in REAPER if it is still there. the disk is full.`;
 
 const summary = () => summarize(marksDoc(), ['p-1:0', 'p-1:1'], [], (t) => t);
 
@@ -59,21 +58,21 @@ const commands = {
 describe.each([
   ['cut', 'cut_range', 'The cut'],
   ['add effect', 'add_range_fx', 'The effect'],
-  ['take effect off', 'remove_range_fx', 'Removing the effect'],
+  ['take effect off', 'remove_range_fx', 'The removal'],
   ['bypass', 'bypass_fx', 'The bypass'],
 ] as const)('%s, when the record cannot be saved', (name, kind, what) => {
   it('takes the change back itself and says so', async () => {
     const undoLast = vi.fn(async () => done);
-    expect(await commands[name](undoLast).run()).toMatchObject({ ok: false, refusal: { reason: `${saved(what)} ${TOOK_BACK}` } });
+    expect(await commands[name](undoLast).run()).toMatchObject({ ok: false, refusal: { reason: takenBack(what) } });
     expect(undoLast.mock.calls).toEqual([[kind, 1]]);
   });
 
   it.each([
-    ['refuses the undo', async () => refused, STILL_THERE],
-    ['takes the undo without confirming it', async () => ({ ...refused, code: 'unconfirmed' as const }), UNCONFIRMED],
-    ['does not answer the undo', () => Promise.reject(new Error('timed out')), UNCONFIRMED],
-  ])('says where it stands when the DAW %s', async (_name, undoLast, end) => {
-    expect(await commands[name](undoLast).run()).toMatchObject({ ok: false, refusal: { reason: `${saved(what)} ${end}` } });
+    ['refuses the undo', async () => refused, stillThere],
+    ['takes the undo without confirming it', async () => ({ ...refused, code: 'unconfirmed' as const }), unconfirmed],
+    ['does not answer the undo', () => Promise.reject(new Error('timed out')), unconfirmed],
+  ])('says where it stands when the DAW %s', async (_name, undoLast, said) => {
+    expect(await commands[name](undoLast).run()).toMatchObject({ ok: false, refusal: { reason: said(what) } });
   });
 
   it('asks for no undo once another project is open', async () => {
@@ -97,7 +96,7 @@ it('asks for no undo when the change left no undo point', async () => {
     plan,
     { chapterId: 'chapter-1', range: summary().ranges[0], chain: { id: 'warm', name: 'Warm' }, locator } as never,
   );
-  expect(await command.run()).toMatchObject({ ok: false, refusal: { reason: `${saved('The effect')} ${STILL_THERE}` } });
+  expect(await command.run()).toMatchObject({ ok: false, refusal: { reason: stillThere('The effect') } });
   expect(undoLast).not.toHaveBeenCalled();
 });
 
