@@ -34,7 +34,7 @@ export function OtherProjectCard({ link }: { link: EngineLinkState }) {
         <span>
           {book.available
             ? "REAPER has a different project open than this book's. Open this book's project, or link the open one."
-            : 'REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.'}
+            : 'REAPER has a different project open than the one linked here. Link the open project to record and edit against it.'}
         </span>
       </p>
       {book.asking && <p role="status">REAPER is asking something about this project. Answer it there; this closes by itself when the project is open.</p>}

@@ -224,7 +224,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/engine/OtherProjectCard.tsx',
-    text: 'REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.',
+    text: 'REAPER has a different project open than the one linked here. Link the open project to record and edit against it.',
     class: 'error',
   },
   {
