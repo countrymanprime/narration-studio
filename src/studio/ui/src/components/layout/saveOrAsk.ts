@@ -1,5 +1,5 @@
 import { apiErrorMessage } from '../../api/errorMessage';
-import { SaveTimeout } from '../../studio/drafts/unsavedDrafts';
+import { leaveQuestionOpen, SaveTimeout } from '../../studio/drafts/unsavedDrafts';
 import type { OverlayService } from '../../overlay/overlayService';
 
 /** A press aimed at whatever was under the dialog must not answer it: it takes none this long after it appears. */
@@ -17,6 +17,7 @@ const newest = new Map<string, symbol>();
  * `of` names what is saved ("zoom"): once a newer save of it has started, an older one that fails is neither tried again nor asked about, so a
  * **Retry** never puts an older choice back and quick presses ask once.
  * `wanted` is false once there is nothing left to ask about (the panel is gone): the failure is then only reported, never asked over another page.
+ * It is only reported while the leave question is open too: one question at a time, and what was typed is still held for it.
  */
 export async function saveOrAsk(
   overlay: Pick<OverlayService, 'confirm' | 'toast'>,
@@ -46,6 +47,10 @@ export async function saveOrAsk(
         if (mayRepeat && !(error instanceof SaveTimeout)) {
           mayRepeat = false;
           continue;
+        }
+        if (leaveQuestionOpen()) {
+          overlay.toast(`${failed}: ${why}`, { tone: 'error' });
+          return false;
         }
         const again = await overlay.confirm({
           title: failed,

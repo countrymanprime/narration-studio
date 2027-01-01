@@ -1575,7 +1575,7 @@ describe('CreditsPanel: a failure that asks nothing of its own (#5046)', () => {
     await act(async () => void fireEvent.change(title(), { target: { value: 'Neon' } }));
     let saved: unknown;
     await act(async () => void (saved = await registry.save()));
-    expect(saved).toMatchObject({ saved: false });
+    expect(saved).toMatchObject({ saved: false, failed: [{ why: 'disk full' }] });
     expect(questions()).toBe(0);
   });
 

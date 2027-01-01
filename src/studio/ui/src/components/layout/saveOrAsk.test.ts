@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as drafts from '../../studio/drafts/unsavedDrafts';
 import { SaveTimeout } from '../../studio/drafts/unsavedDrafts';
 import { saveOrAsk } from './saveOrAsk';
 
@@ -56,6 +57,17 @@ describe('saveOrAsk', () => {
     await saveOrAsk(overlay, { of: 'x', failed: 'Not saved', save, wanted });
     expect(save).toHaveBeenCalledTimes(1);
     expect(overlay.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('only reports while the leave question is open, after its own second try', async () => {
+    const open = vi.spyOn(drafts, 'leaveQuestionOpen').mockReturnValue(true);
+    const overlay = overlayWith(true);
+    const save = failing(9);
+    expect(await saveOrAsk(overlay, { of: 'x', failed: 'Not saved', save, wanted })).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(overlay.confirm).not.toHaveBeenCalled();
+    expect(overlay.toast).toHaveBeenCalledWith('Not saved: the disk is full', { tone: 'error' });
+    open.mockRestore();
   });
 
   it('only reports once there is nothing to ask about', async () => {
