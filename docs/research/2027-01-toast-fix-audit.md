@@ -4,9 +4,9 @@ The rule is in [product rules](../../.claude/rules/product-rules.md): never put 
 
 Not listed, because they fix nothing: **Undo**, **Resume** after Pause, **Open** and **Show details**, and a finished job’s button that opens what it made. A toast with no button whose sentence names a step outside the app belongs to issue 5053.
 
-98 buttons in 72 files. The order of fixes is the order below; related: issues 3850, 3851, 4045.
+94 buttons in 72 files. The order of fixes is the order below; related: issues 3850, 3851, 4045.
 
-## A read that failed (62)
+## A read that failed (58)
 
 Read again by itself (about 2 s, 10 s, then once a minute, and when the window or the DAW comes back); "Not read" where the data would be, with its small Retry on the page; one toast with no button after the third failure.
 
@@ -46,10 +46,6 @@ Read again by itself (about 2 s, 10 s, then once a minute, and when the window o
 | `components/master/MasteringChain.tsx` | 146 | Retry |
 | `components/masterqc/page/MasterPage.tsx` | 239 | Retry |
 | `components/masterqc/page/MeasureRun.tsx` | 176 | Retry |
-| `components/production/ProductionPage.tsx` | 281 | Retry |
-| `components/production/ProductionPage.tsx` | 390 | Retry |
-| `components/production/ProductionPage.tsx` | 512 | Retry |
-| `components/production/ProductionPage.tsx` | 514 | Retry |
 | `components/production/useChapterTools.tsx` | 167 | Retry |
 | `components/script/bookmarks/model/useBookmarkCommands.ts` | 56 | Retry |
 | `components/script/page/ScriptPage.tsx` | 233 | Retry |

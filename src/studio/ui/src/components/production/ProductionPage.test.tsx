@@ -1217,7 +1217,7 @@ describe('first paint without the overview', () => {
     expect(document.body.textContent).not.toContain('Apr 6');
   });
 
-  it('keeps the drawn plan when a later read of it fails, and says so with a Retry', async () => {
+  it('keeps the drawn plan when a later read of it fails, reads again by itself and then says so', async () => {
     const base = createMockApi();
     const plan = await base.productionPlan();
     let failing = false;
@@ -1230,12 +1230,17 @@ describe('first paint without the overview', () => {
       },
     });
     await pipeline();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     failing = true;
     act(() => void window.dispatchEvent(new Event('focus')));
-    await waitFor(() => expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The plan could not be read: the manifest is locked'));
-    expect(overlay.getSnapshot().toasts.find((toast) => toast.text.startsWith('The plan'))?.action?.label).toBe('Retry');
+    for (const ms of [2000, 10_000]) await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const said = () => overlay.getSnapshot().toasts.find((toast) => toast.text.startsWith('The plan'));
+    await waitFor(() => expect(said()?.text).toBe('The plan could not be read. The app keeps trying.'));
+    expect(said()?.action).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Read again what could not be read' })).toBeTruthy();
     expect(await pipeline()).toBeTruthy();
     expect(document.body.textContent).toContain('Mar 5');
+    vi.useRealTimers();
   });
 
   it('keeps Stop timer for a timer it started when the overview read after it fails', async () => {

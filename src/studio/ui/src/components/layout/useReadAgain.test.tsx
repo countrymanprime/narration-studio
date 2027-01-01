@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useReadAgain } from './useReadAgain';
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+describe('useReadAgain', () => {
+  it('reads nothing while the read works', async () => {
+    const read = vi.fn(async () => {});
+    renderHook(() => useReadAgain(false, read));
+    await after(120_000);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reads again after 2 s and 10 s, then once a minute, and says so after the second', async () => {
+    const read = vi.fn(async () => {});
+    const { result } = renderHook(() => useReadAgain(true, read));
+    await after(1999);
+    expect(read).toHaveBeenCalledTimes(0);
+    await after(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(result.current.said).toBe(false);
+    await after(10_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.said).toBe(true);
+    await after(60_000);
+    await after(60_000);
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(result.current.said).toBe(true);
+  });
+
+  it('reads at once when the window comes back, and a read that rejects counts like any other', async () => {
+    const read = vi.fn(async () => {
+      throw new Error('still down');
+    });
+    renderHook(() => useReadAgain(true, read));
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(read).toHaveBeenCalledTimes(1);
+    await after(2000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts over once a read works, not while one that cleared the failure is still out', async () => {
+    let answer = () => {};
+    const read = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const { result, rerender } = renderHook(({ failed }) => useReadAgain(failed, read), { initialProps: { failed: true } });
+    await after(2000);
+    await act(async () => answer());
+    // The second read takes the failure back while it is out, as a reader that clears its error first does: the first still counts.
+    await after(10_000);
+    rerender({ failed: false });
+    rerender({ failed: true });
+    await act(async () => answer());
+    expect(result.current.said).toBe(true);
+    rerender({ failed: false });
+    expect(result.current.said).toBe(false);
+    rerender({ failed: true });
+    expect(result.current.said).toBe(false);
+  });
+});

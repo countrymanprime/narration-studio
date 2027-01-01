@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// #3850: Production's reads that say their failure in a message. The message goes after a while; a Retry stays where the missing thing would be until the
-// read works, busy while it is out, with the keyboard kept on it when it fails again.
+// #3850, #5046: Production's reads that say their failure in a message. The message goes after a while; a Retry stays where the missing thing would be until the
+// read works, busy while it is out, with the keyboard kept on it when it fails again. The pickups and the credits are read again by the app itself, and say so
+// once, after the third failure, with no button in the message.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +20,7 @@ import { ProductionPage } from './ProductionPage';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
 });
 
@@ -81,6 +83,14 @@ const messages = () =>
     .toasts.filter((toast) => toast.tone === 'error')
     .map((toast) => toast.text);
 
+/** Lets the app read again by itself twice (#5046). */
+// In two steps: the wait for the second read is set once the first has been drawn.
+const failTwiceMore = async () => {
+  for (const ms of [2000, 10_000]) await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+};
+const PICKUPS_SAID = 'The pickups could not be read. The app keeps trying.';
+const CREDITS_SAID = 'The credits could not be read. The app keeps trying.';
+
 const openCredits = async () => {
   const row = await screen.findByRole('row', { name: /Opening credits/ });
   act(() =>
@@ -94,7 +104,7 @@ const openCredits = async () => {
 const card = (title: string) => within(screen.getByRole('region', { name: title }));
 
 const READS = [
-  { what: 'the pickups', method: 'pickupsList', retry: () => card('Next up').findByRole('button', { name: 'Read the pickups again' }) },
+  { what: 'the pickups', method: 'pickupsList', quiet: PICKUPS_SAID, retry: () => card('Next up').findByRole('button', { name: 'Read the pickups again' }) },
   {
     what: 'the track links',
     method: 'chapterTrackMapList',
@@ -113,6 +123,7 @@ const READS = [
   {
     what: 'the credits',
     method: 'creditsStatuses',
+    quiet: CREDITS_SAID,
     open: openCredits,
     retry: async () => within(await screen.findByRole('dialog', { name: 'Opening credits' })).findByRole('button', { name: 'Retry' }),
   },
@@ -120,9 +131,16 @@ const READS = [
 
 describe.each(READS)('$what that cannot be read', ({ method, retry, ...rest }) => {
   it('are said, and the Retry on the page outlasts the message, keeps the keyboard on a second failure and goes when they are read', async () => {
+    const quiet = 'quiet' in rest ? rest.quiet : undefined;
+    if (quiet) vi.useFakeTimers({ shouldAdvanceTime: true });
     const host = heldRead(method);
     await page(host.overrides);
-    await waitFor(() => expect(messages()).toEqual([expect.stringContaining('the file is locked')]));
+    if (quiet) {
+      expect(messages()).toEqual([]);
+      await failTwiceMore();
+    }
+    await waitFor(() => expect(messages()).toEqual([quiet ?? expect.stringContaining('the file is locked')]));
+    if (quiet) expect(overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
     // The message has left by itself.
     act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
     if ('open' in rest) await rest.open();
@@ -140,7 +158,8 @@ describe.each(READS)('$what that cannot be read', ({ method, retry, ...rest }) =
     await host.settle('reject');
     await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
     expect(document.activeElement).toBe(button);
-    expect(messages()).toEqual([expect.stringContaining('the file is locked')]);
+    // No second message from a read the app makes by itself.
+    expect(messages()).toEqual(quiet ? [] : [expect.stringContaining('the file is locked')]);
 
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
@@ -169,11 +188,13 @@ const PIPELINE_RETRY = { name: 'Read again what could not be read' };
 const rowNamed = (name: RegExp) => screen.queryByRole('row', { name });
 
 it('credit templates that cannot be read take the credits rows with them: the pipeline keeps a Retry, which brings the rows back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const host = { creditsRead: 'fails' as 'fails' | undefined };
   await page({}, host);
   const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
   expect(rowNamed(/Opening credits/)).toBeNull();
-  expect(messages()).toEqual([expect.stringContaining('The credits could not be read')]);
+  await failTwiceMore();
+  expect(messages()).toEqual([CREDITS_SAID]);
   host.creditsRead = undefined;
   await userEvent.click(button);
   await waitFor(() => expect(rowNamed(/Opening credits/)).toBeTruthy());
@@ -184,6 +205,7 @@ it('credit templates that cannot be read take the credits rows with them: the pi
 });
 
 it('the credits keep their Retry when only the chapter list could not be read after them', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const host = { creditsRead: 'fails' as 'fails' | undefined };
   const base = createMockApi({}, host);
   let listFails = false;
@@ -192,7 +214,8 @@ it('the credits keep their Retry when only the chapter list could not be read af
   host.creditsRead = undefined;
   listFails = true;
   await userEvent.click(button);
-  await waitFor(() => expect(messages()).toEqual(['The credits could not be read: the list is locked']));
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([CREDITS_SAID]));
   expect(button.isConnected).toBe(true);
   listFails = false;
   await userEvent.click(button);
@@ -356,10 +379,12 @@ it('an empty Next up says the delivery check could not be read, not that nothing
 it.each(['chapterTrackLinks', 'creditsStatuses', 'pickupsList'] as const)(
   'the Retry can be pressed for a cell read that failed while the read of %s is still out',
   async (method) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const other = heldRead(method);
     const notes = heldRead('findingsSummary');
     await page({ ...other.overrides, ...notes.overrides });
     const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+    if (method !== 'chapterTrackLinks') await failTwiceMore();
     await waitFor(() => expect(messages()).toHaveLength(2));
     other.hold();
     notes.hold();

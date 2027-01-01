@@ -2,24 +2,23 @@ import { chapterName } from '../../chapterName';
 import { headingName, UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import { stageDone } from '../../chapterStatus';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
-import { useErrorToast, useOwnToasts } from '../../hooks/useErrorToast';
+import { useErrorToast } from '../../hooks/useErrorToast';
 import { useOpenPickups } from '../pickups/useOpenPickups';
-import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import type { Bootstrap } from '../../types';
 import { creditsCheckKind } from './recordingCheckText';
 import { useCreditsRows } from '../credits/useCreditsRows';
 import { LoadError } from '../layout/LoadError';
-import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { useReadAgain } from '../layout/useReadAgain';
+import { retryAction } from '../primitives/Toast';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { StatStrip } from '../primitives/StatStrip';
-import { retryAction } from '../primitives/Toast';
 import type { Notify } from '../primitives/Toast';
 import { canRecord } from '../booth/record/useCanRecord';
 import { useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
@@ -79,7 +78,6 @@ const OVERVIEW_RETRY_MS = [2000, 8000];
  * long over), after 2 s, then once a minute. It is said once both of the first two have failed too, the third failed read in all.
  */
 const LIST_RETRY_MS = [0, 2000, 60_000];
-const LIST_SAID_AFTER = 2;
 
 /** The chapters' numbers while the overview is out or could not be read: none (no hours, no rate, no running timer). */
 const NO_NUMBERS: { chapters: ProductionOverview['chapters'] } = { chapters: [] };
@@ -268,27 +266,15 @@ export function ProductionPage({
   // The open lines of the Pickups page's list, so the tile, Next up and the pickup hours count what that page lists.
   // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
   const [pickupsFailed, setPickupsFailed] = useState(false);
-  const ownToasts = useOwnToasts();
   const readPickups = useRef<() => Promise<void>>(async () => {});
-  // The message goes after a while; the page keeps this Retry until the list is read (#3850).
-  const pickupsAgain = useBusyUntilAnswered(() => readPickups.current());
-  const openLines = useOpenPickups((error, retry) => {
+  const openLines = useOpenPickups((_error, retry) => {
     readPickups.current = retry;
     setPickupsFailed(true);
-    notify(
-      `The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`,
-      'error',
-      retryAction(pickupsAgain.run),
-      undefined,
-      undefined,
-      ownToasts.topic,
-    );
   });
   const pickupsRead = openLines !== undefined;
   const pickupsUnread = pickupsFailed && !pickupsRead;
-  useEffect(() => {
-    if (pickupsRead) overlay.dismissTopic(ownToasts.topic);
-  }, [pickupsRead, ownToasts]);
+  const pickupsAgain = useReadAgain(pickupsUnread, () => readPickups.current());
+  useErrorToast(pickupsAgain.said ? 'The pickups could not be read. The app keeps trying.' : '');
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -382,12 +368,11 @@ export function ProductionPage({
           setRowsFailure(apiErrorMessage(error));
         }
       }
-      sayCreditsUnread();
     })().finally(() => {
       creditsOut.current = undefined;
     }));
-  const creditsAgain = useBusyUntilAnswered(readCreditsAgain);
-  const sayCreditsUnread = useErrorToast(creditsFailure && `The credits could not be read: ${creditsFailure}`, creditsAgain.run);
+  const creditsAgain = useReadAgain(Boolean(creditsFailure), readCreditsAgain);
+  useErrorToast(creditsAgain.said ? 'The credits could not be read. The app keeps trying.' : '');
   const pipelineRows = narrated;
 
   // The pipeline row a Confirm, a Revert or a Restore just changed is highlighted once (changeHighlight.ts).
@@ -508,32 +493,15 @@ export function ProductionPage({
   const readListAgain = () => (store?.load('chapters') ?? Promise.resolve()).then(() => undefined);
   // What could not be read while the page stays drawn, each said once with its Retry (issue 3749).
   // A press answers at once: it does not wait out the automatic tries.
-  const overviewAgain = useBusyUntilAnswered(() => readOverview([]));
-  useErrorToast(overviewFailure && composed ? `The stage timer and hours could not be read: ${overviewFailure}` : '', overviewAgain.run);
-  const planAgain = useBusyUntilAnswered(readPlan);
-  useErrorToast(planFailure && composed ? `The plan could not be read: ${planFailure}` : '', planAgain.run);
+  // The overview has had its quiet tries (`readOverview`) before it says it failed; from then it is read again each minute.
+  const overviewAgain = useReadAgain(Boolean(overviewFailure), () => readOverview([]), [60_000]);
+  useErrorToast(overviewFailure && composed ? 'The stage timer and hours could not be read. The app keeps trying.' : '');
+  const planAgain = useReadAgain(Boolean(planFailure), readPlan);
+  useErrorToast(planAgain.said && composed ? 'The plan could not be read. The app keeps trying.' : '');
   // A list kept from before and failing now: the app reads it again by itself, keeping the figures, and only reports when that does not help.
   const listStale = Boolean(listFailure && composed);
-  const [listTries, setListTries] = useState(0);
-  if (!listStale && listTries > 0) setListTries(0);
-  useEffect(() => {
-    if (!listStale) return;
-    let live = true;
-    const timer = setTimeout(
-      () =>
-        void readListAgain()
-          .catch(() => undefined)
-          .finally(() => live && setListTries((tries) => tries + 1)),
-      LIST_RETRY_MS[Math.min(listTries, LIST_RETRY_MS.length - 1)],
-    );
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-    // `readListAgain` is the store's one read; a new closure on each render must not restart the wait.
-  }, [listStale, listTries]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listSaid = listStale && listTries >= LIST_SAID_AFTER;
-  const listAgain = useBusyUntilAnswered(readListAgain);
+  const listAgain = useReadAgain(listStale, readListAgain, LIST_RETRY_MS);
+  const listSaid = listStale && listAgain.said;
   // Not beside the credits' message, which is this same failure when the credits' Retry read the list. No button: the Retry is on the page.
   useErrorToast(listSaid && !creditsFailure && !creditsAgain.busy ? 'The chapters could not be read. The app keeps trying.' : '');
 
@@ -541,6 +509,7 @@ export function ProductionPage({
   const pickupCells = pickupsUnread && narrated.some((c) => stageDone(c.status, 'rec'));
   const boardAgain = [
     (overviewFailure || overviewAgain.busy) && overviewAgain,
+    (planAgain.said || (planAgain.busy && planFailure)) && composed && planAgain,
     (listSaid || listAgain.busy) && listAgain,
     tools.linksFailed && tools.linksRetry,
     (creditsFailure || creditsAgain.busy) && creditsAgain,

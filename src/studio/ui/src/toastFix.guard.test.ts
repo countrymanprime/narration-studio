@@ -139,7 +139,7 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/masterqc/page/MeasureRun.tsx': 1,
   'src/components/pickups/PickupsPage.tsx': 1,
   'src/components/production/ManuscriptImport.tsx': 1,
-  'src/components/production/ProductionPage.tsx': 5,
+  'src/components/production/ProductionPage.tsx': 1,
   'src/components/production/report/ReportDialog.tsx': 1,
   'src/components/production/useChapterTools.tsx': 1,
   'src/components/proof/inspector/HearIt.tsx': 2,
