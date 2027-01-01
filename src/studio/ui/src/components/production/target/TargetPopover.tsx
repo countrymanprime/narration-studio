@@ -6,13 +6,13 @@ import { WPH } from '../../schedule/estimates';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import type { OwnRate } from './pace.selectors';
 import { clock } from '../../../clock';
-import { formatCount, plural, pluralWord } from '../../../plural';
+import { formatCount, plural, pluralWord, shortNameList } from '../../../plural';
 import { SectionLabel } from '../../primitives/SectionLabel';
 
 const DASH = '—';
 
-/** "A, B and C": the chapter tags the own rate was worked out from. */
-const joinTags = (tags: readonly string[]): string => (tags.length > 1 ? `${tags.slice(0, -1).join(', ')} and ${tags[tags.length - 1]}` : tags.join(''));
+/** The most chapters the breakdown names; past it (or past one line of names) it says how many. */
+const NAMES_SHOWN = 5;
 
 function Cell({ name, rate, target, on }: { name: string; rate: string; target: string; on: boolean }) {
   return (
@@ -57,11 +57,16 @@ export function TargetPopover({
         <Cell name="Standard" rate={formatCount(WPH)} target={hm(hours.standard)} on={basis === 'standard'} />
         <Cell name="Yours" rate={own.ok ? formatCount(own.value.wph) : DASH} target={hours.own === null ? DASH : hm(hours.own)} on={basis === 'own'} />
       </div>
-      <p className="text-xs text-[var(--text-muted)]">
+      <p className="text-xs [overflow-wrap:anywhere] text-[var(--text-muted)]">
         {own.ok ? (
           <>
-            {joinTags(own.value.chapters.map((c) => c.tag))} {pluralWord(own.value.chapters.length, 'has', 'have')} a measured length:{' '}
-            {plural(own.value.words, 'word')} in <SpokenFigure className="whitespace-nowrap" text={clock(own.value.seconds, { marked: true })} />.
+            {shortNameList(
+              own.value.chapters.map((c) => c.tag),
+              'chapter',
+              NAMES_SHOWN,
+            ) ?? plural(own.value.chapters.length, 'chapter')}{' '}
+            {pluralWord(own.value.chapters.length, 'has', 'have')} a measured length: {plural(own.value.words, 'word')} in{' '}
+            <SpokenFigure className="whitespace-nowrap" text={clock(own.value.seconds, { marked: true })} />.
           </>
         ) : (
           `Your rate is not measured yet. ${own.reason}`
