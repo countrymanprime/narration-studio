@@ -62,6 +62,9 @@ func (h *Host) DawUndoLast(kind string, steps int) (string, error) {
 	resolver, _ := h.dawResolverFor(svc)
 	ctx, cancel := context.WithTimeout(context.Background(), undoLastTimeout)
 	defer cancel()
+	if dawport.ActionKind(kind) == dawport.ActionRecordTake {
+		h.awaitTakeNamed()
+	}
 	run := h.runLog.Begin("undo_last", "kind", kind)
 	result, err := dawUndoLastIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapUndoLast), svc.lastActionUndoer, kind, steps)
 	endStackRun(run, result, err)

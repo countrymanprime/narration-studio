@@ -32,6 +32,8 @@ type fakeUndoer struct {
 	last    dawport.LastAction
 	answer  dawport.Result
 	err     error
+	// undoes, when set, is what the DAW does as it undoes.
+	undoes func()
 }
 
 func (f *fakeUndoer) LastAction(ctx context.Context, kind dawport.ActionKind) (dawport.LastAction, error) {
@@ -43,6 +45,9 @@ func (f *fakeUndoer) LastAction(ctx context.Context, kind dawport.ActionKind) (d
 func (f *fakeUndoer) UndoLast(_ context.Context, kind dawport.ActionKind, steps int) (dawport.Result, error) {
 	f.kinds = append(f.kinds, kind)
 	f.steps = append(f.steps, steps)
+	if f.undoes != nil {
+		f.undoes()
+	}
 	return f.answer, f.err
 }
 
@@ -247,7 +252,13 @@ func newTakeHost(t *testing.T) *takeHost {
 	sidecars := process.NewSupervisor()
 	f.listener = teleprompter.New(teleprompter.Config{Project: host.config.projectFolder, SessionDir: t.TempDir(), Python: os.Args[0]}, sidecars, nil, nil)
 	adapter := filesAdapter{dawporttest.NewFake(dawport.KindREAPER, dawporttest.Levels(dawport.Supported)), f.reader}
+	client, err := bridge.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	host.mu.Lock()
+	// The bridge makes the launch a REAPER one, so the undo binding has its capability.
+	host.bridge, host.config.daw = client, "REAPER"
 	host.teleprompter, host.lastActionUndoer = f.listener, f.undoer
 	host.dawPortResolver = dawport.NewResolver(dawport.ResolverConfig{
 		Adapter: adapter,
@@ -299,7 +310,7 @@ func (f *takeHost) take(from, read string, before []string, file string) {
 		f.holds(append(before, file)...)
 		recorder.ended(bridge.RecordEnded{UndoPoints: 1})
 	})
-	f.host.takeNaming.Wait() // the take's files are read behind the stop
+	f.host.awaitTakeNamed() // the take's files are read behind the stop
 }
 
 func (f *takeHost) followed() []recordedthrough.Range {
@@ -331,7 +342,9 @@ func TestDawUndoLastOfATakeTakesBackTheWordsTheBoothFollowed(t *testing.T) {
 	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
 	f.holds()
 	f.undoer.answer = dawport.OK("Undid the take in REAPER.", true).WithUndoSteps(0)
-	decodeDawResult(t)(f.host.DawUndoLast("record_take", 1))
+	if got := decodeDawResult(t)(f.host.DawUndoLast("record_take", 1)); !got.OK || len(f.undoer.kinds) != 2 {
+		t.Fatalf("DawUndoLast = %+v, asked %v", got, f.undoer.kinds)
+	}
 	f.wantFollowed()
 }
 
@@ -359,6 +372,38 @@ func TestUndoInTheAppAfterUndoInTheDawTakesBackTheRightWords(t *testing.T) {
 	f.holds("one.wav") // Edit > Undo in REAPER took the second take
 	decodeDawResult(t)(f.host.DawUndoLast("record_take", 1))
 	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+}
+
+// An Undo pressed before the take's files were read waits for them, so the take can still be known by them (#5102).
+func TestUndoPressedBeforeTheTakesFilesAreReadStillTakesItsWordsBack(t *testing.T) {
+	f := newTakeHost(t)
+	recorder := &fakeRecorder{}
+	f.holds()
+	f.host.setReadAloudRecording(f.chapter, recorder)
+	f.host.noteTakeSources(f.host.services(), f.reader, f.chapter)
+	<-f.host.takeSources.read
+	release := make(chan struct{})
+	f.listen("0", "2", func() {
+		f.holds("one.wav")
+		f.host.takeEndedWith(f.host.services(), gatedReader{f.reader, release}, 1)
+	})
+	f.undoer.undoes = func() { f.holds() }
+	time.AfterFunc(100*time.Millisecond, func() { close(release) })
+	if got := decodeDawResult(t)(f.host.DawUndoLast("record_take", 1)); !got.OK {
+		t.Fatalf("DawUndoLast = %+v", got)
+	}
+	f.wantFollowed()
+}
+
+// gatedReader answers once release is closed.
+type gatedReader struct {
+	reader  *fakeTrackStates
+	release chan struct{}
+}
+
+func (g gatedReader) ChapterTrackState(ctx context.Context, guid string) (bridge.TrackState, error) {
+	<-g.release
+	return g.reader.ChapterTrackState(ctx, guid)
 }
 
 // A take whose stop got no answer is forgotten: a take started in the DAW next is its own (#5080).

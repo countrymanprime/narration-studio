@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"time"
 
 	"desktop/internal/dawport"
 	"desktop/internal/teleprompter"
@@ -58,9 +59,12 @@ func (h *Host) chapterFiles(ctx context.Context, svc hostServices, reader trackS
 // nameTake reads which files the take that just ended made, the ones not there as it began, so the listening service can
 // tell when the take is gone from the DAW (#5102). before is the read made as it began.
 func (h *Host) nameTake(svc hostServices, reader trackStateReader, before *takeSources, ended *teleprompter.Take) {
-	h.takeNaming.Add(1)
+	named := make(chan struct{})
+	h.mu.Lock()
+	h.takeNamed = named
+	h.mu.Unlock()
 	go func() {
-		defer h.takeNaming.Done()
+		defer close(named)
 		<-before.read
 		ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
 		defer cancel()
@@ -80,18 +84,33 @@ func (h *Host) nameTake(svc hostServices, reader trackStateReader, before *takeS
 	}()
 }
 
+// awaitTakeNamed waits, at most passageMapStampTimeout, for the read of the last ended take's files: an Undo sent before
+// it would leave the take with no files to know it by, and its words counting.
+func (h *Host) awaitTakeNamed() {
+	h.mu.RLock()
+	named := h.takeNamed
+	h.mu.RUnlock()
+	if named == nil {
+		return
+	}
+	select {
+	case <-named:
+	case <-time.After(passageMapStampTimeout):
+	}
+}
+
 // dropGoneTakes takes back the words of the takes the DAW no longer holds, whether the app or the DAW undid them (#5102).
-// It asks the DAW only for the chapters with a take remembered.
+// It asks the DAW only for the chapters with a take remembered, and waits passageMapStampTimeout at most for all of them.
 func (h *Host) dropGoneTakes(svc hostServices, reader trackStateReader) {
 	if svc.teleprompter == nil {
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
+	defer cancel()
 	for _, chapterID := range svc.teleprompter.TakeChapters() {
-		ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
 		if held, ok := h.chapterFiles(ctx, svc, reader, chapterID); ok {
 			svc.teleprompter.DropGoneTakes(chapterID, held)
 		}
-		cancel()
 	}
 }
 
