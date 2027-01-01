@@ -135,7 +135,11 @@ function dawUndo(deps: StackDeps, how: StackActing, kind: 'stack_takes' | 'unsta
       try {
         await records();
       } catch (e) {
-        return refusal('host_refused', why(e));
+        // The DAW's half is done: say so first, and that the same Undo finishes the rest.
+        return refusal(
+          'host_refused',
+          `${how.dawName} took the change back, but the app could not note it: ${why(e).replace(/[.\s]+$/, '')}. Press Undo again to finish.`,
+        );
       } finally {
         deps.onChange();
       }
@@ -150,17 +154,22 @@ function dawUndo(deps: StackDeps, how: StackActing, kind: 'stack_takes' | 'unsta
  */
 export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk): Command<StackDone> {
   const { chapterId, plan } = ask;
-  // Taken back, the takes are stacked again, so their records are written again.
+  // Taken back, the takes are stacked again, so their records are written again. In an un-stack's plan a move goes from the first read's
+  // spot (`from`) to where the take was recorded (`to`), so the offset the record keeps is `to`'s. The host refuses a take recorded twice,
+  // so a retry writes only the passages the last one did not.
+  const written = new Set<string>();
   const undo = dawUndo(deps, how, 'unstack_takes', async () => {
     for (const g of plan.groups) {
+      if (written.has(g.passage.id)) continue;
       await deps.log.editingStackRecord(chapterId, {
         passageId: g.passage.id,
         base: g.base.id,
         takes: g.passage.takes.map((t) => t.id),
-        moves: g.moves.map((m) => ({ takeId: m.takeId, offset: round1(m.from - g.base.start) })),
+        moves: g.moves.map((m) => ({ takeId: m.takeId, offset: round1(m.to - g.base.start) })),
         mode: modeOf(how),
         undoSteps: 1,
       });
+      written.add(g.passage.id);
     }
   });
   return {

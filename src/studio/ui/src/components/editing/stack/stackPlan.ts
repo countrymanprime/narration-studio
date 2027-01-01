@@ -37,7 +37,7 @@ export function planStack(caps: DawCapabilities): StackHow {
 }
 
 /** How the DAW undoes it, in words (the mock's STACK_PLAN.undo). */
-export function undoSentence(how: StackActing, canUndo = false): string {
+export function undoSentence(how: StackActing, canUndo = false, direction: 'stack' | 'unstack' = 'stack'): string {
   switch (how.kind) {
     case 'recorder':
       return 'The app makes this change itself. Un-stack puts the takes back.';
@@ -45,7 +45,7 @@ export function undoSentence(how: StackActing, canUndo = false): string {
       return `${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.`;
     case 'daw':
       return canUndo
-        ? `${how.dawName} does this as one action, so it is one undo step, and Undo puts the takes back.`
+        ? `${how.dawName} does this as one action, so it is one undo step, and Undo ${direction === 'stack' ? 'puts the takes back' : 'stacks them again'}.`
         : `${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back.`;
   }
 }

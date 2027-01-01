@@ -343,3 +343,18 @@ describe('finding-the-cut', () => {
     expect(splitTargetOf(source, 2)).toBeNull();
   });
 });
+
+describe('a split on a tool with no undo_last', () => {
+  it('offers no Undo, and names the DAW one', async () => {
+    const capabilities = Object.fromEntries(Object.entries(DAW_SETUPS.reaper.capabilities).filter(([key]) => key !== 'undo_last'));
+    const setup = { ...DAW_SETUPS.reaper, capabilities } as typeof DAW_SETUPS.reaper;
+    const reaper = createMockDawClient(setup, { chapterIds: ['5'], candidateIds: [], findingIds: [], splitTakes: { 't-12': { start: 600, length: 60 } } });
+    splitter = dawSplitter(reaper, '5');
+    mount('reaper', reaper);
+    await flush();
+    fireEvent.click(stack());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Split T-12 /)));
+    expect(toastUndo).not.toHaveBeenCalled();
+    expect((await journal.entries())[0]).toMatchObject({ undoable: false, refusal: 'Undo the split in REAPER.' });
+  });
+});

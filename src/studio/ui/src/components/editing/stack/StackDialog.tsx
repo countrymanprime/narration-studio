@@ -58,7 +58,7 @@ export function StackDialog({ direction, plan, lines, how, canUndo, onCancel, on
         ))}
       </div>
       <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-stack-undo>
-        {undoSentence(how, canUndo)}
+        {undoSentence(how, canUndo, direction)}
       </p>
       {how.kind === 'steps' ? (
         <>
