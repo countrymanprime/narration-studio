@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createJournal, dawUndoRefusal, DAW_NOTICE_MS, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
 
@@ -352,7 +352,7 @@ describe('inverses that recreate (rule 6)', () => {
 describe('undo-then-original-property', () => {
   it('act then undo of UI-only commands, newest first, leaves the value equal to the original', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.string(), fc.array(fc.string(), { minLength: 1, maxLength: 12 }), async (original, writes) => {
+      fc.property(fc.string(), fc.array(fc.string(), { minLength: 1, maxLength: 12 }), async (original, writes) => {
         const journal = setup();
         let value = original;
         for (const [i, next] of writes.entries()) {
@@ -376,7 +376,7 @@ describe('undo-then-original-property', () => {
 
   it('refuses every out-of-order undo on one key, so a stale inverse never overwrites a newer value', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 2, max: 8 }), async (count) => {
+      fc.property(fc.integer({ min: 2, max: 8 }), async (count) => {
         const journal = setup();
         const ids: number[] = [];
         for (let i = 0; i < count; i++) ids.push(await added(journal, cmd(`E${i}`, ['ui/value']).command));

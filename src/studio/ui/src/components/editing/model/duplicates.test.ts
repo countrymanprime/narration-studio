@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { HeardWord } from './align';
 import { DUP_HEAD_WORDS, DUP_MIN_PAUSE, duplicateRead, saysScriptAgain, splitDuplicateTake } from './duplicates';
