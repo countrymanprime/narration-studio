@@ -25,6 +25,8 @@ export interface WordClock {
   projectEndAt(docT: number): number | null;
   /** The project second the chapter's last placed word ends, or null when no word is placed. */
   end(): number | null;
+  /** The project seconds the alignment tokens `first`..`last` play from and to now, or null when none of them is placed. */
+  spanOf(first: number, last: number): { from: number; to: number } | null;
   /** Why `projectAt` has no project second for `docT`, in the narrator's words, so a play that falls back to the app can say which check failed. `daw` is the DAW's name. */
   whyNotPlaced(docT: number, daw: string): string;
 }
@@ -144,6 +146,10 @@ export function buildWordClock(table: WordTimes, doc: ChapterDoc, tokenOf: (key:
       return word.end + (docT - word.t1) * rate;
     },
     end: () => (byProject.length ? last : null),
+    spanOf: (first, final) => {
+      const held = [...rows.values()].filter((w) => w.i >= first && w.i <= final);
+      return held.length ? { from: Math.min(...held.map((w) => w.start)), to: Math.max(...held.map((w) => w.end)) } : null;
+    },
     whyNotPlaced: (docT, daw) => {
       const word = ok(docT) ? timed.find((w) => docT >= w.t0 - EPS && docT < w.t1 - EPS) : undefined;
       if (!word) return 'There is no recorded word at that time in this chapter.';

@@ -1,4 +1,4 @@
-import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../api/contracts/daw';
+import { DAW_RESULT_MAX_UNDO_STEPS, type DawGap, type DawResult } from '../../../api/contracts/daw';
 import { PROJECT_CHANGED, takeBackUnsaved, undoInDaw, type Command } from '../../../studio/journal/createJournal';
 import type { MarkApplied } from './appliedRows';
 import type { ClickRepairRequest, RangeGainRequest } from '../../../ports/daw';
@@ -25,6 +25,8 @@ export interface RangeTrim {
   end: number;
   /** The piece is muted and goes to the Cuts track; it is never deleted. */
   mode: 'mute';
+  /** The item and start the finding listed, once the audio was found somewhere else: the cut is recorded under them, so it reads done. */
+  listed?: { itemGuid: string; start: number };
 }
 
 /**
@@ -48,6 +50,8 @@ export interface CleanupDeps {
   reduce?: (request: RangeGainRequest) => Promise<DawResult>;
   /** The DAW's repair of clicks in a take (Clicks). */
   repair?: (request: ClickRepairRequest) => Promise<DawResult>;
+  /** Where listed audio is now, after earlier cuts moved or split it (#5176); without it the listed places are cut. */
+  locate?: (chapterId: string, gaps: DawGap[]) => Promise<(DawGap | null)[]>;
   /** Whether the chapter's cuts already hold a trim of a gap, so the list shows it done and Apply leaves it. */
   trimmed?: TrimmedCheck;
 }
@@ -240,9 +244,24 @@ function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId
     }
     const range = trimRange(row, params);
     const trim: RangeTrim = { chapterId, itemGuid: row.itemGuid, start: range.start, end: range.end, mode: 'mute' };
-    calls.push({ keys: [row.key], check: () => deps.checkTrim?.(trim), send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
+    calls.push({ keys: [row.key], check: () => follow(trim, deps), send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
   }
   return calls;
+}
+
+/**
+ * Before a trim: its audio is found where it is now, as an earlier cut moves it and gives it a new item, then the records' own rules are
+ * asked. Audio no one item holds any more is stale. A read that fails leaves the listed place, which the DAW's own check judges.
+ */
+async function follow(trim: RangeTrim, deps: CleanupDeps): Promise<DawResult | null> {
+  const listed = { itemId: trim.itemGuid, start: trim.start, end: trim.end };
+  const places = await deps.locate?.(trim.chapterId, [listed]).catch(() => undefined);
+  const now = places?.[0];
+  if (now === null) return { ok: false, changed: false, message: STALE_ROW, undoSteps: 0, code: 'stale' };
+  if (now && (now.itemId !== listed.itemId || now.start !== listed.start)) {
+    Object.assign(trim, { itemGuid: now.itemId, start: now.start, end: now.end, listed: { itemGuid: listed.itemId, start: listed.start } });
+  }
+  return (await deps.checkTrim?.(trim)) ?? null;
 }
 
 /**

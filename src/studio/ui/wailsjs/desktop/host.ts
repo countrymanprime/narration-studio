@@ -938,6 +938,18 @@ export function DawLinkFound(): $CancellablePromise<string> {
 }
 
 /**
+ * DawLocateGaps answers where the audio of listed gaps and breaths is now on chapterID's linked track as the DAW reports it,
+ * so that a trim after an earlier one cuts the right piece at the right time without a new check (#5176). It reads only. A
+ * place is null when no one item holds all of that audio (it was cut, or nothing says what it was). Where there is nothing to
+ * follow (no live track read, an engine whose items the saved project does not name, a failed read) each gap is answered as
+ * asked, and DawTrimRange refuses in its own words. The ids it is sent are only compared, never sent to the DAW (threat model
+ * row 5f).
+ */
+export function DawLocateGaps(chapterID: string, gaps: $models.DawGap[]): $CancellablePromise<string> {
+    return $Call.ByID(3737084133, chapterID, gaps);
+}
+
+/**
  * DawMeters reads what the DAW's own meters show: the level it plays out at and the level the record-armed track hears. It
  * changes nothing and arms nothing. The daw_meters capability's own sentence comes first when the resolver refuses it; no live
  * adapter, the DAW not answering and no answer in time are refused in a sentence.

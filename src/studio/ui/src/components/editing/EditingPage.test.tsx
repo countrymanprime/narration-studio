@@ -2226,8 +2226,8 @@ describe('the take trims on the page', () => {
     })),
   };
 
-  function open(candidates: Finding[]) {
-    const daw = createMockDawClient(DAW_SETUPS.reaper, {
+  function open(candidates: Finding[], caps: DawCapabilities = DAW_SETUPS.reaper) {
+    const daw = createMockDawClient(caps, {
       chapterIds: ['c1'],
       candidateIds: ['t1', 't2'],
       findingIds: [],
@@ -2290,6 +2290,21 @@ describe('the take trims on the page', () => {
     expect(undoLast).toHaveBeenCalledWith('cut_range', expect.any(Number));
     fireEvent.click(await trimButton());
     await waitFor(() => expect(trimRange).toHaveBeenCalledTimes(2));
+  });
+
+  // Clean up's gap trim keeps its Undo where the DAW has none to give, so the take's step has to leave it out.
+  it('offers no Undo after a trim where the DAW cannot take a step back', async () => {
+    vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+    const toast = vi.spyOn(overlay, 'toast');
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const caps = { ...DAW_SETUPS.reaper, capabilities: { ...DAW_SETUPS.reaper.capabilities, undo_last: { level: 'unavailable', available: false } } };
+    const { trimRange } = open([pause], caps as unknown as DawCapabilities);
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Trimmed white space. Undo it in REAPER.', undefined));
+    expect(trimRange).toHaveBeenCalledTimes(1);
+    expect(toastUndo).not.toHaveBeenCalled();
   });
 
   // #5046: the app reads it again by itself; no message carries a Retry.

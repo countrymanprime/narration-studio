@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"desktop/internal/contractfile"
 	"desktop/internal/dawport"
 	"desktop/internal/editing"
 	"desktop/internal/findings"
@@ -98,4 +99,65 @@ func TestAListedBreathIsTrimmedOnlyWhereItsAudioStillIs(t *testing.T) {
 	if got := check([]dawport.TrackItem{moved}, splitItem, 14.5, 14.9); got == nil {
 		t.Fatal("a breath whose audio moved was not refused")
 	}
+}
+
+// #5176: after a cut splits the item, the later listed audio is on a new item, moved up; it is found by its file and trimmed there.
+func TestAListedStretchIsFollowedToThePieceThatPlaysItNow(t *testing.T) {
+	stored := listedGap(t)
+	stored.Source.File = "c1.wav"
+	stretches := listedStretches([]findings.Finding{stored}, "c-0001")
+	// Listed at 14 to 16 (source 7 to 9). A 2 s cut before it left the right piece at 11 s, playing from source 6.
+	left := dawport.TrackItem{ItemGUID: splitItem, TakeGUID: splitTake, SourceFile: "c1.wav", Position: 10, Length: 1, SourceOffset: 3, PlayRate: 1}
+	right := dawport.TrackItem{ItemGUID: "{NEW}", TakeGUID: "{NEWTAKE}", SourceFile: "c1.wav", Position: 11, Length: 10, SourceOffset: 6, PlayRate: 1}
+	asked := DawGap{ItemID: splitItem, Start: 14.5, End: 16}
+
+	got, ok := locateGap([]dawport.TrackItem{left, right}, stretches, nil, asked)
+	if want := (DawGap{ItemID: "{NEW}", Start: 12.5, End: 14}); !ok || got != want {
+		t.Fatalf("located %+v %v, want %+v", got, ok, want)
+	}
+	check := gapCheckOf("REAPER", "c-0001", []findings.Finding{stored}, nil)
+	if refused := check([]dawport.TrackItem{left, right}, got.ItemID, got.Start, got.End); refused != nil {
+		t.Fatalf("the followed place was refused: %+v", refused)
+	}
+	if check([]dawport.TrackItem{left, right}, got.ItemID, got.Start+1, got.End+1) == nil {
+		t.Fatal("other audio of the piece was not refused")
+	}
+
+	cut := right
+	cut.SourceOffset, cut.Length = 8.5, 5
+	if place, ok := locateGap([]dawport.TrackItem{left, cut}, stretches, nil, asked); ok {
+		t.Errorf("audio partly cut was placed at %+v", place)
+	}
+	twice := right
+	twice.ItemGUID, twice.Position = "{COPY}", 40
+	if place, ok := locateGap([]dawport.TrackItem{left, right, twice}, stretches, nil, asked); ok {
+		t.Errorf("audio two items play was placed at %+v", place)
+	}
+	other := right
+	other.SourceFile = "c2.wav"
+	if place, ok := locateGap([]dawport.TrackItem{left, other}, stretches, nil, asked); ok {
+		t.Errorf("another file's audio was placed at %+v", place)
+	}
+}
+
+// A read that cannot be made leaves each gap as asked, for DawTrimRange to refuse in its own words.
+func TestLocateGapsAnswersTheAskedPlacesWhereThereIsNoTrackToRead(t *testing.T) {
+	asked := DawGap{ItemID: splitItem, Start: 14.5, End: 16}
+	got := dawLocateGapsIn(t.Context(), nil, nil, nil, "c-0001", []DawGap{asked})
+	if len(got.Places) != 1 || got.Places[0] == nil || *got.Places[0] != asked {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestLocateGapsPayloadIsTheContract(t *testing.T) {
+	stored := listedGap(t)
+	stored.Source.File = "c1.wav"
+	items := []dawport.TrackItem{{ItemGUID: "{NEW}", TakeGUID: "{NEWTAKE}", SourceFile: "c1.wav", Position: 11, Length: 10, SourceOffset: 6, PlayRate: 1}}
+	got := dawLocateGapsIn(t.Context(), splitTrack(&items, nil, nil), []findings.Finding{stored}, nil, "c-0001",
+		[]DawGap{{ItemID: splitItem, Start: 14.5, End: 16}, {ItemID: splitItem, Start: 30, End: 31}})
+	raw, err := encodeBinding(got, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contractfile.Check(t, "daw-gap-places", json.RawMessage(raw))
 }

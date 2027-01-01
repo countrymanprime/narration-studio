@@ -267,7 +267,7 @@ export function EditingBody(props: EditingBodyProps) {
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
   const cleanupDeps = useCleanupDeps({ cuts: read.cuts, onCuts: props.onCuts });
-  const trims = useTrims(chapterId, read.workspace, cleanupDeps);
+  const trims = useTrims(chapterId, read.workspace, cleanupDeps, clock);
   const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, trims });
   const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread, hush: lines.hushUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());

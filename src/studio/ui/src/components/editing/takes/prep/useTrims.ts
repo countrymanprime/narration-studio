@@ -6,9 +6,10 @@ import { useReadAgain } from '../../../layout/useReadAgain';
 import { usePort } from '../../../../ports/usePort';
 import type { CleanupDeps } from '../../cleanup/cleanupApply';
 import type { CleanupRow } from '../../cleanup/cleanupRows';
+import type { WordClock } from '../../follow/wordClock';
 import type { LinePassage } from '../types';
 import type { TrimStepId } from './prepSteps';
-import { listedIn, trimStretches } from './trimStretches';
+import { chapterStretches, listedIn, stretchesNow, trimStretches } from './trimStretches';
 
 /** What the two trims need of the page. */
 export interface Trims {
@@ -23,7 +24,7 @@ export interface Trims {
 const WHAT: Record<TrimStepId, string> = { 'trim-silence': 'pauses', 'trim-breaths': 'breaths' };
 
 /** The Editing page's pauses and breaths: the chapter's editing candidates, which Clean up reads too, placed in each line by its words. */
-export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null, deps: CleanupDeps | undefined): Trims {
+export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null, deps: CleanupDeps | undefined, clock: WordClock | null): Trims {
   const editing = usePort('editing');
   const [read, setRead] = useState<{ chapterId: string; found?: Finding[]; failed?: string }>({ chapterId });
   // The chapter the page is on, so a late answer for another one is dropped.
@@ -53,9 +54,20 @@ export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null,
   const stretches = useCallback(
     async (passage: LinePassage, step: TrimStepId) => {
       const now = await editing.editingCandidates(chapterId);
+      // After an earlier trim the audio is elsewhere, so the line and its stretches are judged where the DAW has them now (#5176).
+      const line = clock?.spanOf(passage.firstToken, passage.lastToken);
+      if (line && deps?.locate) {
+        const rows = chapterStretches(now, step, deps.trimmed);
+        if (rows.length === 0) return [];
+        const places = await deps.locate(
+          chapterId,
+          rows.map((r) => ({ itemId: r.itemGuid!, start: r.sec, end: r.end })),
+        );
+        return stretchesNow(rows, places, line);
+      }
       return ws ? trimStretches(now, step, ws, passage, deps?.trimmed) : [];
     },
-    [editing, chapterId, ws, deps],
+    [editing, chapterId, ws, deps, clock],
   );
   return useMemo(() => ({ hold, stretches, deps }), [hold, stretches, deps]);
 }

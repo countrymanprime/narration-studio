@@ -1043,6 +1043,8 @@ function createDeleteRangeMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: 
       const answer = trimRangeAnswerOf(setup, project, chapterId, itemId, start, end, fadeMs);
       return 'refused' in answer ? { ...refusedResult(answer.refused), ...(answer.stale ? { code: 'stale' as const } : {}) } : answer.result;
     },
+    /** DawLocateGaps: the mock reads no track, so each gap is where it was asked. */
+    dawLocateGaps: async (_chapterId, gaps) => ({ places: gaps.map((gap) => ({ ...gap })) }),
   };
 }
 
