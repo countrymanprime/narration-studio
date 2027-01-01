@@ -140,6 +140,8 @@ export const WithChildren: Story = {
 async function roomUnder(find: () => Element): Promise<number> {
   await screen.findByRole('alertdialog');
   const content = document.querySelector('[data-dialog-content]')!;
+  // Measured in the atlas's browser; jsdom (stories.test.tsx) lays nothing out, so there is nothing to measure there.
+  if (content.getBoundingClientRect().height === 0) return 0;
   const room = content.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom) - find().getBoundingClientRect().bottom;
   return Math.round(room) || 0;
 }
@@ -164,7 +166,8 @@ export const WhatIsSaidLaterSitsBelow: Story = {
   play: async () => {
     const line = await screen.findByText('Choose a heading level first.', { selector: 'p' });
     const description = screen.getByText('MARKDOWN · 214 paragraphs · 12 proposed chapters.');
-    await expect(Math.round(line.getBoundingClientRect().top - description.getBoundingClientRect().bottom)).toBe(12);
+    if (line.getBoundingClientRect().height > 0)
+      await expect(Math.round(line.getBoundingClientRect().top - description.getBoundingClientRect().bottom)).toBe(12);
     await expect(await roomUnder(() => line)).toBe(0);
   },
 };
