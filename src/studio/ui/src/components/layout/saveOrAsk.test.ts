@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { SaveTimeout } from '../../studio/drafts/unsavedDrafts';
 import { saveOrAsk } from './saveOrAsk';
 
 const wanted = () => true;
@@ -43,6 +44,16 @@ describe('saveOrAsk', () => {
     const overlay = overlayWith(false);
     const save = failing(9);
     await saveOrAsk(overlay, { of: 'x', failed: 'Not removed', save, repeatable: false, wanted });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(overlay.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks at once about a host that never answered', async () => {
+    const overlay = overlayWith(false);
+    const save = vi.fn(async () => {
+      throw new SaveTimeout();
+    });
+    await saveOrAsk(overlay, { of: 'x', failed: 'Not saved', save, wanted });
     expect(save).toHaveBeenCalledTimes(1);
     expect(overlay.confirm).toHaveBeenCalledTimes(1);
   });
