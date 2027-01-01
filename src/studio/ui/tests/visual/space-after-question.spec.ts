@@ -60,8 +60,12 @@ for (const size of [
       await expect.poll(() => focused(page)).toBe('Next chapter');
     });
 
-    for (const from of ['a note’s row', 'the page'] as const) {
-      test(`an arrow key from ${from}, answered with the keyboard, ends on the new chapter’s row, and Space plays`, async ({ page }) => {
+    // The step goes back to where the keyboard was before the question (#4947): a row to the new chapter's row, the page to the page.
+    for (const [from, ends] of [
+      ['a note’s row', 'row'],
+      ['the page', 'page'],
+    ] as const) {
+      test(`an arrow key from ${from}, answered with the keyboard, ends on the new chapter’s ${ends}, and Space plays`, async ({ page }) => {
         await open(page, size);
         await page.getByRole('textbox', { name: 'Add a note' }).fill('breath');
         if (from === 'a note’s row') await page.locator('tr[data-row]').first().focus();
@@ -70,10 +74,11 @@ for (const size of [
         await expect(page.getByRole('button', { name: 'Keep editing' })).toBeFocused();
         await page.waitForTimeout(900);
         await page.getByRole('button', { name: 'Discard & continue' }).press('Enter');
-        await expect.poll(() => focused(page)).toBe('row');
+        await chapterTwoDrawn(page);
+        await expect.poll(() => focused(page)).toBe(ends);
         // A press right after the answer is taken for part of it.
         await page.waitForTimeout(900);
-        await spacePlays(page, 'row');
+        await spacePlays(page, ends);
       });
     }
 
