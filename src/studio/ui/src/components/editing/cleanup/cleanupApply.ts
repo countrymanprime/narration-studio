@@ -233,10 +233,17 @@ interface Call {
 
 /**
  * A gap is trimmed one piece at a time, latest first, each recorded in the cuts. A trim splits its item and moves the audio after it
- * up, so the earlier gaps keep the item and the times their findings recorded. A row with no item is stale before any call.
+ * up, so the earlier gaps keep their item and times. Where each is now, after trims made before this apply, is read once, before the
+ * first (#5176); a read that fails leaves the listed places, which the DAW's own check judges. A row with no item is stale before any call.
  */
 function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId: string, deps: CleanupDeps, outcome: ApplyOutcome): Call[] {
   const calls: Call[] = [];
+  const listed: DawGap[] = [];
+  let places: Promise<DawGapPlaces | undefined> | undefined;
+  const placeOf = async (i: number) => {
+    places ??= deps.locate?.(chapterId, listed).catch(() => undefined) ?? Promise.resolve(undefined);
+    return (await places)?.places[i];
+  };
   for (const row of [...todo].sort((x, y) => y.sec - x.sec)) {
     if (!row.itemGuid) {
       outcome.stale.push(row.key);
@@ -244,22 +251,25 @@ function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId
     }
     const range = trimRange(row, params);
     const trim: RangeTrim = { chapterId, itemGuid: row.itemGuid, start: range.start, end: range.end, mode: 'mute' };
-    calls.push({ keys: [row.key], check: () => follow(trim, deps), send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
+    const at = listed.push({ itemId: row.itemGuid, start: range.start, end: range.end }) - 1;
+    calls.push({
+      keys: [row.key],
+      check: async () => follow(trim, await placeOf(at), deps),
+      send: () => deps.trim(trim),
+      done: (result) => deps.record(trim, result),
+    });
   }
   return calls;
 }
 
 /**
- * Before a trim: its audio is found where it is now, as an earlier cut moves it and gives it a new item, then the records' own rules are
- * asked. Audio no one item holds any more is stale. A read that fails leaves the listed place, which the DAW's own check judges.
+ * Before a trim: its audio is where the earlier trims of the recording left it, as they moved it and gave it a new item, then the
+ * records' own rules are asked. Audio no one item holds any more is stale.
  */
-async function follow(trim: RangeTrim, deps: CleanupDeps): Promise<DawResult | null> {
-  const listed = { itemId: trim.itemGuid, start: trim.start, end: trim.end };
-  const places = await deps.locate?.(trim.chapterId, [listed]).catch(() => undefined);
-  const now = places?.places[0];
+async function follow(trim: RangeTrim, now: DawGap | null | undefined, deps: CleanupDeps): Promise<DawResult | null> {
   if (now === null) return { ok: false, changed: false, message: STALE_ROW, undoSteps: 0, code: 'stale' };
-  if (now && (now.itemId !== listed.itemId || now.start !== listed.start)) {
-    Object.assign(trim, { itemGuid: now.itemId, start: now.start, end: now.end, listed: { itemGuid: listed.itemId, start: listed.start } });
+  if (now && (now.itemId !== trim.itemGuid || now.start !== trim.start)) {
+    Object.assign(trim, { itemGuid: now.itemId, start: now.start, end: now.end, listed: { itemGuid: trim.itemGuid, start: trim.start } });
   }
   return (await deps.checkTrim?.(trim)) ?? null;
 }

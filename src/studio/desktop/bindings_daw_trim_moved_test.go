@@ -10,6 +10,7 @@ import (
 	"desktop/internal/dawport"
 	"desktop/internal/editing"
 	"desktop/internal/findings"
+	"desktop/internal/tracks"
 )
 
 // A gap of 2 s at 14 to 16 s of an item then at 10 s (4 s into what the item plays, from 3 s of its file: source 7 to 9 s).
@@ -169,5 +170,28 @@ func TestLocateGapsSaysWhenTheTrackCouldNotBeRead(t *testing.T) {
 	got := dawLocateGapsIn(t.Context(), failed, nil, nil, "c-0001", []DawGap{{ItemID: splitItem, Start: 14.5, End: 16}})
 	if !got.Unread || got.Places[0] == nil {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// A piece split since the save, of a file whose saved takes start their sections apart: where it starts in the file is not
+// known, so nothing is placed or cut there.
+func TestAPieceWhoseSectionIsNotKnownIsNeitherFollowedNorCut(t *testing.T) {
+	stored := listedGap(t)
+	stored.Source.File = "c1.wav"
+	stretches := listedStretches([]findings.Finding{stored}, "c-0001")
+	project := tracks.Project{Tracks: []tracks.Track{{Items: []tracks.Item{{Takes: []tracks.Take{
+		{GUID: splitTake, SourceFile: "c1.wav", Section: &tracks.SectionOffsets{StartPos: 100}},
+		{GUID: "{WHOLE}", SourceFile: "c1.wav"},
+	}}}}}}
+	section := knownSections(project.KnownSectionStarts())
+	left := dawport.TrackItem{ItemGUID: splitItem, TakeGUID: splitTake, SourceFile: "c1.wav", Position: 10, Length: 1, SourceOffset: 3, PlayRate: 1}
+	piece := dawport.TrackItem{ItemGUID: "{NEW}", TakeGUID: "{NEWTAKE}", SourceFile: "c1.wav", Position: 11, Length: 200, SourceOffset: 6, PlayRate: 1}
+	items := []dawport.TrackItem{left, piece}
+	if place, ok := locateGap(items, stretches, section, DawGap{ItemID: splitItem, Start: 14.5, End: 16}); ok {
+		t.Errorf("placed by a guess at %+v", place)
+	}
+	check := gapCheckOf("REAPER", "c-0001", []findings.Finding{stored}, section)
+	if check(items, "{NEW}", 112.5, 114) == nil {
+		t.Error("a cut placed by a guess was not refused")
 	}
 }

@@ -34,16 +34,22 @@ func (s listedStretch) onItem(item dawport.TrackItem) bool {
 	return s.file != "" && sameFile(item.SourceFile, s.file)
 }
 
-// playedFrom is the second of item's source file it starts playing at.
-func playedFrom(item dawport.TrackItem, section sectionStarts) float64 {
-	return section.of(item.TakeGUID, item.SourceFile) + item.SourceOffset
+// playedFrom is the second of item's source file it starts playing at, or false when that is not known: a piece split since
+// the save has a take the project does not hold, and where its file's takes start their sections apart, nothing says which is
+// its own, so nothing is placed or cut by a guess.
+func playedFrom(item dawport.TrackItem, section knownSections) (float64, bool) {
+	if section == nil {
+		return item.SourceOffset, true
+	}
+	start, ok := section(item.TakeGUID, item.SourceFile)
+	return start + item.SourceOffset, ok
 }
 
 // gapCheckOf refuses a trim whose audio is not a listed one (#4585): the item's id and times can be right for other audio
 // after an earlier cut or a move. A trim ends where its listed stretch ends (Clean up leaves a gap's start, a breath goes
 // whole), so the source second at the trim's end must be the stretch's end, which places it wherever the audio now is. Every
 // item of that id that holds the times is asked, as one of them is the one cut.
-func gapCheckOf(name, chapterID string, stored []findings.Finding, section sectionStarts) gapCheck {
+func gapCheckOf(name, chapterID string, stored []findings.Finding, section knownSections) gapCheck {
 	return func(items []dawport.TrackItem, itemID string, start, end float64) *dawport.Result {
 		stretches := listedStretches(stored, chapterID)
 		listed := false
@@ -52,7 +58,11 @@ func gapCheckOf(name, chapterID string, stored []findings.Finding, section secti
 				start < item.Position-gainTolerance || end > item.Position+item.Length+gainTolerance {
 				continue
 			}
-			from := playedFrom(item, section) + (start-item.Position)*playRate(item.PlayRate)
+			base, known := playedFrom(item, section)
+			if !known {
+				return refuseMovedGap(name)
+			}
+			from := base + (start-item.Position)*playRate(item.PlayRate)
 			to := from + (end-start)*playRate(item.PlayRate)
 			if !slices.ContainsFunc(stretches, func(s listedStretch) bool {
 				return s.onItem(item) && from >= s.from-gainTolerance && math.Abs(to-s.to) <= gainTolerance
@@ -71,7 +81,7 @@ func gapCheckOf(name, chapterID string, stored []findings.Finding, section secti
 // locateGap answers where the audio listed at gap is now on the chapter's track, or false when no one place holds all of it:
 // it was cut, the finding does not say what it is, or two items play it (then the listed item, still at the listed time, is
 // the one).
-func locateGap(items []dawport.TrackItem, stretches []listedStretch, section sectionStarts, gap DawGap) (DawGap, bool) {
+func locateGap(items []dawport.TrackItem, stretches []listedStretch, section knownSections, gap DawGap) (DawGap, bool) {
 	var places []DawGap
 	for _, s := range stretches {
 		if s.item != splitGUID(gap.ItemID) || gap.Start < s.at-gainTolerance || gap.End > s.at+(s.to-s.from)+gainTolerance {
@@ -82,8 +92,13 @@ func locateGap(items []dawport.TrackItem, stretches []listedStretch, section sec
 			if !s.onItem(item) {
 				continue
 			}
+			base, known := playedFrom(item, section)
+			if !known {
+				// It may be the piece that plays this audio, so no other place can be taken for the only one.
+				return DawGap{}, false
+			}
 			rate := playRate(item.PlayRate)
-			start := item.Position + (from-playedFrom(item, section))/rate
+			start := item.Position + (from-base)/rate
 			end := start + (gap.End-gap.Start)/rate
 			if start < item.Position-gainTolerance || end > item.Position+item.Length+gainTolerance {
 				continue
@@ -120,7 +135,7 @@ func (h *Host) gapCheck(svc hostServices, resolver *dawport.Resolver, chapterID 
 		// A table that cannot be read holds nothing to follow, so the gap is refused.
 		stored, _ = svc.findings.List(findings.Query{ChapterID: chapterID})
 	}
-	return gapCheckOf(readAloudAdapterName(svc), chapterID, stored, sectionStartsOf(svc))
+	return gapCheckOf(readAloudAdapterName(svc), chapterID, stored, knownSectionsOf(svc))
 }
 
 // listedStretches are the stretches chapterID's findings list.
@@ -221,10 +236,10 @@ func (h *Host) DawLocateGaps(chapterID string, gaps []DawGap) (string, error) {
 	if !resolver.NamesSavedItems() {
 		live = nil
 	}
-	return encodeBinding(dawLocateGapsIn(ctx, live, stored, sectionStartsOf(svc), chapterID, gaps), nil)
+	return encodeBinding(dawLocateGapsIn(ctx, live, stored, knownSectionsOf(svc), chapterID, gaps), nil)
 }
 
-func dawLocateGapsIn(ctx context.Context, live splitLive, stored []findings.Finding, section sectionStarts, chapterID string, gaps []DawGap) DawGapPlaces {
+func dawLocateGapsIn(ctx context.Context, live splitLive, stored []findings.Finding, section knownSections, chapterID string, gaps []DawGap) DawGapPlaces {
 	places := make([]*DawGap, len(gaps))
 	var items []dawport.TrackItem
 	var refused *dawport.Result

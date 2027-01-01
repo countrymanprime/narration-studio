@@ -41,4 +41,16 @@ describe('a trim finds its audio first', () => {
     const { trim } = await run(new Error('no answer'));
     expect(trim).toHaveBeenCalledExactlyOnceWith({ chapterId: 'c1', itemGuid: 'g', start: 21, end: 22, mode: 'mute' });
   });
+
+  it('reads where the gaps are once for the whole apply, latest first, before the first cut', async () => {
+    const locate = vi.fn(async (_chapter: string, gaps: DawGap[]) => ({ places: gaps }));
+    const trim = vi.fn(async (_trim: RangeTrim) => done);
+    const rows = [row, { ...row, key: 'b', sec: 40, end: 42 }];
+    await applyCleanupCommand('gaps', rows, { limit: 1 }, 'c1', { trim, record: async () => [], locate }, 'REAPER').run();
+    expect(locate).toHaveBeenCalledExactlyOnceWith('c1', [
+      { itemId: 'g', start: 41, end: 42 },
+      { itemId: 'g', start: 21, end: 22 },
+    ]);
+    expect(trim.mock.calls.map(([sent]) => sent.start)).toEqual([41, 21]);
+  });
 });
