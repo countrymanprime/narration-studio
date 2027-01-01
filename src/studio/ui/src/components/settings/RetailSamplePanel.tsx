@@ -1,4 +1,5 @@
 import { isNumberedChapter } from '../../chapterKinds';
+import { useReadAgain } from '../layout/useReadAgain';
 import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
@@ -8,7 +9,6 @@ import { formatMinutesSeconds } from '../../state';
 import { CREDITS_FIELDS, CREDITS_HEADING, CREDITS_SECTION } from './creditsLayout';
 import { Button } from '../primitives/Button';
 import { UnreadLine } from '../layout/UnreadLine';
-import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { Select } from '../primitives/Select';
 import type { Notify } from '../primitives/Toast';
@@ -72,7 +72,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
     void load();
     return () => overlay.dismissTopic(SAVE_TOPIC);
   }, [load]);
-  const sayUnread = useErrorToast(loadError ? `The retail sample could not be read: ${loadError}` : '', () => void load());
+  useReadAgain(Boolean(loadError), load, { name: 'the retail sample', why: loadError });
 
   const byId = useMemo(() => new Map(chapters.map((chapter) => [chapter.id, chapter])), [chapters]);
   const paragraphId = (at: End) => byId.get(at.chapterId)?.paragraphIds?.[Number(at.line) - 1]?.id ?? '';
@@ -117,13 +117,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
               : 'No retail sample picked yet.'}
         </p>
       ) : (
-        <UnreadLine
-          failed={loadError !== ''}
-          reading="Reading the retail sample…"
-          unread="No retail sample to show."
-          retry={() => load().then(sayUnread)}
-          fromStart
-        />
+        <UnreadLine failed={loadError !== ''} reading="Reading the retail sample…" unread="No retail sample to show." retry={load} fromStart />
       )}
       {chapters.length > 0 && (
         // The chapter takes the row's width and its line a short field beside it, so a chapter's name is not cut while the page has room (XSE2-5).

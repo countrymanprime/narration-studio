@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
-import { clearToasts, findToast, pressToastAction, toasts, toastTexts } from '../../../fixtures/toasts';
+import { clearToasts, findToast, pressToastAction, toasts, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
 import { overlay } from '../../../overlay/overlayService';
 import { StudioProvider } from '../../../studio/StudioProvider';
 import { UnsavedDraftsProvider } from '../../../studio/drafts/unsavedDrafts';
@@ -57,8 +57,11 @@ const noKey = async () => ({ ...(await createMockApi().pronunciationOnlineKeySta
 
 const retryButton = () => screen.getByRole('button', { name: 'Retry' });
 
+afterEach(() => void vi.useRealTimers());
+
 describe('Merriam-Webster key: the key’s state cannot be read', () => {
-  it('says so in a toast, keeps a line with Retry, and the Retry reads it', async () => {
+  it('says so once the app has tried again, keeps a line with Retry, and the Retry reads it', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('pronunciationOnlineKeyStatus');
     const view = renderWith(
       api,
@@ -66,12 +69,10 @@ describe('Merriam-Webster key: the key’s state cannot be read', () => {
         <MwKeyBody />
       </SettingsHostProvider>,
     );
-    await findToast('The key’s state could not be read: the host did not answer');
+    await failTwiceMore();
+    expect((await findToast('The key’s state could not be read. The app keeps trying. Reason: the host did not answer')).action).toBeUndefined();
     expect(screen.getByText('The key’s state is not known.')).toBeTruthy();
     clearToasts();
-    // The same answer again is said again.
-    fireEvent.click(retryButton());
-    await findToast('The key’s state could not be read');
     recover();
     fireEvent.click(retryButton());
     expect(await screen.findByLabelText('Merriam-Webster key')).toBeTruthy();
@@ -190,7 +191,8 @@ describe('Merriam-Webster key: a refused save', () => {
 });
 
 describe('Credits summary that cannot be read', () => {
-  it('is a toast with Retry and a line with Retry', async () => {
+  it('is said once the app has tried again, with no button, and the line has Retry', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('creditsRetailSample');
     renderWith(
       api,
@@ -202,7 +204,8 @@ describe('Credits summary that cannot be read', () => {
         </SettingsFormsProvider>
       </SettingsHostProvider>,
     );
-    expect((await findToast('The credits summary could not be read')).action?.label).toBe('Retry');
+    await failTwiceMore();
+    expect((await findToast('The credits summary could not be read')).action).toBeUndefined();
     expect(screen.getByText('No credits summary to show.')).toBeTruthy();
     recover();
     fireEvent.click(retryButton());
@@ -213,9 +216,11 @@ describe('Credits summary that cannot be read', () => {
 
 describe('Retail sample that cannot be read', () => {
   it('keeps a Retry that brings the pickers back without leaving Settings', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('creditsRetailSample');
     const view = renderWith(api, <RetailSamplePanel notify={notify} />);
-    await findToast('The retail sample could not be read: the host did not answer');
+    await failTwiceMore();
+    await findToast('The retail sample could not be read. The app keeps trying. Reason: the host did not answer');
     expect(screen.getByText('No retail sample to show.')).toBeTruthy();
     recover();
     fireEvent.click(retryButton());

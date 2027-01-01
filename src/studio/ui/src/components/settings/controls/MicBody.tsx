@@ -15,7 +15,7 @@ import { ValueControl } from '../row/ValueControl';
 import { onEngineChanged } from '../data/engineSignal';
 import { useProjectDaw } from '../data/useProjectDaw';
 import { resolveListeningMic } from '../../booth/listening/listeningMic';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 
 /** The settings' one width for a select or a text box (row/ValueControl.tsx), so this row's select lines up with the rest of the category. */
 export const FIELD_WIDTH = 'w-80 max-w-full';
@@ -83,7 +83,7 @@ function DawMic() {
     });
   };
   useEffect(() => void read(), [read]);
-  const sayNotAsked = useErrorToast(answer === 'failed' ? `${dawName} could not be asked which microphone it records from.` : '', ask);
+  useReadAgain(answer === 'failed', read, { name: `the microphone ${dawName} records from` });
 
   // Settings that cannot be read leave the row its picker, off like the rest of the page (alignment audit R3SE2-19).
   if (!global) return <ManualMic />;
@@ -114,15 +114,7 @@ function DawMic() {
   );
   const checkAgain = (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button
-        variant="secondary"
-        size="sm"
-        pending={asking}
-        onClick={() => {
-          ask();
-          sayNotAsked();
-        }}
-      >
+      <Button variant="secondary" size="sm" pending={asking} onClick={ask}>
         {`Ask ${dawName} again`}
       </Button>
       <CheckedStamp at={checkedAt} reads={reads} />
@@ -196,14 +188,14 @@ function ManualMic() {
 
   const load = useCallback(() => {
     setListing({ phase: 'loading' });
-    teleprompter.teleprompterDevices().then(
+    return teleprompter.teleprompterDevices().then(
       (result) => setListing({ phase: 'ready', devices: result.devices, problem: result.error ?? undefined }),
       (failure: unknown) => setListing({ phase: 'ready', devices: [], problem: describeApiError(failure) }),
     );
   }, [teleprompter]);
-  useEffect(load, [load]);
+  useEffect(() => void load(), [load]);
   const failure = listing.phase === 'ready' ? listing.problem : undefined;
-  useErrorToast(failure ? `The microphones could not be listed: ${failure}` : '', load);
+  useReadAgain(Boolean(failure), load, { name: 'the microphones', why: failure });
 
   const controlId = `set-${row.id}`;
   const choose = (next: string) => void store.write(row, 'global', next === row.def ? null : next);
@@ -230,7 +222,7 @@ function ManualMic() {
         <span className="max-w-[60ch] text-[0.8125rem] text-[var(--text-muted)]">
           No microphone is listed. Type the device name the Booth should use, or leave it empty to listen automatically.
         </span>
-        <Button variant="secondary" size="sm" onClick={load}>
+        <Button variant="secondary" size="sm" onClick={() => void load()}>
           Refresh the list
         </Button>
       </div>

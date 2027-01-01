@@ -6,7 +6,6 @@ import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import { stageDone } from '../../chapterStatus';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
-import { useErrorToast } from '../../hooks/useErrorToast';
 import { useOpenPickups } from '../pickups/useOpenPickups';
 import { usePort } from '../../ports/usePort';
 import type { Bootstrap } from '../../types';
@@ -273,8 +272,7 @@ export function ProductionPage({
   });
   const pickupsRead = openLines !== undefined;
   const pickupsUnread = pickupsFailed && !pickupsRead;
-  const pickupsAgain = useReadAgain(pickupsUnread, () => readPickups.current());
-  useErrorToast(pickupsAgain.said ? 'The pickups could not be read. The app keeps trying.' : '');
+  const pickupsAgain = useReadAgain(pickupsUnread, () => readPickups.current(), { name: plan && 'the pickups' });
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -371,8 +369,7 @@ export function ProductionPage({
     })().finally(() => {
       creditsOut.current = undefined;
     }));
-  const creditsAgain = useReadAgain(Boolean(creditsFailure), readCreditsAgain);
-  useErrorToast(creditsAgain.said ? 'The credits could not be read. The app keeps trying.' : '');
+  const creditsAgain = useReadAgain(Boolean(creditsFailure), readCreditsAgain, { name: plan && 'the credits' });
   const pipelineRows = narrated;
 
   // The pipeline row a Confirm, a Revert or a Restore just changed is highlighted once (changeHighlight.ts).
@@ -493,18 +490,19 @@ export function ProductionPage({
   const readListAgain = () => (store?.load('chapters') ?? Promise.resolve()).then(() => undefined);
   // What could not be read while the page stays drawn, each said once with its Retry (issue 3749).
   // A press answers at once: it does not wait out the automatic tries.
+  // A page that could not be drawn says so itself: its parts have no message of their own.
   // The overview has had its quiet tries (`readOverview`) before it says it failed; from then it is read again each minute.
-  const overviewAgain = useReadAgain(Boolean(overviewFailure), () => readOverview([]), [60_000]);
-  useErrorToast(overviewFailure && composed ? 'The stage timer and hours could not be read. The app keeps trying.' : '');
-  const planAgain = useReadAgain(Boolean(planFailure), readPlan);
-  useErrorToast(planAgain.said && composed ? 'The plan could not be read. The app keeps trying.' : '');
+  const overviewAgain = useReadAgain(Boolean(overviewFailure), () => readOverview([]), {
+    name: composed && 'the stage timer and hours',
+    waits: [60_000],
+    saidAfter: 0,
+  });
+  const planAgain = useReadAgain(Boolean(planFailure), readPlan, { name: composed && 'the plan' });
   // A list kept from before and failing now: the app reads it again by itself, keeping the figures, and only reports when that does not help.
   const listStale = Boolean(listFailure && composed);
-  const listAgain = useReadAgain(listStale, readListAgain, LIST_RETRY_MS);
+  // Not named beside the credits, whose message is this same failure when the credits' Retry read the list.
+  const listAgain = useReadAgain(listStale, readListAgain, { name: !creditsFailure && !creditsAgain.busy && 'the chapters', waits: LIST_RETRY_MS });
   const listSaid = listStale && listAgain.said;
-  // Not beside the credits' message, which is this same failure when the credits' Retry read the list. No button: the Retry is on the page.
-  useErrorToast(listSaid && !creditsFailure && !creditsAgain.busy ? 'The chapters could not be read. The app keeps trying.' : '');
-
   // The pickups are read by the Retry in Next up too, the same run; here only while a Pickups cell misses them.
   const pickupCells = pickupsUnread && narrated.some((c) => stageDone(c.status, 'rec'));
   const boardAgain = [

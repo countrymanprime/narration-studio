@@ -255,7 +255,7 @@ for longer.
 ## Models and downloads
 
 One list of everything the app can keep on this computer: transcription models, Moonshine models, the preview voices, the Story Bible language models, the dictionary, the wiktionary pronunciations and the MP3 encoder. Nothing downloads by itself, and
-removing one never touches your projects. Above the list, the disk the installed ones use, and under it the **Models folder location** row, which shows the folder they are kept in, has an **Open the folder** icon to show it in the file manager and [moves them to another folder](#models-folder). When the list cannot be read, a message says why with **Retry**, and **Retry** and **Open the folder** stay under the heading.
+removing one never touches your projects. Above the list, the disk the installed ones use, and under it the **Models folder location** row, which shows the folder they are kept in, has an **Open the folder** icon to show it in the file manager and [moves them to another folder](#models-folder). When the list cannot be read, **Retry** and **Open the folder** stay under the heading, and the app keeps reading it; if the next two tries fail too, a message says why.
 Which one is *used* is chosen in the category that uses it; here you only get, check and remove them.
 
 ![Settings - Models & downloads: the disk used and each download with its state, size, what uses it and its actions](../../images/ui/settings-models.webp)
@@ -485,12 +485,12 @@ If the app will not start after an update and the program file is missing from i
 ## When something is wrong
 
 - While the settings are read, the pane shows grey blocks under its title and says **Reading your settings…**.
-- If the settings file cannot be read, a message says **Your settings could not be read** and the controls are disabled until **Retry** works; a **Settings not read** badge (its **?** says why) and a **Retry** button stay beside the search box.
+- If the settings file cannot be read, the controls are disabled until the file is read; the app keeps reading it, and a message says **Your settings could not be read** if the next two tries fail too; a **Settings not read** badge (its **?** says why) and a **Retry** button stay beside the search box.
 - If a change cannot be saved, a message names the setting and says why; the previous value is still in use.
-- If a row cannot read what it shows (how the project records, the delivery profiles, the credits summary, the retail sample, whether a Merriam-Webster key is saved), a message says why with **Retry**, and the row keeps a line saying there is nothing to show, with its own **Retry**; once that read answers, the keyboard moves to what appeared. If only the saved retail sample cannot be read, the chapter and line choices are still offered. A change the app could not make says first what did not happen ("The retail sample was not saved: …").
+- If a row cannot read what it shows (how the project records, the delivery profiles, the credits summary, the retail sample, whether a Merriam-Webster key is saved), the row keeps a line saying there is nothing to show, with its own **Retry**, and the app reads again by itself (after about 2 and 10 seconds, then once a minute, and when you come back to the window). A message with no button says so only if the first two of those fail (the delivery profiles' message still comes at once, with **Retry**); once that read answers, the keyboard moves to what appeared. If only the saved retail sample cannot be read, the chapter and line choices are still offered. A change the app could not make says first what did not happen ("The retail sample was not saved: …").
 - If an action in a row is refused (a key not saved or removed, a project file not linked, the dictionary not removed), a message says which did not happen and why. A failed dictionary download keeps **Download failed** with a **?** that says why.
 - A models folder the app cannot use shows a message and a **Folder problem** badge beside **Change location…**; a problem with the delivery profiles (custom ones that could not be read, a chosen one that is gone, old limits that could not be moved) shows **Profile problem** beside **Default profile for new projects**, or under it in a narrow window. The **?** beside each says what is wrong.
-- If the list of downloads cannot be read, a message says so with **Retry**; your downloads are not touched.
+- If the list of downloads cannot be read, the app keeps reading it and a message says so if it still cannot; your downloads are not touched.
 - If moving the models folder fails or you cancel it, your models are still in the folder they were in. The dialog says why; choose another folder, or free some space, and try again. If the new folder is on a disk that is later unplugged, the models read as not downloaded until it is back.
 
 ## What next

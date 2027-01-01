@@ -1,4 +1,5 @@
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { usePageCommands } from '../../../input/pageCommands';
 import { useBrowserSettingsVersion } from '../../../browserSettings';
@@ -6,7 +7,6 @@ import { useProjectDaw } from '../data/useProjectDaw';
 import type { Bootstrap } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
-import { useErrorToast } from '../../../hooks/useErrorToast';
 import { Heading } from '../../primitives/Heading';
 import { HelpButton } from '../../primitives/HelpButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -288,7 +288,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const loading = !settled && cat !== 'models';
   const broken = Boolean(store.readError.global) && !loaded && cat !== 'models';
   const unreadable = broken ? `${store.readError.global}. Nothing can be changed until the file can be read.` : '';
-  const sayUnreadable = useErrorToast(broken ? `Your settings could not be read. ${unreadable}` : '', () => void store.reload());
+  useReadAgain(broken, () => store.reload(), { name: 'your settings', why: unreadable });
   const crumb = searching ? (text ? 'Search results' : filter === 'changed' ? 'Changed from the default' : 'Set for this project') : categoryLabel(cat);
 
   let content;
@@ -396,7 +396,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
               <span className="flex items-center gap-2">
                 <StatusBadge tone="danger" label="Settings not read" />
                 <HelpButton label="Why your settings were not read">{unreadable}</HelpButton>
-                <IconButton action="retry" size="sm" label="Read the settings again" onClick={() => void store.reload().then(sayUnreadable)} />
+                <IconButton action="retry" size="sm" label="Read the settings again" onClick={() => void store.reload()} />
               </span>
             )}
             <div role="search" className="flex flex-wrap items-center gap-2.5 @max-[760px]:w-full">

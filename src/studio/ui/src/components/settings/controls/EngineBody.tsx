@@ -1,4 +1,5 @@
 import { startingDetail, startingLabel, startingSentence, startingTitle } from '../../../daw/dawSession';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { isolatedIfRtl } from '../../../visibleText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChoosableDaw, DawChoice, DawChoiceOption } from '../../../api/contracts/daw';
@@ -146,7 +147,7 @@ export function EngineBody() {
   const audacity = useAudacityLink();
   // The one holder of the project's choice (the header chip's and the Booth's too): this card reads it, asks it again, and shows why a read failed.
   const { choice, error: readError, reread: read } = useProjectDawChoiceState();
-  const sayUnread = useErrorToast(readError, () => void read());
+  useReadAgain(Boolean(readError), read, { name: 'how this project records' });
   // The app's bridge in REAPER, as the host reports it: installed and started by REAPER itself is the usual state (the "?" on Record with says so), and only a problem is told.
   const bridgeProblem = choice?.daw === 'REAPER' ? (choice.bridge?.problem ?? '') : '';
   const sayBridge = useErrorToast(bridgeProblem);
@@ -229,8 +230,7 @@ export function EngineBody() {
     void session.checkConnection();
     const next = await read();
     setTesting(false);
-    // The same trouble as before changes nothing for the toasts to see, so the press says it again. A failed read is that trouble.
-    sayUnread();
+    // The same bridge trouble as before changes nothing for the toasts to see, so the press says it again. A failed read says so on its line.
     sayBridge();
     if (!next || gone.current) return;
     overlay.dismissTopic(ACTION_TOPIC);
@@ -251,14 +251,7 @@ export function EngineBody() {
   };
 
   if (!choice) {
-    return (
-      <UnreadLine
-        failed={Boolean(readError)}
-        reading="Reading how this project records…"
-        unread="No recording choice to show."
-        retry={() => read().then(sayUnread)}
-      />
-    );
+    return <UnreadLine failed={Boolean(readError)} reading="Reading how this project records…" unread="No recording choice to show." retry={read} />;
   }
 
   const { daw, state, foundFiles } = choice;
