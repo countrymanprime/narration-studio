@@ -215,7 +215,10 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
   for (const key of KEYS) {
     // A row menu is a picker: Enter there chooses its item and starts no take (#4339). A note is not one.
     const picks = how === 'a row menu open' && key !== 'Space';
-    test(`${key} on the engine panel with ${how} ${picks ? 'is the menu’s and starts no take' : 'starts the take and closes the panel'}`, async ({ page }) => {
+    // The narrator tabbed to that icon: Enter presses it (#5145).
+    const presses = how === 'an icon button with its note open' && key !== 'Space';
+    const outcome = picks ? 'is the menu’s and starts no take' : presses ? 'presses the button and starts no take' : 'starts the take and closes the panel';
+    test(`${key} on the engine panel with ${how} ${outcome}`, async ({ page }) => {
       await openBooth(page);
       await engineChip(page).click();
       await expect(page.locator('[data-slide-over]')).toBeVisible();
@@ -235,10 +238,11 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
         await expect(page.getByRole('menu')).toBeVisible();
       }
       await press(page, key);
-      if (picks) {
+      if (picks || presses) {
         await endExits(page);
         await quiet(page);
         expect(await dawRecording(page)).toBeFalsy();
+        if (presses) await expect(panel).toBeVisible();
         return;
       }
       await expect(stop(page)).toBeVisible();
@@ -251,6 +255,70 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
     });
   }
 }
+
+// A button of the panel the narrator clicked or tabbed to is pressed by Enter (#5145); focus the panel placed itself is still the take's (the surfaces above).
+for (const how of ['tabbed to', 'clicked'] as const) {
+  for (const key of ['Enter', 'NumpadEnter'] as const) {
+    test(`${key} on a button of the engine panel ${how} presses it`, async ({ page }) => {
+      await openBooth(page);
+      await engineChip(page).click();
+      const panel = page.locator('[data-slide-over]');
+      await expect(panel).toBeVisible();
+      await page.evaluate(() => Promise.all((document.querySelector('[data-slide-over]')?.getAnimations() ?? []).map((animation) => animation.finished)));
+      const button = panel.getByRole('button', { name: 'Show what each recording tool can do' });
+      const opened = page.getByRole('dialog', { name: 'What each tool can do' });
+      if (how === 'clicked') {
+        await button.click();
+        await expect(opened).toBeVisible();
+        await page.keyboard.press('Escape');
+        await endExits(page);
+        await expect(opened).toHaveCount(0);
+      } else {
+        for (let step = 0; step < 60 && !(await button.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('Tab');
+      }
+      await expect(button).toBeFocused();
+      await press(page, key);
+      await expect(opened).toBeVisible();
+      await quiet(page);
+      expect(await dawRecording(page)).toBeFalsy();
+    });
+  }
+}
+
+// Enter on the panel's own Close closes it; the second Enter of a double press lands on the Booth and starts nothing.
+test('a double Enter on the engine panel’s Close starts no take', async ({ page }) => {
+  await openBooth(page);
+  await engineChip(page).click();
+  const panel = page.locator('[data-slide-over]');
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => Promise.all((document.querySelector('[data-slide-over]')?.getAnimations() ?? []).map((animation) => animation.finished)));
+  const close = panel.getByRole('button', { name: 'Close the engine panel' });
+  for (let step = 0; step < 60 && !(await close.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await endExits(page);
+  await expect(panel).toHaveCount(0);
+  await quiet(page);
+  expect(await dawRecording(page)).toBeFalsy();
+});
+
+// Stop stops any take: Space on a button of the panel the narrator moved to still stops it, and so does Enter on the panel's own focus.
+test('Space on a tabbed-to button of the engine panel starts and stops the take', async ({ page }) => {
+  await openBooth(page);
+  for (const recording of [true, false]) {
+    await engineChip(page).click();
+    const panel = page.locator('[data-slide-over]');
+    const settings = panel.getByRole('button', { name: 'Recording settings' });
+    for (let step = 0; step < 60 && !(await settings.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('Tab');
+    await expect(settings).toBeFocused();
+    await press(page, 'Space');
+    await endExits(page);
+    await expect(panel).toHaveCount(0);
+    await expect.poll(() => dawRecording(page)).toBe(recording);
+    if (recording) await pastStartGuard(page);
+  }
+});
 
 // A track or folder picker opened inside the engine panel (a popover with a search box over the panel): Space types in the box, and Enter is the picker's (#4339), so no take starts.
 test('Enter in the picker opened inside the engine panel starts no take; Space types', async ({ page }) => {
