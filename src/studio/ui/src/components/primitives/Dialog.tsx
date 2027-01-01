@@ -612,7 +612,10 @@ export function Dialog({
               >
                 {/* A question ends with its empty status line, which takes no room: the description is then as good as last (#5014). */}
                 {hasContent(description) && (
-                  <Parts.Description render={typeof description === 'string' ? <p /> : <div />} className="mb-3 text-sm text-[var(--text-muted)] last:mb-0">
+                  <Parts.Description
+                    render={typeof description === 'string' ? <p /> : <div />}
+                    className="mb-3 text-sm text-[var(--text-muted)] last:mb-0 [&:has(+.sr-only:last-child)]:mb-0"
+                  >
                     {description}
                   </Parts.Description>
                 )}
