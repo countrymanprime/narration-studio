@@ -473,3 +473,43 @@ func TestAUsedRetakeStaysListedAfterTheNextCheck(t *testing.T) {
 		t.Fatalf("after = %+v, %v", after, err)
 	}
 }
+
+// A move undone in the DAW itself leaves the retake after the last audio again: the next check opens its note, which was
+// settled by the move. A decision the narrator made by hand stays.
+func TestARetakeMovedBackInTheDAWOpensItsNoteAgain(t *testing.T) {
+	for name, used := range map[string]bool{"used": true, "decided by hand": false} {
+		f := newFixture(t)
+		text := "the white rabbit"
+		f.current.Gaps = []coverage.GapLine{{ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, RepeatOf: &text, AfterLastAudio: true}}
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(err)
+		}
+		listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+		if err != nil || len(listed) != 1 {
+			t.Fatal(listed, err)
+		}
+		if used {
+			listed[0].Evidence["used"] = true
+			if _, err := f.store.MergeAnalyzerFindings(RetakeAnalyzer, "c-1", listed); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := f.store.RecordDecision(listed[0].ID, listed[0].EvidenceVersion, findings.StatusAccepted, "", "2027-01-01T00:00:00Z", findings.FixEdit); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.service.Record("c-1", true); err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := f.store.Get(listed[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := findings.StatusAccepted
+		if used {
+			want = findings.StatusUnreviewed
+		}
+		if got.Review.Status != want || got.Evidence["used"] != nil {
+			t.Errorf("%s: review %+v, evidence %v", name, got.Review, got.Evidence)
+		}
+	}
+}

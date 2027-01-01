@@ -5,6 +5,7 @@ import (
 	"desktop/internal/creditsid"
 	"fmt"
 	"strings"
+	"sync"
 
 	"desktop/internal/bridge"
 	"desktop/internal/dawport"
@@ -188,7 +189,8 @@ func (h *Host) retakesAfterAudio(svc hostServices, chapterID string) []passageta
 		_ = h.log.Report("retakes_unreadable", err.Error())
 		return nil
 	}
-	folder := chapterFolderTrack(svc, chapterID)
+	// Asked only once there is a retake to list: it reads the chapter's links and the DAW's tracks, and this runs for every line.
+	folder := sync.OnceValue(func() string { return chapterFolderTrack(svc, chapterID) })
 	var out []passagetakes.Retake
 	for _, finding := range listed {
 		first, firstOK := finding.Evidence["paragraph"].(float64)
@@ -202,7 +204,7 @@ func (h *Host) retakesAfterAudio(svc hostServices, chapterID string) []passageta
 		if _, ok := number(finding, "first_token"); !ok {
 			why = retakeOldCheckSentence
 		}
-		if folder != "" {
+		if folder() != "" {
 			why = retakeFolderSentence
 		}
 		out = append(out, passagetakes.Retake{

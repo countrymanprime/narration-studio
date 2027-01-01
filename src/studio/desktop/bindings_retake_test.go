@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
 	"desktop/internal/coverage"
 	"desktop/internal/dawport"
@@ -177,4 +178,17 @@ func TestRetakeContractPayloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	stable("retake-restored", restored)
+}
+
+// An answer that comes too late may still have moved the audio, so the way back stays.
+func TestALateAnswerKeepsPutTheOldReadBack(t *testing.T) {
+	f := newRetakeFixture(t)
+	f.mover.err = bridge.ErrAnswerLate
+	got, err := dawUseRetakeIn(t.Context(), f.deps, replaceChapter, f.findingID)
+	if err != nil || got.Result.OK {
+		t.Fatalf("use = %+v, %v", got.Result, err)
+	}
+	if !retakeUsed(f.finding(t)) {
+		t.Fatal("the retake is not marked, so the old read could never be put back")
+	}
 }

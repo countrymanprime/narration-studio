@@ -217,19 +217,34 @@ func (s *Service) Record(chapterID string, heard bool) error {
 		}
 	}
 	// A retake that was used stands in its old read's place, so this check does not hear it after the last audio. It stays
-	// listed, so the old read can be put back.
+	// listed, so the old read can be put back. One that is heard there again was moved back in the DAW itself: its note opens,
+	// since the paragraph is said twice again.
 	before, err := s.config.Findings.List(findings.Query{Analyzer: RetakeAnalyzer, ChapterID: chapterID, IncludeNotInLatestRun: true})
 	if err != nil {
 		return err
 	}
+	var again []findings.Finding
 	for _, finding := range before {
-		if used, _ := finding.Evidence["used"].(bool); used && !slices.ContainsFunc(fresh, func(f findings.Finding) bool { return f.ID == finding.ID }) {
-			finding.NotInLatestRun = false
-			fresh = append(fresh, finding)
+		if used, _ := finding.Evidence["used"].(bool); !used {
+			continue
+		}
+		heardAgain := slices.IndexFunc(fresh, func(f findings.Finding) bool { return f.ID == finding.ID })
+		if heardAgain >= 0 {
+			again = append(again, fresh[heardAgain])
+			continue
+		}
+		finding.NotInLatestRun = false
+		fresh = append(fresh, finding)
+	}
+	if _, err := s.config.Findings.SaveAnalyzerFindings(RetakeAnalyzer, chapterID, fresh); err != nil {
+		return err
+	}
+	for _, finding := range again {
+		if _, _, err := s.config.Findings.RecordDecision(finding.ID, finding.EvidenceVersion, findings.StatusUnreviewed, "", s.now().UTC().Format(time.RFC3339)); err != nil {
+			return err
 		}
 	}
-	_, err = s.config.Findings.SaveAnalyzerFindings(RetakeAnalyzer, chapterID, fresh)
-	return err
+	return nil
 }
 
 // Accept turns a gap of the chapter's current result into one note, with the accepted decision, and answers it.

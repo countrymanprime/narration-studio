@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"time"
 
+	"desktop/internal/bridge"
 	"desktop/internal/coverage"
 	"desktop/internal/dawport"
 	"desktop/internal/editlog"
@@ -258,7 +260,15 @@ func dawUseRetakeIn(ctx context.Context, deps retakeDeps, chapterID, findingID s
 		FadeMs: retakeFadeMs, ID: findingID,
 	})
 	if err != nil {
-		return answer(replaceRefusal(deps.daw, err))
+		result := replaceRefusal(deps.daw, err)
+		// A late answer leaves it unknown whether the move landed. Marked used, Put the old read back stays offered and the DAW
+		// says at that point; if it did not land, the next check hears the retake again and opens the note.
+		if errors.Is(err, bridge.ErrAnswerLate) {
+			if markErr := markRetake(deps, chapterID, planned.finding, true); markErr != nil {
+				result.Message += " The app could not keep a record of it (" + markErr.Error() + ")."
+			}
+		}
+		return answer(result)
 	}
 	if !got.Result.OK {
 		return answer(got.Result)
