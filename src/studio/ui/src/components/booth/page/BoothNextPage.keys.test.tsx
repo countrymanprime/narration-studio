@@ -16,8 +16,16 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-async function booth() {
+async function booth(bindings?: Record<string, string[]>) {
   const api = pageApi({ passageMapRecordRun: async () => [], teleprompterStop: async () => {} } as never);
+  if (bindings) {
+    // The narrator's own keys, as Settings saves them.
+    const read = api.settingsForScope.bind(api);
+    api.settingsForScope = async (scope) => {
+      const all = await read(scope);
+      return { ...all, Keymap: (all.Keymap ?? []).map((field) => ({ ...field, effectiveValue: JSON.stringify({ version: 1, bindings }) })) };
+    };
+  }
   const daw = dawFor('reaper');
   const recordStart = vi.spyOn(daw, 'recordStart');
   const navigate = vi.fn();
@@ -143,5 +151,20 @@ describe('keys where they act (#5144)', () => {
     await page.down({ key: ' ', code: 'Space' });
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-booth-text]')));
     expect(document.querySelector('[data-keys-button]')!.closest('.invisible')).not.toBeNull();
+  });
+
+  it('a held repeat of a shown key that does not repeat is still kept from the webview, as its Alt was pressed', async () => {
+    const page = await booth();
+    await page.holdAlt();
+    await page.down({ key: 'Home', code: 'Home', altKey: true });
+    // `false`: the event's default was prevented.
+    expect(fireEvent.keyDown(document.body, { key: 'Home', code: 'Home', altKey: true, repeat: true })).toBe(false);
+    await page.letGoOfAlt();
+  });
+
+  it('a key given to "Show or hide the keys" is named by the button', async () => {
+    window.localStorage.clear();
+    const page = await booth({ 'booth.keys': ['F13'] });
+    await waitFor(() => expect(page.keys().getAttribute('aria-keyshortcuts')).toBe('F13'));
   });
 });
