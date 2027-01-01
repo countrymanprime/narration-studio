@@ -6,12 +6,13 @@ import { Button } from './Button';
 import { forgetEchoClicks } from './echoGuard';
 
 /** A row whose button is replaced by another on a press, and a second row that only draws a new button then. */
-function Rows() {
+function Rows({ swaps = true }: { swaps?: boolean }) {
   const [going, setGoing] = useState(false);
   return (
     <>
+      <input aria-label="Note" />
       <div>
-        {going ? (
+        {going && !swaps ? null : going ? (
           <Button key="cancel" replacesPressed>
             Cancel
           </Button>
@@ -26,14 +27,31 @@ function Rows() {
   );
 }
 
+/** A replacement that comes later than the pressed button goes, as after a host's answer. */
+function Late({ shown, gone = false }: { shown: boolean; gone?: boolean }) {
+  return (
+    <>
+      <input aria-label="Note" />
+      <div>
+        {!gone && <Button key="download">Download</Button>}
+        {shown && (
+          <Button key="cancel" replacesPressed>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 describe('a button that takes the place of the one pressed (#3318)', () => {
   afterEach(() => {
     cleanup();
     forgetEchoClicks();
   });
 
-  const press = (detail: number) => {
-    render(<Rows />);
+  const press = (detail: number, swaps = true) => {
+    render(<Rows swaps={swaps} />);
     const download = screen.getByRole('button', { name: 'Download' });
     download.focus();
     fireEvent.click(download, { detail });
@@ -47,5 +65,20 @@ describe('a button that takes the place of the one pressed (#3318)', () => {
   it('leaves focus alone after a pointer', () => {
     press(1);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('gives nothing to a button that only appears elsewhere', () => {
+    press(0, false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves the keyboard where the narrator has put it before the new button appears', () => {
+    const { rerender } = render(<Late shown={false} />);
+    const download = screen.getByRole('button', { name: 'Download' });
+    fireEvent.click(download, { detail: 0 });
+    rerender(<Late shown={false} gone />);
+    screen.getByRole('textbox', { name: 'Note' }).focus();
+    rerender(<Late shown gone />);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Note' }));
   });
 });
