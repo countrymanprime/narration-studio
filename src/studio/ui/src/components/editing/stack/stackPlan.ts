@@ -15,8 +15,8 @@ export type StackHow =
 export type StackActing = Exclude<StackHow, { kind: 'refused' }>;
 
 /** What the narrator calls the built-in recorder in a sentence. */
-export const BUILT_IN = 'the built-in recorder';
-export const isRecorder = (caps: DawCapabilities): boolean => caps.daw === 'none' || caps.daw === 'Built-in';
+const BUILT_IN = 'the built-in recorder';
+const isRecorder = (caps: DawCapabilities): boolean => caps.daw === 'none' || caps.daw === 'Built-in';
 
 /**
  * The `stack_takes` capability decides whether retries can be stacked, and its own sentence is the reason when it cannot. Its `mode` decides

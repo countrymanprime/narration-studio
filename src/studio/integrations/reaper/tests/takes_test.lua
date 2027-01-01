@@ -82,6 +82,15 @@ H.test('hide-takes-mutes-every-take-but-the-kept-one, in one undo block, answeri
   H.truthy((s.fake.item_updates or 0) > 0, 'the item is refreshed after the change')
 end)
 
+H.test('the app can read and undo its own hide by the hide_takes kind (#5053)', function()
+  local s, track = new_session()
+  local item = takes(s, track, 3)
+  s:send('hide_takes', 'h1', ITEM, item.takes[2].guid)
+  s:events()
+  s:send('last_action', 'l1', 'hide_takes')
+  H.eq(s:events(), { { 'LAST_ACTION', 'l1', 'hide_takes', 'this' } })
+end)
+
 H.test('hide-is-never-delete: only volume, extension data and the active take change, all inside the undo block', function()
   local s, track = new_session()
   local item = takes(s, track, 3)

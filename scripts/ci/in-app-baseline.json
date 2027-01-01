@@ -476,15 +476,11 @@
     "src/studio/ui/src/components/editing/stack/stackCommand.ts": [
       "${why(e)} ${how.dawName} stacked the takes: undo it there (Edit > Undo).",
       "Undo it in ${how.dawName}.",
-      "Undo it in ${how.dawName}.",
-      "Undo the hide in ${dawName}."
+      "Undo it in ${how.dawName}."
     ],
     "src/studio/ui/src/components/editing/stack/stackPlan.ts": [
       "${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.",
       "${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back."
-    ],
-    "src/studio/ui/src/components/editing/takes/prep/HideOthersConfirm.tsx": [
-      "It is one undo step in DAWNAME: Undo there brings them back."
     ],
     "src/studio/ui/src/components/editing/takes/prep/PrepConfirm.tsx": [
       "It is one undo step in DAWNAME. Undo it in DAWNAME; the figures are measured again afterwards.",
@@ -493,9 +489,6 @@
     "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
       "Undo the level change in ${dawName}.",
       "Undo the trim in ${dawName}."
-    ],
-    "src/studio/ui/src/components/editing/takes/prep/useHideOthers.tsx": [
-      "Undo the hide in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/takes/prep/usePrepSteps.tsx": [
       "Undo it in ${dawName}.",

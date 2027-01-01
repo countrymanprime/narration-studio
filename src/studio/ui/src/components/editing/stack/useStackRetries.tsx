@@ -12,7 +12,7 @@ import { registerTakeControl } from '../takes/takeControls';
 import { StackControls } from './StackControls';
 import { StackDialog, stackTitle, type StackDirection } from './StackDialog';
 import { cleanUpCommand, stackCommand, unstackCommand, type StackDone } from './stackCommand';
-import { BUILT_IN, isRecorder, planStack, type StackActing, type StackHow } from './stackPlan';
+import { planStack, type StackActing, type StackHow } from './stackPlan';
 import { canCleanUp, keptReason, otherReads, stackModeOf } from './stackedLine';
 import { CHECKING, KEPT_UNSTACK, NO_ANSWER, NO_RETRIES, NO_STACKED, STACK_TEXT } from './stackText';
 import type { StackLine } from './types';
@@ -70,7 +70,8 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
 
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
   const how = useMemo<StackHow | null>(() => (dawFailed ? { kind: 'refused', reason: NO_ANSWER } : dawCaps ? planStack(dawCaps) : null), [dawCaps, dawFailed]);
-  const dawName = dawCaps ? (isRecorder(dawCaps) ? BUILT_IN : dawCaps.daw) : 'the DAW';
+
+  const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
   const ids = useMemo(() => lines.map((l) => l.id).join('\n'), [lines]);
   useEffect(() => {
@@ -211,19 +212,20 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
           body: (
             <p className="m-0">
               Hide {plural(others.length, 'other read', 'other reads')} ({others.join(', ')}) of this passage. They are muted and put out of the way, never
-              deleted, and Undo brings them back.
+              deleted{canUndo ? ', and Undo brings them back' : ''}.
             </p>
           ),
           confirmLabel: 'Hide the other reads',
         })
         .then(async (yes) => {
           if (!yes) return;
-          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length, dawName));
+          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length, canUndo));
           if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
-          overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
+          if (canUndo) overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
+          else overlay.toast(result.value.value.message);
         });
     },
-    [merged, settings, journal, daw, dawName],
+    [merged, settings, journal, daw, canUndo],
   );
 
   const latest = useRef({ requestStack, requestUnstack, requestCleanUp, reasonFor, merged, settings, passageOf, count, refresh });

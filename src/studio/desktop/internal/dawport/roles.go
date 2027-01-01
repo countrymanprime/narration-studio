@@ -951,6 +951,9 @@ const (
 // lane picked to play. Both close their undo block with the same label, so one kind reaches either.
 const ActionUseTake ActionKind = "use_take"
 
+// ActionHideTakes is the other takes of a line muted (TakeSelector's HideTakes), one undo point.
+const ActionHideTakes ActionKind = "hide_takes"
+
 // The chain edits of Editing's effects (#3016), each the one undo point its REAPER command closes its block with: an effect put on
 // the words, taken off, one of its settings changed, and the effect bypassed or turned back on.
 const (
@@ -963,7 +966,7 @@ const (
 
 // Valid is whether k is a kind this build knows.
 func (k ActionKind) Valid() bool {
-	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseTake ||
+	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseTake || k == ActionHideTakes ||
 		k == ActionAddRangeFX || k == ActionRemoveRangeFX || k == ActionSetFXParam || k == ActionBypassFX || k == ActionEnableFX
 }
 
