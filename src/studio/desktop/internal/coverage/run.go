@@ -38,6 +38,8 @@ const (
 
 // job is one run: what it was built from and where its files are.
 type job struct {
+	// asked is set once the run was asked to stop (cancelWhere), guarded by Service.mu.
+	asked       bool
 	runID       string
 	request     Request
 	basis       ChapterBasis
