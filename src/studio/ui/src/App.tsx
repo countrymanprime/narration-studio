@@ -1,4 +1,5 @@
 import { EDITABLE, takesTypedText } from './input/targets';
+import { forgetSaveReports } from './components/layout/saveOrAsk';
 import { chapterNameLookup } from './components/chapterTracks/useChapterNameOf';
 import { OWN_STEP } from './components/editing/ownStep';
 import { logUi } from './api/uiLog';
@@ -1806,6 +1807,7 @@ function AppRoutes() {
       try {
         if (settingsHeld) await withinSaveLimit(settingsActions.current?.discard() ?? Promise.resolve());
         const { failed } = drafts.discard();
+        forgetSaveReports(overlay);
         if (token !== moveToken.current) return;
         // "What you typed is still here" is no longer true once it is dropped (#3446 PB-2).
         overlay.dismissTopic(SAVE_SLOW_TOPIC);

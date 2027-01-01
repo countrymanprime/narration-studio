@@ -19,7 +19,7 @@ import { Select } from '../primitives/Select';
 import { Highlight } from '../primitives/Highlight';
 import { StatusBadge } from '../primitives/StatusBadge';
 import type { Notify } from '../primitives/Toast';
-import { saveOrAsk } from '../layout/saveOrAsk';
+import { saveOrAsk, savedSince } from '../layout/saveOrAsk';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
 import { overlay } from '../../overlay/overlayService';
@@ -355,6 +355,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       pendingCreates.current.delete(seq);
       // The template exists now: whatever the list read after this shows, the next Save of this draft writes to it and creates no second one (#3461 round 10 C-4).
       if (creating) createdIds.current.set(seq, saved.id);
+      savedSince(overlay, ['credit-template']);
       notify('Credit template saved.');
       // The narrator may have gone to another template while this ran (Discard & continue): then the save is done and the editor stays where they went, with what they
       // typed there. Text typed on this template since the save started is not in what was saved: it stays in the editor as an edit still to save, and Save template or Save & continue then sends it in a second save of its own (a second \"saved\" notice) (#3461).
@@ -583,6 +584,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           await withinSaveLimit(api.saveCreditsProjectValues(sent));
           savedValues.current = sent;
           valuesRefused.current = false;
+          savedSince(overlay, ['credit-values']);
           projectDataChanged();
         } while (latestValues.current !== sent);
       } catch (error) {
@@ -677,6 +679,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       });
       if (!cleared) return;
       showValues(savedValues.current);
+      valuesRefused.current = false;
+      savedSince(overlay, ['credit-values']);
       projectDataChanged();
       notify('Credits cleared for this project.');
       // Left while it ran: the narrator is elsewhere by now, and focus stays with them (#4913).
