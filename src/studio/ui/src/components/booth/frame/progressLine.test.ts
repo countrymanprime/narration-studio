@@ -13,11 +13,7 @@ describe('the-progress-line-of-a-chapter-recorded-to-the-end', () => {
 describe('the-progress-line-reads-paragraph-percent-and-time-left', () => {
   it('reads paragraph n of N, the share of the words and the time left at the standard rate', () => {
     const words = WPH / 6; // ten finished minutes
-    expect(progressLine({ paragraph: 38, paragraphs: 71, wordsRead: Math.round(words * 0.59), words })).toEqual([
-      '¶ 38 of 71',
-      '59% read',
-      '~4:06 to the end',
-    ]);
+    expect(progressLine({ paragraph: 38, paragraphs: 71, wordsRead: Math.round(words * 0.59), words })).toEqual(['¶ 38 of 71', '59% read', '~4:06 to the end']);
   });
   it('is 0% and the whole time at the start, and 100% and 0:00 at the end', () => {
     expect(progressLine({ paragraph: 1, paragraphs: 2, wordsRead: 0, words: WPH / 60 })).toEqual(['¶ 1 of 2', '0% read', '~1:00 to the end']);
