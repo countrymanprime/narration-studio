@@ -157,8 +157,8 @@ end
 
 -- stack_takes and unstack_takes ------------------------------------------------------------------------------------
 
-local UNDO_STACK = core.brand.name .. ': stack takes'
-local UNDO_UNSTACK = core.brand.name .. ': unstack takes'
+local UNDO_STACK = core.undo_label('stack_takes')
+local UNDO_UNSTACK = core.undo_label('unstack_takes')
 -- What a stacked take records: the read's item GUID, its take GUID, its track GUID, its start and its offset from the
 -- first read's start, '|'-separated.
 local STACK_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'stacked_from'
@@ -755,7 +755,7 @@ end
 
 -- split_take ------------------------------------------------------------------------------------------------------
 
-local UNDO_SPLIT = core.brand.name .. ': split take'
+local UNDO_SPLIT = core.undo_label('split_take')
 -- What the new take records: the item and take it was cut from and the cut's offset from the item's start, '|'-separated.
 local SPLIT_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'split_from'
 local SPLIT_UNREADABLE = 'The split request is not readable, so nothing changed.'

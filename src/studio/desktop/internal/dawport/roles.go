@@ -954,6 +954,13 @@ const ActionUseTake ActionKind = "use_take"
 // ActionHideTakes is the other takes of a line muted (TakeSelector's HideTakes), one undo point.
 const ActionHideTakes ActionKind = "hide_takes"
 
+// Retries stacked as takes, moved back, and a take split in two (TakeSelector's StackTakes, UnstackTakes and SplitTake), each one undo point.
+const (
+	ActionStackTakes   ActionKind = "stack_takes"
+	ActionUnstackTakes ActionKind = "unstack_takes"
+	ActionSplitTake    ActionKind = "split_take"
+)
+
 // The chain edits of Editing's effects (#3016), each the one undo point its REAPER command closes its block with: an effect put on
 // the words, taken off, one of its settings changed, and the effect bypassed or turned back on.
 const (
@@ -966,7 +973,7 @@ const (
 
 // Valid is whether k is a kind this build knows.
 func (k ActionKind) Valid() bool {
-	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseTake || k == ActionHideTakes ||
+	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseTake || k == ActionHideTakes || k == ActionStackTakes || k == ActionUnstackTakes || k == ActionSplitTake ||
 		k == ActionAddRangeFX || k == ActionRemoveRangeFX || k == ActionSetFXParam || k == ActionBypassFX || k == ActionEnableFX
 }
 

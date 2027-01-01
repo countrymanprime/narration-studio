@@ -40,6 +40,10 @@ var actionNouns = map[dawport.ActionKind][2]string{
 	dawport.ActionUseTake: {"choice of take", "choices of take"},
 	// A hide is one undo point, so the plural only reaches a run of them.
 	dawport.ActionHideTakes: {"hiding of takes", "hidings of takes"},
+	// Each is one undo point, so the plural only reaches a run of them.
+	dawport.ActionStackTakes:   {"stacking of takes", "stackings of takes"},
+	dawport.ActionUnstackTakes: {"un-stacking of takes", "un-stackings of takes"},
+	dawport.ActionSplitTake:    {"split", "splits"},
 	// A chain edit is one undo point, so the plural only reaches a run of them.
 	dawport.ActionAddRangeFX:    {"effect added", "effects added"},
 	dawport.ActionRemoveRangeFX: {"effect taken off", "effects taken off"},

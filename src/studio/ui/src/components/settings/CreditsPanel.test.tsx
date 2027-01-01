@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { clearQuestions, clearToasts, fakeClock, findQuestion, findToast, questions } from '../../fixtures/toasts';
+import * as unsavedDrafts from '../../studio/drafts/unsavedDrafts';
+import { clearQuestions, clearToasts, fakeClock, findQuestion, findToast, questions, toastTexts } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -1567,6 +1568,24 @@ describe('CreditsPanel: a project values save that fails while they are typed (#
 });
 
 describe('CreditsPanel: a failure that asks nothing of its own (#5046)', () => {
+  it.each(['saved', 'discarded'])('takes its message away once the values are %s', async (how) => {
+    const open = vi.spyOn(unsavedDrafts, 'leaveQuestionOpen').mockReturnValue(true);
+    const { api } = renderPanel();
+    const title = () => screen.getByLabelText('Title') as HTMLInputElement;
+    await waitFor(() => expect(title().disabled).toBe(false));
+    const save = vi.spyOn(api, 'saveCreditsProjectValues').mockRejectedValue(new Error('disk full'));
+    await act(async () => void fireEvent.change(title(), { target: { value: 'Neon' } }));
+    await act(async () => void fireEvent.blur(title()));
+    await findToast('The project values were not saved: disk full');
+    if (how === 'saved') {
+      // Through the leave question's Save, which sends them without asking anything of its own.
+      save.mockResolvedValue({});
+      await act(async () => void (await registry.save()));
+    } else await act(async () => void registry.discard());
+    await waitFor(() => expect(toastTexts()).not.toContain('The project values were not saved: disk full'));
+    open.mockRestore();
+  });
+
   it('the leave question’s Save says why itself when the values are refused', async () => {
     const { api } = renderPanel();
     const title = () => screen.getByLabelText('Title') as HTMLInputElement;
@@ -1575,7 +1594,7 @@ describe('CreditsPanel: a failure that asks nothing of its own (#5046)', () => {
     await act(async () => void fireEvent.change(title(), { target: { value: 'Neon' } }));
     let saved: unknown;
     await act(async () => void (saved = await registry.save()));
-    expect(saved).toMatchObject({ saved: false });
+    expect(saved).toMatchObject({ saved: false, failed: [{ why: 'disk full' }] });
     expect(questions()).toBe(0);
   });
 

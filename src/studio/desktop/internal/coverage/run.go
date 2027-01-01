@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -319,11 +320,14 @@ func (s *Service) finish(running *job) {
 		}
 	}
 
+	retakes := false
 	record, err := s.ledger.Write(s.record(running, outcome, report, stored))
 	if err != nil {
 		phase, message = PhaseFailed, err.Error()
 	} else if outcome == evidence.LedgerComplete {
 		result := s.storedResult(running, record.ID, report)
+		gaps, _ := ClassifyGaps(result.Report)
+		retakes = slices.ContainsFunc(gaps, func(g GapLine) bool { return g.AfterLastAudio })
 		if err := s.results.write(result); err != nil {
 			phase, message = PhaseFailed, err.Error()
 		} else if err := s.summaries.write(summarize(result)); err != nil {
@@ -343,6 +347,7 @@ func (s *Service) finish(running *job) {
 	completed := s.now().UTC()
 	s.mu.Lock()
 	running.state.Phase, running.state.Message, running.state.RecordID, running.state.CompletedAt = phase, message, record.ID, &completed
+	running.state.HasRetakes = retakes && phase == PhaseComplete
 	if phase == PhaseComplete {
 		running.state.Percent = 100
 	}

@@ -1,6 +1,6 @@
 import type { DawResult } from '../../../../api/contracts/daw';
 import type { DawClient } from '../../../../ports/daw';
-import type { Command, Result } from '../../../../studio/journal/createJournal';
+import { dawUndoRefusal, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { isolatedIfRtl } from '../../../../visibleText';
 import { NO_SPLIT_COMMAND, type SplitPlan, type TakeSplitter } from './splitPlan';
 
@@ -21,9 +21,9 @@ const refusal = (r: DawResult): Result<never> => ({ ok: false, refusal: { code: 
 /**
  * Cuts the take in two: in the DAW, or by the recorder itself. With backups the audio around the cut is backed up first, and if the backup is
  * refused the take is not cut. One command is one history entry. Undo is the recorder's own join; a DAW's cut is one undo step in the DAW, which
- * is where it is taken back (the confirmation says so).
+ * is where it is taken back: by the app's own `undo_last` where the DAW has it (`undoLast`), else in the DAW (the confirmation says which).
  */
-export function splitCommand(splitter: TakeSplitter, plan: Cutting, target: SplitTarget): Command<DawResult> {
+export function splitCommand(splitter: TakeSplitter, plan: Cutting, target: SplitTarget, undoLast?: DawClient['undoLast']): Command<DawResult> {
   return {
     label: `Split ${isolatedIfRtl(target.label)} at the second read`,
     touches: [`takes/${target.takeId}`],
@@ -45,7 +45,19 @@ export function splitCommand(splitter: TakeSplitter, plan: Cutting, target: Spli
             return joined.ok ? { ok: true as const, value: joined } : refusal(joined);
           },
         }
-      : { notUndoableReason: `Undo the split in ${plan.dawName}.` }),
+      : undoLast
+        ? {
+            dawAction: () => ({ kind: 'split_take' as const, steps: 1 }),
+            async undo() {
+              const res = await undoLast('split_take', 1).catch((e: unknown) => ({
+                ok: false,
+                message: e instanceof Error ? e.message : String(e),
+                code: 'unconfirmed',
+              }));
+              return res.ok ? { ok: true as const, value: res as DawResult } : dawUndoRefusal(res);
+            },
+          }
+        : { notUndoableReason: `Undo the split in ${plan.dawName}.` }),
   };
 }
 

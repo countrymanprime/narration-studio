@@ -31,6 +31,7 @@ let log: ReturnType<typeof fakeStackLog>;
 let dawCalls: string[];
 let stack: StackRetries;
 let toast: ReturnType<typeof vi.spyOn>;
+let toastUndo: ReturnType<typeof vi.spyOn>;
 let hide: ReturnType<typeof vi.fn>;
 let refuseStack: string | null;
 
@@ -83,7 +84,7 @@ function Harness({ lines, offerStack = true }: { lines: StackLine[]; offerStack?
   );
 }
 
-function mount(lines: StackLine[], setup: DawSetupId | DawCapabilities = 'reaper') {
+function mount(lines: StackLine[], setup: DawSetupId | DawCapabilities = 'reaper', offerStack = true) {
   const caps = typeof setup === 'string' ? DAW_SETUPS[setup] : setup;
   const base = createMockDawClient(caps, PROJECT);
   const daw: DawClient = {
@@ -99,7 +100,7 @@ function mount(lines: StackLine[], setup: DawSetupId | DawCapabilities = 'reaper
   const view = (l: StackLine[]) => (
     <ApiProvider api={api}>
       <PortOverrides clients={{ daw }}>
-        <Harness lines={l} />
+        <Harness lines={l} offerStack={offerStack} />
         <OverlayHost />
       </PortOverrides>
     </ApiProvider>
@@ -157,6 +158,7 @@ beforeEach(() => {
   refuseStack = null;
   hide = vi.fn(async () => ({ ok: true, changed: true, message: 'Hid 2 other takes in REAPER.', undoSteps: 1 }));
   toast = vi.spyOn(overlay, 'toast');
+  toastUndo = vi.spyOn(overlay, 'toastUndo');
   beforeStack.length = 0;
 });
 afterEach(() => {
@@ -228,11 +230,10 @@ describe('stack and un-stack', () => {
     await go('Stack takes');
     expect(dawCalls).toEqual(['stack p-1,p-2 shift=-30']);
     expect(log.calls.filter((c) => c.startsWith('record'))).toEqual(['record p-1 t-2@10,t-3@20 native undo=1', 'record p-2 t-5@10 native undo=1']);
-    expect(toast).toHaveBeenCalledWith('Stacked 3 takes in REAPER.');
-    // The journal entry says where to undo it: a stack is not undoable in the app.
+    // #5053: the message carries the app's own Undo, and the history entry can take the stack back.
+    expect(toastUndo.mock.calls.at(-1)?.[0]).toBe('Stacked 3 takes in REAPER.');
     const [row] = await journal.entries();
-    expect(row.undoable).toBe(false);
-    expect(row.refusal).toBe('Undo it in REAPER.');
+    expect(row.undoable).toBe(true);
     cleanup();
 
     // Un-stack on a page that read the record back: the question names where the takes return to.
@@ -474,6 +475,27 @@ describe('the menu', () => {
     await flush();
     expect(items().map((i) => i.key)).toContain('unstack-takes');
   });
+
+  // #5131: the page offers no stack choice, and a stack already recorded can still be put back, from its takes and from the word menu.
+  it('offers only the un-stack where stacking is not offered, and names the takes in its question as the list does', async () => {
+    log.modes.set('c:chapter-1', 'stack');
+    mount(chapterLines(), 'reaper', false);
+    await flush();
+    expect(document.querySelector('[data-stack-controls]')).toBeNull();
+    expect(items().map((i) => i.key)).not.toContain('stack-retries');
+    cleanup();
+    log.modes.clear();
+    const named = stackedLines().map((l) => ({ ...l, takes: l.takes.map((t, i) => ({ ...t, label: `Read ${i + 1}` })) }));
+    mount(named, 'reaper', false);
+    await flush();
+    // The passage's own controls hold the un-stack and no retry bar (the Harness draws the chapter's bar itself).
+    expect(document.querySelector('[data-stack-controls] [data-retry-bar]')).toBeNull();
+    expect(items().map((i) => i.key)).toContain('unstack-takes');
+    fireEvent.click(unstackButton('p-1')!);
+    await flush();
+    expect(dialog().textContent).toContain('Read 2');
+    expect(dialog().textContent).not.toContain('t-2');
+  });
 });
 
 describe('accessibility', () => {
@@ -485,5 +507,34 @@ describe('accessibility', () => {
     expect(screen.getByRole('dialog', { name: STACK_TEXT.action })).toBeTruthy();
     const result = await axe.run(dialog());
     expect(result.violations.map((v) => v.id)).toEqual([]);
+  });
+});
+
+// #5053: the question and the message promise and offer the app's Undo only where the DAW can take its one step back.
+describe('the Undo of a stack the page offers', () => {
+  beforeEach(() => log.modes.set('c:chapter-1', 'stack'));
+  const reaper = DAW_SETUPS.reaper.capabilities;
+  const ask = async (capabilities: DawCapabilities['capabilities']) => {
+    mount(chapterLines(), { ...DAW_SETUPS.reaper, capabilities } as DawCapabilities);
+    await flush();
+    fireEvent.click(chapterStack());
+    return dialog().querySelector('[data-stack-undo]')!.textContent;
+  };
+
+  it('promises it in the question where there is an undo_last', async () => {
+    expect(await ask(reaper)).toContain('and Undo puts the takes back.');
+  });
+
+  it('sends to the DAW Undo where there is none, and offers none', async () => {
+    const without = Object.fromEntries(Object.entries(reaper).filter(([key]) => key !== 'undo_last'));
+    expect(await ask(without)).toContain('Edit > Undo in REAPER puts the takes back.');
+    await go('Stack takes');
+    expect(toastUndo).not.toHaveBeenCalled();
+  });
+
+  it('offers none for a stack the app keeps itself, whatever the DAW can undo', async () => {
+    await ask({ ...reaper, stack_takes: { ...reaper.stack_takes!, mode: 'app' } });
+    await go('Stack takes');
+    expect(toastUndo).not.toHaveBeenCalled();
   });
 });

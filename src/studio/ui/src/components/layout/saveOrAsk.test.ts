@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as drafts from '../../studio/drafts/unsavedDrafts';
 import { SaveTimeout } from '../../studio/drafts/unsavedDrafts';
-import { saveOrAsk } from './saveOrAsk';
+import { forgetSaveReports, saveOrAsk } from './saveOrAsk';
 
 const wanted = () => true;
-const overlayWith = (...answers: boolean[]) => ({ confirm: vi.fn(async () => answers.shift() ?? false), toast: vi.fn() });
+const overlayWith = (...answers: boolean[]) => ({ confirm: vi.fn(async () => answers.shift() ?? false), toast: vi.fn(), dismissTopic: vi.fn() });
 const failing = (times: number) => {
   let left = times;
   return vi.fn(async () => {
@@ -58,13 +59,24 @@ describe('saveOrAsk', () => {
     expect(overlay.confirm).toHaveBeenCalledTimes(1);
   });
 
+  it('only reports while the leave question is open, after its own second try', async () => {
+    const open = vi.spyOn(drafts, 'leaveQuestionOpen').mockReturnValue(true);
+    const overlay = overlayWith(true);
+    const save = failing(9);
+    expect(await saveOrAsk(overlay, { of: 'x', failed: 'Not saved', save, wanted })).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(overlay.confirm).not.toHaveBeenCalled();
+    expect(overlay.toast).toHaveBeenCalledWith('Not saved: the disk is full', expect.objectContaining({ tone: 'error' }));
+    open.mockRestore();
+  });
+
   it('only reports once there is nothing to ask about', async () => {
     const overlay = overlayWith(true);
     const save = failing(9);
     expect(await saveOrAsk(overlay, { of: 'x', failed: 'Not saved', save, wanted: () => false })).toBe(false);
     expect(save).toHaveBeenCalledTimes(1);
     expect(overlay.confirm).not.toHaveBeenCalled();
-    expect(overlay.toast).toHaveBeenCalledWith('Not saved: the disk is full', { tone: 'error' });
+    expect(overlay.toast).toHaveBeenCalledWith('Not saved: the disk is full', expect.objectContaining({ tone: 'error' }));
   });
 
   it('asks only about the newest save of a thing, and Retry saves that one', async () => {
@@ -80,5 +92,19 @@ describe('saveOrAsk', () => {
     expect(newer).toHaveBeenCalledTimes(3);
     expect(overlay.confirm).toHaveBeenCalledTimes(1);
     expect(overlay.toast).not.toHaveBeenCalled();
+  });
+
+  it('takes its message away once everything it was about has saved, or is discarded', async () => {
+    const overlay = overlayWith();
+    const gone = () => false;
+    await saveOrAsk(overlay, { of: 'rows:1', things: ['a', 'b'], failed: 'Not saved', save: failing(1), wanted: gone });
+    const { topic } = overlay.toast.mock.calls[0]![1] as { topic: string };
+    forgetSaveReports(overlay, ['a']);
+    expect(overlay.dismissTopic).not.toHaveBeenCalled();
+    // A save that says it saved nothing leaves the message up.
+    await saveOrAsk(overlay, { of: 'b', failed: 'Not saved', save: async () => false, wanted: gone });
+    expect(overlay.dismissTopic).not.toHaveBeenCalled();
+    await saveOrAsk(overlay, { of: 'b', failed: 'Not saved', save: failing(0), wanted: gone });
+    expect(overlay.dismissTopic).toHaveBeenCalledWith(topic);
   });
 });
