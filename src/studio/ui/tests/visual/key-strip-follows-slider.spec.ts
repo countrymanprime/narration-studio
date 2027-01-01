@@ -107,6 +107,6 @@ for (const width of [1440, 1100]) {
     await page.getByRole('slider', { name: 'End of range' }).blur();
     await page.getByRole('button', { name: 'Keys', exact: true }).click();
     await expect(label('workspace.word.prev')).toContainText('Word back');
-    await expect(label('editing.word.extend.prev')).toContainText('Select back');
+    await expect(label('editing.word.extend.prev')).toContainText('Select words');
   });
 }

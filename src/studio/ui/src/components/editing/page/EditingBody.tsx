@@ -190,6 +190,9 @@ const EDITING_KEY_PLACES = {
   current: '[data-cursor]',
   line: 'p',
   keepClear: '[role="toolbar"][aria-label="Selection"], [data-chapter-picker], [data-script] [data-heading] [data-k]',
+  names: '[data-chapter-picker] > span[title]',
+  keysBy: '[data-keys-button]',
+  beside: 'header button:not([data-chapter-picker])',
 };
 
 /**
@@ -562,7 +565,7 @@ export function EditingBody(props: EditingBodyProps) {
       if (h.id !== 'editing.keep') return h;
       const label = enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag });
       // On a flagged word Enter is not about the takes, so its label is not in their row.
-      return { ...h, label, ...(label === 'Keep take' ? {} : { place: 'bottom' as const }) };
+      return { ...h, label, ...(label === 'Keep take' ? {} : { place: 'keys' as const }) };
     }),
     current ? `[data-tchip="${current.replace(/["\\]/g, '\\$&')}"]` : undefined,
   );

@@ -26,6 +26,8 @@ export interface KeyHintItem {
   stacked?: boolean;
   /** Labels of one group take a fixed two-row pattern over their buttons; `actions` are all at `target` or all at `fallback`. */
   group?: 'actions' | 'words';
+  /** A label about several controls at once (the two chapter arrows): it points between all that `target` finds. */
+  span?: boolean;
   /** Where the label goes when `target` has no room for its whole group. */
   fallback?: string;
   /** On such a page, the button this key presses, as a selector: the label stands over it while it is on screen. */

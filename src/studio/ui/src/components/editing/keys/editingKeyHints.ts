@@ -10,6 +10,8 @@ type HintSpec = {
   or?: CommandId;
   /** A second command on the same label, its key after a slash. */
   with?: CommandId;
+  /** The second key is drawn without the modifiers it shares with the first ("Shift ← / →"). */
+  brief?: boolean;
   label: string;
   /** `button`: over the button that declares the key (`aria-keyshortcuts`). `beside`: in the row by the current line's takes button. */
   place: NonNullable<KeyHintItem['place']>;
@@ -24,7 +26,7 @@ type HintSpec = {
 
 const TOOLBAR = '[role="toolbar"][aria-label="Selection"]';
 const BAR = '[role="toolbar"][aria-label="Playback and selection"]';
-const CHAPTER_ARROWS = '[role="group"][aria-label="Chapter"] button';
+const CHAPTER_ARROWS = '[role="group"][aria-label="Chapter"] button:not([data-chapter-picker])';
 
 /** Editing's keys where they act (#5144). Only ids; the caps come from the narrator's keymap. */
 export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
@@ -43,11 +45,12 @@ export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
   { id: 'workspace.word.next', label: 'Next word', place: 'button', group: 'words', held: { waveform: null, 'range-edge': null } },
   {
     id: 'editing.word.extend.prev',
-    label: 'Select back',
+    with: 'editing.word.extend.next',
+    brief: true,
+    label: 'Select words',
     place: 'line',
     held: { waveform: { keys: ['Shift', '←', '→'], label: 'Scroll, large step' }, 'range-edge': { keys: ['Shift', '←', '→'], label: 'Edge, large step' } },
   },
-  { id: 'editing.word.extend.next', label: 'Select next', place: 'line', held: { waveform: null, 'range-edge': null } },
   { id: 'workspace.play', label: 'Play', place: 'button', group: 'actions' },
   { id: 'editing.fx', label: 'Add FX', place: 'button', group: 'actions' },
   { id: 'editing.mute', label: 'Mute', place: 'button', group: 'actions' },
@@ -83,7 +86,7 @@ const declaring = (aria: string, scope = '') => `${scope} button[aria-keyshortcu
  * has no label, and a button's label finds its button by the same gesture the button declares. `takes` is the current line's takes button.
  */
 export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC, takes?: string): KeyHintItem[] {
-  return spec.flatMap(({ id, or, with: second, label, place, group, at, off, offReason, held }) => {
+  return spec.flatMap(({ id, or, with: second, brief, label, place, group, at, off, offReason, held }) => {
     // With the command's own key taken away, `or` names what the label shows instead.
     const shown = or && !keymap[id]?.[0] ? or : id;
     const gesture = keymap[shown]?.[0];
@@ -91,6 +94,8 @@ export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDIT
     // A command with no key still has a place for what stands there while a handle has the keyboard.
     if (!gesture) return held ? [{ keys: [], label, id: hintId, place, held }] : [];
     const other = second ? keymap[second]?.[0] : undefined;
+    const keys = gestureKeys(gesture).map(cap);
+    const more = other ? gestureKeys(other).map(cap) : undefined;
     const aria = gestureAriaShortcut(gesture);
     const target =
       place === 'beside'
@@ -100,15 +105,16 @@ export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDIT
           : undefined;
     return [
       {
-        keys: gestureKeys(gesture).map(cap),
-        ...(other ? { also: [gestureKeys(other).map(cap)] } : {}),
+        keys,
+        ...(more ? { also: [brief ? more.filter((part) => !keys.includes(part)) : more] } : {}),
         label,
         id: hintId,
         place,
         ...(target ? { target } : {}),
         ...(group ? { group, stacked: true } : {}),
         ...(group === 'actions' && aria ? { fallback: declaring(aria, BAR) } : {}),
-        ...(at ? { stacked: true } : {}),
+        ...(at ? { stacked: true, span: true } : {}),
+        ...(second && !at ? { stacked: true } : {}),
         ...(held ? { held } : {}),
         ...(off ? { off, ...(offReason ? { offReason } : {}) } : {}),
       },
