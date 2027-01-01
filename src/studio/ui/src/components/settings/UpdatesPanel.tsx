@@ -90,7 +90,7 @@ export function UpdatesPanel() {
       setStatus(await api.updateCheck());
       sayFailedAgain();
     } catch (failure) {
-      if (mounted.current) say(failure);
+      if (mounted.current) overlay.toast(`Updates could not be checked. ${apiErrorMessage(failure)}`, { tone: 'error', topic: TOPIC });
     } finally {
       setChecking(false);
       // The button was disabled while it ran, which drops keyboard focus; the result is announced, and focus comes back to it.

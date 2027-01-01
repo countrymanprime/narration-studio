@@ -1,6 +1,7 @@
 import { CheckedStamp, useCheckedAt } from '../../primitives/CheckedStamp';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { useHeldWhileTyping } from './useHeldWhileTyping';
-import { useCallback, useEffect, useState } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import type { RecordingEngine } from '../../../api/contracts/recording';
 import type { TeleprompterReaperInput } from '../../../api/contracts/teleprompter';
 import { describeApiError } from '../../../api/errorMessage';
@@ -48,7 +49,14 @@ export function MicBody() {
     readEngine();
     return onEngineChanged(readEngine);
   }, [readEngine]);
-  return engine === 'daw' ? <DawMic /> : <ManualMic />;
+  // A read made again by itself swaps the row's controls (#5046): the keyboard stays in the row, on the button of the same name or else its first.
+  const within = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(within, { preventScroll: true });
+  return (
+    <div ref={within} className="contents">
+      {engine === 'daw' ? <DawMic /> : <ManualMic />}
+    </div>
+  );
 }
 
 /** The Microphone row while a DAW records (see `MicBody`). */

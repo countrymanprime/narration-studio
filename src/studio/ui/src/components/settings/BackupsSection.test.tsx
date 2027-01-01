@@ -303,6 +303,37 @@ describe('BackupsSection toasts', () => {
     fireEvent.blur(box);
   };
 
+  it('drops the answer of a settings read that a newer one has overtaken', async () => {
+    fakeClock();
+    let report: (caps: DawCapabilities) => void = () => undefined;
+    const held: ((reason: Error) => void)[] = [];
+    let hold = true;
+    const settingsForScope = vi.fn((scope: 'global' | 'project') =>
+      hold ? new Promise<never>((_, reject) => held.push(reject)) : Promise.resolve({ DAW: defaults()[scope] }),
+    );
+    renderSection({
+      daw: { subscribeCapabilities: (callback) => ((report = callback), () => undefined) },
+      overrides: { settingsForScope },
+    });
+    await waitFor(() => expect(held).toHaveLength(2));
+    hold = false;
+    act(() =>
+      report({
+        ...DAW_SETUPS.audacity,
+        capabilities: {
+          ...DAW_SETUPS.audacity.capabilities,
+          backups: { ...DAW_SETUPS.audacity.capabilities['backups']!, message: 'Read again.' },
+        },
+      }),
+    );
+    await windowBox();
+    await act(async () => held.forEach((reject) => reject(new Error('the settings file is locked'))));
+    const reads = settingsForScope.mock.calls.length;
+    await failTwiceMore();
+    expect(settingsForScope.mock.calls.length).toBe(reads);
+    expect(toastTexts()).toEqual([]);
+  });
+
   it('says a failed read once, and a Retry that fails the same way keeps its button', async () => {
     fakeClock();
     const capabilities = vi.fn(() => Promise.reject(new Error('the DAW did not answer')));
