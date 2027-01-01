@@ -527,7 +527,8 @@ describe('Recording & DAW: Microphone', () => {
     await readAgain();
     await readAgain();
     await waitFor(() => expect(within(row('daw.mic')).queryByRole('textbox')).toBeNull());
-    expect(row('daw.mic').contains(document.activeElement)).toBe(true);
+    // Not on a button that changes a setting: the next Enter would change it.
+    expect(document.activeElement).toBe(within(row('daw.mic')).getByRole('button', { name: 'Ask REAPER again' }));
   });
 
   it('keeps a name being typed through the reads the app makes by itself, and shows the list once the box is left', async () => {

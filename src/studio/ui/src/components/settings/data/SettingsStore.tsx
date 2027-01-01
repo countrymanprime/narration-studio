@@ -96,7 +96,8 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
   const latest = useRef(new Map<string, SettingChange>());
   const writeAll = useCallback(
     async (changes: readonly SettingChange[], failed: string, wanted: () => boolean = () => true) => {
-      const keyOf = ({ row, scope }: SettingChange) => `${row.id}:${scope}`;
+      // By the value saved, not the row: one row can hold several.
+      const keyOf = ({ row, scope }: SettingChange) => `${row.field!.tool}.${row.field!.key}:${scope}`;
       const current = (change: SettingChange) => latest.current.get(keyOf(change)) === change;
       const stillWanted = () => mounted.current && wanted();
       const saved = new Set<SettingChange>();
@@ -105,7 +106,7 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
       for (const change of pending) latest.current.set(keyOf(change), change);
       const reasons = (refused: readonly SettingChange[]): string => {
         const said = [...new Set(refused.map((change) => why.get(change)))].join(' ');
-        return refused.length === 1 ? said : `${refused.map((change) => change.label ?? change.row.label).join(', ')}: ${said}`;
+        return refused.length === 1 ? said : `${[...new Set(refused.map((change) => change.label ?? change.row.label))].join(', ')}: ${said}`;
       };
       const save = async () => {
         const refused: SettingChange[] = [];

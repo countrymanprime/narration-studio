@@ -84,11 +84,13 @@ export async function deliveryProfileReset(delivery: Pick<PortOf<'deliveryProfil
 async function clearPanel(store: SettingsStore, id: string, { tool, wanted }: PanelFields): Promise<void> {
   const row = rowOf(id);
   if (!row) return;
-  for (const scope of ['global', 'project'] as const) {
-    for (const field of store.settings[scope]?.[tool] ?? []) {
-      if (isChosen(field) && wanted(field.key)) await store.write({ ...row, field: { tool, key: field.key } }, scope, null);
-    }
-  }
+  const changes = (['global', 'project'] as const).flatMap((scope) =>
+    (store.settings[scope]?.[tool] ?? [])
+      .filter((field) => isChosen(field) && wanted(field.key))
+      .map((field) => ({ row: { ...row, field: { tool, key: field.key } }, scope, value: null })),
+  );
+  // One press, one question for whatever the host refuses.
+  await store.writeAll(changes, `${row.label} was not reset`);
 }
 
 /**

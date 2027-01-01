@@ -442,7 +442,7 @@ describe('Settings: Appearance & keys', () => {
     expect(save).toHaveBeenLastCalledWith(1.5);
   });
 
-  // Issue #2919: the select has moved on by the time the save fails, so the error toast offers Retry, which sets and saves the same level again.
+  // Issue #2919: the select has moved on by the time the save fails, so the app itself sets and saves the same level again.
   it('a zoom save that fails once is sent again by itself, with no question and no message', async () => {
     const api = createMockApi();
     const set = vi.spyOn(api, 'windowSetZoom');

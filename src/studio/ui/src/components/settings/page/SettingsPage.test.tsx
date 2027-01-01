@@ -896,6 +896,33 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     expect(within(row('app.channel')).queryByText('the settings file is locked')).toBeNull();
   });
 
+  it('asks nothing about a row whose save fails after Settings was left (#5046)', async () => {
+    const api = createMockApi();
+    let refuse: (reason: Error) => void = () => undefined;
+    const save = vi.spyOn(api, 'saveSettings').mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await renderPage({ api });
+    pick('App & updates');
+    fireEvent.change(await screen.findByRole('combobox', { name: /Update channel/ }), { target: { value: 'stable' } });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    cleanup();
+    await act(async () => refuse(new Error('the settings file is locked')));
+    expect(questions()).toBe(0);
+  });
+
+  it('still asks about a row whose save fails while another row is saved (#5046)', async () => {
+    const api = createMockApi();
+    const real = api.saveSettings.bind(api);
+    vi.spyOn(api, 'saveSettings').mockImplementation(async (tool, scope, values) => {
+      if ('notifications' in values) throw new Error('disk full');
+      return real(tool, scope, values);
+    });
+    await renderPage({ api });
+    pick('App & updates');
+    fireEvent.click(await screen.findByRole('switch', { name: /Tell me when a long task finishes/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: /Update channel/ }), { target: { value: 'stable' } });
+    await findQuestion('Tell me when a long task finishes was not saved');
+  });
+
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {
     const api = createMockApi();
     await api.saveSettings('General', 'global', { notifications: 'false', debug_logging: 'true' });
