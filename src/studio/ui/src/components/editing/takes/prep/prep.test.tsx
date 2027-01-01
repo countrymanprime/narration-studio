@@ -203,10 +203,12 @@ describe('hide-others-needs-a-kept-take-first', () => {
     mount(longPausePassage(), 'builtin');
     await flush();
     await keepT8();
+    // dawport/builtin's HideTakes on a line with other takes (the mock answers only for a line that has none).
+    hideTakes.mockResolvedValueOnce({ ok: true, changed: true, message: 'Hid the other takes of this line. Their files are kept.', undoSteps: 1 });
     await pressH();
     // Keep take still has its own Undo; the hide's message is a plain one.
-    expect(toastUndo.mock.calls.filter((call: unknown[]) => /mute/.test(String(call[0])))).toEqual([]);
-    expect(toast.mock.calls.at(-1)![0]).toMatch(/nothing to mute/);
+    expect(toastUndo.mock.calls.filter((call: unknown[]) => /Hid/.test(String(call[0])))).toEqual([]);
+    expect(toast.mock.calls.at(-1)![0]).toBe('Hid the other takes of this line. Their files are kept.');
     render(confirm.mock.calls[0][0].body as ReactElement);
     expect(document.body.textContent).not.toMatch(/Undo brings them back/);
     const [entry] = await journal.entries();
