@@ -38,7 +38,7 @@ test('parseDiagram refuses a malformed diagram and says where', async () => {
   const sequence = await parseDiagram('sequenceDiagram\n  A->>B\n  not a statement\n');
 
   assert.equal(flowchart.ok, false);
-  assert.match(flowchart.message, /Parse error on line/);
+  assert.match(flowchart.message, /Error at line 2/);
   assert.equal(sequence.ok, false);
 });
 
