@@ -9,8 +9,30 @@
     "src/studio/desktop/internal/bridge/undo_last.go": {
       "that is not an action kind this app can read or undo in REAPER": "An internal refusal of a call the app never makes; the narrator is not asked to do anything."
     },
+    "src/studio/ui/src/components/engine/AddMarkers.tsx": {
+      "Add ${formatCount(count)} as markers in ${dawName}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
+      "Add as markers in ${dawName}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
+      "Add marker in ${dawName}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/ui/src/components/engine/AudacityLinkCard.tsx": {
+      "Link the open Audacity project": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/ui/src/components/engine/dawConnectGuide.ts": {
+      "Open in REAPER and connect": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/ui/src/components/masterqc/files/FileChecks.tsx": {
+      "Open in ${gates.dawName}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/ui/src/components/masterqc/files/FilesTable.tsx": {
+      "Open in ${gates.dawName}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/ui/src/components/project/ProjectPicker.tsx": {
+      "Open here and in REAPER now": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
+      "Open in REAPER now": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
     "src/studio/ui/src/studio/journal/createJournal.ts": {
-      "${saved} ${dawName} ${did}: undo it there (Edit > Undo).": "Said only after the app's own undo of that change was refused or could not be asked for; nothing else in the app can take it back."
+      "${saved} ${dawName} did not confirm the undo. Look in ${dawName}, and use Edit > Undo there if it is still needed.": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back.",
+      "${saved} It is still in ${dawName}: undo it there (Edit > Undo).": "Said only after the app's own undo of that change was refused, could not be asked for or was not confirmed; nothing else in the app can take it back."
     }
   },
   "todo": {
@@ -31,6 +53,19 @@
     ],
     "src/studio/desktop/bindings_coverage.go": [
       "Open a project, save it in REAPER, then check a chapter's recording."
+    ],
+    "src/studio/desktop/bindings_daw_files.go": [
+      "%s is not connected to this app. Open %s; the app connects to it by itself.",
+      "The app's script in %s is older than this app. Restart %s so it loads the bridge this app installed."
+    ],
+    "src/studio/desktop/bindings_daw_levels.go": [
+      "The app's script in %s is older than this app and cannot set the monitor level. Import the script again from this app's %s folder."
+    ],
+    "src/studio/desktop/bindings_daw_meters.go": [
+      "The app's script in %s is older than this app and cannot read its meters. Import the script again from this app's %s folder."
+    ],
+    "src/studio/desktop/bindings_daw_preroll.go": [
+      "The app's script in %s is older than this app and cannot read its pre-roll. Import the script again from this app's %s folder."
     ],
     "src/studio/desktop/bindings_daw_range.go": [
       "Two items in the %s project share an id and both hold that gap, so nothing was shortened. Shorten it in the DAW."
@@ -55,16 +90,29 @@
       "REAPER is not connected to this app. To go to findings in REAPER, open REAPER; the app connects to it by itself.",
       "The app's script in REAPER is older than this app. Restart REAPER so it loads the bridge this app installed, then try again."
     ],
+    "src/studio/desktop/bindings_preview_pin.go": [
+      "save the REAPER project and import a manuscript first",
+      "save the REAPER project and import a manuscript first"
+    ],
+    "src/studio/desktop/bindings_readaloud_record.go": [
+      "%s is not connected to this app. To record with reading, open %s; the app connects to it by itself.",
+      "The app's script in %s is out of date. Restart %s, then try again."
+    ],
     "src/studio/desktop/bindings_replace.go": [
+      "%s is not connected to this app. Open %s; the app connects to it by itself.",
       "). Use Edit > Undo in"
     ],
     "src/studio/desktop/boothvoiceadd.go": [
       "%s cannot add a track inside a folder from this app. Add a track named “%s” inside the chapter's folder in %s.",
       "%s took an earlier request for a track named “%s” and has not confirmed it. Look in %s: it may already be there. If it is not, try again in two minutes."
     ],
+    "src/studio/desktop/chapterfolders.go": [
+      "%s is not connected to this app, so its folders cannot be checked. Start %s, then check again."
+    ],
     "src/studio/desktop/chaptertrackcreate.go": [
       "%s added %d of the %d tracks asked for. Add the rest in %s.",
       "%s did not finish adding the %s in time. Look in %s: it may already be there.",
+      "%s is not connected to this app, so no %s can be added. Start %s, then try again.",
       "%s took an earlier request for a %s named “%s” and has not confirmed it. Look in %s: it may already be there. If it is not, try again in two minutes.",
       "%s took the command but has not confirmed the %s yet. Look in %s before trying again: it may already be there.",
       "Add a %s named “%s” in %s%s, then link it."
@@ -75,6 +123,8 @@
       "choose a track before selecting it in REAPER"
     ],
     "src/studio/desktop/dawlaunch.go": [
+      "Audacity is already running. If the app cannot reach it, close Audacity and start it from here.",
+      "Audacity was not found on this computer. Install Audacity 3, and the app connects to it.",
       "could not start Audacity: %w",
       "could not start REAPER: %w"
     ],
@@ -86,11 +136,17 @@
       "Audacity is not reachable: open Audacity and enable mod-script-pipe in Preferences > Modules, then restart Audacity"
     ],
     "src/studio/desktop/internal/audacitylink/config.go": [
-      "Audacity has not made its settings file yet: start Audacity once, close it, then turn scripting on"
+      "Audacity has not made its settings file yet: start Audacity once, close it, then turn scripting on",
+      "close Audacity first: it saves its settings when it closes, so a change made now would be lost"
     ],
     "src/studio/desktop/internal/audacitylink/state.go": [
       "Audacity is open but did not answer. It may be waiting on a dialog: look for a message box in Audacity, close it, and the app reconnects by itself. Nothing is sent to Audacity meanwhile.",
-      "Audacity is open but has no project. Open the project in Audacity (File > Open), or start it from here with the linked project. The app connects by itself once a project is open."
+      "Audacity is open but has no project. Open the project in Audacity (File > Open), or start it from here with the linked project. The app connects by itself once a project is open.",
+      "Audacity is open but the app cannot reach it. Audacity reads its scripting setting when it starts: close Audacity, then start it from here.",
+      "Audacity was not found on this computer. Install Audacity 3 (Audacity 4 has no scripting and cannot be linked), and the app connects to it.",
+      "Audacity's scripting is not turned on, and Audacity is open. Close Audacity: it saves its settings when it closes, so the app can turn scripting on only then. The app turns it on as soon as Audacity is closed and starts it again.",
+      "The Audacity on this computer looks like Audacity 4, which has no scripting pipe, so the app cannot connect to it. Install Audacity 3.7 to use Audacity with the app.",
+      "This looks like Audacity 4, which has no scripting pipe, so the app cannot connect to it. Install Audacity 3.7 to use Audacity with the app."
     ],
     "src/studio/desktop/internal/audacityreal/proc.go": [
       "start Audacity: %v"
@@ -111,6 +167,9 @@
     ],
     "src/studio/desktop/internal/cleanuptools/service.go": [
       "The app's script in REAPER sent a message this app could not read (%v). Import the script from this app's REAPER folder again, then try again."
+    ],
+    "src/studio/desktop/internal/coverage/service.go": [
+      "Save the REAPER project, then check a chapter's recording."
     ],
     "src/studio/desktop/internal/coverage/signal.go": [
       "The saved REAPER project file could not be read. Save it again in REAPER."
@@ -160,8 +219,30 @@
       "%s is not connected to this app. Open this app from %s to use it.",
       "No DAW is connected to this app. Open this app from your DAW to use it."
     ],
+    "src/studio/desktop/internal/editing/service.go": [
+      "Save the REAPER project, then check a chapter's editing."
+    ],
+    "src/studio/desktop/internal/guide/rescan.go": [
+      "save the REAPER project and import a manuscript first"
+    ],
+    "src/studio/desktop/internal/guide/service.go": [
+      "save the REAPER project and import a manuscript first"
+    ],
     "src/studio/desktop/internal/lineidentity/service.go": [
       "The app's script in REAPER sent a message this app could not read (%v). Import the script from this app's REAPER folder again, then try again."
+    ],
+    "src/studio/desktop/internal/manuscript/book.go": [
+      "save the REAPER project and import a manuscript first"
+    ],
+    "src/studio/desktop/internal/manuscript/kind.go": [
+      "save the REAPER project and import a manuscript first"
+    ],
+    "src/studio/desktop/internal/manuscript/reader.go": [
+      "save the REAPER project first"
+    ],
+    "src/studio/desktop/internal/manuscript/service.go": [
+      "save the REAPER project before importing a manuscript",
+      "save the REAPER project first"
     ],
     "src/studio/desktop/internal/masteringport/daw.go": [
       "the DAW sent an answer this app could not read (%w): import the app's script from this app's REAPER folder again"
@@ -204,9 +285,16 @@
       "The app's script in REAPER sent a message this app could not read (%v). Import the script from this app's REAPER folder again, then try again.",
       "that retake is not on a fixed-lane track in the saved project; save the project in REAPER and open the list again"
     ],
+    "src/studio/desktop/internal/teleprompter/locate.go": [
+      "save the REAPER project and import a manuscript first"
+    ],
+    "src/studio/desktop/internal/teleprompter/service.go": [
+      "save the REAPER project and import a manuscript first"
+    ],
     "src/studio/desktop/internal/transcript/service.go": [
       "Select a track in REAPER, then start a comparison.",
-      "The app's script in REAPER sent a message this app could not read (%v). Import the script from this app's REAPER folder again, then start a new comparison."
+      "The app's script in REAPER sent a message this app could not read (%v). Import the script from this app's REAPER folder again, then start a new comparison.",
+      "save the REAPER project and import a manuscript first"
     ],
     "src/studio/desktop/internal/transportsync/transportsync.go": [
       "%s does not have this book's project open, so its transport was left alone. Open the project in %s, then try again.",
@@ -228,9 +316,15 @@
       "The app could not open REAPER:",
       "put the REAPER bridge in REAPER's Scripts folder"
     ],
+    "src/studio/desktop/tracks_live.go": [
+      "The %s script is older than this app, so these are the tracks as of the last save. Import the script again from this app's %s folder."
+    ],
     "src/studio/integrations/reaper/narration_cleanup.lua": [
       "Magnolius DeClick is not installed in REAPER. Install it yourself (ReaPack, or Actions > Load ReaScript); The app never installs it.",
       "Select the items to repair in REAPER first."
+    ],
+    "src/studio/integrations/reaper/narration_compare.lua": [
+      "Save the REAPER project before starting Transcript Compare."
     ],
     "src/studio/integrations/reaper/narration_master_render.lua": [
       "REAPER renders to a format other than WAV. Choose WAV in REAPER's render settings, then try again."
@@ -242,7 +336,8 @@
       "The item was split: press Undo in REAPER to rejoin it."
     ],
     "src/studio/integrations/reaper/narration_retake_lanes.lua": [
-      "Save the project in REAPER and open the list again."
+      "Save the project in REAPER and open the list again.",
+      "The track \"%s\" is not in fixed item lane mode, so it has no lanes to choose from. The app never turns lanes on or converts takes to lanes: do that in REAPER if you want to."
     ],
     "src/studio/integrations/reaper/narration_roll.lua": [
       "\". Change it in REAPER\\'s Options menu; this app never changes it."
@@ -281,6 +376,9 @@
     ],
     "src/studio/ui/src/components/booth/record/RecordSetup.tsx": [
       ": ''}A take would not land in the project linked here. Open the linked project in ${dawName}, or link the open project."
+    ],
+    "src/studio/ui/src/components/booth/record/SetupChip.tsx": [
+      "${linked} · not running · start it in the DAW"
     ],
     "src/studio/ui/src/components/booth/record/takeCommand.ts": [
       "The app's script in the DAW is older than this app and cannot undo the take. Use Edit > Undo in the DAW, or import the script again from this app's DAW folder."
@@ -359,6 +457,9 @@
       "${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.",
       "${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back."
     ],
+    "src/studio/ui/src/components/editing/takes/prep/HideOthersConfirm.tsx": [
+      "It is one undo step in DAWNAME: Undo there brings them back."
+    ],
     "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
       "Undo the level change in ${dawName}.",
       "Undo the trim in ${dawName}."
@@ -377,12 +478,9 @@
       "Undo the split in ${plan.dawName}."
     ],
     "src/studio/ui/src/components/engine/AddMarkers.tsx": [
-      "Add ${formatCount(count)} as markers in ${dawName}",
-      "Add as markers in ${dawName}",
-      "Add marker in ${dawName}"
+      "Marker added in ${dawName}. One Undo there removes it."
     ],
     "src/studio/ui/src/components/engine/AudacityLinkCard.tsx": [
-      "Link the open Audacity project",
       "Start Audacity"
     ],
     "src/studio/ui/src/components/engine/ChapterTagsDialog.tsx": [
@@ -390,6 +488,13 @@
     ],
     "src/studio/ui/src/components/engine/CleanupToolsDialog.tsx": [
       "Open a repair tool in REAPER on the items you have selected there. The app changes nothing itself: you apply or cancel the repair in the tool’s own window."
+    ],
+    "src/studio/ui/src/components/engine/EnginePanel.tsx": [
+      "REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file."
+    ],
+    "src/studio/ui/src/components/engine/RenderConfigDialog.tsx": [
+      "Render is configured for …. Press Render in REAPER",
+      "Set the render bounds to every chapter region and name each file after its region. This does not render anything: you press Render in REAPER yourself."
     ],
     "src/studio/ui/src/components/engine/VoicesCard.tsx": [
       "Name this track in REAPER to choose who it records",
@@ -399,30 +504,20 @@
       ", from the open Audacity project",
       "The open Audacity project"
     ],
-    "src/studio/ui/src/components/engine/dawConnectGuide.ts": [
-      "Open in REAPER and connect"
-    ],
     "src/studio/ui/src/components/engine/dawTools.tsx": [
       "Render setup is written in REAPER. This project records in Audacity."
     ],
+    "src/studio/ui/src/components/engine/destination.ts": [
+      "${what} created in ${dawName} and linked. Save the ${dawName} project to keep it."
+    ],
     "src/studio/ui/src/components/engine/useChapterFolders.ts": [
       "Moved ${plural(count, 'chapter')} out of ${[...new Set(fromNames.map((name) => isolatedIfRtl(name)))].join(', ')} in REAPER. One Undo in REAPER takes it back; save the project in REAPER to keep it."
-    ],
-    "src/studio/ui/src/components/masterqc/files/FileChecks.tsx": [
-      "Open in ${gates.dawName}"
-    ],
-    "src/studio/ui/src/components/masterqc/files/FilesTable.tsx": [
-      "Open in ${gates.dawName}"
     ],
     "src/studio/ui/src/components/production/PickupListCount.tsx": [
       "open REAPER to count"
     ],
     "src/studio/ui/src/components/production/recordingCheckText.ts": [
       "The saved REAPER project file could not be read. Save it again in REAPER."
-    ],
-    "src/studio/ui/src/components/project/ProjectPicker.tsx": [
-      "Open here and in REAPER now",
-      "Open in REAPER now"
     ],
     "src/studio/ui/src/components/proof/checkcard/cardSelectors.ts": [
       "Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER."
@@ -434,23 +529,16 @@
       "The saved file is older than the recorded audio: save the project in REAPER, then check again."
     ],
     "src/studio/ui/src/components/settings/controls/EngineBody.tsx": [
-      "No ${daw} project file is in the project folder yet. Save one there from ${daw}, then link it."
+      "No ${daw} project file is in the project folder yet. Save one there from ${daw}, then link it.",
+      "Start ${daw}"
     ],
     "src/studio/ui/src/components/settings/followChapterNote.ts": [
       "The Booth, Editing and Pickups (one chapter chosen) select that chapter in the DAW. The Booth also arms only your voice and turns on its input monitoring until you leave (REAPER only). While the Booth records a take, REAPER also solos the chapter, so the others are silent; the stop takes the solo off. Coming back to the app reselects it, cursor unmoved; after a restart the Booth and Editing go to your last chapter. Off: the DAW stays put."
     ],
-    "src/studio/ui/src/interactionFeedback/daw.ts": [
-      "Link the open Audacity project writes one label into the project open in Audacity; the buttons are off until Audacity answers, the card then says linked, and a refusal (Audacity not answering, a dialog) is the host sentence under the card."
-    ],
-    "src/studio/ui/src/interactionFeedback/editing.ts": [
-      "Clean up\\'s Apply on Gaps records each gap the DAW shortened as a wordless cut, then the tab toasts what it hid; a refused record stops the apply with an error toast that names the DAW\\'s own Edit > Undo, and the entry keeps what the DAW changed.",
-      "Records each passage the DAW stacked, after the question is answered, then toasts the DAW\\'s sentence and the page reads the stacks again; a refused record is an error toast that names the DAW\\'s own Edit > Undo.",
-      "Records each range the DAW cut, then toasts the DAW\\'s sentence with Undo and the words are struck; a refused record is an error toast that names the DAW\\'s own Edit > Undo, and nothing is journalled when no range was recorded.",
-      "Records the effect the DAW added, then toasts the DAW\\'s sentence with Undo and the words are underlined with the marker; a refused record is an error toast that names the DAW\\'s own Edit > Undo, and nothing is journalled.",
-      "Undo of an effect chosen in the DAW (the toast): after the DAW took the plug-ins off and joined the words back, forgets the record; a refusal comes back through the journal as the toast\\'s own failure."
-    ],
-    "src/studio/ui/src/interactionFeedback/teleprompter.ts": [
-      "The DAW client\\'s record-ended event, which the Booth subscribes to: a take the narrator stopped in the DAW itself becomes a history entry, so Undo takes it back in the DAW."
+    "src/studio/ui/src/components/stages/stageText.ts": [
+      "Choose or save the REAPER project file, then check now.",
+      "Choose or save the REAPER project file, then check now.",
+      "Choose or save the REAPER project file, then check now."
     ],
     "src/studio/ui/src/studio/journal/createJournal.ts": [
       "${name} cannot tell this change from the one removed from the history. Use Edit > Undo in ${name}.",
