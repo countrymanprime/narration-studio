@@ -233,7 +233,8 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         // A held key runs only a command that steps through text; any other is press-only, so its repeats are left alone as they always were.
         // A repeat of a Ctrl, Alt or Meta chord still stops the webview's own action (Ctrl+S would otherwise save the page on every repeat).
         if (event.repeat && !command.repeats) {
-          if (event.gesture.modifiers.some((modifier) => modifier !== 'Shift')) event.preventDefault();
+          // As pressed: a held Alt+Home was looked up without its Alt, and its repeat must still not reach the webview.
+          if (pressed.gesture.modifiers.some((modifier) => modifier !== 'Shift')) event.preventDefault();
           return;
         }
         // A text field's own gesture (its undo): the field answers it, so nothing is consumed and nothing runs.

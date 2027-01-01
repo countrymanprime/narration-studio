@@ -96,7 +96,7 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element): void {
 function Label({ hint, className = '' }: { hint: KeyHintItem; className?: string }) {
   return (
     <span data-key-label={hint.id} className={`${CARD} ${className}`}>
-      <KeyHint keys={hint.keys} also={hint.also} action={hint.label} />
+      <KeyHint keys={hint.keys} also={hint.also} action={hint.label} strong />
     </span>
   );
 }
@@ -177,7 +177,22 @@ export function KeysLayer({
     return () => window.clearTimeout(timer);
   }, [shown]);
 
-  // "Back to top" goes with its press: the keyboard goes to the text, never to <body>.
+  // What goes while it has the keyboard (the layer, "Back to top") hands it to the text, never to <body> (#3850). A ref's cleanup runs while the
+  // element is still in the page.
+  const handOver = useCallback(
+    (element: HTMLElement | null) => () => {
+      if (element?.contains(document.activeElement)) textOf()?.focus({ preventScroll: true });
+    },
+    [textOf],
+  );
+  const holdLayer = useCallback(
+    (element: HTMLDivElement | null) => {
+      layer.current = element;
+      return handOver(element);
+    },
+    [handOver],
+  );
+  // "Back to top" goes with its press.
   const pressTop = () => {
     textOf()?.focus({ preventScroll: true });
     top?.onPress();
@@ -194,7 +209,7 @@ export function KeysLayer({
         {said}
       </span>
       {shown && (
-        <div ref={layer} data-keys-layer="" className="pointer-events-none absolute inset-0 z-[3] overflow-hidden">
+        <div ref={holdLayer} data-keys-layer="" className="pointer-events-none absolute inset-0 z-[3] overflow-hidden">
           <div data-keys-fade="" aria-hidden="true" className="absolute inset-x-0 top-0 bg-[var(--bg)] opacity-25" />
           <div data-keys-fade="" aria-hidden="true" className="absolute inset-x-0 bottom-0 bg-[var(--bg)] opacity-25" />
           <div data-keys-line="" aria-hidden="true" className={ROW}>
@@ -209,7 +224,7 @@ export function KeysLayer({
               </span>
             ))}
             {top && topGone && (
-              <span data-key-label="back-to-top" className="pointer-events-auto inline-flex">
+              <span ref={handOver} data-key-label="back-to-top" className="pointer-events-auto inline-flex">
                 <Button
                   variant="secondary"
                   size="lg"
@@ -237,7 +252,7 @@ export function KeysLayer({
             {[...at('record'), ...at('voice')].map((hint) => (
               <span key={hint.id} data-keys-for={hint.place} className="absolute bottom-0 flex flex-col items-start">
                 <Label hint={hint} />
-                <span data-keys-pointer="" className="ml-4 h-2 border-l border-[var(--line-strong)]" />
+                <span data-keys-pointer="" className="ml-4 h-2 border-l border-[var(--text)]" />
               </span>
             ))}
           </div>

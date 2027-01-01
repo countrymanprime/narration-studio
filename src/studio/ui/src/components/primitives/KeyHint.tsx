@@ -14,6 +14,7 @@ export function KeyHint({
   className = '',
   id,
   column = false,
+  strong = false,
 }: {
   /** For `aria-describedby`: a control that a key works on names this line as its description. */
   id?: string;
@@ -26,6 +27,8 @@ export function KeyHint({
   spokenLabel?: string;
   size?: KbdSize;
   className?: string;
+  /** The words in the full text colour, for a label that stands over a page's own text (#5144). */
+  strong?: boolean;
   /** One of several lines that line up: the caps and the words are two cells of the caller's two-column grid, so every line's words start at the same place. */
   column?: boolean;
 }) {
@@ -43,7 +46,7 @@ export function KeyHint({
       {hasAlternatives && <KeyAlternatives chords={also} leadingOr size={size} />}
     </>
   );
-  const words = "font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)]";
+  const words = "font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] " + (strong ? 'text-[var(--text)]' : 'text-[var(--text-muted)]');
   if (column)
     return (
       <span id={id} className={`contents ${className}`}>
