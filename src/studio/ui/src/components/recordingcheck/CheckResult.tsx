@@ -113,6 +113,8 @@ function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: (
   );
 }
 
+const PROJECT_UNREADABLE = 'The saved REAPER project file could not be read.';
+
 /** Why a check was refused or a result cannot be trusted, in plain words, with the way to fix it where there is one. */
 export function ReasonBlock({
   tone,
@@ -136,6 +138,9 @@ export function ReasonBlock({
   onNavigate?: () => void;
 }) {
   const overlay = useOverlay();
+  const canSave = useCanSaveFromApp();
+  // A saved file that cannot be read is written again by a save, which the app makes from here (#5053).
+  const saveFixes = reasons.includes('project_unreadable');
   const unique = [...new Set(reasons)];
   const link = unique.some((reason) => LINK_REASONS.has(reason));
   const pages = [...new Map(unique.flatMap((reason) => (REASON_PAGE[reason] ? [[REASON_PAGE[reason]!.label, REASON_PAGE[reason]!]] : []))).values()];
@@ -146,7 +151,10 @@ export function ReasonBlock({
       </p>
       <ul className="list-disc space-y-1 pl-5">
         {unique.map((reason) => (
-          <li key={reason}>{COVERAGE_REASON_TEXT[reason] ?? reason}</li>
+          <li key={reason}>
+            {/* Where the app can save, or does not know yet, the reason is said without sending the narrator to the DAW. */}
+            {reason === 'project_unreadable' && canSave !== false ? PROJECT_UNREADABLE : (COVERAGE_REASON_TEXT[reason] ?? reason)}
+          </li>
         ))}
       </ul>
       {/* A refusal that only wants the track link says so in the bullet and asks for it right under it; the host's own sentence
@@ -157,6 +165,7 @@ export function ReasonBlock({
         </p>
       )}
       {footer && <p style={{ color: 'var(--text-muted)' }}>{footer}</p>}
+      {saveFixes && <SaveInDawButton onSaved={() => void onLinked()} />}
       {link && (
         <ChapterTrackLinkFix
           chapter={chapter}
