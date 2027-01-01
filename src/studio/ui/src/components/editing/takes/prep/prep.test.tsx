@@ -255,6 +255,25 @@ describe('hide-others-needs-a-kept-take-first', () => {
     await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
   });
 
+  it('gives that focus even when a zero-delay timer runs before the page has drawn the button', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    let release!: () => void;
+    holdHide = new Promise<void>((r) => (release = r));
+    const hide = button(/^Hide the other \d+ takes?$/);
+    hide.focus();
+    await act(async () => hide.click());
+    const real = window.setTimeout.bind(window);
+    // A busy machine: the timer wins against the draw, every time.
+    vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) =>
+      ms ? real(run, ms, ...rest) : (queueMicrotask(run), 0)) as typeof window.setTimeout);
+    release();
+    holdHide = null;
+    await flush();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
   it('a hide the host rejects shows an error toast and hides nothing', async () => {
     mount();
     await flush();

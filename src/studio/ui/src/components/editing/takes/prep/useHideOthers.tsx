@@ -1,6 +1,6 @@
-import { askFocus } from '../../../../hooks/focusIsLost';
+import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import { menuKey, useKeymapInView } from '../../../../input/commandKey';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawResult } from '../../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../../api/errorMessage';
 import { overlay } from '../../../../overlay/overlayService';
@@ -102,6 +102,16 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
   const dawName = dawCaps ? (dawCaps.daw === 'none' ? 'the built-in recorder' : dawCaps.daw) : 'the DAW';
   const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
+  // The focus a hide asked for, until the page has drawn the look-at button that takes the pressed one's place.
+  const focusAfter = useRef<{ ask: AskedFocus; passageId: string } | null>(null);
+  useLayoutEffect(() => {
+    const asked = focusAfter.current;
+    if (!asked) return;
+    focusAfter.current = null;
+    asked.ask.give(() => document.querySelector<HTMLElement>(`[data-thide="${asked.passageId}-look"]`));
+    asked.ask.cancel();
+  }, [hidden]);
+
   const hiddenIds = useCallback((id: string): readonly string[] => hidden[id] ?? [], [hidden]);
   const othersOf = (passage: LinePassage): string[] => {
     const keptId = kept[passage.id];
@@ -134,13 +144,9 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
         ask.cancel();
         return void overlay.toast(result.refusal.reason, { tone: 'error' });
       }
+      focusAfter.current = { ask, passageId: passage.id };
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
-      // It goes to the look-at button that took its place.
-      setTimeout(() => {
-        ask.give(() => document.querySelector<HTMLElement>(`[data-thide="${passage.id}-look"]`));
-        ask.cancel();
-      }, 0);
       const { id, value } = result.value;
       // The DAW's own sentence alone: two lines beside Undo, and one count.
       if (canUndo) overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
