@@ -14,7 +14,7 @@ afterEach(cleanup);
 function withForms(api: NarrationApi, children: React.ReactNode) {
   return render(
     <ApiProvider api={api}>
-      <SettingsFormsProvider notify={vi.fn()} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+      <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
         {children}
       </SettingsFormsProvider>
     </ApiProvider>,
@@ -58,7 +58,7 @@ describe('ScopedFieldsPanel save', () => {
     const nextToast = () => new Promise<void>((resolve) => waiting.push(resolve));
     render(
       <ApiProvider api={api}>
-        <SettingsFormsProvider notify={notify} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+        <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
           <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['global']} notify={notify} />
         </SettingsFormsProvider>
       </ApiProvider>,

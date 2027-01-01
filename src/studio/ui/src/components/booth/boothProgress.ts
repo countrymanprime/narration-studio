@@ -5,7 +5,7 @@ import { clock } from '../../clock';
 import { clamp } from '../../clamp';
 
 /**
- * The Booth status line's progress (mock 03, audit BO5): "¶ 38 of 71 · 41% · ~8:10 of audio left". The paragraph is the
+ * The Booth status line's progress (mock 03, audit BO5): "¶ 38 of 71 · 41% · ~8:10 to the end". The paragraph is the
  * one the current word sits in, counted over the chapter's paragraph rows only (the title is not a paragraph); the share
  * is of the words; the time left is the words still to read at the app's one finished-audio pace (`estimateFinishedHours`,
  * the Home estimate's ~155 words a minute), so it is an estimate of finished audio, not of the narrator's own speed.
@@ -26,7 +26,7 @@ export function boothProgress(rows: ReaderRow[], cursor: number, tokens: number)
 }
 
 export const progressText = ({ paragraph, paragraphs, percent, secondsLeft }: BoothProgress): string =>
-  `¶ ${paragraph.toLocaleString()} of ${paragraphs.toLocaleString()} · ${percent}% · ~${clock(secondsLeft)} of audio left`;
+  `¶ ${paragraph.toLocaleString()} of ${paragraphs.toLocaleString()} · ${percent}% · ~${clock(secondsLeft)} to the end`;
 
 /** One name ahead of the reading position with a pronunciation to say it by (mock 03's "Coming up", audit BO8). */
 export type ComingUpName = { key: string; text: string; entity: GuideEntity; pronunciation: GuidePronunciation };

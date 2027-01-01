@@ -629,7 +629,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/proof/PreviewPanel.tsx', text: 'The manuscript text under this pin has changed since it was pinned or last adjusted.', class: 'error' },
   {
     file: 'components/recordingcheck/CheckResult.tsx',
-    text: ' The saved file is older than the recorded audio: save the project in REAPER, then check again.',
+    text: ': save the project in your DAW, then check again.',
     class: 'error',
   },
   {

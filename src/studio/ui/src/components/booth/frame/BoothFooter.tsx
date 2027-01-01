@@ -68,7 +68,7 @@ export type ColdReadToggle = { on: boolean; mode: boolean; setMode: (cold: boole
 type Mic = Pick<LevelsMenuProps, 'engine' | 'dawName' | 'reachable' | 'offReason' | 'device' | 'onDevice' | 'listen' | 'micNote' | 'levels' | 'recorderMeter'>;
 
 /**
- * The Booth's footer (the mock's `bfoot`): the voice control, then one split button (the Record control from SN-O23 as a slot, the Cold read switch and the Levels menu) and the take timer, why Record
+ * The Booth's footer (the mock's `bfoot`): one split button (the Record control from SN-O23 as a slot, the Cold read switch and the Levels menu), the take timer and the voice control, why Record
  * is unavailable, the open meter with the room tone, and the shared key hints under them. The hints come from the catalogue
  * (`footerHints('booth', keymap)`), so Esc Exit is a reminder here and not a button on the top bar.
  */
@@ -124,7 +124,7 @@ export function BoothFooter({
   pickupSession?: boolean;
   /** The main button's mode, in the Levels menu on the split button's side; absent, the footer has no Cold read. */
   coldRead?: ColdReadToggle;
-  /** The voice control, left of Record (a chapter linked to a folder of voices draws one; otherwise it draws nothing). */
+  /** The voice control, after Record and the timer (a chapter linked to a folder of voices draws one; otherwise it draws nothing). */
   voice?: ReactNode;
   /** The chapter records on a folder of voices: the footer hints show the voice keys. */
   voiceFolders?: boolean;
@@ -167,14 +167,13 @@ export function BoothFooter({
   return (
     <div ref={bar} className="flex flex-col">
       {/*
-        One row from 1024 px: the controls, the sentence in the room between (two lines at most, inside the controls' height), the meter at the right edge.
-        Narrower, the sentence is for a screen reader only, so it adds no row (R4BO1-1, R4BO2-7, XBO-10).
+        One row from 768 px: Record, the timer and the voice control, what Record will do or why it cannot, and the meter at the right edge. The words
+        take the room left; from 960 px they keep room for "New take, after the last audio", so a long voice name is cut first (#4379). Narrower than
+        768 px the controls wrap and the meter drops under them.
       */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
-        {/* Wraps in a narrow window, so the voice control and Cold read drop to a second row instead of leaving the window. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          {/* Who records, then what records: the voice sits left of the one split button (Record, the Cold read switch, Levels). */}
-          {voice}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:flex-1 md:basis-0 md:flex-nowrap">
+          {/* Record and the timer come first: nothing left of Record changes width, so it never moves (#4379). The voice follows them. */}
           <SplitButton label="Recording">
             {record}
             <LevelsMenu
@@ -198,9 +197,10 @@ export function BoothFooter({
               onOpenChange={setOpen}
             />
           </SplitButton>
-          <span id="btimer" className="font-mono text-lg text-[var(--text)]">
+          <span id="btimer" className="flex-none font-mono text-lg text-[var(--text)]">
             {timerText(seconds)}
           </span>
+          <div className="flex min-w-0 empty:hidden">{voice}</div>
           {why && !shownWhy ? (
             <span id="brec-why" className="sr-only">
               {why}
@@ -211,33 +211,33 @@ export function BoothFooter({
               {listenWhy}
             </span>
           ) : null}
-        </div>
-        <div className="order-3 ml-auto flex-none">
-          <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
-        </div>
-        {/* What Record will do, in the room the reason takes; part of Record's description, so it is not announced on every move of the start.
-            One line, cut where the room ends, so Record never moves. */}
-        {place && !why ? (
-          <TooltipTarget text={place} className="order-2 min-w-0 flex-1 basis-0">
-            <span id="brec-place" data-record-place="" className="block truncate text-sm text-[var(--text)]">
-              {place}
-            </span>
-          </TooltipTarget>
-        ) : null}
-        {shownWhy ? (
-          <div data-record-why="" className="order-2 flex min-w-0 flex-1 basis-0 items-center gap-2 text-sm max-lg:sr-only">
-            <TooltipTarget text={shortened(shownWhy, TOAST_ERROR_MAX_CHARS)} className="min-w-0">
-              <span id="brec-why" className="line-clamp-2 leading-4 text-[var(--text-muted)]">
-                {shownWhy}
+          {/* What Record will do, in the room the reason takes; part of Record's description, so it is not announced on every move of the start.
+              One line, cut where the room ends. */}
+          {place && !why ? (
+            <TooltipTarget text={place} className="min-w-0 flex-1 basis-0 md:min-w-[5rem] min-[60rem]:min-w-[13.5rem]">
+              <span id="brec-place" data-record-place="" className="block truncate text-sm text-[var(--text)]">
+                {place}
               </span>
             </TooltipTarget>
-            {onCheckAgain ? (
-              <span className="flex-none max-lg:hidden">
-                <IconButton action="retry" label="Check again" size="sm" pending={checking} onClick={onCheckAgain} />
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+          ) : null}
+          {shownWhy ? (
+            <div data-record-why="" className="flex min-w-0 flex-1 basis-0 items-center gap-2 text-sm max-lg:sr-only lg:min-w-[13.5rem]">
+              <TooltipTarget text={shortened(shownWhy, TOAST_ERROR_MAX_CHARS)} className="min-w-0">
+                <span id="brec-why" className="line-clamp-2 leading-4 text-[var(--text-muted)]">
+                  {shownWhy}
+                </span>
+              </TooltipTarget>
+              {onCheckAgain ? (
+                <span className="flex-none max-lg:hidden">
+                  <IconButton action="retry" label="Check again" size="sm" pending={checking} onClick={onCheckAgain} />
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <div className="ml-auto flex-none">
+          <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
+        </div>
       </div>
       {/* In a short window (see shortWindow.ts) the hints are cut off at the bottom anyway, and the rows they take are what the side panel needs to be readable:
           like the shell's footer below 860 px wide, they are not drawn, though a screen reader still has them (the side panel at 320x300 was 32 px tall). */}

@@ -13,7 +13,7 @@ export const TAKE_SAVED = 'Take saved';
 /** Said when the lines held from a take the Booth was left with cannot go on Pickups: the take is saved all the same. */
 export const LEFT_LINES_NOT_ADDED = `${TAKE_SAVED}, but the suspected lines were not added to Pickups. They are on Proof.`;
 /** What is announced once a take's Undo has taken it back: "Undid: Take saved" read as if the take were saved (#4246). It names the chapter (#4777). */
-export const takeUndone = (title?: string): string => (title ? `Removed the take of ${isolatedIfRtl(shortened(title, 60))}.` : 'Removed the take.');
+export const takeUndone = (title?: string): string => (title ? `Removed the last take in ${isolatedIfRtl(shortened(title, 60))}.` : 'Removed the last take.');
 /** What it says of a take it only saw end (one the DAW started). */
 const TAKE_ENDED = 'The take ended';
 /** What a toast that says what a take left behind opens with. */

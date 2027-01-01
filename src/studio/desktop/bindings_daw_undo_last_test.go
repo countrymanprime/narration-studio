@@ -3,12 +3,18 @@ package main
 import (
 	"context"
 	"desktop/internal/brand"
+	"desktop/internal/dawport/dawporttest"
+	"desktop/internal/process"
+	"desktop/internal/recordedthrough"
+	"desktop/internal/teleprompter"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
@@ -26,6 +32,8 @@ type fakeUndoer struct {
 	last    dawport.LastAction
 	answer  dawport.Result
 	err     error
+	// undoes, when set, is what the DAW does as it undoes.
+	undoes func()
 }
 
 func (f *fakeUndoer) LastAction(ctx context.Context, kind dawport.ActionKind) (dawport.LastAction, error) {
@@ -37,6 +45,9 @@ func (f *fakeUndoer) LastAction(ctx context.Context, kind dawport.ActionKind) (d
 func (f *fakeUndoer) UndoLast(_ context.Context, kind dawport.ActionKind, steps int) (dawport.Result, error) {
 	f.kinds = append(f.kinds, kind)
 	f.steps = append(f.steps, steps)
+	if f.undoes != nil {
+		f.undoes()
+	}
 	return f.answer, f.err
 }
 
@@ -207,4 +218,240 @@ func TestDawUndoLastThatIsNotConfirmedSaysToLookFirst(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("refusal = %+v; want %+v", got, want)
 	}
+}
+
+// filesAdapter is the fake DAW with a track state role the test sets the items of.
+type filesAdapter struct {
+	*dawporttest.Fake
+	reader dawport.TrackStateReader
+}
+
+func (a filesAdapter) Role(c dawport.Capability) any {
+	if c == dawport.CapTrackState {
+		return dawport.TrackStateReader(a.reader)
+	}
+	return a.Fake.Role(c)
+}
+
+// takeHost is the Alice project linked to its track, a fake DAW whose track items the test sets, and a Booth that listens
+// through the fake sidecar.
+type takeHost struct {
+	t        *testing.T
+	host     *Host
+	chapter  string
+	listener *teleprompter.Service
+	reader   *fakeTrackStates
+	undoer   *fakeUndoer
+}
+
+func newTakeHost(t *testing.T) *takeHost {
+	t.Helper()
+	t.Setenv(fakeTeleprompterEnv, "1")
+	host, ids := newReadAloudReaperHost(t)
+	f := &takeHost{t: t, host: host, chapter: ids[0], reader: &fakeTrackStates{}, undoer: &fakeUndoer{answer: dawport.OK("Undid the take in REAPER.", true).WithUndoSteps(0)}}
+	sidecars := process.NewSupervisor()
+	f.listener = teleprompter.New(teleprompter.Config{Project: host.config.projectFolder, SessionDir: t.TempDir(), Python: os.Args[0]}, sidecars, nil, nil)
+	adapter := filesAdapter{dawporttest.NewFake(dawport.KindREAPER, dawporttest.Levels(dawport.Supported)), f.reader}
+	client, err := bridge.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.mu.Lock()
+	// The bridge makes the launch a REAPER one, so the undo binding has its capability.
+	host.bridge, host.config.daw = client, "REAPER"
+	host.teleprompter, host.lastActionUndoer = f.listener, f.undoer
+	host.dawPortResolver = dawport.NewResolver(dawport.ResolverConfig{
+		Adapter: adapter,
+		Runtime: func() dawport.Runtime { return dawport.Runtime{Bridge: true, Reachable: true} },
+	})
+	host.mu.Unlock()
+	t.Cleanup(func() {
+		_ = f.listener.Close(context.Background())
+		_ = sidecars.Close()
+	})
+	return f
+}
+
+// holds sets the files of the items on the chapter's track.
+func (f *takeHost) holds(files ...string) {
+	var items []bridge.TrackItem
+	for _, file := range files {
+		items = append(items, bridge.TrackItem{SourceFile: file})
+	}
+	f.reader.state = bridge.TrackState{Items: items}
+}
+
+// listen runs one listening session from word from to word read, calling during while it listens.
+func (f *takeHost) listen(from, read string, during func()) {
+	f.t.Helper()
+	f.t.Setenv(fakeTeleprompterPositionEnv, `{"type":"position","read":`+read+`,"status":"listening"}`)
+	if err := f.listener.Start(map[string]string{"chapter": f.chapter, "device": "Mic", "model": "tiny", "startWord": from}); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.listener.AwaitReady(10 * time.Second); err != nil {
+		f.t.Fatal(err)
+	}
+	during()
+	f.listener.Stop()
+	for deadline := time.Now().Add(10 * time.Second); f.listener.Busy() && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// take records one take of the app's that makes file on the track, as Record, the listening and Stop do.
+func (f *takeHost) take(from, read string, before []string, file string) {
+	f.t.Helper()
+	f.holds(before...)
+	recorder := &fakeRecorder{}
+	f.host.setReadAloudRecording(f.chapter, recorder)
+	f.host.noteTakeSources(f.host.services(), f.reader, f.chapter)
+	<-f.host.takeSources.read
+	f.listen(from, read, func() {
+		f.holds(append(before, file)...)
+		recorder.ended(bridge.RecordEnded{UndoPoints: 1})
+	})
+	f.host.awaitTakeNamed() // the take's files are read behind the stop
+}
+
+func (f *takeHost) followed() []recordedthrough.Range {
+	f.t.Helper()
+	got, err := teleprompter.LoadReading(f.host.config.projectFolder, f.chapter)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if got == nil {
+		return nil
+	}
+	return got.Followed()
+}
+
+func (f *takeHost) wantFollowed(want ...recordedthrough.Range) {
+	f.t.Helper()
+	if got := f.followed(); !slices.Equal(got, want) {
+		f.t.Fatalf("followed = %v, want %v", got, want)
+	}
+}
+
+// An undone take's words no longer count as recorded (#5080): Undo of it through the binding the history calls. A refused
+// undo, which leaves the take on the track, leaves the reading as it is.
+func TestDawUndoLastOfATakeTakesBackTheWordsTheBoothFollowed(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	f.undoer.answer = notLastInREAPER()
+	decodeDawResult(t)(f.host.DawUndoLast("record_take", 1))
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+	f.holds()
+	f.undoer.answer = dawport.OK("Undid the take in REAPER.", true).WithUndoSteps(0)
+	if got := decodeDawResult(t)(f.host.DawUndoLast("record_take", 1)); !got.OK || len(f.undoer.kinds) != 2 {
+		t.Fatalf("DawUndoLast = %+v, asked %v", got, f.undoer.kinds)
+	}
+	f.wantFollowed()
+}
+
+// readChapters reads the chapter list as a page does, and waits for the check behind it.
+func (f *takeHost) readChapters() {
+	f.t.Helper()
+	if _, err := f.host.ManuscriptChapters(); err != nil {
+		f.t.Fatal(err)
+	}
+	f.host.chapterSyncEmits.Wait()
+}
+
+// The list is answered while the DAW has not said what the track holds.
+func TestTheChapterListDoesNotWaitForTheCheckOfTheTakes(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	release := make(chan struct{})
+	f.host.mu.Lock()
+	f.host.dawPortResolver = dawport.NewResolver(dawport.ResolverConfig{
+		Adapter: filesAdapter{dawporttest.NewFake(dawport.KindREAPER, dawporttest.Levels(dawport.Supported)), gatedReader{f.reader, release}},
+		Runtime: func() dawport.Runtime { return dawport.Runtime{Bridge: true, Reachable: true} },
+	})
+	f.host.mu.Unlock()
+	f.holds()
+	if _, err := f.host.ManuscriptChapters(); err != nil {
+		t.Fatal(err)
+	}
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+	close(release)
+	f.host.chapterSyncEmits.Wait()
+	f.wantFollowed()
+}
+
+// A take started in the DAW has no files to be known by: Undo of it in the app takes its words back, as the DAW confirms it.
+func TestUndoInTheAppOfATakeStartedInTheDawTakesItsWordsBack(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	f.holds("one.wav", "daw.wav")
+	f.listen("2", "4", func() { f.host.takeEnded(1) }) // started in the DAW, stopped by the app
+	f.undoer.undoes = func() { f.holds("one.wav") }
+	decodeDawResult(t)(f.host.DawUndoLast("record_take", 1))
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+}
+
+// A take undone in the DAW itself is seen when the chapter list is read again, as a page does when the window is back (#5102).
+func TestATakeUndoneInTheDawStopsCountingWhenTheChaptersAreRead(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	f.readChapters()
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+	f.holds() // Edit > Undo in REAPER
+	f.readChapters()
+	f.wantFollowed()
+}
+
+// Two takes, the second undone in the DAW, then Undo in the app: the words taken back are those of the takes that are
+// gone, and never those of one still on the track (#5102).
+func TestUndoInTheAppAfterUndoInTheDawTakesBackTheRightWords(t *testing.T) {
+	f := newTakeHost(t)
+	f.take("0", "2", nil, "one.wav")
+	f.take("2", "4", []string{"one.wav"}, "two.wav")
+	f.holds("one.wav") // Edit > Undo in REAPER took the second take
+	decodeDawResult(t)(f.host.DawUndoLast("record_take", 1))
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
+}
+
+// An Undo pressed before the take's files were read waits for them, so the take can still be known by them (#5102).
+func TestUndoPressedBeforeTheTakesFilesAreReadStillTakesItsWordsBack(t *testing.T) {
+	f := newTakeHost(t)
+	recorder := &fakeRecorder{}
+	f.holds()
+	f.host.setReadAloudRecording(f.chapter, recorder)
+	f.host.noteTakeSources(f.host.services(), f.reader, f.chapter)
+	<-f.host.takeSources.read
+	release := make(chan struct{})
+	f.listen("0", "2", func() {
+		f.holds("one.wav")
+		f.host.takeEndedWith(f.host.services(), gatedReader{f.reader, release}, 1)
+	})
+	f.undoer.undoes = func() { f.holds() }
+	time.AfterFunc(100*time.Millisecond, func() { close(release) })
+	if got := decodeDawResult(t)(f.host.DawUndoLast("record_take", 1)); !got.OK {
+		t.Fatalf("DawUndoLast = %+v", got)
+	}
+	f.wantFollowed()
+}
+
+// gatedReader answers once release is closed.
+type gatedReader struct {
+	reader  *fakeTrackStates
+	release chan struct{}
+}
+
+func (g gatedReader) ChapterTrackState(ctx context.Context, guid string) (bridge.TrackState, error) {
+	<-g.release
+	return g.reader.ChapterTrackState(ctx, guid)
+}
+
+// A take whose stop got no answer is forgotten: a take started in the DAW next is its own (#5080).
+func TestALostStopDoesNotJoinItsTakeToTheNextOne(t *testing.T) {
+	f := newTakeHost(t)
+	f.host.setReadAloudRecording(f.chapter, &fakeRecorder{})
+	f.listen("0", "2", func() { f.host.clearReadAloudRecording() }) // the stop that was never answered
+	var daw *teleprompter.Take
+	f.listen("2", "4", func() { daw = f.listener.TakeEnded(1) }) // a take started and stopped in the DAW
+	f.listener.NameTake(daw, teleprompter.TakeAudio{ChapterID: f.chapter, Before: map[string]bool{}, Files: map[string]bool{"daw.wav": true}})
+	f.holds()
+	f.host.checkTakes(context.Background(), f.host.services(), f.reader)
+	f.wantFollowed(recordedthrough.Range{From: 0, To: 2})
 }

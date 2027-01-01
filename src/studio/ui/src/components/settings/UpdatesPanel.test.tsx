@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, toastTexts } from '../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -53,7 +53,7 @@ describe('UpdatesPanel', () => {
     // The badge is in the status region; the reason is behind its "?".
     expect((await screen.findByText('Check failed')).closest('[role="status"]')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect((await findToast('Could not reach GitHub to check for updates.')).action?.label).toBe('Retry');
+    expect((await findToast('Could not reach GitHub to check for updates.')).action).toBeUndefined();
     expect(screen.getByRole('button', { name: 'Check now' })).toBeTruthy();
   });
 
@@ -97,12 +97,15 @@ describe('UpdatesPanel', () => {
   });
 
   it('shows an error from the host instead of nothing when the status cannot be read', async () => {
+    fakeClock();
     renderPanel(undefined, {
       updateStatus: async () => {
         throw new Error('the host did not answer');
       },
     });
-    await findToast('the host did not answer');
+    await screen.findByRole('button', { name: 'Check now' });
+    await failTwiceMore();
+    expect((await findToast('the host did not answer')).action).toBeUndefined();
   });
 });
 
@@ -335,8 +338,8 @@ describe('UpdatesPanel, a check that fails again', () => {
     let fail: (reason: Error) => void = () => undefined;
     const updateCheck = vi.fn(() => new Promise<UpdateStatus>((_, reject) => (fail = reject)));
     renderPanel('failed', { updateCheck });
-    const toast = await findToast('Could not reach GitHub');
-    act(() => toast.action!.onAction());
+    await findToast('Could not reach GitHub');
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
     cleanup();
     expect(toastTexts()).toEqual([]);
     await act(async () => fail(new Error('the host stopped answering')));

@@ -1,0 +1,88 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { TOAST_ERROR_MAX_CHARS } from '../../hooks/useErrorToast';
+import { overlay } from '../../overlay/overlayService';
+import { shortened } from '../../visibleText';
+import { useBusyUntilAnswered } from './useBusyUntilAnswered';
+
+/** The waits before the app reads a failed read again by itself: then once a minute for as long as the page is open. */
+const READ_AGAIN_MS = [2000, 10_000, 60_000] as const;
+/** A read is reported once it has failed this many more times by itself. */
+const SAID_AFTER = 2;
+
+/** One toast for every read that is failing, however many there are. */
+const TOPIC = 'unread-reads';
+/** The failing reads the toast names, by the hook that reads each. */
+const named = new Map<string, { name: string; why?: string }>();
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+/** What is not read comes first, since a message shows two lines; the reason is said last, and only while one read is failing. */
+const sentence = (names: string[], why: string | undefined): string => {
+  const parts = names.length > 2 ? 'parts of this page' : LIST.format(names);
+  const said = `${parts.charAt(0).toUpperCase()}${parts.slice(1)} could not be read. The app keeps trying.`;
+  return why && names.length === 1 ? shortened(`${said} Reason: ${why}`, TOAST_ERROR_MAX_CHARS) : said;
+};
+
+/** A read that joins the failing ones is said; one that leaves only rewords a message that is still up. */
+function say(joined: boolean): void {
+  const failing = [...named.values()];
+  const names = [...new Set(failing.map((read) => read.name))];
+  if (names.length === 0) return overlay.dismissTopic(TOPIC);
+  if (!joined && !overlay.getSnapshot().toasts.some((toast) => toast.topic === TOPIC)) return;
+  overlay.toast(sentence(names, failing[0]?.why), { tone: 'error', topic: TOPIC });
+}
+
+/**
+ * A failed read is read again by the app itself, and at once when the window comes back to the front (#5046: never put a fix behind a toast). The page says
+ * "Not read" where the data would be, with `busy` and `run` for its own Retry (as `useBusyUntilAnswered`). Once it has failed `saidAfter` more times `said`
+ * is true, and with a `name` ("the pickups") it is reported in the one toast, which has no button. No name, no message: a whole-page error says it already.
+ */
+export function useReadAgain(
+  failed: boolean,
+  read: () => Promise<unknown>,
+  { name, why, waits = READ_AGAIN_MS, saidAfter = SAID_AFTER }: { name?: string | false; why?: string; waits?: readonly number[]; saidAfter?: number } = {},
+): { busy: boolean; run: () => boolean; said: boolean } {
+  const [tries, setTries] = useState(0);
+  // A read of ours that is out: counted when it answers, not on a press of the page's Retry.
+  const own = useRef(false);
+  const again = useBusyUntilAnswered(async () => {
+    await Promise.resolve(read()).catch(() => undefined);
+    if (!own.current) return;
+    own.current = false;
+    setTries((count) => count + 1);
+  });
+  // A read that is out may have taken its failure back already, so the count starts over only once one has answered well.
+  if (!failed && !again.busy && tries > 0) setTries(0);
+  const wait = useRef(waits);
+  wait.current = waits;
+  const { run, busy } = again;
+  useEffect(() => {
+    if (!failed || busy) return;
+    const timer = setTimeout(
+      () => {
+        own.current = run();
+      },
+      wait.current[Math.min(tries, wait.current.length - 1)],
+    );
+    return () => clearTimeout(timer);
+  }, [failed, busy, tries, run]);
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener('focus', run);
+    return () => window.removeEventListener('focus', run);
+  }, [failed, run]);
+  // A reader may take its failure back while it reads: what was said holds until our read has answered.
+  const said = (failed || busy) && tries >= saidAfter;
+  const id = useId();
+  const reported = said && name ? name : undefined;
+  useEffect(() => {
+    if (!reported) return;
+    named.set(id, { name: reported, why });
+    say(true);
+    return () => {
+      named.delete(id);
+      say(false);
+    };
+    // The reason is the one it had when it was first said: a reason that changes does not raise the message again.
+  }, [id, reported]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { busy, run, said };
+}

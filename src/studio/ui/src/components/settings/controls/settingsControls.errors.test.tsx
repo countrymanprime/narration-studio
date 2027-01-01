@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // A failed read or action under a Settings control is a toast, and what has to last or be pressed again is in a line that is there in every
 // state (docs/design/design-system.md#errors, issue #4045).
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
-import { clearToasts, findToast, pressToastAction, toasts, toastTexts } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toasts, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
 import { overlay } from '../../../overlay/overlayService';
 import { StudioProvider } from '../../../studio/StudioProvider';
 import { UnsavedDraftsProvider } from '../../../studio/drafts/unsavedDrafts';
@@ -57,8 +57,11 @@ const noKey = async () => ({ ...(await createMockApi().pronunciationOnlineKeySta
 
 const retryButton = () => screen.getByRole('button', { name: 'Retry' });
 
+afterEach(() => void vi.useRealTimers());
+
 describe('Merriam-Webster key: the key’s state cannot be read', () => {
-  it('says so in a toast, keeps a line with Retry, and the Retry reads it', async () => {
+  it('says so once the app has tried again, keeps a line with Retry, and the Retry reads it', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('pronunciationOnlineKeyStatus');
     const view = renderWith(
       api,
@@ -66,12 +69,10 @@ describe('Merriam-Webster key: the key’s state cannot be read', () => {
         <MwKeyBody />
       </SettingsHostProvider>,
     );
-    await findToast('The key’s state could not be read: the host did not answer');
+    await failTwiceMore();
+    expect((await findToast('The key’s state could not be read. The app keeps trying. Reason: the host did not answer')).action).toBeUndefined();
     expect(screen.getByText('The key’s state is not known.')).toBeTruthy();
     clearToasts();
-    // The same answer again is said again.
-    fireEvent.click(retryButton());
-    await findToast('The key’s state could not be read');
     recover();
     fireEvent.click(retryButton());
     expect(await screen.findByLabelText('Merriam-Webster key')).toBeTruthy();
@@ -82,6 +83,7 @@ describe('Merriam-Webster key: the key’s state cannot be read', () => {
 
 describe('Delivery profiles that cannot be read', () => {
   it('two rows say it in one toast, each keeps a Retry, and the toast goes with them', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('deliveryProfiles');
     const view = renderWith(
       api,
@@ -90,17 +92,19 @@ describe('Delivery profiles that cannot be read', () => {
         <DeliveryCustomBody />
       </SettingsHostProvider>,
     );
-    expect((await findToast('The delivery profiles could not be read')).action?.label).toBe('Retry');
     await waitFor(() => expect(screen.getAllByText('No delivery profiles to show.')).toHaveLength(2));
+    await failTwiceMore();
+    expect((await findToast('The delivery profiles could not be read')).action).toBeUndefined();
     expect(toasts()).toHaveLength(1);
     recover();
-    pressToastAction(toasts()[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
     expect(await screen.findByRole('combobox', { name: 'Default profile for new projects' })).toBeTruthy();
     await waitFor(() => expect(toastTexts()).toEqual([]));
     view.unmount();
   });
 
   it('the toast is gone once the rows are', async () => {
+    fakeClock();
     const { api } = failingOnce('deliveryProfiles');
     const view = renderWith(
       api,
@@ -108,6 +112,8 @@ describe('Delivery profiles that cannot be read', () => {
         <DeliveryCustomBody />
       </SettingsHostProvider>,
     );
+    await screen.findByText('No delivery profiles to show.');
+    await failTwiceMore();
     await findToast('The delivery profiles could not be read');
     view.unmount();
     expect(toastTexts()).toEqual([]);
@@ -190,19 +196,21 @@ describe('Merriam-Webster key: a refused save', () => {
 });
 
 describe('Credits summary that cannot be read', () => {
-  it('is a toast with Retry and a line with Retry', async () => {
+  it('is said once the app has tried again, with no button, and the line has Retry', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('creditsRetailSample');
     renderWith(
       api,
       <SettingsHostProvider value={{ notify, data: { projectFolder: 'book' } } as never}>
-        <SettingsFormsProvider notify={notify} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+        <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
           <SettingsStoreProvider>
             <CreditsRowBody />
           </SettingsStoreProvider>
         </SettingsFormsProvider>
       </SettingsHostProvider>,
     );
-    expect((await findToast('The credits summary could not be read')).action?.label).toBe('Retry');
+    await failTwiceMore();
+    expect((await findToast('The credits summary could not be read')).action).toBeUndefined();
     expect(screen.getByText('No credits summary to show.')).toBeTruthy();
     recover();
     fireEvent.click(retryButton());
@@ -213,9 +221,11 @@ describe('Credits summary that cannot be read', () => {
 
 describe('Retail sample that cannot be read', () => {
   it('keeps a Retry that brings the pickers back without leaving Settings', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('creditsRetailSample');
     const view = renderWith(api, <RetailSamplePanel notify={notify} />);
-    await findToast('The retail sample could not be read: the host did not answer');
+    await failTwiceMore();
+    await findToast('The retail sample could not be read. The app keeps trying. Reason: the host did not answer');
     expect(screen.getByText('No retail sample to show.')).toBeTruthy();
     recover();
     fireEvent.click(retryButton());
@@ -223,6 +233,22 @@ describe('Retail sample that cannot be read', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
     await waitFor(() => expect(toastTexts()).toEqual([]));
     view.unmount();
+  });
+
+  it('keeps the narrator’s pick through the reads the app makes by itself, also the one that works', async () => {
+    fakeClock();
+    const { api, recover } = failingOnce('creditsRetailSample');
+    renderWith(api, <RetailSamplePanel notify={notify} />);
+    const start = () => screen.getByRole('combobox', { name: 'Sample starts in' }) as HTMLSelectElement;
+    await screen.findByRole('combobox', { name: 'Sample starts in' });
+    const mine = start().options[2]!.value;
+    fireEvent.change(start(), { target: { value: mine } });
+    await failTwiceMore();
+    expect(start().value).toBe(mine);
+    recover();
+    fireEvent.click(retryButton());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    expect(start().value).toBe(mine);
   });
 
   it('still offers the chapters, and Clear sample says why it is off', async () => {
@@ -244,14 +270,19 @@ describe('Retail sample that cannot be read', () => {
 });
 
 describe('Credits editor', () => {
-  it('takes its failure toasts, Retry and all, with it', async () => {
+  it('says both failed reads in one toast, and takes it with it', async () => {
+    fakeClock();
     const api = createMockApi({
       creditsProjectValues: () => Promise.reject(new Error('no')),
       creditsTemplates: () => Promise.reject(new Error('no')),
     });
     const view = renderWith(api, <CreditsPanel notify={notify} onChangeNarrator={() => {}} />);
-    await findToast('The project values could not be read');
-    await findToast('The templates could not be read');
+    await act(async () => {});
+    await failTwiceMore();
+    const toast = await findToast(/could not be read\. The app keeps trying\./);
+    expect(toast.text).toContain('this project’s values');
+    expect(toast.text.toLowerCase()).toContain('the templates');
+    expect(toasts()).toHaveLength(1);
     expect(within(view.container).getByText('No templates to show.')).toBeTruthy();
     expect(within(view.container).getByText('No values to show.')).toBeTruthy();
     view.unmount();

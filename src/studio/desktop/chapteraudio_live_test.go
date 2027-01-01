@@ -92,7 +92,7 @@ func TestLiveLocateStillReadsAnUnmarkedBed(t *testing.T) {
 	}
 }
 
-func TestThePassageStampIsTheLastVoiceItemAndNotAMarkedBeds(t *testing.T) {
+func TestThePassageStampIsTheVoicesNewItemAndNotAMarkedBeds(t *testing.T) {
 	host, _ := newFolderHost(t, narratorAndBed(), voicetracks.LayoutFolders, musicBedTrack)
 	svc := host.services()
 	saved, err := selectedProject(svc)
@@ -101,15 +101,16 @@ func TestThePassageStampIsTheLastVoiceItemAndNotAMarkedBeds(t *testing.T) {
 	}
 	reader := bedLive{projectPath: saved.Path}
 	skip := chapterAudioSkip(host.persist, host.config.projectFolder, saved, voiceFolderTrack)
-	stamp, err := stampFromChapter(t.Context(), reader, voiceFolderTrack, skip)
+	// Both items are new to a take that began on an empty folder: only the rule about the bed tells the narrator's apart.
+	stamp, err := stampFromChapter(t.Context(), reader, voiceFolderTrack, skip, map[string]bool{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if stamp.ItemGUID != "n" {
-		t.Fatalf("stamp = %+v, want the narrator's item: the bed starts later but is not a voice", stamp)
+		t.Fatalf("stamp = %+v, want the narrator's item: the bed is not a voice", stamp)
 	}
-	if stamp, _ = stampFromChapter(t.Context(), reader, voiceFolderTrack, nil); stamp.ItemGUID != "b" {
-		t.Fatalf("with no rule the stamp is %+v, want the bed's item (the item that starts last)", stamp)
+	if stamp, _ = stampFromChapter(t.Context(), reader, voiceFolderTrack, nil, map[string]bool{}); stamp.ItemGUID != "" {
+		t.Fatalf("with no rule the stamp is %+v, want none: two new items cannot be told apart", stamp)
 	}
 }
 

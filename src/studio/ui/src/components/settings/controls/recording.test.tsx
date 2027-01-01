@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -85,8 +85,11 @@ const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id
 const foundSeed: MockApiSeed = { dawChoice: { linkedFile: null, foundFiles: ['Alice.rpp'] }, daw: { connected: false } };
 const notRunningSeed: MockApiSeed = { dawChoice: { linkedFile: 'Alice.rpp', bridge: true, chosen: 'REAPER' }, daw: { connected: true, reachable: false } };
 
+afterEach(() => void vi.useRealTimers());
+
 describe('Recording & DAW: Record with', () => {
   it('shows why the project’s choice could not be read, from the one holder, until a read succeeds', async () => {
+    fakeClock();
     const base = createMockApi();
     let failing = true;
     await renderPage({
@@ -98,7 +101,8 @@ describe('Recording & DAW: Record with', () => {
       }),
       category: 'Recording & DAW',
     });
-    expect((await findToast('How this project records could not be read')).action?.label).toBe('Retry');
+    await failTwiceMore();
+    expect((await findToast('How this project records could not be read')).action).toBeUndefined();
     expect(screen.getByText('No recording choice to show.')).toBeTruthy();
     failing = false;
     // Another cause for a read (a change of the engine) succeeds: the reason goes and the radios come.
@@ -473,28 +477,91 @@ describe('Recording & DAW: Microphone', () => {
   });
 
   it('says why the list could not be read and still offers the text box', async () => {
+    fakeClock();
     const api = createMockApi(
       { teleprompterDevices: async () => ({ devices: [], error: 'audio service is not running' }) },
       { recording: { engine: 'builtin' } },
     );
     await renderPage({ api, category: 'Recording & DAW' });
-    expect((await findToast(/audio service is not running/)).action?.label).toBe('Retry');
+    await failTwiceMore();
+    expect((await findToast(/audio service is not running/)).action).toBeUndefined();
     expect(within(row('daw.mic')).queryByText(/audio service/)).toBeNull();
     expect(within(row('daw.mic')).getByRole('textbox')).toBeTruthy();
   });
 
-  it('says REAPER’s microphone is not known when it cannot be asked, and says so again when asked again', async () => {
+  // The recording tool's answer and the device list both fail and then work, which swaps the whole row.
+  const dawThatComesBack = () => {
+    const base = createMockApi();
+    const state = { failing: true };
+    const api = createMockApi({
+      teleprompterDevices: async () => (state.failing ? { devices: [], error: 'audio service is not running' } : base.teleprompterDevices()),
+      teleprompterReaperInput: async (id: string) => {
+        if (state.failing) throw new Error('no answer');
+        return base.teleprompterReaperInput(id);
+      },
+    });
+    return { api, state };
+  };
+  const readAgain = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+
+  it('keeps a name being typed when the recording tool’s own answer arrives', async () => {
+    fakeClock();
+    const { api, state } = dawThatComesBack();
+    await renderPage({ api, category: 'Recording & DAW' });
+    const box = await within(row('daw.mic')).findByRole('textbox');
+    await userEvent.type(box, 'Focusrite');
+    state.failing = false;
+    await readAgain();
+    await readAgain();
+    expect(within(row('daw.mic')).getByRole('textbox')).toBe(box);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('keeps the keyboard in the row when a read of its own swaps it under a focused button', async () => {
+    fakeClock();
+    const { api, state } = dawThatComesBack();
+    await renderPage({ api, category: 'Recording & DAW' });
+    const button = await within(row('daw.mic')).findByRole('button', { name: 'Refresh the list' });
+    await act(async () => button.focus());
+    state.failing = false;
+    await readAgain();
+    await readAgain();
+    await waitFor(() => expect(within(row('daw.mic')).queryByRole('textbox')).toBeNull());
+    expect(row('daw.mic').contains(document.activeElement)).toBe(true);
+  });
+
+  it('keeps a name being typed through the reads the app makes by itself, and shows the list once the box is left', async () => {
+    fakeClock();
+    let failing = true;
+    const devices = vi.fn(async () => (failing ? { devices: [], error: 'audio service is not running' } : createMockApi().teleprompterDevices()));
+    await renderPage({ api: createMockApi({ teleprompterDevices: devices }, { recording: { engine: 'builtin' } }), category: 'Recording & DAW' });
+    const box = await within(row('daw.mic')).findByRole('textbox');
+    await userEvent.type(box, 'Focusrite');
+    await failTwiceMore();
+    expect(within(row('daw.mic')).getByRole('textbox')).toBe(box);
+    expect((box as HTMLInputElement).value).toBe('Focusrite');
+    failing = false;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(within(row('daw.mic')).getByRole('textbox')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    fireEvent.blur(box);
+    expect(await within(row('daw.mic')).findByRole('combobox', { name: 'Microphone' })).toBeTruthy();
+  });
+
+  it('says REAPER’s microphone is not known when it cannot be asked, and says it once', async () => {
+    fakeClock();
     const api = createMockApi({
       teleprompterReaperInput: async () => {
         throw new Error('no answer');
       },
     });
     await renderPage({ api, category: 'Recording & DAW' });
-    await findToast('REAPER could not be asked');
+    await failTwiceMore();
+    await findToast('The microphone REAPER records from could not be read');
     expect(within(row('daw.mic')).getByText('REAPER’s microphone is not known.')).toBeTruthy();
     clearToasts();
     fireEvent.click(within(row('daw.mic')).getByRole('button', { name: 'Ask REAPER again' }));
-    await findToast('REAPER could not be asked');
+    expect(toastTexts()).toEqual([]);
   });
 });
 
@@ -530,11 +597,13 @@ describe('Recording & DAW: Microphone layout', () => {
 // Alignment audit (R3SE2-19): with the settings unreadable the Microphone row keeps a control, off like the rest, not an empty column.
 describe('Recording & DAW: Microphone, settings unreadable', () => {
   it('draws the picker switched off', async () => {
+    fakeClock();
     const api = createMockApi();
     api.settingsForScope = async () => {
       throw new Error('the settings file is damaged');
     };
     await renderPage({ api, category: 'Recording & DAW' });
+    await failTwiceMore();
     await findToast('Your settings could not be read.');
     const select = await within(row('daw.mic')).findByRole('combobox', { name: 'Microphone' });
     expect((select as HTMLSelectElement).disabled).toBe(true);

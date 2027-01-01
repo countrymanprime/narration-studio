@@ -125,7 +125,7 @@ type UndoToastOptions = {
   survivesMoves?: number;
   /** The topics of toasts about the change ("Check this recording…" after a take): they go when it is undone, from the toast or anywhere else. */
   clears?: readonly string[];
-  /** What the announcement says once it is undone, when the toast's own sentence would read as the change ("Take saved"): "Removed the take.". Else "Undone: <the toast's text>". */
+  /** What the announcement says once it is undone, when the toast's own sentence would read as the change ("Take saved"): "Removed the last take.". Else "Undone: <the toast's text>". */
   undone?: string;
   /** The caps of the key that undoes it from anywhere (the narrator's Undo key), drawn beside the Undo (Editing's delete toast, #4246). */
   keys?: readonly string[];

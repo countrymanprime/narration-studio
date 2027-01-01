@@ -72,9 +72,10 @@ func (h *Host) passageMapIn(svc hostServices, reader trackStateReader) *passagem
 }
 
 // passageMapStamp reads the ids a run that just ended was recorded under. With the built-in recorder it is the take's name
-// (the item and its one take are the same file). With the DAW it is the last item on the chapter's one linked track (or folder) and
-// that item's active take, read through the track state role (for a folder of voices, across the voices inside it); a chapter with no link, or a DAW that does not answer,
-// leaves the run unstamped.
+// (the item and its one take are the same file). With the DAW it is the item on the chapter's one linked track (or folder) that the
+// take recorded, and that item's active take, read through the track state role (for a folder of voices, across the voices inside it):
+// the one whose file the track did not hold when the take began (noteTakeSources). A chapter with no link, a DAW that does not
+// answer, or a take that cannot be told, leaves the run unstamped.
 func (h *Host) passageMapStamp(svc hostServices, reader trackStateReader, chapterID string) (passagemap.Stamp, error) {
 	if h.recordingEngine(svc) == engineBuiltin {
 		if svc.recorder == nil {
@@ -96,20 +97,24 @@ func (h *Host) passageMapStamp(svc hostServices, reader trackStateReader, chapte
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
 	defer cancel()
+	before, ok := h.sourcesBeforeTake(ctx, svc.config.projectFolder, chapterID)
+	if !ok {
+		return passagemap.Stamp{}, nil
+	}
 	// The folder's shape comes from the live-over-saved list, as every page's does, so a track added in REAPER and not saved yet is seen.
 	project, _ := liveSelectedProject(svc)
-	return stampFromChapter(ctx, reader, links[0], chapterAudioSkip(h.persist, svc.config.projectFolder, project, links[0]))
+	return stampFromChapter(ctx, reader, links[0], chapterAudioSkip(h.persist, svc.config.projectFolder, project, links[0]), before)
 }
 
-// stampFromChapter is the stamp of the last item recorded in the chapter linked to guid: for a folder of voices the item that starts latest on
+// stampFromChapter is the stamp of the item the take recorded in the chapter linked to guid: for a folder of voices, on
 // any voice inside it, since the linked folder track holds none of its own (#3043); skip names the tracks that are not the chapter's audio
-// (a music bed marked as not a voice, #3558). No items, or a DAW that does not answer, is no stamp.
-func stampFromChapter(ctx context.Context, reader trackStateReader, guid string, skip func(trackGUID string) bool) (passagemap.Stamp, error) {
+// (a music bed marked as not a voice, #3558). No such item, or a DAW that does not answer, is no stamp.
+func stampFromChapter(ctx context.Context, reader trackStateReader, guid string, skip func(trackGUID string) bool, before map[string]bool) (passagemap.Stamp, error) {
 	state, err := dawport.ChapterAudioState(ctx, reader, guid)
-	if err != nil {
+	if err != nil || state.ItemsTotal > len(state.Items) {
 		return passagemap.Stamp{}, err
 	}
-	item, ok := lastRecordedItem(withoutSkippedTracks(state, skip).Items)
+	item, ok := recordedItem(withoutSkippedTracks(state, skip).Items, before)
 	if !ok {
 		return passagemap.Stamp{}, nil
 	}
@@ -120,17 +125,20 @@ func stampFromChapter(ctx context.Context, reader trackStateReader, guid string,
 	return stamp, nil
 }
 
-// lastRecordedItem is the item that starts latest, the later one of a tie: the last item of a single track, and across the voices of a folder
-// the one a run that just ended recorded.
-func lastRecordedItem(items []dawport.TrackItem) (dawport.TrackItem, bool) {
-	var best dawport.TrackItem
-	found := false
+// recordedItem is the one item whose file is not among before. Where the take recorded in it makes no difference: over an
+// earlier place, after the last audio, or splitting an item (the parts keep their file). None, or several (a take rolled
+// again), cannot be told apart, and no id is better than a wrong one.
+func recordedItem(items []dawport.TrackItem, before map[string]bool) (dawport.TrackItem, bool) {
+	var found []dawport.TrackItem
 	for _, item := range items {
-		if !found || item.Position >= best.Position {
-			best, found = item, true
+		if item.SourceFile != "" && !before[item.SourceFile] {
+			found = append(found, item)
 		}
 	}
-	return best, found
+	if len(found) != 1 {
+		return dawport.TrackItem{}, false
+	}
+	return found[0], true
 }
 
 // passageMapBook reads the current manuscript's chapter ids and each paragraph's word count.

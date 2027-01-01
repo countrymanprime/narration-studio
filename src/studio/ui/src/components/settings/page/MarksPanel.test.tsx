@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
-import { clearToasts, findToast } from '../../../fixtures/toasts';
+import { clearToasts, findToast, fakeClock, failTwiceMore, toastTexts } from '../../../fixtures/toasts';
 import { StudioProvider } from '../../../studio/StudioProvider';
 import type { NarrationApi } from '../../../types';
 import { TooltipProvider } from '../../primitives/Tooltip';
@@ -32,6 +32,8 @@ async function renderPanel(api: NarrationApi = createMockApi()) {
 
 // The page is inert while the dialog is open, so the region is found with `hidden`.
 const panel = () => screen.getByRole('region', { name: 'Marks', hidden: true });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('Settings Marks panel (SN-M95)', () => {
   it('lists the mark types and opens Define marks', async () => {
@@ -64,7 +66,8 @@ describe('Settings Marks panel (SN-M95)', () => {
 });
 
 describe('Settings Marks panel, a read that fails', () => {
-  it('says a Retry that fails the same way again', async () => {
+  it('says it once with no button, and keeps its Retry', async () => {
+    fakeClock();
     const api = createMockApi();
     api.marksList = async () => {
       throw new Error('the marks file is damaged');
@@ -78,9 +81,12 @@ describe('Settings Marks panel, a read that fails', () => {
         </StudioProvider>
       </ApiProvider>,
     );
-    await findToast('The mark types could not be read');
+    await screen.findByRole('button', { name: 'Retry' });
+    await failTwiceMore();
+    expect((await findToast('The mark types could not be read')).action).toBeUndefined();
     clearToasts();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findToast('The mark types could not be read');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(toastTexts()).toEqual([]);
   });
 });

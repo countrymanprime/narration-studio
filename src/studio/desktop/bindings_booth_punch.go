@@ -43,6 +43,8 @@ type BoothPunch struct {
 	TrackName string   `json:"trackName,omitempty"`
 	Start     *float64 `json:"start,omitempty"`
 	End       *float64 `json:"end,omitempty"`
+	// NotKept: REAPER would not keep the old audio on that track under a new take, so the press records after the last audio (#5060).
+	NotKept bool `json:"notKept,omitempty"`
 }
 
 var boothPunchSentences = map[string]string{
@@ -165,16 +167,23 @@ func boothPunchIn(svc hostServices, live func() (bridge.TrackState, bool), chapt
 			if heading {
 				first = firstParagraphID(svc, chapterID)
 			}
-			return boothPunchInFolder(view, unchecked, saved, state, link, first), nil
+			return boothPunchKept(boothPunchInFolder(view, unchecked, saved, state, link, first), state), nil
 		}
 		chapters, project, _, err := matchInputs(svc)
 		if err != nil {
 			return BoothPunch{}, err
 		}
 		own, others := chaptermatch.NewResolver(chapters, project).ChapterRegions(chapterID)
-		return boothPunchTop(saved, state, link, own, others), nil
+		return boothPunchKept(boothPunchTop(saved, state, link, own, others), state), nil
 	}
-	return boothPunchFor(view, saved, state, link, paragraphID, fromWord, toWord), nil
+	return boothPunchKept(boothPunchFor(view, saved, state, link, paragraphID, fromWord, toWord), state), nil
+}
+
+// boothPunchKept marks a found place on a track where REAPER would not keep the old audio.
+func boothPunchKept(punch BoothPunch, state bridge.TrackState) BoothPunch {
+	punch.NotKept = punch.Outcome == wordtimes.PunchFound &&
+		slices.ContainsFunc(state.NotKeptGUIDs, func(guid string) bool { return strings.EqualFold(guid, punch.TrackGUID) })
+	return punch
 }
 
 // boothPunchUnchecked says why a chapter whose check cannot be used has no place to record over.

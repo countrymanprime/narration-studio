@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { usePort } from '../../../ports/usePort';
@@ -8,7 +9,6 @@ import { Field } from '../../primitives/Field';
 import { UnreadLine } from '../../layout/UnreadLine';
 import { useFocusWhatCameIn } from '../../../hooks/useFocusWhatCameIn';
 import { overlay } from '../../../overlay/overlayService';
-import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useSettingsHost } from '../row/SettingsHost';
 import { announceKeyChanged, useMwKeyStatus, useNetwork } from './mwKeyStatus';
@@ -35,7 +35,7 @@ export function MwKeyBody() {
   const [draft, setDraft] = useState('');
   // A refused save marks the box until the key is changed.
   const [refused, setRefused] = useState(false);
-  const sayUnread = useErrorToast(!status && readError ? `The key’s state could not be read: ${readError}` : '', () => void reload());
+  useReadAgain(Boolean(!status && readError), reload, { name: 'the key’s state', why: readError });
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | 'test' | 'signup'>();
 
@@ -89,14 +89,7 @@ export function MwKeyBody() {
     });
 
   if (!status) {
-    return (
-      <UnreadLine
-        failed={Boolean(readError)}
-        reading="Reading the key’s state…"
-        unread="The key’s state is not known."
-        retry={() => reload().then(sayUnread)}
-      />
-    );
+    return <UnreadLine failed={Boolean(readError)} reading="Reading the key’s state…" unread="The key’s state is not known." retry={reload} />;
   }
   return (
     <div ref={box} className="flex max-w-[60ch] flex-col gap-2">

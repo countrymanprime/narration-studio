@@ -32,7 +32,7 @@ test('a take, a bookmark and a mark undone from Production are each named', asyn
 
   await goToPage(page, 'Production');
   const messages = page.locator('[data-toast-region] [data-toast-text]');
-  for (const said of [/^Undone: Marked “Rabbit” as Word stress$/, /^Undone: Added the bookmark “.+”$/, /^Removed the take of Chapter .+\.$/]) {
+  for (const said of [/^Undone: Marked “Rabbit” as Word stress$/, /^Undone: Added the bookmark “.+”$/, /^Removed the last take in Chapter .+\.$/]) {
     await page.keyboard.press('Control+z');
     await expect(messages.filter({ hasText: said })).toHaveCount(1);
   }

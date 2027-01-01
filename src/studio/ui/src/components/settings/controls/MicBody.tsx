@@ -1,5 +1,7 @@
 import { CheckedStamp, useCheckedAt } from '../../primitives/CheckedStamp';
-import { useCallback, useEffect, useState } from 'react';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
+import { useHeldWhileTyping } from './useHeldWhileTyping';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import type { RecordingEngine } from '../../../api/contracts/recording';
 import type { TeleprompterReaperInput } from '../../../api/contracts/teleprompter';
 import { describeApiError } from '../../../api/errorMessage';
@@ -15,7 +17,7 @@ import { ValueControl } from '../row/ValueControl';
 import { onEngineChanged } from '../data/engineSignal';
 import { useProjectDaw } from '../data/useProjectDaw';
 import { resolveListeningMic } from '../../booth/listening/listeningMic';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 
 /** The settings' one width for a select or a text box (row/ValueControl.tsx), so this row's select lines up with the rest of the category. */
 export const FIELD_WIDTH = 'w-80 max-w-full';
@@ -47,7 +49,14 @@ export function MicBody() {
     readEngine();
     return onEngineChanged(readEngine);
   }, [readEngine]);
-  return engine === 'daw' ? <DawMic /> : <ManualMic />;
+  // A read made again by itself swaps the row's controls (#5046): the keyboard stays in the row, on the button of the same name or else its first.
+  const within = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(within, { preventScroll: true });
+  return (
+    <div ref={within} className="contents">
+      {engine === 'daw' ? <DawMic /> : <ManualMic />}
+    </div>
+  );
 }
 
 /** The Microphone row while a DAW records (see `MicBody`). */
@@ -63,14 +72,17 @@ function DawMic() {
   const overridden = store.fieldsOf(source).global?.effectiveValue === 'chosen';
 
   const [checkedAt, markChecked, reads] = useCheckedAt();
+  // With neither the DAW's answer nor a device list the narrator types a name in this row: an answer read again by itself waits for them.
+  const held = useHeldWhileTyping(setAnswer);
+  const { show: showAnswer } = held;
   const read = useCallback(() => {
-    const input = teleprompter.teleprompterReaperInput('').then(setAnswer, () => setAnswer('failed'));
+    const input = teleprompter.teleprompterReaperInput('').then(showAnswer, () => showAnswer('failed'));
     const devicesRead = teleprompter.teleprompterDevices().then(
       (result) => setDevices(result.devices.map((device) => device.name)),
       () => setDevices([]),
     );
     return Promise.all([input, devicesRead]);
-  }, [teleprompter]);
+  }, [teleprompter, showAnswer]);
   // The narrator's own press stamps when both reads have answered, so the same answer as last time still shows that it was asked; the read
   // the row makes when it opens does not, there is nothing yet to compare it with.
   // The answer on screen stays while it asks again, so the button the narrator pressed is not replaced and keeps keyboard focus; it is busy until both reads answer.
@@ -83,7 +95,7 @@ function DawMic() {
     });
   };
   useEffect(() => void read(), [read]);
-  const sayNotAsked = useErrorToast(answer === 'failed' ? `${dawName} could not be asked which microphone it records from.` : '', ask);
+  useReadAgain(answer === 'failed', read, { name: `the microphone ${dawName} records from` });
 
   // Settings that cannot be read leave the row its picker, off like the rest of the page (alignment audit R3SE2-19).
   if (!global) return <ManualMic />;
@@ -114,15 +126,7 @@ function DawMic() {
   );
   const checkAgain = (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button
-        variant="secondary"
-        size="sm"
-        pending={asking}
-        onClick={() => {
-          ask();
-          sayNotAsked();
-        }}
-      >
+      <Button variant="secondary" size="sm" pending={asking} onClick={ask}>
         {`Ask ${dawName} again`}
       </Button>
       <CheckedStamp at={checkedAt} reads={reads} />
@@ -172,7 +176,7 @@ function DawMic() {
     );
   // The DAW cannot say which microphone it records from: the narrator's choice, with the DAW's own sentence on why.
   return (
-    <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
+    <div ref={held.box} className="flex w-full min-w-0 flex-col items-start gap-1.5" onBlur={held.onBlur}>
       <ManualMic />
       {/* The same line whether the DAW answered or not: a read that failed is told by a toast. */}
       <span className={NOTE_CLASS}>{answer === 'failed' ? `${dawName}’s microphone is not known.` : told?.message}</span>
@@ -194,16 +198,25 @@ function ManualMic() {
   const { global } = store.fieldsOf(row);
   const value = computerValue(row, global);
 
+  // The app reads again by itself (#5046), so the last answer stays on screen while a read is out: a name being typed is not taken away. A list that
+  // arrives while the narrator is in the box waits until they leave it.
+  const [looking, setLooking] = useState(true);
+  const held = useHeldWhileTyping(setListing);
+  const { show: showList } = held;
   const load = useCallback(() => {
-    setListing({ phase: 'loading' });
-    teleprompter.teleprompterDevices().then(
-      (result) => setListing({ phase: 'ready', devices: result.devices, problem: result.error ?? undefined }),
-      (failure: unknown) => setListing({ phase: 'ready', devices: [], problem: describeApiError(failure) }),
+    setLooking(true);
+    const show = (next: Listing) => {
+      setLooking(false);
+      showList(next);
+    };
+    return teleprompter.teleprompterDevices().then(
+      (result) => show({ phase: 'ready', devices: result.devices, problem: result.error ?? undefined }),
+      (failure: unknown) => show({ phase: 'ready', devices: [], problem: describeApiError(failure) }),
     );
-  }, [teleprompter]);
-  useEffect(load, [load]);
+  }, [teleprompter, showList]);
+  useEffect(() => void load(), [load]);
   const failure = listing.phase === 'ready' ? listing.problem : undefined;
-  useErrorToast(failure ? `The microphones could not be listed: ${failure}` : '', load);
+  useReadAgain(Boolean(failure), load, { name: 'the microphones', why: failure });
 
   const controlId = `set-${row.id}`;
   const choose = (next: string) => void store.write(row, 'global', next === row.def ? null : next);
@@ -225,12 +238,12 @@ function ManualMic() {
   const devices = listing.phase === 'ready' ? listing.devices : [];
   if (listing.phase === 'ready' && devices.length === 0) {
     return (
-      <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
+      <div ref={held.box} className="flex w-full min-w-0 flex-col items-start gap-1.5" onBlur={held.onBlur}>
         <ValueControl row={row} field={global} id={controlId} value={value} onChange={choose} />
         <span className="max-w-[60ch] text-[0.8125rem] text-[var(--text-muted)]">
           No microphone is listed. Type the device name the Booth should use, or leave it empty to listen automatically.
         </span>
-        <Button variant="secondary" size="sm" onClick={load}>
+        <Button variant="secondary" size="sm" pending={looking} onClick={() => void load()}>
           Refresh the list
         </Button>
       </div>
@@ -257,7 +270,7 @@ function ManualMic() {
         <Button variant="secondary" onClick={load}>
           Refresh the list
         </Button>
-        {listing.phase === 'loading' && <span className="text-[0.8125rem] text-[var(--text-muted)]">Looking for microphones…</span>}
+        {looking && <span className="text-[0.8125rem] text-[var(--text-muted)]">Looking for microphones…</span>}
       </div>
     </div>
   );

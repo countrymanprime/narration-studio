@@ -97,6 +97,19 @@ describe('Back to the top (#5039)', () => {
     expect(page.line()).toBeNull();
   });
 
+  // #5043: the notice is about the narrator's last move, so the punch-and-roll press takes it away as Record does.
+  it('takes its notice away on the punch-and-roll press', async () => {
+    const page = await booth();
+    await page.press(down);
+    await page.home();
+    await page.home();
+    expect(page.toast(TOP_ALREADY)).toBeDefined();
+    // A start the DAW has not answered: a take that began would take the notice away by itself.
+    page.recordStart.mockImplementation(() => new Promise(() => {}));
+    await page.press({ key: 'r', code: 'KeyR' });
+    expect(page.toast(TOP_ALREADY)).toBeUndefined();
+  });
+
   it('greys its right-click row during a take', async () => {
     const page = await booth({ recorded: true });
     await page.press({ key: ' ', code: 'Space' });

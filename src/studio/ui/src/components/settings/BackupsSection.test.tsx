@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
+import { clearToasts, findToast, pressToastAction, toastTexts, fakeClock, failTwiceMore } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +73,8 @@ function RegistryProbe() {
 
 const windowBox = () => screen.findByRole('textbox', { name: 'Audio kept either side of a punch or an edit (s)' });
 const retentionBox = () => screen.findByRole('textbox', { name: 'Keep backups for (days)' });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('BackupsSection', () => {
   it.each<DawSetupId>(['reaper', 'builtin'])(
@@ -171,13 +173,16 @@ describe('BackupsSection', () => {
   });
 
   it('a failed capability read says why and reads again on Retry', async () => {
+    fakeClock();
     let fail = true;
     const capabilities = vi.fn(() => (fail ? Promise.reject(new Error('the DAW did not answer')) : Promise.resolve(DAW_SETUPS.audacity)));
     renderSection({ daw: { capabilities } });
-    const toast = await findToast('the DAW did not answer');
+    await screen.findByRole('button', { name: 'Retry' });
+    await failTwiceMore();
+    expect((await findToast('the DAW did not answer')).action).toBeUndefined();
     expect(screen.queryByRole('alert')).toBeNull();
     fail = false;
-    act(() => pressToastAction(toast));
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await windowBox()).toBeTruthy();
   });
 
@@ -185,8 +190,7 @@ describe('BackupsSection', () => {
     let fail = true;
     const capabilities = vi.fn(() => (fail ? Promise.reject(new Error('the DAW did not answer')) : Promise.resolve(DAW_SETUPS.audacity)));
     renderSection({ daw: { capabilities } });
-    await findToast('the DAW did not answer');
-    const retry = screen.getByRole('button', { name: 'Retry' });
+    const retry = await screen.findByRole('button', { name: 'Retry' });
     await userEvent.click(retry);
     await waitFor(() => expect(capabilities).toHaveBeenCalledTimes(2));
     expect(document.activeElement).toBe(retry);
@@ -210,6 +214,7 @@ describe('BackupsSection', () => {
   });
 
   it('a settings read error does not outlive the report that called for the read: a quiet Audacity shows its own sentence, not the old error and a dead Retry', async () => {
+    fakeClock();
     let report: (caps: DawCapabilities) => void = () => undefined;
     const subscribeCapabilities = vi.fn((callback: (caps: DawCapabilities) => void) => {
       report = callback;
@@ -220,6 +225,8 @@ describe('BackupsSection', () => {
       daw: { subscribeCapabilities },
       overrides: { settingsForScope: vi.fn(async () => Promise.reject(new Error('the settings file is unreadable'))) },
     });
+    await act(async () => {});
+    await failTwiceMore();
     await findToast('the settings file is unreadable');
     act(() =>
       report({
@@ -296,13 +303,49 @@ describe('BackupsSection toasts', () => {
     fireEvent.blur(box);
   };
 
-  it('a failed read is said again when the in-page Retry fails the same way', async () => {
+  it('drops the answer of a settings read that a newer one has overtaken', async () => {
+    fakeClock();
+    let report: (caps: DawCapabilities) => void = () => undefined;
+    const held: ((reason: Error) => void)[] = [];
+    let hold = true;
+    const settingsForScope = vi.fn((scope: 'global' | 'project') =>
+      hold ? new Promise<never>((_, reject) => held.push(reject)) : Promise.resolve({ DAW: defaults()[scope] }),
+    );
+    renderSection({
+      daw: { subscribeCapabilities: (callback) => ((report = callback), () => undefined) },
+      overrides: { settingsForScope },
+    });
+    await waitFor(() => expect(held).toHaveLength(2));
+    hold = false;
+    act(() =>
+      report({
+        ...DAW_SETUPS.audacity,
+        capabilities: {
+          ...DAW_SETUPS.audacity.capabilities,
+          backups: { ...DAW_SETUPS.audacity.capabilities['backups']!, message: 'Read again.' },
+        },
+      }),
+    );
+    await windowBox();
+    await act(async () => held.forEach((reject) => reject(new Error('the settings file is locked'))));
+    const reads = settingsForScope.mock.calls.length;
+    await failTwiceMore();
+    expect(settingsForScope.mock.calls.length).toBe(reads);
+    expect(toastTexts()).toEqual([]);
+  });
+
+  it('says a failed read once, and a Retry that fails the same way keeps its button', async () => {
+    fakeClock();
     const capabilities = vi.fn(() => Promise.reject(new Error('the DAW did not answer')));
     renderSection({ daw: { capabilities } });
+    await screen.findByRole('button', { name: 'Retry' });
+    await failTwiceMore();
     await findToast('the DAW did not answer');
     clearToasts();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findToast('the DAW did not answer');
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(toastTexts()).toEqual([]);
   });
 
   it('the Retry of a refused save writes what the box holds now', async () => {

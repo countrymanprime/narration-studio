@@ -104,6 +104,7 @@ func (h *Host) builtinRecordStart(ctx context.Context, svc hostServices) ReadAlo
 		return *refused
 	}
 	device = chosen
+	h.giveWayToTake()
 	if _, err := recorder.RecordStart(ctx, "", dawport.RecordOptions{}); err != nil {
 		return readAloudRefused(refusedFailed, upperFirst(err.Error()))
 	}

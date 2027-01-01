@@ -1,14 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { retryAction, type Notify } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
-import { overlay } from '../../../overlay/overlayService';
 import type { Scope, ScopedSettingField } from '../../../types';
 
 type ScopeSettings = Record<string, ScopedSettingField[]>;
 const NO_FIELDS: ScopedSettingField[] = [];
 /** The toast topic of each scope's failed read, so the page can take it away when it goes. */
-const READ_TOPIC: Record<Scope, string> = { global: 'settings-read:global', project: 'settings-read:project' };
 
 /** One panel's unsaved edits, as the page's Save & continue / Discard & continue reach them. */
 export type SettingsForm = { dirty: boolean; save: () => Promise<boolean>; discard: () => Promise<void> };
@@ -50,12 +48,10 @@ function applyPalette(settings: ScopeSettings) {
  * for (`onDirtyChange`, `registerActions`). Saving or discarding through the guard reaches every panel with edits.
  */
 export function SettingsFormsProvider({
-  notify,
   onDirtyChange,
   registerActions,
   children,
 }: {
-  notify: Notify;
   onDirtyChange: (dirty: boolean) => void;
   registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => void;
   children: ReactNode;
@@ -86,22 +82,6 @@ export function SettingsFormsProvider({
           const message = apiErrorMessage(error);
           setErrors((current) => ({ ...current, [scope]: message }));
           if (scope === 'global') globalRead.current = { ...globalRead.current, error: message };
-          // The project's read waits for the computer's to end, so it knows whether the page's alert already says its sentence.
-          else await inFlight.current.global;
-          // A failure the page's alert says already is not toasted as well (alignment audit R3SE2-4); any other read failure is.
-          const { loaded, error: shown } = globalRead.current;
-          // A page that is gone says nothing: the Retry would read for it.
-          if (mounted.current && (loaded || shown !== message))
-            notify(
-              message,
-              'error',
-              retryAction(() => {
-                if (mounted.current) void loadAgain.current(scope);
-              }),
-              undefined,
-              undefined,
-              READ_TOPIC[scope],
-            );
         } finally {
           delete inFlight.current[scope];
         }
@@ -109,19 +89,19 @@ export function SettingsFormsProvider({
       inFlight.current[scope] = read;
       return read;
     },
-    [system, notify],
+    [system],
   );
 
   loadAgain.current = load;
 
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      Object.values(READ_TOPIC).forEach((topic) => overlay.dismissTopic(topic));
-    };
-  }, []);
+  // A read that failed is read again by itself (#5046). The computer's file before it was ever read is the Settings page's to say, in its own words,
+  // and a project read that failed with that same sentence is not said twice (alignment audit R3SE2-4).
+  const { loaded, error: shown } = globalRead.current;
+  useReadAgain(Boolean(errors.global && loaded), () => load('global'), { name: 'your settings', why: errors.global });
+  useReadAgain(Boolean(errors.project), () => load('project'), {
+    name: (loaded || shown !== errors.project) && 'this project’s settings',
+    why: errors.project,
+  });
 
   const register = useCallback((id: string, form: SettingsForm | undefined) => {
     if (form) forms.current.set(id, form);

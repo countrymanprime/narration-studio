@@ -331,7 +331,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-error',
     description:
-      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): the error toast "The list of models could not be read:" with the reason and Retry, and Retry and Open the folder under the heading',
+      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): the toast "The list of models could not be read. The app keeps trying." with the reason and no button, after the app has tried twice more; Retry and Open the folder under the heading',
     ...REFLOW,
   },
   {
@@ -613,7 +613,8 @@ export const settingsStates: StateEntry[] = [
   {
     page: 'settings',
     state: 'about-check-failed',
-    description: 'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed): a Check failed badge and an error toast with Retry',
+    description:
+      'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed): a Check failed badge and an error toast with no button',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -782,7 +783,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'unreadable',
     description:
-      'Settings when the settings file cannot be read (?mockSettings=unreadable): the error toast "Your settings could not be read." with Retry, a Retry button beside the search, and the rows disabled',
+      'Settings when the settings file cannot be read (?mockSettings=unreadable): the toast "Your settings could not be read. The app keeps trying." with no button, after the app has tried twice more, a Retry button beside the search, and the rows disabled',
     ...REFLOW,
   },
   {

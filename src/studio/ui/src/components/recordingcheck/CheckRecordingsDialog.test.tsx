@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import type { CoverageEngines, CoverageResult, CoverageStartOptions, CoverageSta
 import type { DawCapabilities } from '../../api/contracts/daw';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { createMockApi } from '../../api/mockApi';
+import { DAW_SETUPS } from '../../fixtures/daw';
 import { createOverlayService } from '../../overlay/overlayService';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import type { NarrationApi } from '../../types';
@@ -17,6 +19,7 @@ import { COVERAGE_REASON_TEXT } from '../production/recordingCheckText';
 import { useChapterOnScreen } from './onScreenChapter';
 import { openCheckRecordings } from './openCheckRecordings';
 import { chaptersOf } from '../../api/chaptersOf';
+import { useSaveInDaw } from '../editing/page/useSaveInDaw';
 
 afterEach(cleanup);
 
@@ -747,5 +750,81 @@ describe('CheckRecordingsDialog', () => {
       await waitFor(() => expect(service.getSnapshot().dialogs).toHaveLength(0));
       expect(toasts(service)).toEqual(['Stopped. 1 chapter finished and kept; the 2 in progress stored nothing.']);
     });
+  });
+});
+
+// #5053: the saved project behind the recording is saved from the result itself, not by sending the narrator to the DAW.
+describe('a check made from an older saved project', () => {
+  const saved = { ok: true, changed: true, message: 'Saved the project.', undoSteps: 0 };
+  async function shown(overrides: Partial<NarrationApi> = {}) {
+    const save = vi.fn(async () => saved);
+    const made = host({ dawCapabilities: async () => DAW_SETUPS.reaper, dawSaveProject: save, ...overrides });
+    made.results.a = {
+      chapterId: 'a',
+      state: 'stale',
+      reasons: [],
+      basis: { label: 'Saved project', modifiedAt: '2026-12-30T10:00:00Z', stale: true },
+    } as CoverageResult;
+    const opened = open(made.api, ['a']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show result: Chapter a' }));
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={made.api}>{children}</ApiProvider>;
+    /** A save asked for elsewhere in the app, as Ctrl+S asks it. */
+    const saveElsewhere = async () => {
+      const other = renderHook(() => useSaveInDaw(() => {}), { wrapper });
+      await act(async () => other.result.current.onSave());
+      await act(async () => {});
+    };
+    return { ...made, ...opened, save, saveElsewhere, button: () => screen.findByRole('button', { name: /^Save in REAPER/ }) };
+  }
+
+  it('saves in the DAW from the result and then checks the chapter again', async () => {
+    const { starts, save, button } = await shown();
+    const press = await button();
+    expect(press.textContent).toBe('Save in REAPER and check again');
+    expect(press.hasAttribute('data-starts')).toBe(true);
+    await userEvent.click(press);
+    await waitFor(() => expect(starts).toEqual([{ id: 'a', model: 'small' }]));
+    expect(save).toHaveBeenCalledOnce();
+    const dialog = screen.getByRole('dialog', { name: 'Check recordings' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Save in REAPER/ })).toBeNull());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('starts no check for a save made elsewhere, such as Ctrl+S', async () => {
+    const { starts, save, button, saveElsewhere } = await shown();
+    await button();
+    await saveElsewhere();
+    expect(save).toHaveBeenCalledOnce();
+    expect(starts).toEqual([]);
+  });
+
+  it('forgets the press when the save is refused, so a later save starts no check', async () => {
+    const refusal = { ok: false, changed: false, message: 'REAPER is recording.', undoSteps: 0, refused: 'REAPER is recording.' };
+    const dawSaveProject = vi.fn(async () => saved).mockResolvedValueOnce(refusal);
+    const { starts, button, saveElsewhere } = await shown({ dawSaveProject });
+    await userEvent.click(await button());
+    await waitFor(() => expect(dawSaveProject).toHaveBeenCalledOnce());
+    await saveElsewhere();
+    expect(dawSaveProject).toHaveBeenCalledTimes(2);
+    expect(starts).toEqual([]);
+  });
+
+  it('only saves where a check cannot be started', async () => {
+    const off = {
+      ...DAW_SETUPS.reaper,
+      capabilities: { ...DAW_SETUPS.reaper.capabilities, review: { level: 'planned' as const, available: false, message: 'No check here.' } },
+    };
+    const { starts, save } = await shown({ dawCapabilities: async () => off as unknown as DawCapabilities });
+    const press = await screen.findByRole('button', { name: 'Save in REAPER' });
+    expect(press.hasAttribute('data-starts')).toBe(false);
+    await userEvent.click(press);
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(starts).toEqual([]);
+  });
+
+  it('says nothing about saving in the DAW until the DAW has said what it can do', async () => {
+    await shown({ dawCapabilities: () => new Promise<DawCapabilities>(() => {}) });
+    expect(await screen.findByText('The saved file is older than the recorded audio.')).toBeTruthy();
+    expect(screen.queryByText(/save the project in your DAW/)).toBeNull();
   });
 });

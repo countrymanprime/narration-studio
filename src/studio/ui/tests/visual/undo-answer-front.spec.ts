@@ -32,7 +32,7 @@ test('Ctrl+Z is answered in front of the message still up', async ({ page }) => 
   await page.keyboard.press('Control+z');
   await answers(page, /^Undone: Added (a|the) bookmark/);
   await page.keyboard.press('Control+z');
-  await answers(page, /^Removed the take/);
+  await answers(page, /^Removed the last take/);
 });
 
 test('a refused undo is answered in front too', async ({ page }) => {
@@ -45,7 +45,7 @@ test('a refused undo is answered in front too', async ({ page }) => {
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z'); // the take, which the DAW cannot answer for
   await answers(page, /REAPER|take/i);
-  await expect(shown(page)).not.toHaveText([/^Removed the take/]);
+  await expect(shown(page)).not.toHaveText([/^Removed the last take/]);
 });
 
 test('Undo in the Undo history is answered in front', async ({ page }) => {
@@ -72,7 +72,7 @@ test("a later answer takes the place of the one from a message's own Undo", asyn
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Control+z'); // the take
-  await answers(page, /^Removed the take/);
+  await answers(page, /^Removed the last take/);
 });
 
 test("the mouse's Undo on a message is answered in its place, the pointer left there", async ({ page }) => {
@@ -89,7 +89,7 @@ test("the mouse's Undo on a message is answered in its place, the pointer left t
     .locator('[data-toast-region]')
     .getByRole('button', { name: /^(Undo|Remove the take)$/ })
     .click();
-  await answers(page, /^Removed the take/);
+  await answers(page, /^Removed the last take/);
 });
 
 for (const by of ['the mouse', 'F6 and Shift+Enter'])

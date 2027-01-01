@@ -339,3 +339,31 @@ func TestChapterTrackStateReadsTheArmedTracksAndNothingFromAnOlderScript(t *test
 		})
 	}
 }
+
+// notKeptGuids (#5078) says where REAPER would not keep the old audio; an older script's row has no such field.
+func TestChapterTrackStateReadsWhereTheOldAudioWouldNotBeKept(t *testing.T) {
+	a := "{AAAAAAAA-0000-4000-8000-0000000000B7}"
+	for name, row := range map[string]struct {
+		field []string
+		want  []string
+	}{
+		"one track":       {[]string{"1", "1", "", "", "", "", "", "{aaaaaaaa-0000-4000-8000-0000000000b7}"}, []string{a}},
+		"kept":            {[]string{"1", "1", "", "", "", "", "", ""}, nil},
+		"an older script": {[]string{"1", "1", "", "", "", "", ""}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			actions, client, dir := newActionsSession(t, true)
+			startFakeReaper(t, client, dir, func(command []string) [][]string {
+				base := []string{"TRACK_STATE", run(command), testTrack, "0", "0.000000", "0.000000", "C:/p/Book.rpp", "0", "7"}
+				return [][]string{append(base, row.field...), {"TRACK_STATE_END", run(command), "0", "0"}}
+			})
+			got, err := actions.ChapterTrackState(context.Background(), testTrack)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.NotKeptGUIDs, row.want) {
+				t.Fatalf("NotKeptGUIDs = %q, want %q", got.NotKeptGUIDs, row.want)
+			}
+		})
+	}
+}

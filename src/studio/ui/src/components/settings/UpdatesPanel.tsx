@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReadAgain } from '../layout/useReadAgain';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
@@ -8,7 +9,6 @@ import { Button } from '../primitives/Button';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { HelpButton } from '../primitives/HelpButton';
 import { StatusBadge } from '../primitives/StatusBadge';
-import { retryAction } from '../primitives/Toast';
 import { WorkDialog } from '../primitives/WorkDialog';
 import { UpdateDownloadDialog } from './UpdateDownloadDialog';
 import { brand } from '../../brand.gen';
@@ -19,8 +19,7 @@ const BYTES_PER_MB = 1024 * 1024;
 
 /** One toast topic for what an action here answered, so a newer answer replaces the older one. */
 const TOPIC = 'updates';
-const say = (failure: unknown, retry?: () => void) =>
-  overlay.toast(apiErrorMessage(failure), { tone: 'error', topic: TOPIC, ...(retry ? { action: retryAction(retry) } : {}) });
+const say = (failure: unknown) => overlay.toast(apiErrorMessage(failure), { tone: 'error', topic: TOPIC });
 
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -45,8 +44,8 @@ export function UpdatesPanel() {
   const [confirmingInstall, setConfirmingInstall] = useState(false);
   const [installing, setInstalling] = useState<WorkJob>();
   // What the host remembers of a check that failed, told once, again for each check that answers it, and kept as a badge beside the result.
-  const sayFailedAgain = useErrorToast(status?.failure, () => void check());
-  // The toast goes with the panel, and nothing with a Retry is raised after it: it would check for a panel that is gone.
+  const sayFailedAgain = useErrorToast(status?.failure);
+  // The toast goes with the panel, and nothing is raised after it.
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -56,27 +55,33 @@ export function UpdatesPanel() {
     };
   }, []);
 
+  const [why, setWhy] = useState('');
+  // An event or a check that answered first is newer than this read's answer.
+  const readStatus = useCallback(
+    () =>
+      api.updateStatus().then(
+        (next) => {
+          setStatus((current) => current ?? next);
+          setUnread(false);
+        },
+        (failure: unknown) => {
+          setUnread(true);
+          setWhy(apiErrorMessage(failure));
+        },
+      ),
+    [api],
+  );
+  useReadAgain(unread && !status, readStatus, { name: 'the update status', why });
+
   useEffect(() => {
-    let active = true;
-    api
-      .updateStatus()
-      // An event that arrived first is newer than this answer.
-      .then((next) => active && setStatus((current) => current ?? next))
-      .catch((failure) => {
-        if (!active) return;
-        setUnread(true);
-        say(failure, () => void checkNow.current());
-      });
+    void readStatus();
     // A check the app makes on its own, after this page opened, that found a release.
     const unsubscribe = api.subscribeUpdate((next) => {
       setStatus(next);
       overlay.dismissTopic(TOPIC);
     });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [api]);
+    return unsubscribe;
+  }, [api, readStatus]);
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -85,16 +90,13 @@ export function UpdatesPanel() {
       setStatus(await api.updateCheck());
       sayFailedAgain();
     } catch (failure) {
-      if (mounted.current) say(failure, () => void checkNow.current());
+      if (mounted.current) overlay.toast(`Updates could not be checked. ${apiErrorMessage(failure)}`, { tone: 'error', topic: TOPIC });
     } finally {
       setChecking(false);
       // The button was disabled while it ran, which drops keyboard focus; the result is announced, and focus comes back to it.
       checkButton.current?.focus();
     }
   }, [api, sayFailedAgain]);
-
-  const checkNow = useRef(check);
-  checkNow.current = check;
 
   const openNotes = useCallback(() => {
     api.updateOpenNotes().catch((failure) => say(failure));

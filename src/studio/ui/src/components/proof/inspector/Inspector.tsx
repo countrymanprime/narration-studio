@@ -17,7 +17,7 @@ import { FindingThread, type FindingThreadApi } from './FindingThread';
 import { evidenceQuotes, parseMarkup, type MarkupNode } from './evidenceQuotes';
 import { InspectorActions, type InspectorActionsApi } from './InspectorActions';
 import { NoteSteps } from './NoteSteps';
-import { TrimGap, trimmableGap } from './TrimGap';
+import { TrimGap, trimmableGap, type PressedTrim } from './TrimGap';
 import { useShownEvidence, type InspectorApi } from './useShownEvidence';
 
 /** What the Inspector asks of the host: the two reads of `useShownEvidence`, the Go to of the icon row and the thread's changes. */
@@ -102,6 +102,7 @@ export function Inspector({
   decisionGuard,
   onMoving,
   onRefused,
+  onHoldTrim,
   onReadAgain,
 }: {
   finding: Finding;
@@ -124,6 +125,8 @@ export function Inspector({
   onMoving?: (move: InspectorMove) => void;
   /** A decision or Reopen that was not saved, once it has answered. */
   onRefused?: () => void;
+  /** A trim pressed on this note, for the page to record in the decision's history entry. */
+  onHoldTrim?: (id: string, trim: PressedTrim | null) => void;
   /** Reads the page's notes again: a refusal that usually means a re-check changed this one. */
   onReadAgain?: () => void;
 }) {
@@ -231,7 +234,21 @@ export function Inspector({
           </p>
         )}
         {spot}
-        {trimmableGap(shown) && <TrimGap finding={shown} inert={inert} onTrimmed={() => void decide('accepted', 'edit')} />}
+        {trimmableGap(shown) && (
+          <TrimGap
+            finding={shown}
+            inert={inert}
+            onTrimmed={async (trim) => {
+              onHoldTrim?.(shown.id, trim);
+              // The hold ends with this press, so a decision that did not take the trim never leaves it for a later one.
+              try {
+                await decide('accepted', 'edit');
+              } finally {
+                onHoldTrim?.(shown.id, null);
+              }
+            }}
+          />
+        )}
         {/* The decision is the note's main action, so it stays at the panel's bottom edge while the evidence and the takes above it scroll past (#3114), except when it (with the head, beside the list) would take over 40% of the window (a short window, or large text), where it scrolls with the panel so it never hides a focused control (#3158, #3231). The scroll part's margin keeps a control above the band, a focused one or one scrolled into view, clear of it, not under it. */}
         <div
           ref={band}

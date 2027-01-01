@@ -75,7 +75,7 @@ describe('a take pressed while the chapter’s text is being read', () => {
   it('draws the loading look and no placeholder, then starts one take when the text is there', async () => {
     const page = await mount();
     expect(screen.queryByText('Chapter text appears here.')).toBeNull();
-    expect(screen.queryByText(/of audio left/)).toBeNull();
+    expect(screen.queryByText(/to the end/)).toBeNull();
     await page.space();
     await pass(1100);
     expect(page.recordStart).not.toHaveBeenCalled();

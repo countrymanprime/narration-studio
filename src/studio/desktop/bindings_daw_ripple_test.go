@@ -57,8 +57,8 @@ func (f *folderReader) ChapterTrackState(_ context.Context, guid string) (bridge
 func (f *folderReader) ChapterFolderState(_ context.Context, guid string) (bridge.TrackState, error) {
 	f.asked = append(f.asked, "folder:"+guid)
 	return bridge.TrackState{TrackGUID: guid, ItemsTotal: 2, Items: []bridge.TrackItem{
-		{ItemGUID: "i1", Length: 5, TrackGUID: voiceA},
-		{ItemGUID: "i2", Length: 5, TrackGUID: voiceB},
+		{ItemGUID: "i1", SourceFile: "one.wav", Length: 5, TrackGUID: voiceA},
+		{ItemGUID: "i2", SourceFile: "two.wav", Length: 5, TrackGUID: voiceB},
 	}}, nil
 }
 
@@ -179,28 +179,38 @@ func TestReplacingOnAPlainTrackSendsNoFolder(t *testing.T) {
 	}
 }
 
-func TestLastRecordedItemIsTheOneThatStartsLatestOnAnyVoice(t *testing.T) {
-	items := []dawport.TrackItem{
-		{ItemGUID: "i1", Position: 0, Length: 5, TrackGUID: voiceA},
-		{ItemGUID: "i3", Position: 40, Length: 5, TrackGUID: voiceB},
-		{ItemGUID: "i2", Position: 20, Length: 5, TrackGUID: voiceA},
+// The stamp names the item the take recorded, told by a file the track did not hold when the take began (#5051).
+func TestRecordedItemIsTheOneWithAFileTheTrackDidNotHold(t *testing.T) {
+	item := func(guid, file string, at float64, track string) dawport.TrackItem {
+		return dawport.TrackItem{ItemGUID: guid, SourceFile: file, Position: at, Length: 5, TrackGUID: track}
 	}
-	if got, ok := lastRecordedItem(items); !ok || got.ItemGUID != "i3" {
-		t.Errorf("got %+v, %v; want i3, the latest start across both voices", got, ok)
-	}
-	if _, ok := lastRecordedItem(nil); ok {
-		t.Error("no items must be no stamp")
-	}
-	tie := []dawport.TrackItem{{ItemGUID: "a", Position: 10}, {ItemGUID: "b", Position: 10}}
-	if got, _ := lastRecordedItem(tie); got.ItemGUID != "b" {
-		t.Errorf("a tie keeps the later item, as the one-track read did: %+v", got)
+	before := map[string]bool{"one.wav": true, "two.wav": true}
+	old := []dawport.TrackItem{item("i1", "one.wav", 0, voiceA), item("i2", "two.wav", 20, voiceA)}
+	for name, c := range map[string]struct {
+		items []dawport.TrackItem
+		want  string
+	}{
+		"a take at the end":                   {append(old[:2:2], item("new", "three.wav", 40, voiceA)), "new"},
+		"a take over the first item":          {append(old[:2:2], item("new", "three.wav", 0, voiceA)), "new"},
+		"a take on another voice of a folder": {append(old[:2:2], item("new", "three.wav", 2, voiceB)), "new"},
+		// The parts of a split item keep its file, the right one under a new id.
+		"a take that split an item": {[]dawport.TrackItem{item("i1", "one.wav", 0, voiceA), item("new", "three.wav", 2, voiceA),
+			item("i1-right", "one.wav", 4, voiceA), item("i2", "two.wav", 20, voiceA)}, "new"},
+		"no new file":                  {old, ""},
+		"two new files, a rolled take": {append(old[:2:2], item("a", "three.wav", 40, voiceA), item("b", "four.wav", 45, voiceA)), ""},
+		"a new item with no file":      {append(old[:2:2], item("midi", "", 40, voiceA)), ""},
+	} {
+		got, ok := recordedItem(c.items, before)
+		if got.ItemGUID != c.want || ok != (c.want != "") {
+			t.Errorf("%s: got %q, %v; want %q", name, got.ItemGUID, ok, c.want)
+		}
 	}
 }
 
 func TestThePassageMapStampReadsTheFolderSoAVoiceFolderIsNotUnstamped(t *testing.T) {
 	reader := &folderReader{}
-	stamp, err := stampFromChapter(t.Context(), reader, "{F}", nil)
+	stamp, err := stampFromChapter(t.Context(), reader, "{F}", nil, map[string]bool{"one.wav": true})
 	if err != nil || stamp.ItemGUID != "i2" || len(reader.asked) != 1 || reader.asked[0] != "folder:{F}" {
-		t.Fatalf("stamp %+v, %v, asked %v; want the folder's last item", stamp, err, reader.asked)
+		t.Fatalf("stamp %+v, %v, asked %v; want the folder's new item", stamp, err, reader.asked)
 	}
 }
