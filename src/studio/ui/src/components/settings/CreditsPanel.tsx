@@ -542,6 +542,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
 
   // Sends the latest values, and again for as long as more was typed while a send was out, so there is one save at a time (short of one that passed the limit).
   const whyValuesNotSaved = useRef<string>(undefined);
+  // A save of the values failed and none has worked since: what is typed counts as unsaved even while another try is out.
+  const valuesRefused = useRef(false);
   const typedAt = useRef(0);
   const leavingValues = useRef(false);
   /** Ends the wait below at once: focus left the values, the leave question was answered with Save, or the panel went. */
@@ -580,10 +582,11 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           redraw();
           await withinSaveLimit(api.saveCreditsProjectValues(sent));
           savedValues.current = sent;
+          valuesRefused.current = false;
           projectDataChanged();
         } while (latestValues.current !== sent);
       } catch (error) {
-        // Nothing is on its way now, so leaving asks about what was typed.
+        valuesRefused.current = true;
         sendingValues.current = null;
         throw error instanceof SaveTimeout ? new SaveTimeout('the host did not answer') : error;
       }
@@ -629,7 +632,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   // Leaving (or switching project) with typed values not yet sent asks first: nothing is sent after the panel is gone, which could be to another project.
   useUnsavedDraft('credits-values', {
     // The refs, not `values`: before the first read its empty object is another one, and nothing is typed yet.
-    dirty: latestValues.current !== savedValues.current && latestValues.current !== sendingValues.current,
+    dirty: latestValues.current !== savedValues.current && (valuesRefused.current || latestValues.current !== sendingValues.current),
     label: "this project's credit values",
     save: async () => {
       leavingValues.current = true;
@@ -641,7 +644,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       return latestValues.current === savedValues.current;
     },
     whyNot: () => whyValuesNotSaved.current,
-    discard: () => showValues(sendingValues.current ?? savedValues.current),
+    discard: () => showValues((valuesRefused.current ? null : sendingValues.current) ?? savedValues.current),
   });
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.

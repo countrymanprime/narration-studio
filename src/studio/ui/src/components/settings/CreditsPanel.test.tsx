@@ -1539,6 +1539,15 @@ describe('CreditsPanel: a project values save that fails while they are typed (#
     }
   });
 
+  it('keeps leaving asking while a try after a failed one is still out', async () => {
+    const { save, type } = await failing();
+    await type('M');
+    save.mockImplementation(() => new Promise(() => {}));
+    await act(async () => void fireEvent.blur(title()));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(registry.heldNow()).toHaveLength(1);
+  });
+
   it('asks as soon as focus leaves the values, not on the way to the next one', async () => {
     const { type, wait } = await failing();
     fakeClock();
