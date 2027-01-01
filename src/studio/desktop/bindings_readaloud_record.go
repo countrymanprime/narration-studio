@@ -539,6 +539,9 @@ func (h *Host) ReadAloudRecordStop() (string, error) {
 		recorder = h.recordingWith()
 	}
 	result, err := readAloudRecordStopIn(context.Background(), readAloudAdapterName(svc), recorder)
+	if result.UndoPoints != nil {
+		h.takeEnded(*result.UndoPoints)
+	}
 	h.clearReadAloudRecording()
 	return encodeBinding(result, err)
 }
@@ -565,6 +568,9 @@ func (h *Host) ReadAloudRecordStopDawTake() (string, error) {
 		return recording, known
 	})
 	if result.Outcome == "stopped" {
+		if result.UndoPoints != nil {
+			h.takeEnded(*result.UndoPoints)
+		}
 		h.clearReadAloudRecording()
 	}
 	return encodeBinding(result, nil)
@@ -596,7 +602,11 @@ func (h *Host) setReadAloudRecording(chapterID string, recorder dawport.Recorder
 	h.readAloudRecordingChapter = chapterID
 	h.readAloudRecorder = recorder
 	h.mu.Unlock()
+	if listener := h.services().teleprompter; listener != nil {
+		listener.TakeStarted()
+	}
 	recorder.OnRecordEnded(func(ended bridge.RecordEnded) {
+		h.takeEnded(ended.UndoPoints)
 		h.clearReadAloudRecording()
 		emitRecordEnded(dawRecordEnded{UndoSteps: ended.UndoPoints})
 	})
@@ -611,7 +621,17 @@ type dawRecordEnded struct {
 // emitRecordEnded sends daw_record_ended; a variable so a test can hear it.
 var emitRecordEnded = func(ended dawRecordEnded) { emitEvent("daw_record_ended", ended) }
 
+// takeEnded tells the listening service a take of the DAW's stopped, so its Undo can take back the words it followed.
+func (h *Host) takeEnded(undoSteps int) {
+	if listener := h.services().teleprompter; listener != nil {
+		listener.TakeEnded(undoSteps)
+	}
+}
+
+// clearReadAloudRecording forgets the take this app holds, also one whose stop was never answered: a take the DAW starts
+// next must not be counted as that one (#5080). A stop that answered has already told takeEnded its undo points.
 func (h *Host) clearReadAloudRecording() {
+	h.takeEnded(0)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.readAloudRecordingChapter = ""

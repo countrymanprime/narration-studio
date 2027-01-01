@@ -1,6 +1,7 @@
 package recordedthrough
 
 import (
+	"reflect"
 	"testing"
 )
 
@@ -175,5 +176,13 @@ func TestMergeCapsTheNumberOfRanges(t *testing.T) {
 	}
 	if len(ranges) != MaxRanges || ranges[0].From != 0 {
 		t.Fatalf("Merge() kept %d ranges starting at %d, want %d starting at 0", len(ranges), ranges[0].From, MaxRanges)
+	}
+}
+
+func TestSubtractTakesTheCutWordsOutOfEveryStretch(t *testing.T) {
+	got := Subtract([]Range{{0, 30}, {40, 60}, {70, 80}}, []Range{{10, 20}, {25, 45}, {70, 90}})
+	want := []Range{{0, 10}, {20, 25}, {45, 60}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Subtract = %v, want %v", got, want)
 	}
 }

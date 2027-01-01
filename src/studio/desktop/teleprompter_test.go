@@ -80,11 +80,17 @@ func runFakeTeleprompterDevices() bool {
 	return true
 }
 
+const fakeTeleprompterPositionEnv = "NARRATION_TEST_TELEPROMPTER_POSITION"
+
 func runFakeTeleprompter() {
 	if runFakeTeleprompterDevices() || runFakeTeleprompterLocate() {
 		return
 	}
 	fmt.Println(`{"type":"script","chapter":{"id":"c1","title":"One"},"tokens":4,"spans":[]}`)
+	// A test that needs the session to have followed something asks for a position.
+	if position := os.Getenv(fakeTeleprompterPositionEnv); position != "" {
+		fmt.Println(position)
+	}
 	stopFile := ""
 	for index, arg := range os.Args {
 		if arg == "--stop-file" && index+1 < len(os.Args) {

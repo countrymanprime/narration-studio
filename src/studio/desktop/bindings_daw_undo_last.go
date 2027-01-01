@@ -65,6 +65,10 @@ func (h *Host) DawUndoLast(kind string, steps int) (string, error) {
 	run := h.runLog.Begin("undo_last", "kind", kind)
 	result, err := dawUndoLastIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapUndoLast), svc.lastActionUndoer, kind, steps)
 	endStackRun(run, result, err)
+	// An undone take's words no longer count as recorded (#5080).
+	if err == nil && result.OK && dawport.ActionKind(kind) == dawport.ActionRecordTake && svc.teleprompter != nil {
+		svc.teleprompter.UndoTake()
+	}
 	return encodeBinding(result, err)
 }
 
