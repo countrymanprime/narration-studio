@@ -1217,7 +1217,7 @@ export function ToastRegion({
   const { fit, settled, compact } = useToastPlacement(region, cap, hovered, revealing, focusedIn);
   // Until placement has seen the new count, the toasts showing keep showing: a commit that drew fewer for a moment took one off and put it back, read again (the App's
   // rebuild notice when an error came in); and none joins or takes a place until then, so a toast of a higher rank does not take one off for a commit (a new take read
-  // "Removed the take." again, screen-reader walkthrough of #4253).
+  // "Removed the last take." again, screen-reader walkthrough of #4253).
   const room = settled ? fit : clamp(showing.current.size, fit, cap);
   // The toast with focus is still that toast when its message has just been said again.
   const kept = focusedToast === null ? undefined : new Set(queued.filter((m) => m.id === focusedToast || m.replaces === focusedToast).map((m) => m.id));
@@ -1339,7 +1339,7 @@ export function ToastRegion({
   const top = shown[0]?.id;
   const newestEntry = newestEntryOf(queued);
   // Each line is added once, in the order the toasts came, and never moved: a node moved in a live region is read out again (screen-reader walkthrough of #4253: a new
-  // take read "Removed the take." again).
+  // take read "Removed the last take." again).
   const lines = (tone: ToastTone) =>
     queued
       .filter((message) => message.tone === tone && !linesGone.has(message.id))

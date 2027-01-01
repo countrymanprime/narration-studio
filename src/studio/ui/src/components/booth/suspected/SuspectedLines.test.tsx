@@ -315,7 +315,7 @@ describe('suspected lines feed Pickups', () => {
     expect(toastUndo).toHaveBeenCalledExactlyOnceWith(
       'Take saved · 1 pickup marked recorded · 1 suspected line added to Pickups',
       expect.any(Function),
-      expect.objectContaining({ undone: 'Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.' }),
+      expect.objectContaining({ undone: 'Removed the last take. 1 pickup is open again and 1 suspected line was removed from Pickups.' }),
     );
     expect((await toastUndo.mock.calls[0][1]()).ok).toBe(true);
     expect(order).toEqual(['marks', 'lines left 0', 'take']);
