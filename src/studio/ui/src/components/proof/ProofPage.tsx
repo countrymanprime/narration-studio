@@ -20,7 +20,7 @@ import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePageAreaHeight } from '../../hooks/usePageAreaHeight';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { reviewFinding } from '../../studio/commands/reviewFinding';
 import { shownFindingNoteType, type Finding, type FindingNoteType, type FindingsSummary } from '../../api/contracts/findings';
@@ -266,7 +266,7 @@ export function ProofPage({
   // be this project's). An address that names a chapter is shown and writes nothing: only the narrator's own pick or step does (`choose`).
   const navigationType = useNavigationType();
   const arrivedBy = useRef(navigationType);
-  const locationKey = useLocation().key;
+  const { key: locationKey, state: drawnState } = useLocation();
   const [restored, setRestored] = useState(false);
   // The chapter the restore is moving to, held until the address shows it so All chapters is never drawn first (the skeleton stays up).
   const [landing, setLanding] = useState<string | null>(null);
@@ -397,8 +397,16 @@ export function ProofPage({
   );
   const headUnread = [chaptersRead.again, pickupsRead.again].filter((one) => one.unread);
 
+  // Where the narrator last went, which is ahead of the page until the page draws it: the address moves first, and a render meanwhile still holds
+  // the old one. So this follows the address only once a move to it is drawn (#5159). Proof numbers its own moves, so an older one drawn while a
+  // later one is still coming is not followed; a Back, a link or any move that is not Proof's always is.
   const chosenScope = useRef(scope);
-  chosenScope.current = scope;
+  const lastMove = useRef(0);
+  useLayoutEffect(() => {
+    const move = (drawnState as { proofMove?: number } | null)?.proofMove;
+    if (navigationType !== 'POP' && move !== undefined && move < lastMove.current) return;
+    chosenScope.current = scope;
+  }, [locationKey, scope, drawnState, navigationType]);
   const choose = useCallback(
     (next: string) => {
       // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
@@ -408,7 +416,7 @@ export function ProofPage({
         chooseAll(projectFolder, false);
       } else chooseAll(projectFolder, true);
       chosenScope.current = next;
-      setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
+      setParams(next === ALL_CHAPTERS ? {} : { chapter: next }, { state: { proofMove: ++lastMove.current } });
     },
     [setParams, projectFolder],
   );
