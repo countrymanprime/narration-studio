@@ -158,6 +158,28 @@ export const GONE_FOR_GOOD = 'gone-for-good';
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
   refusal(answer.code === 'unconfirmed' ? UNCONFIRMED : 'daw_refused', answer.refused ?? answer.message);
 
+/**
+ * What a command answers when the DAW made a change and the app could not then record it (#4573, #5053): the app takes the change back
+ * itself, by its own `undo_last`, and says so. The narrator is sent to the DAW only when it cannot: there was no undo point to ask for,
+ * or the DAW refused. An undo the DAW took and did not confirm may still land, so it is said as the journal says it, never as not done
+ * (#4417). With another project open nothing is asked for: the undo would reach that project (`stillOpen`).
+ */
+export async function takeBackUnsaved(
+  ask: (() => Promise<{ ok: boolean; code?: string }>) | undefined,
+  { what, why, dawName, stillOpen }: { what: string; why: string; dawName: string; stillOpen: StillOpen },
+): Promise<{ takenBack: boolean; result: Result<never> }> {
+  if (!(await stillOpen())) return { takenBack: false, result: PROJECT_CHANGED };
+  const back = ask ? await ask().catch(() => ({ ok: false, code: 'unconfirmed' })) : { ok: false, code: undefined };
+  // The result first and the host's reason last: a toast shows two lines.
+  const reason = `${why.replace(/[.\s]+$/, '')}.`;
+  const said = back.ok
+    ? `${what} was taken back: it could not be saved. ${reason}`
+    : back.code === 'unconfirmed'
+      ? `${what} could not be saved: look in ${dawName} if it is still there. ${reason}`
+      : `${what} could not be saved: undo it in ${dawName} (Edit > Undo). ${reason}`;
+  return { takenBack: back.ok, result: refusal('record_failed', said) };
+}
+
 /** Two keys overlap when one is the other or a whole-segment prefix of it, so `bookmarks` covers `bookmarks/12` and `bookmarks/1` does not. */
 const keysOverlap = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 const entriesOverlap = (a: Entry, b: Entry): boolean => a.touches.some((p) => b.touches.some((q) => keysOverlap(p, q)));
