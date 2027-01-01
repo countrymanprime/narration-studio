@@ -773,7 +773,7 @@ export function EditingBody(props: EditingBodyProps) {
                 sourceLabel={sourceLabel}
                 duplicateAt={keep.kept[pid] ? null : doubledAt(pid)}
                 gate={gate}
-                onKeep={(take) => void keep.keep(line!, take)}
+                onKeep={(take) => keep.keep(line!, take)}
                 onPlay={playTake}
               />
             ) : null}

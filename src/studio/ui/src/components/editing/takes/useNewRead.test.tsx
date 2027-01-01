@@ -20,7 +20,7 @@ describe('the question before a retake takes the old read’s place', () => {
   it('names the paragraphs, how far later audio moves and where a short retake stops', () => {
     expect(newReadQuestion(plan)).toEqual({
       title: 'Use the new read of ¶ 12?',
-      body: 'It goes in place of the old read, and later audio moves 1.4 s later. The old read can be put back. The old read goes to the muted Cuts track.',
+      body: 'It goes in place of the old read, and later audio moves 1.4 s later. The old read goes to the muted Cuts track and can be put back.',
     });
     const short = newReadQuestion({ ...plan, lastParagraph: 14, shift: -2, stopsAt: 'rabbit-hole' });
     expect(short.title).toBe('Use the new read of ¶ 12 to 14?');
@@ -39,7 +39,8 @@ function mount(answer: boolean) {
   const hook = renderHook(() => useNewRead(journal, changed), { wrapper: ({ children }) => <ApiProvider api={api}>{children}</ApiProvider> });
   const passage = retakePassage();
   const press = () => act(() => hook.result.current(passage, passage.takes[1]!));
-  return { press, use, toastUndo, changed };
+  const twice = () => act(() => Promise.all([1, 2].map(() => hook.result.current(passage, passage.takes[1]!))).then(() => {}));
+  return { press, twice, use, toastUndo, changed, passage };
 }
 
 describe('Use the new read…', () => {
@@ -54,5 +55,17 @@ describe('Use the new read…', () => {
     expect(yes.changed).toHaveBeenCalled();
     expect(yes.toastUndo.mock.calls[0]![0]).toBe('Used the new read. The old read is on the Cuts track.');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks once however often it is pressed, and leaves the keyboard on the line, not the page', async () => {
+    const chip = document.body.appendChild(document.createElement('div'));
+    chip.innerHTML = '<div role="textbox" tabindex="0" aria-label="Script with what was heard"></div>';
+    const yes = mount(true);
+    await yes.twice();
+    expect(overlay.confirm).toHaveBeenCalledTimes(1);
+    expect(yes.use).toHaveBeenCalledTimes(1);
+    // A line with one take in its place is left with nothing to set side by side: the script takes the keyboard.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Script with what was heard');
+    chip.remove();
   });
 });

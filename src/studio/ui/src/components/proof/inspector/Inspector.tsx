@@ -209,6 +209,8 @@ export function Inspector({
   return (
     <aside
       aria-label="Note"
+      // Takes the keyboard when a control inside it goes away (Put the old read back).
+      tabIndex={-1}
       // Beside the list: as tall as its card. The note scrolls under the head, or, in a window too short for that, all of it scrolls.
       // The negative margin and padding keep a focus ring at the edge of a scrolling part from being clipped. A scrolling part is positioned, so the
       // screen-reader labels inside it (absolute) scroll with it and never stretch the page.

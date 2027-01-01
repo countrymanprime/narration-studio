@@ -1,4 +1,5 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
+import { askFocus } from '../../../hooks/focusIsLost';
 import type { RetakePlan } from '../../../api/contracts/replace';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useApi } from '../../../api/ApiContext';
@@ -8,7 +9,7 @@ import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { dawUndoRefusal, PROJECT_CHANGED, type Command, type Journal } from '../../../studio/journal/createJournal';
 import type { DawClient } from '../../../ports/daw';
 import type { ReplaceAudioApi } from '../../../api/contracts/replace';
-import type { LinePassage, LineTake } from './types';
+import { choosableTakes, type LinePassage, type LineTake } from './types';
 
 const USE_RETAKE_KIND = 'use_retake';
 
@@ -25,13 +26,13 @@ export const newReadQuestion = (plan: RetakePlan): { title: string; body: string
   body: [
     `It goes in place of the old read, and ${moves(plan.shift)}.`,
     ...(plan.stopsAt ? [`The new read stops at ‘${plan.stopsAt}’, so it replaces only the words up to there.`] : []),
-    'The old read can be put back. The old read goes to the muted Cuts track.',
+    'The old read goes to the muted Cuts track and can be put back.',
   ].join(' '),
 });
 
 /** Using a retake as one history entry: the inverse asks the DAW to undo its one point, and only then opens the note again. */
 function retakeCommand(
-  deps: { api: Pick<ReplaceAudioApi, 'dawUseRetake' | 'retakeForget'>; daw: Pick<DawClient, 'undoLast'>; changed: () => void },
+  deps: { api: Pick<ReplaceAudioApi, 'dawUseRetake' | 'retakeForget'>; daw: Pick<DawClient, 'undoLast'>; changed: () => void; undone?: () => void },
   chapterId: string,
   findingId: string,
   label: string,
@@ -68,6 +69,7 @@ function retakeCommand(
         return { ok: false, refusal: { code: 'host_refused', reason: apiErrorMessage(e) } };
       }
       deps.changed();
+      deps.undone?.();
       return { ok: true, value };
     },
   };
@@ -79,22 +81,41 @@ export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () =
   const daw = usePort('daw');
   const { caps } = useDawCapabilities();
   const dawName = caps && caps.daw !== 'none' ? caps.daw : 'the DAW';
+  // One question at a time: a second press, by button, menu or key, asks nothing while the first is open or the DAW works.
+  const asking = useRef(false);
   return useCallback(
     async (passage, take) => {
       const findingId = take.retake;
-      if (!findingId) return;
+      if (!findingId || asking.current) return;
+      asking.current = true;
+      // The retake leaves the takes once used, so the keyboard goes to the line's takes button, or to the script when the line
+      // has nothing left to set side by side.
+      const several = choosableTakes(passage.takes).length > 1;
+      const focusLine = () => {
+        const ask = askFocus();
+        ask.give(
+          () =>
+            (several ? document.querySelector<HTMLElement>(`[data-tchip="${passage.id}"]`) : null) ??
+            document.querySelector<HTMLElement>('[role="textbox"][aria-label="Script with what was heard"]'),
+        );
+        ask.cancel();
+      };
       try {
         const plan = await api.retakePlan(passage.chapterId, findingId);
         if (!plan.result.ok) return void overlay.toast(plan.result.refused ?? plan.result.message, { tone: 'error' });
         const question = newReadQuestion(plan);
         const yes = await overlay.confirm({ title: question.title, body: question.body, confirmLabel: 'Use new read' });
         if (!yes) return;
-        const command = retakeCommand({ api, daw, changed }, passage.chapterId, findingId, `Used the new read of ${paragraphs(plan)}`);
+        const deps = { api, daw, changed, undone: focusLine };
+        const command = retakeCommand(deps, passage.chapterId, findingId, `Used the new read of ${paragraphs(plan)}`);
         const result = await journal.act(command);
         if (!result.ok) return void overlay.toast(result.refusal.reason, { tone: 'error' });
+        focusLine();
         overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
       } catch (e) {
         overlay.toast(`${dawName} could not use the new read: ${apiErrorMessage(e)}`, { tone: 'error' });
+      } finally {
+        asking.current = false;
       }
     },
     [api, daw, dawName, journal, changed],

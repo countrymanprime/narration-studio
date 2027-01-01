@@ -1,4 +1,4 @@
-import type { KeyboardEventHandler } from 'react';
+import { useState, type KeyboardEventHandler } from 'react';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { statusLabel, statusTone, type StatusId } from '../../../kinds/statusTone';
@@ -30,7 +30,8 @@ export interface TakeLinesProps {
   /** `TakeAudition.stops`: a change (a stop from outside) ends a comparison run that plays (the script's Play stops the take, and the run must not start the next). */
   stops?: number;
   gate: TakesGate;
-  onKeep: (take: LineTake) => void;
+  /** Keeps the take; for a retake, uses the new read, and answers once that is done or left. */
+  onKeep: (take: LineTake) => void | Promise<unknown>;
   /** Plays the take's own source range; called again for the take that plays, it stops. */
   onPlay: (take: LineTake) => void;
   /** Escape inside the takes: the page folds them and focuses their chip. */
@@ -47,6 +48,24 @@ export interface TakeLinesProps {
 
 const takeRowId = (passageId: string, takeId: string): string => `take-${passageId}-${takeId}`;
 const takesGroupId = (passageId: string): string => `takes-${passageId}`;
+
+/** **Use the new read…**, busy but still focusable from the press until the question, and while the DAW works. */
+function UseNewRead({ takeId, reason, onPress }: { takeId: string; reason: string | undefined; onPress: () => void | Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const press = async () => {
+    setBusy(true);
+    try {
+      await onPress();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button variant="secondary" size="sm" data-tuse={takeId} pending={busy} disabledReason={reason} onClick={() => void press()}>
+      Use the new read…
+    </Button>
+  );
+}
 
 /** How the take stands: kept (the DAW said so), the one playing in the DAW, or muted. */
 function stateOf(take: LineTake, keptId: string | null, hidden: boolean): StatusId {
@@ -122,7 +141,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
             onClick={() => onPlay(take)}
           />
           {take.retake || kept || choosableTakes(passage.takes).length < 2 ? null : (
-            <IconButton action="keepTake" size="sm" label={`Keep ${take.label}`} data-tkeep={take.id} {...off} onClick={() => onKeep(take)} />
+            <IconButton action="keepTake" size="sm" label={`Keep ${take.label}`} data-tkeep={take.id} {...off} onClick={() => void onKeep(take)} />
           )}
         </span>
       </div>
@@ -141,9 +160,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
       {/* A retake does not stand beside the old read to be kept: it takes its place, after a question (#5114). */}
       {take.retake ? (
         <div>
-          <Button variant="secondary" size="sm" data-tuse={take.id} {...off} onClick={() => onKeep(take)}>
-            Use the new read…
-          </Button>
+          <UseNewRead takeId={take.id} reason={keepOff} onPress={() => onKeep(take)} />
         </div>
       ) : null}
       {take.evidence ? <TakeEvidence evidence={take.evidence} /> : null}
