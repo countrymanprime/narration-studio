@@ -540,6 +540,8 @@ export function useBoothPage(options: BoothPageOptions) {
   // The note about the last take ("Stopped. Recorded 00:02.") goes once that take is undone, by any route (screen-reader walkthrough of #4253: it stayed after the take went).
   const lastTake = takes.at(-1);
   const lastTakeUndone = lastTake !== undefined && lastTake.entry !== null && options.journal?.has?.(lastTake.entry) === false;
+  // How many of them are undone: the words of an undone take no longer count as recorded, so how far the chapter is recorded is read again (#5080).
+  const undoneTakes = takes.filter((take) => take.entry !== null && options.journal?.has?.(take.entry) === false).length;
   const recorded = takes.reduce((sum, take) => (take.entry === null || options.journal?.has?.(take.entry) !== false ? sum + take.seconds : sum), 0);
   // What a screen reader hears when a take ends: empty while it records and at the start, so nothing speaks into an open microphone.
   const [takeNote, setTakeNote] = useState('');
@@ -2423,6 +2425,7 @@ export function useBoothPage(options: BoothPageOptions) {
     // The last take's length beside Record goes with it once it is undone (screen-reader and designer reviews of 2145a9bfe: it still read 00:02).
     seconds: lastTakeUndone && !recording ? 0 : seconds,
     takeNote: lastTakeUndone ? '' : takeNote,
+    undoneTakes,
     resume,
     /** Says where the page opened the chapter, for the resume line to offer back. */
     setOpened,

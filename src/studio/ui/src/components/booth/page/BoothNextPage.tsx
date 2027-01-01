@@ -785,6 +785,10 @@ function BoothSession({
     setOpened: page.setOpened,
     onReturned,
   });
+  const { refreshRecorded } = data;
+  useEffect(() => {
+    if (page.undoneTakes > 0) refreshRecorded();
+  }, [page.undoneTakes, refreshRecorded]);
   const recordedLabel = recordedThroughLabel(chapter ? data.recordedAt[chapter.id] : undefined, paragraphs);
 
   const side = useBoothSideOpen();

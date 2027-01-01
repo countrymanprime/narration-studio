@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"desktop/internal/brand"
+	"desktop/internal/teleprompter"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
@@ -206,5 +209,62 @@ func TestDawUndoLastThatIsNotConfirmedSaysToLookFirst(t *testing.T) {
 	want.Code = dawport.CodeUnconfirmed
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("refusal = %+v; want %+v", got, want)
+	}
+}
+
+// An undone take's words no longer count as recorded (#5080): the take the DAW recorded while the Booth listened, then
+// Undo of it through the binding the history calls. A refused undo leaves the reading as it is.
+func TestDawUndoLastOfATakeTakesBackTheWordsTheBoothFollowed(t *testing.T) {
+	t.Setenv(fakeTeleprompterEnv, "1")
+	t.Setenv(fakeTeleprompterPositionEnv, `{"type":"position","read":3,"status":"listening"}`)
+	host := deleteRangeHost(t, "REAPER", liveReachability(), nil)
+	role := &fakeUndoer{answer: notLastInREAPER()}
+	host.mu.Lock()
+	host.lastActionUndoer = role
+	host.mu.Unlock()
+	project := host.services().config.projectFolder
+	listener := teleprompter.New(teleprompter.Config{Project: project, SessionDir: t.TempDir(), Python: os.Args[0]}, host.sidecars, nil, nil)
+	host.mu.Lock()
+	host.teleprompter = listener
+	host.mu.Unlock()
+	t.Cleanup(func() {
+		_ = listener.Close(context.Background())
+		_ = host.sidecars.Close()
+	})
+	reading := func() *teleprompter.Reading {
+		t.Helper()
+		got, err := teleprompter.LoadReading(project, "c-0001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	recorder := &fakeRecorder{stopped: bridge.RecordStopped{UndoPoints: 1}}
+	host.setReadAloudRecording("c-0001", recorder)
+	if err := listener.Start(map[string]string{"chapter": "c-0001", "device": "Mic", "model": "tiny"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := listener.AwaitReady(10 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	recorder.ended(bridge.RecordEnded{UndoPoints: 1})
+	deadline := time.Now().Add(10 * time.Second)
+	listener.Stop()
+	for listener.Busy() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if reading() == nil {
+		t.Fatal("the session wrote no reading")
+	}
+
+	decodeDawResult(t)(host.DawUndoLast("record_take", 1))
+	if reading() == nil {
+		t.Fatal("a refused undo took the words back")
+	}
+	role.answer = dawport.OK("Undid the take in REAPER.", true).WithUndoSteps(0)
+	decodeDawResult(t)(host.DawUndoLast("record_take", 1))
+	if got := reading(); got != nil {
+		t.Fatalf("reading = %+v after the take was undone, want none", got)
 	}
 }

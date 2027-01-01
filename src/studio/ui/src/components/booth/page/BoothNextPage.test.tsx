@@ -2482,6 +2482,21 @@ describe('a-take-is-undone-in-the-daw', () => {
     await waitFor(() => expect(figure()).toBe('00:00'));
   });
 
+  // The host takes an undone take's words back (#5080), so the page reads how far the chapter is recorded again.
+  it('reads how far the chapter is recorded again once a take is undone', async () => {
+    const manuscriptChapters = vi.fn(() => pageApi().manuscriptChapters());
+    const page = renderPage({ api: { manuscriptChapters }, journal: dawJournal });
+    await record(page);
+    await space();
+    await waitFor(() => expect(toastNamed(page, 'Take saved')).toBeTruthy());
+    await settle();
+    const reads = manuscriptChapters.mock.calls.length;
+    await act(async () => {
+      await toastNamed(page, 'Take saved')?.action?.onAction();
+    });
+    await waitFor(() => expect(manuscriptChapters.mock.calls.length).toBeGreaterThan(reads));
+  });
+
   // booth.md: the Undo of a take takes the offer to check that take away too.
   it('Undo of a saved take also takes away the offer to check it', async () => {
     const page = renderPage({ journal: dawJournal });

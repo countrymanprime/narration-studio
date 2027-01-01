@@ -98,6 +98,14 @@ type Service struct {
 	// with the last position it is the stretch of the chapter the take followed (Reading.Ranges).
 	// +checklocks:mu
 	startWord int
+	// recording is the take the DAW records now, session the take the running (or last) listening session followed, and
+	// takes the ended takes that Undo can still take back, newest last (take.go).
+	// +checklocks:mu
+	recording, session *take
+	// +checklocks:mu
+	takes []*take
+	// readingMu serialises the writes of a reading file: a session's end and a take's Undo.
+	readingMu sync.Mutex
 	// step is told each step of a start (internal/presstimeline): sidecar_spawned, sidecar_first_line, listening. nil tells
 	// nothing. spoke is whether the running session's sidecar has printed a line yet.
 	// +checklocks:mu
@@ -445,6 +453,7 @@ func (s *Service) begin(plan launch) error {
 	}
 	s.cancelAutoStopLocked()
 	s.autoStopped = false
+	s.session = s.recording
 	s.ready, s.readyDone, s.spoke = make(chan struct{}), false, false
 	s.mu.Unlock()
 	s.notify()
@@ -778,7 +787,7 @@ func (s *Service) recordReading() {
 	s.mu.RLock()
 	chapter, _ := s.state["chapter"].(string)
 	credits, script, position, project, report := s.scriptFile != "", s.script, s.position, s.config.Project, s.report
-	cold, from := s.coldReadLocked(), s.startWord
+	cold, from, session := s.coldReadLocked(), s.startWord, s.session
 	s.mu.RUnlock()
 	// A cold read's place is the ghost's, never where the next take starts.
 	if cold {
@@ -788,7 +797,7 @@ func (s *Service) recordReading() {
 	if !ok {
 		return
 	}
-	if err := WriteReadingFrom(project, chapter, from, read, tokens, status, time.Now()); err != nil && report != nil {
+	if err := s.writeTakeReading(session, project, chapter, from, read, tokens, status, time.Now()); err != nil && report != nil {
 		report("teleprompter_reading_not_saved", err.Error())
 	}
 }

@@ -518,7 +518,10 @@ keep going").
 - **Where the prompter was.** The last word the tracker read, kept per chapter in
   `<project>/<app>/teleprompter/<chapter>.reading.json` when a session
   ends, and dropped when the chapter's text changes
-  ([Data files](../reference/data-files.md)).
+  ([Data files](../reference/data-files.md)). The service remembers, until the
+  app closes or the project changes, what each take the DAW recorded added to it
+  (`teleprompter/take.go`), and a successful `record_take` Undo (`DawUndoLast`)
+  takes that back.
 - **The verdict.** `teleprompter.Reconcile` gives one of `agree` (within 10 words
   or the same sentence: Start is preset to REAPER's word with a one-line notice),
   `disagree` (a two-way choice), `complete` (recorded to the end: no resume),

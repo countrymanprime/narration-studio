@@ -112,6 +112,11 @@ func WriteReadingFrom(project, chapterID string, from, read, tokens int, status 
 		Version: readingSchemaVersion, ChapterID: chapterID, Read: read, Tokens: tokens, ScriptHash: hash, Status: status, EndedAt: endedAt.UTC(),
 		Ranges: recordedthrough.Merge(kept, recordedthrough.Range{From: max(from, 0), To: read}),
 	}
+	return saveReading(project, reading)
+}
+
+// saveReading writes a reading over its chapter's file, through a temp file and a rename.
+func saveReading(project string, reading Reading) error {
 	bytes, err := json.MarshalIndent(reading, "", "  ")
 	if err != nil {
 		return err
@@ -120,7 +125,7 @@ func WriteReadingFrom(project, chapterID string, from, read, tokens int, status 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("could not create the teleprompter folder: %w", err)
 	}
-	path := filepath.Join(dir, readingFileName(chapterID))
+	path := filepath.Join(dir, readingFileName(reading.ChapterID))
 	if err := persist.WriteFile(path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write the last reading position: %w", err)
 	}
