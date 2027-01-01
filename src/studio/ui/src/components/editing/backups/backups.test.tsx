@@ -19,8 +19,6 @@ import { fakeCutLog, locator } from '../range/cut/cutFixtures';
 import { beforeCut, cutCommand } from '../range/cut/cutCommand';
 import { applyFxCommand, beforeFx } from '../range/fx/fxCommand';
 import { marksDoc } from '../script/scriptFixtures';
-import { beforeStack, stackCommand } from '../stack/stackCommand';
-import { fakeStackLog } from '../stack/stackFixtures';
 import { installBackupSteps, type BackupPlaces } from './backupBefore';
 import { BackupsTab } from './BackupsTab';
 import { withBackupSettings } from './backupsFixtures';
@@ -29,7 +27,7 @@ import { keepsBackups, registerBackupsSection } from './registerBackupsSection';
 import { RETENTION_KEY, WINDOW_KEY } from './useBackupSettings';
 
 const CHAPTER = 'chapter-1';
-const places: BackupPlaces = { locator: () => locator, tokensIn: (_c, span) => ({ firstToken: Math.floor(span.start), lastToken: Math.ceil(span.end) }) };
+const places: BackupPlaces = { locator: () => locator };
 
 let journal: Journal;
 let calls: string[];
@@ -39,7 +37,6 @@ beforeEach(() => {
   calls = [];
   beforeCut.length = 0;
   beforeFx.length = 0;
-  beforeStack.length = 0;
 });
 afterEach(() => {
   overlay.getSnapshot().toasts.forEach((t) => overlay.dismissToast(t.id));
@@ -247,20 +244,12 @@ describe('a backup before each edit', () => {
       audacityPlan,
       { chapterId: CHAPTER, range: sum().ranges[0]!, chain: { id: 'x', name: 'x' }, source: 'Effects', locator, needsOver: false, confirmedOver: false },
     );
-  const stack = (daw: DawClient) =>
-    stackCommand(
-      { daw, log: fakeStackLog(), onChange: () => {} },
-      { kind: 'steps', dawName: 'Audacity', steps: ['Split', 'Move'] },
-      { chapterId: CHAPTER, plan: { groups: [], takes: 1, shift: 0, region: { start: 10, end: 65 } } },
-    );
-
-  it('backup-first-for-each-edit: with backups the delete, the effect and the stack back up before the DAW is asked, and the dialog says so', async () => {
-    const daw = spyDaw(DAW_SETUPS.audacity, { deleteRange: async () => ok, applyFxToRange: async () => ok, stackTakes: async () => ok });
+  it('backup-first-for-each-edit: with backups the delete and the effect back up before the DAW is asked, and the dialog says so', async () => {
+    const daw = spyDaw(DAW_SETUPS.audacity, { deleteRange: async () => ok, applyFxToRange: async () => ok });
     const off = installBackupSteps(daw, places);
     for (const [command, edit] of [
       [cut, 'deleteRange'],
       [fx, 'applyFxToRange'],
-      [stack, 'stackTakes'],
     ] as const) {
       calls = [];
       expect((await command(daw).run()).ok).toBe(true);
@@ -268,7 +257,7 @@ describe('a backup before each edit', () => {
     }
     expect(cutPlanText(audacityPlan, false)).toContain('backs up the stretch first');
     off();
-    expect([beforeCut, beforeFx, beforeStack].map((l) => l.length)).toEqual([0, 0, 0]);
+    expect([beforeCut, beforeFx].map((l) => l.length)).toEqual([0, 0]);
   });
 
   // #4055: added words have no token; Audacity must still back up the stretch they are in before they are cut.
@@ -293,7 +282,7 @@ describe('a backup before each edit', () => {
     const failed = await cut(broken).run();
     expect(failed).toMatchObject({ ok: false, refusal: { reason: `${NO_BACKUP} Audacity did not answer.` } });
     expect(calls).not.toContain('deleteRange');
-    [beforeCut, beforeFx, beforeStack].forEach((l) => (l.length = 0));
+    [beforeCut, beforeFx].forEach((l) => (l.length = 0));
 
     calls = [];
     const quiet = 'Audacity is not answering.';
@@ -378,13 +367,11 @@ describe('a backup before each edit', () => {
   });
 
   it('window-never-passes-the-audio-there-is: the page sends only the words, and the DAW adds the window inside the audio there is', async () => {
-    const daw = spyDaw(DAW_SETUPS.audacity, { deleteRange: async () => ok, stackTakes: async () => ok });
+    const daw = spyDaw(DAW_SETUPS.audacity, { deleteRange: async () => ok });
     const sent = vi.spyOn(daw, 'backupAround');
     installBackupSteps(daw, places);
     await cut(daw).run();
     expect(sent).toHaveBeenLastCalledWith({ chapterId: CHAPTER, firstToken: 0, lastToken: 1, label: 'Deleted 2 words and their audio at 00:00:00.650' });
-    await stack(daw).run();
-    expect(sent).toHaveBeenLastCalledWith({ chapterId: CHAPTER, firstToken: 10, lastToken: 65, label: 'Stack retries as takes' });
     const [row] = await daw.backups();
     expect(row!.start).toBe(0);
   });

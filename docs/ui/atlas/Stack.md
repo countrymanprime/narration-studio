@@ -6,13 +6,7 @@ Storybook title: `Editing/Stack`. Source: `src/components/editing/stack/Stack.st
 
 ## Stories
 
-- Reaper
-- Audacity With Backups
-- Recorder
 - Unstack
-- Refused
-- Retry Bar Stack
-- Retry Bar Leave
 
 ## Used by
 

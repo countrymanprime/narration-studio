@@ -38,7 +38,6 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/editing/bar/SelectionActionButton.tsx`
 - `src/components/editing/effects/CoverageStrip.tsx`
 - `src/components/editing/ribbon/RibbonControls.tsx`
-- `src/components/editing/stack/RetryBar.tsx`
 - `src/components/editing/stack/StackControls.tsx`
 - `src/components/editing/takes/TakeCompare.tsx`
 - `src/components/editing/takes/prep/PrepControls.tsx`

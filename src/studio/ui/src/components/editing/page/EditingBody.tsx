@@ -78,7 +78,7 @@ import type { PlaylistSegment } from '../../proof/playlist';
 import { docTimeOf, doubledCut, doubledStart, stretchOrigin, wordAt, type ChapterRead } from './chapterSource';
 import { EditingOutput } from '../output/EditingOutput';
 import { EditingHeader } from './EditingHeader';
-import { installBackupSteps, tokensIn } from '../backups/backupBefore';
+import { installBackupSteps } from '../backups/backupBefore';
 import { FxMarkersContext } from '../range/fx/fxMarkers';
 import { registerSelectionAction } from '../bar/selectionActions';
 import { SelectionActionButton } from '../bar/SelectionActionButton';
@@ -314,16 +314,12 @@ export function EditingBody(props: EditingBodyProps) {
         id: line.id,
         chapterId,
         kept: keptId !== null,
-        keptId,
         takes: takes.map((t) => ({ id: t.id, label: t.label, start, len: t.sourceLength })),
         script: line.script,
-        firstToken: line.firstToken,
-        lastToken: line.lastToken,
-        hidden: hide.hiddenIds(line.id),
       });
     }
     return out;
-  }, [lines.byId, doc, keep.kept, hide, chapterId]);
+  }, [lines.byId, doc, keep.kept, chapterId]);
   const stack = useStackRetries({ journal, chapterId, lines: stackLines, passageOf: (sel) => stackLines.find((l) => l.id === passageOf(sel)?.id) ?? null });
 
   // Ranges: delete and mute, FX, accept.
@@ -367,7 +363,6 @@ export function EditingBody(props: EditingBodyProps) {
     () =>
       installBackupSteps(daw, {
         locator: (id) => (id === backupPlaces.current.chapterId ? backupPlaces.current.locator : null),
-        tokensIn: (id, span) => (id === backupPlaces.current.chapterId ? tokensIn(backupPlaces.current, span) : null),
       }),
     [daw],
   );

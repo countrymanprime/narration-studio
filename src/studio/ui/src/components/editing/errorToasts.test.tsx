@@ -13,7 +13,6 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import { BackupsInspector } from './backups/BackupsInspector';
 import { useBackupSettings } from './backups/useBackupSettings';
 import { EditingCheckPanel } from './EditingCheckPanel';
-import { RetryBar } from './stack/RetryBar';
 
 let toast: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -25,58 +24,6 @@ afterEach(() => {
 });
 
 const said = (text: string) => toast.mock.calls.filter((call: unknown[]) => String(call[0]).includes(text));
-
-describe('how retries are kept', () => {
-  const bar = (api: ReturnType<typeof createMockApi>) =>
-    render(
-      <ApiProvider api={api}>
-        <TooltipProvider>
-          <RetryBar level="chapter" chapterId="c-0001" count={0} onStack={() => undefined} />
-        </TooltipProvider>
-      </ApiProvider>,
-    );
-
-  it('a choice that cannot be read is a toast with Retry, and the choices say why they are off', async () => {
-    let fail = true;
-    const real = createMockApi();
-    bar({
-      ...real,
-      editingRetryModeGet: async (...args) => {
-        if (fail) throw new Error('The record is locked.');
-        return real.editingRetryModeGet(...args);
-      },
-    });
-    await waitFor(() => expect(said('The record is locked.')).toHaveLength(1));
-    expect(screen.queryByRole('alert')).toBeNull();
-    const chip = () => document.querySelector('[data-retry-bar] [role="group"] button')!;
-    expect(document.getElementById(chip().getAttribute('aria-describedby')!)?.textContent).toBe('How retries are kept could not be read.');
-    fail = false;
-    act(() => (said('The record is locked.')[0]![1] as { action: { onAction: () => void } }).action.onAction());
-    await waitFor(() => expect(chip().getAttribute('aria-disabled')).toBeNull());
-  });
-
-  it('a refused save is said each time, not drawn beside the toggle', async () => {
-    const real = createMockApi();
-    bar({
-      ...real,
-      editingRetryModeSet: async () => {
-        throw new Error('The record is read-only.');
-      },
-    });
-    const other = await waitFor(() => {
-      const chip = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-retry-bar] [role="group"] button')).find(
-        (b) => b.getAttribute('aria-pressed') === 'false' && !b.getAttribute('aria-disabled'),
-      );
-      expect(chip).toBeTruthy();
-      return chip!;
-    });
-    fireEvent.click(other);
-    await waitFor(() => expect(said('read-only')).toHaveLength(1));
-    fireEvent.click(other);
-    await waitFor(() => expect(said('read-only')).toHaveLength(2));
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-});
 
 describe('the backup settings', () => {
   it('that cannot be read keep both boxes on the page, off, with a toast that reads them again', async () => {
