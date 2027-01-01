@@ -243,6 +243,10 @@ local UNDO_LABELS = {
   set_fx_param = BRAND.name .. ': change effect setting',
   bypass_fx = BRAND.name .. ': bypass effect',
   enable_fx = BRAND.name .. ': turn effect back on',
+  -- Level matching (narration_level_normalize.lua) and Clean up's lowered stretches and repaired clicks (narration_range.lua).
+  level_match = BRAND.name .. ': apply level-match gain',
+  range_gain = BRAND.name .. ': lower stretches',
+  click_repair = BRAND.name .. ': repair clicks',
 }
 local function undo_label(kind)
   if type(kind) ~= 'string' then

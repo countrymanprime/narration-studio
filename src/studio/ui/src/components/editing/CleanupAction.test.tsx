@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CleanupAction } from './CleanupAction';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
+import { overlay } from '../../overlay/overlayService';
+import { createJournal, type Journal } from '../../studio/journal/createJournal';
+import { StudioProvider } from '../../studio/StudioProvider';
 
 afterEach(cleanup);
 
@@ -12,12 +15,18 @@ const chapterId = 'chapter-1';
 
 type Initial = Parameters<typeof createMockApi>[1];
 
-function renderAction(initial: Initial = {}) {
+function renderAction(initial: Initial = {}, journal?: Journal) {
   const api = createMockApi({}, initial);
   const notify = vi.fn();
   render(
     <ApiProvider api={api}>
-      <CleanupAction chapterId={chapterId} notify={notify} />
+      {journal ? (
+        <StudioProvider journal={journal}>
+          <CleanupAction chapterId={chapterId} notify={notify} />
+        </StudioProvider>
+      ) : (
+        <CleanupAction chapterId={chapterId} notify={notify} />
+      )}
     </ApiProvider>,
   );
   return { api, notify };
@@ -117,7 +126,8 @@ describe('CleanupAction', () => {
 
   it('previews then matches the linked track’s item levels', async () => {
     const user = userEvent.setup();
-    const { notify } = renderAction({ daw: {} });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
+    const { api, notify } = renderAction({ daw: {} }, journal);
     const match = await screen.findByRole('button', { name: 'Match levels…' });
     await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
     await user.click(match);
@@ -127,9 +137,16 @@ describe('CleanupAction', () => {
     expect(dialog.textContent).toMatch(/1 item on this chapter's linked track differs from -20\u00a0dBFS RMS by more than 2\u00a0dB\./);
     expect(dialog.textContent).toContain('A volume you set on it by hand is replaced.');
 
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: 'Match' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Matched levels on 1 item\./), 'info'));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Matched levels on 1 item.', expect.any(Function), { entry: expect.any(Number) }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    // The message's Undo takes back the DAW's one level-match point.
+    expect(await api.dawLastAction('level_match')).toBe('this');
+    await act(async () => expect(await toastUndo.mock.calls[0]![1]()).toMatchObject({ ok: true }));
+    expect(await api.dawLastAction('level_match')).not.toBe('this');
+    expect(await journal.entries()).toEqual([]);
+    toastUndo.mockRestore();
 
     // A second preview finds nothing left to match (the host refuses it in its own words): that is the answer "already level", not a failure (#2827;
     // the test used to expect the host's sentence as an error toast).

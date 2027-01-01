@@ -129,9 +129,11 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     const outcome = result.value.value;
     const said = outcomeSentence(op, outcome, params[op]);
     const { id } = result.value;
-    if (op === 'gaps' && deps.takeBack && outcome.applied.length && !outcome.refused) {
-      overlay.toastUndo(said, () => journal.undo(id), { entry: id });
-    } else overlay.toast(said, outcome.refused ? { tone: 'error' } : undefined);
+    // An apply that stopped half way still offers to take back what it did.
+    const tone = outcome.refused ? ('error' as const) : undefined;
+    if ((op === 'gaps' || deps.takeBack?.canUndo) && deps.takeBack && outcome.applied.length) {
+      overlay.toastUndo(said, () => journal.undo(id), { entry: id, tone });
+    } else overlay.toast(said, tone ? { tone } : undefined);
     setVersion((v) => v + 1);
     notifyCleanupChanged();
   };
@@ -186,7 +188,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
         repairTools={op === 'clicks' || op === 'breaths' || op === 'plosives' ? <RepairInReaperButton /> : undefined}
         preview={preview}
         onPreview={() => {
-          setPreview(previewOf(op, on, params[op], dawName));
+          setPreview(previewOf(op, on, params[op], dawName, deps?.takeBack?.canUndo));
           previewPlay.start(on, on.length);
         }}
         previewNote={

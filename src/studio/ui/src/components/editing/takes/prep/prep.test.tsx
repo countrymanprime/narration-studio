@@ -606,6 +606,80 @@ describe('stale-evidence-is-never-shown-as-current', () => {
     expect(deleteRange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-evidence]')).toBeNull();
     expect(document.querySelector('[data-takes-footer] [data-prep-status="stale"]')!.textContent).toBe('Figures not measured');
+    const text = 'Trimmed white space, but the figures could not be measured again: Error: The host could not measure.';
+    expect(toastUndo).toHaveBeenCalledWith(text, expect.any(Function), { entry: expect.any(Number), tone: 'error' });
+  });
+
+  it('a Normalise that cannot be measured again still has its Undo', async () => {
+    nextEvidence = new Error('The host could not measure.');
+    mount(unevenPassage());
+    await flush();
+    fireEvent.click(button('Normalise'));
+    await flush();
+    expect(toastUndo.mock.calls[0]?.[0]).toMatch(/, but the figures could not be measured again: Error: The host could not measure\.$/);
+  });
+});
+
+describe('the Undo of a prep step on the page (#5053)', () => {
+  const press = async (name: string) => {
+    fireEvent.click(button(name));
+    await flush();
+  };
+  const undoIt = async () => {
+    const undo = toastUndo.mock.calls[0]![1] as () => Promise<unknown>;
+    await act(async () => void (await undo()));
+  };
+
+  it.each([
+    ['Trim white space', longPausePassage, 'cut_range'],
+    ['Normalise', unevenPassage, 'level_match'],
+  ])('%s: the message Undo takes the DAW step back, offers the step again and measures again', async (label, passage, kind) => {
+    mount(passage());
+    await flush();
+    const undoLast = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid.', undoSteps: 0 });
+    await press(label);
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    expect(evidence).toHaveBeenCalledTimes(1);
+    // Taken back, the DAW reads the figures as they were before the step.
+    nextEvidence = evidenceOf(passage());
+    await undoIt();
+    expect(undoLast.mock.calls).toEqual([[kind, 1]]);
+    expect(evidence).toHaveBeenCalledTimes(2);
+    expect(button(label)).toBeTruthy();
+  });
+
+  it('a trim refused part way keeps an entry with its Undo, and stays offered', async () => {
+    rangesOf.mockResolvedValue([...ONE_PAUSE, ...ONE_PAUSE]);
+    nextEvidence = evidenceOf(longPausePassage());
+    mount();
+    await flush();
+    const no = 'REAPER is recording.';
+    deleteRange
+      .mockResolvedValueOnce({ ok: true, changed: true, message: 'Cut.', undoSteps: 1 })
+      .mockResolvedValueOnce({ ok: false, changed: false, message: no, undoSteps: 0, refused: no });
+    await press('Trim white space');
+    const [entry] = await journal.entries();
+    expect(entry?.label).toBe('Trimmed white space: 1 of 2 stretches');
+    expect(toastUndo.mock.calls[0]?.[0]).toBe(`Trimmed 1 of 2 stretches. ${no}`);
+    expect(toastUndo.mock.calls[0]?.[2]).toEqual({ entry: entry?.id, tone: 'error' });
+    expect(button('Trim white space')).toBeTruthy();
+  });
+
+  it('says nothing for a step undone while its figures were still being read, and keeps the newer figures', async () => {
+    mount();
+    await flush();
+    vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid.', undoSteps: 0 });
+    let answerFirst!: (e: TakeEvidenceResult) => void;
+    evidence.mockImplementationOnce(() => new Promise<TakeEvidenceResult>((done) => (answerFirst = done)));
+    nextEvidence = evidenceOf(longPausePassage());
+    const before = confidence();
+    await press('Trim white space');
+    const [entry] = await journal.entries();
+    await act(async () => void (await journal.undo(entry!.id)));
+    await act(async () => answerFirst(evidenceOf(withPause(longPausePassage(), 1.0))));
+    expect(confidence()).toBe(before);
+    expect(toastUndo).not.toHaveBeenCalled();
+    expect(button('Trim white space')).toBeTruthy();
   });
 });
 

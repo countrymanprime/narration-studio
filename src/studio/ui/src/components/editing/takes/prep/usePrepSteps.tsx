@@ -22,6 +22,7 @@ import {
   isTrim,
   normaliseCommand,
   trimCommand,
+  type TrimOutcome,
   type LevelMatcher,
   type PrepStepId,
   type RangesOf,
@@ -84,8 +85,11 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
   const [status, setStatus] = useState<Record<string, Status | undefined>>({});
   const [done, setDone] = useState<Record<string, readonly PrepStepId[]>>({});
   const running = useRef(new Set<string>());
+  // The newest read of each passage's figures: an Undo starts one while the step's own may still be out.
+  const reads = useRef(new Map<string, number>());
 
   const dawName = caps && caps !== 'error' ? (caps.daw === 'none' ? 'the built-in recorder' : caps.daw) : 'the DAW';
+  const canUndo = caps !== null && caps !== 'error' && caps.capabilities.undo_last?.available === true;
   /** Why the step cannot run now, or undefined. */
   const holdOf = (step: PrepStepId): string | undefined => {
     if (caps === null) return CHECKING;
@@ -125,16 +129,19 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
           setStatus((s) => ({ ...s, [passage.id]: undefined }));
           return void overlay.toast(result.refusal.reason, { tone: 'error' });
         }
-        setDone((d) => ({ ...d, [passage.id]: [...(d[passage.id] ?? []), step] }));
-        try {
-          const again = await takes.evidence(passage.chapterId, passage.firstToken, passage.lastToken);
-          setFresh((f) => ({ ...f, [passage.id]: again }));
-          setStatus((s) => ({ ...s, [passage.id]: undefined }));
-          overlay.toast(`${STEP_TEXT[step].entry}. ${asked.undoHint}`);
-        } catch (error) {
-          setStatus((s) => ({ ...s, [passage.id]: 'stale' }));
-          overlay.toast(`${STEP_TEXT[step].entry}, but the figures could not be measured again: ${describeApiError(error)}`, { tone: 'error' });
-        }
+        const { id, value } = result.value;
+        const stopped = (value as TrimOutcome).stopped;
+        // A step that stopped part way is still there to finish.
+        if (!stopped) setDone((d) => ({ ...d, [passage.id]: [...(d[passage.id] ?? []), step] }));
+        const hint = `Undo it in ${dawName}.`;
+        const undo = () => journal.undo(id);
+        const tone = stopped ? ('error' as const) : undefined;
+        const text = stopped ?? `${STEP_TEXT[step].entry}.`;
+        const said = () => (canUndo ? overlay.toastUndo(text, undo, { entry: id, tone }) : overlay.toast(`${text} ${hint}`, tone ? { tone } : undefined));
+        const lead = stopped ? `${stopped} But` : `${STEP_TEXT[step].entry}, but`;
+        // The step is made whether or not it can be measured, so its Undo is offered either way.
+        const unmeasured = canUndo ? (failure: string) => overlay.toastUndo(failure, undo, { entry: id, tone: 'error' }) : undefined;
+        await measureAgain(passage, said, lead, unmeasured);
       } finally {
         running.current.delete(passage.id);
       }
@@ -143,6 +150,42 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [caps, journal, takes, rangesOf, matcher, daw, dawName],
   );
+
+  /** The figures are measured again after the audio changed; `said` runs once they are, and `lead` opens the sentence when they cannot be. */
+  async function measureAgain(
+    passage: LinePassage,
+    said: () => void,
+    lead: string,
+    failed: (text: string) => void = (text) => overlay.toast(text, { tone: 'error' }),
+  ) {
+    setStatus((s) => ({ ...s, [passage.id]: 'updating' }));
+    const mine = (reads.current.get(passage.id) ?? 0) + 1;
+    reads.current.set(passage.id, mine);
+    const late = () => reads.current.get(passage.id) !== mine;
+    try {
+      const again = await takes.evidence(passage.chapterId, passage.firstToken, passage.lastToken);
+      if (late()) return;
+      setFresh((f) => ({ ...f, [passage.id]: again }));
+      setStatus((s) => ({ ...s, [passage.id]: undefined }));
+      said();
+    } catch (error) {
+      if (late()) return;
+      setStatus((s) => ({ ...s, [passage.id]: 'stale' }));
+      failed(`${lead} the figures could not be measured again: ${describeApiError(error)}`);
+    }
+  }
+
+  /** What a step's Undo needs: the DAW's own undo, then the step offered again and the figures read again. */
+  const takeBackOf = (passage: LinePassage, step: PrepStepId) =>
+    canUndo
+      ? {
+          undoLast: daw.undoLast.bind(daw),
+          onUndone: () => {
+            setDone((d) => ({ ...d, [passage.id]: (d[passage.id] ?? []).filter((s) => s !== step) }));
+            void measureAgain(passage, () => {}, 'Undone, but');
+          },
+        }
+      : undefined;
 
   /** The confirmation for the step, then the command to run, or null when the narrator said no or there is nothing to do. */
   async function ask(passage: LinePassage, step: PrepStepId) {
@@ -161,10 +204,10 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       }
       const yes = await overlay.confirm({
         title: `${label}?`,
-        body: <PrepConfirmBody step={step} dawName={dawName} cuts={ranges.length} />,
+        body: <PrepConfirmBody step={step} dawName={dawName} cuts={ranges.length} canUndo={canUndo} />,
         confirmLabel: label,
       });
-      return yes ? { command: trimCommand(daw, passage, step, ranges, dawName), undoHint: `Undo it in ${dawName}.` } : null;
+      return yes ? { command: trimCommand(daw, passage, step, ranges, dawName, takeBackOf(passage, step)) } : null;
     }
     let found: LevelMatchPreviewResult;
     try {
@@ -183,10 +226,10 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     }
     const yes = await overlay.confirm({
       title: `${label}?`,
-      body: <PrepConfirmBody step={step} dawName={dawName} items={items} leftOut={leftOutSentence(found)} />,
+      body: <PrepConfirmBody step={step} dawName={dawName} items={items} leftOut={leftOutSentence(found)} canUndo={canUndo} />,
       confirmLabel: label,
     });
-    return yes ? { command: normaliseCommand(matcher, passage, dawName), undoHint: `Undo it in ${dawName}.` } : null;
+    return yes ? { command: normaliseCommand(matcher, passage, dawName, takeBackOf(passage, step)) } : null;
   }
 
   const latest = useRef({ run, prepared, hidden, hold: holdOf, done, status });

@@ -33,7 +33,7 @@ func (f *fakeGainReducer) ReduceRangeGain(_ context.Context, request dawport.Ran
 
 // gainInREAPER is what dawport/reaper's range_gain role answers for two stretches lowered by 9 dB: one undo step.
 func gainInREAPER() dawport.Result {
-	return dawport.OK("Lowered 2 stretches by 9 dB in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	return dawport.OK("Lowered 2 stretches by 9 dB in REAPER.", true).WithUndoSteps(1)
 }
 
 // gainItems is chapter c-0001's track now: the take (10 s at 10 s, playing its file from 2 s, so source 2..12) and a later item.

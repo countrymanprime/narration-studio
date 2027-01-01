@@ -952,7 +952,7 @@ end
 
 -- reduce_range_gain ------------------------------------------------------------------------------------------------
 
-local UNDO_REDUCE_GAIN = core.brand.name .. ': lower stretches'
+local UNDO_REDUCE_GAIN = core.undo_label('range_gain')
 local REDUCE_GAIN_UNREADABLE = 'The stretches to lower are not readable, so nothing changed.'
 local BAD_REDUCTION = 'The reduction must be from 1 to 24 dB.'
 local MIN_REDUCE_DB, MAX_REDUCE_DB = 1, 24
@@ -1163,7 +1163,7 @@ end
 
 -- repair_click ------------------------------------------------------------------------------------------------------
 
-local UNDO_REPAIR_CLICKS = core.brand.name .. ': repair clicks'
+local UNDO_REPAIR_CLICKS = core.undo_label('click_repair')
 local CLICKS_UNREADABLE = 'The clicks to repair are not readable, so nothing changed.'
 local MAX_CLICKS = 500
 -- The longest click repaired, in seconds: a click lasts a few milliseconds, and a longer dip would be heard as a gap.
