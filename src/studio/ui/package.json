@@ -31,7 +31,7 @@
     "test:guide": "vitest run src/docsGuide.test.ts src/docScreenshots.test.ts"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/ibm-plex-sans": "5.3.1",
@@ -40,7 +40,7 @@
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@fortawesome/react-fontawesome": "^3.5.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "@wailsio/runtime": "3.1.0",
+    "@wailsio/runtime": "3.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
@@ -65,7 +65,7 @@
     "eslint-plugin-tailwindcss": "^4.4.0",
     "fast-check": "^5.0.1",
     "globals": "^17.15.1",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
     "storybook": "11.1.0",
