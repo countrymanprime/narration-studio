@@ -173,6 +173,14 @@ describe('findingFormat', () => {
 });
 
 describe('retakeSentence', () => {
+  it('is the summary a retake is listed with in the notes', () => {
+    const base = { category: 'duplicate_read', manuscript: { expected: 'Alice was', recorded: 'Alice was' } };
+    const evidence = { after_last_audio: true, paragraph: 12, last_paragraph: 12, repeat_of: 'Alice was' };
+    expect(findingSummary({ ...base, evidence, time_range: { start: 842, end: 849 } } as never)).toBe(
+      '¶ 12 was read again after the last audio, at 00:14:02.000.',
+    );
+  });
+
   it('names the recording check as where a retake came from', () => {
     expect(analyzerLabel('recording-retake')).toBe('Recording check');
   });

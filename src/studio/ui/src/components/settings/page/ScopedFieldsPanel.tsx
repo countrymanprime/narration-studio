@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { saveOrAsk } from '../../layout/saveOrAsk';
+import { forgetSaveReports, saveOrAsk } from '../../layout/saveOrAsk';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { usePort } from '../../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../../types';
@@ -198,9 +198,10 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
     return ended;
   }, [system, notify, reload, tool, setDirty, overlay, wanted]);
   const discard = useCallback(async () => {
+    forgetSaveReports(overlay, [`settings:${tool}:global`, `settings:${tool}:project`]);
     setDirty(false);
     await reload();
-  }, [reload, setDirty]);
+  }, [reload, setDirty, overlay, tool]);
   useEffect(() => {
     register(id, { dirty, save, discard });
   }, [id, dirty, save, discard, register]);

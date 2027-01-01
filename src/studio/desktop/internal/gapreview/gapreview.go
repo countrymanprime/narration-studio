@@ -311,9 +311,9 @@ func (s *Service) decide(chapterID string, current Current, gap coverage.GapLine
 		case status:
 			return stored, nil
 		case findings.StatusDismissed:
-			return findings.Finding{}, errors.New("that gap was ignored; undecide its note on Proof to change your mind")
+			return findings.Finding{}, errors.New("this retake was ignored; Reopen its note on Proof to decide again")
 		case findings.StatusAccepted:
-			return findings.Finding{}, errors.New("that gap is already a note; decide it there")
+			return findings.Finding{}, errors.New("this retake is already a note; decide it there")
 		}
 	}
 	if _, err := s.config.Findings.MergeAnalyzerFindings(finding.Analyzer, chapterID, []findings.Finding{finding}); err != nil {

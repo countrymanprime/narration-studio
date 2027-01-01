@@ -307,6 +307,12 @@ describe('a-note-said-twice-opens-in-editing', () => {
     expect(onOpenEditing).toHaveBeenCalledWith('c-1', 'f1', 'p-12');
   });
 
+  it('says which paragraph was read again, and when, in the note of a retake', () => {
+    const evidence = { ...said.evidence, after_last_audio: true, paragraph: 12, last_paragraph: 14 };
+    setup({ ...said, evidence, time_range: { start: 842, end: 849 } }, { onOpenEditing: vi.fn() });
+    expect(screen.getByText('¶ 12 to 14 were read again after the last audio, at 00:14:02.000.')).toBeTruthy();
+  });
+
   it('offers nothing for any other note, or with no chapter or no handler', () => {
     setup(inspectorFinding({ manuscript: { chapter_id: 'c-1', expected: 'a', recorded: 'b' } }), { onOpenEditing: vi.fn() });
     expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();
