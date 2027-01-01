@@ -152,6 +152,18 @@ describe('un-stack', () => {
     expect(toastUndo).toHaveBeenCalledTimes(1);
   });
 
+  // A second press of the confirm, before anything else has drawn, finds the question gone (#3318).
+  it('asks the DAW once for a double press on the confirm', async () => {
+    mount();
+    await flush();
+    await ask();
+    const confirm = within(dialog()).getByRole('button', { name: STACK_TEXT.unstackGo });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await flush();
+    expect(dawCalls).toEqual(['unstack p-1 shift=10']);
+  });
+
   // The page's own Undo, pressed on the message: the DAW takes its step back and the record is written again.
   it('the Undo on the message stacks the takes again', async () => {
     journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
