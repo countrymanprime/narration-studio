@@ -129,9 +129,11 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
         setDone((d) => ({ ...d, [passage.id]: [...(d[passage.id] ?? []), step] }));
         const { id } = result.value;
         const hint = `Undo it in ${dawName}.`;
-        const said = () =>
-          canUndo ? overlay.toastUndo(`${STEP_TEXT[step].entry}.`, () => journal.undo(id), { entry: id }) : overlay.toast(`${STEP_TEXT[step].entry}. ${hint}`);
-        await measureAgain(passage, said, `${STEP_TEXT[step].entry}, but`);
+        const undo = () => journal.undo(id);
+        const said = () => (canUndo ? overlay.toastUndo(`${STEP_TEXT[step].entry}.`, undo, { entry: id }) : overlay.toast(`${STEP_TEXT[step].entry}. ${hint}`));
+        // The step is made whether or not it can be measured, so its Undo is offered either way.
+        const unmeasured = canUndo ? (text: string) => overlay.toastUndo(text, undo, { entry: id, tone: 'error' }) : undefined;
+        await measureAgain(passage, said, `${STEP_TEXT[step].entry}, but`, unmeasured);
       } finally {
         running.current.delete(passage.id);
       }
@@ -142,7 +144,12 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
   );
 
   /** The figures are measured again after the audio changed; `said` runs once they are, and `lead` opens the sentence when they cannot be. */
-  async function measureAgain(passage: LinePassage, said: () => void, lead: string) {
+  async function measureAgain(
+    passage: LinePassage,
+    said: () => void,
+    lead: string,
+    failed: (text: string) => void = (text) => overlay.toast(text, { tone: 'error' }),
+  ) {
     setStatus((s) => ({ ...s, [passage.id]: 'updating' }));
     try {
       const again = await takes.evidence(passage.chapterId, passage.firstToken, passage.lastToken);
@@ -151,7 +158,7 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       said();
     } catch (error) {
       setStatus((s) => ({ ...s, [passage.id]: 'stale' }));
-      overlay.toast(`${lead} the figures could not be measured again: ${describeApiError(error)}`, { tone: 'error' });
+      failed(`${lead} the figures could not be measured again: ${describeApiError(error)}`);
     }
   }
 

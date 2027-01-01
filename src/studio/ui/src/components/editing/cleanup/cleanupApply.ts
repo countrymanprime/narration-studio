@@ -125,10 +125,14 @@ export function applyCleanupCommand(
   const todo = rows.filter((r) => !r.done);
   const takeBack = kind === 'gaps' || deps.takeBack?.canUndo ? deps.takeBack : undefined;
   const undoKind = kind === 'gaps' ? ('cut_range' as const) : kind === 'clicks' ? ('click_repair' as const) : ('range_gain' as const);
+  const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 0 };
   return {
     waiting: 'Cleaning up',
     same: JSON.stringify(['clean-up', kind, chapterId, params, todo]),
-    label: appliedLabel(kind, todo.length, params),
+    // Read again by the journal after the run, so the history counts what was applied, not what was selected.
+    get label() {
+      return appliedLabel(kind, outcome.applied.length || todo.length, params);
+    },
     touches: kind === 'gaps' ? ['cuts'] : [],
     daw: true,
     ...(takeBack
@@ -143,7 +147,6 @@ export function applyCleanupCommand(
         })
       : { notUndoableReason: `Use Edit > Undo in ${dawName}.` }),
     async run(stillOpen = () => true) {
-      const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 0 };
       if (!todo.length) return { ok: false, refusal: { code: 'nothing_selected', reason: 'Nothing is selected.' } };
       const calls = kind === 'gaps' ? trimCalls(todo, params, chapterId, deps, outcome) : takeCalls(kind, todo, params, chapterId, deps, outcome);
       if (!calls) return { ok: false, refusal: { code: 'no_daw_command', reason: 'No DAW command for this yet.' } };

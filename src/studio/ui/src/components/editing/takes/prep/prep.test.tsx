@@ -537,6 +537,17 @@ describe('stale-evidence-is-never-shown-as-current', () => {
     expect(deleteRange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-evidence]')).toBeNull();
     expect(document.querySelector('[data-takes-footer] [data-prep-status="stale"]')!.textContent).toBe('Figures not measured');
+    const text = 'Trimmed white space, but the figures could not be measured again: Error: The host could not measure.';
+    expect(toastUndo).toHaveBeenCalledWith(text, expect.any(Function), { entry: expect.any(Number), tone: 'error' });
+  });
+
+  it('a Normalise that cannot be measured again still has its Undo', async () => {
+    nextEvidence = new Error('The host could not measure.');
+    mount(unevenPassage());
+    await flush();
+    fireEvent.click(button('Normalise'));
+    await flush();
+    expect(toastUndo.mock.calls[0]?.[0]).toMatch(/, but the figures could not be measured again: Error: The host could not measure\.$/);
   });
 });
 
