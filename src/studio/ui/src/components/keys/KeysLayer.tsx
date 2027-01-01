@@ -140,7 +140,9 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     // Over the middle of what it names, whatever size the text is, never over a button of the bar under it; ending short of its button's right
     // edge, so the next button's label has room.
     const over = places.keysOver ? page.querySelector(places.keysOver)?.getBoundingClientRect() : undefined;
-    const top = over?.height ? over.top + (over.height - always.offsetHeight) / 2 : by.top - always.offsetHeight - 8;
+    const above = by.top - always.offsetHeight - 8;
+    // A button in a page's header has no room above it: they stand under it.
+    const top = over?.height ? over.top + (over.height - always.offsetHeight) / 2 : above >= frame.top ? above : by.bottom + 8;
     always.style.left = `${clamp(by.right - 16 - frame.left - always.offsetWidth, 0, frame.width - always.offsetWidth)}px`;
     always.style.top = `${top - frame.top}px`;
   }

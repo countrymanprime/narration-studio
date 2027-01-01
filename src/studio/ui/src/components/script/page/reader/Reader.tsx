@@ -851,6 +851,7 @@ export function Reader(props: ReaderProps) {
         role="region"
         tabIndex={0}
         aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view. Shift and the arrows select words; Enter or Tab then reaches the selection tools."
+        data-keys-text=""
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
         data-tab-in-view=""
         onScroll={onScroll}
