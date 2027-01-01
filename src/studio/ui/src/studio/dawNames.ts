@@ -57,7 +57,8 @@ export function unreachedSentence(name: string): string {
 export const recordsInApp = (daw: DawKind | undefined): boolean => daw === 'Built-in';
 
 /** The refusal for a DAW that has a different project open than the one linked here: a take or an edit would land in the wrong project. The Booth and the DAW tools menu say it the same way. */
-export function wrongProjectReason(daw: DawKind | undefined): string {
+export function wrongProjectReason(daw: DawKind | undefined, canOpen = false): string {
   const name = recorderNameCapital(daw);
+  if (canOpen) return `${name} has a different project open than this book's. Open this book's project, or link the open one.`;
   return `${name} has a different project open than the one linked here. Open the linked project in ${name}, or link the open project.`;
 }

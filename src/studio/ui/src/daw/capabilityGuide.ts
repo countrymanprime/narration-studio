@@ -54,6 +54,7 @@ export const CAPABILITY_GUIDE: Record<DawCapabilityKey, CapabilityGuideEntry> = 
   click_repair: { does: 'Smooths short clicks in a take.', used: ['editing'] },
   undo_last: { does: 'Lets the app’s Undo take back the last change the app made in the tool.', used: ['editing', 'booth'] },
   save_project: { does: 'Saves the tool’s open project when you press Save and read.', used: ['editing'] },
+  open_project: { does: 'Opens this book’s project when the tool has another one in front.', used: ['booth'] },
   monitor_level: { does: 'Sets the level you hear the project at, without changing rendered files.', used: ['editing'] },
   input_level: { does: 'Sets the level the interface records at.', used: [] },
   punch_preroll: { does: 'Adds a roll-in before a punched take starts.', used: ['booth'] },

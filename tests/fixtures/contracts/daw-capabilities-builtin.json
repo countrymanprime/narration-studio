@@ -113,6 +113,12 @@
       "message": "Not available with the built-in recorder.",
       "reason": "unsupported"
     },
+    "open_project": {
+      "available": false,
+      "level": "unsupported",
+      "message": "Not available with the built-in recorder.",
+      "reason": "unsupported"
+    },
     "pickups": {
       "available": false,
       "level": "unsupported",

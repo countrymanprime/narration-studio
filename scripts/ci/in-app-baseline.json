@@ -43,6 +43,9 @@
     "src/studio/ui/src/components/connection/SaveInDawButton.tsx": {
       "Save in ${caps.daw} ${then}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
       "Save in ${caps.daw}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/desktop/internal/dawport/reaper/open_project.go": {
+      "The app's script in REAPER is older than this app and cannot open a project, so nothing was opened. Import the script again from this app's REAPER folder.": "REAPER runs its own copy of the script, and an old copy cannot be told to open anything; only REAPER can import the new one."
     }
   },
   "todo": {
@@ -513,7 +516,6 @@
       "Open a repair tool in REAPER on the items you have selected there. The app changes nothing itself: you apply or cancel the repair in the tool’s own window."
     ],
     "src/studio/ui/src/components/engine/EnginePanel.tsx": [
-      "REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.",
       "This project folder doesn’t contain a .rpp file. Save your REAPER project into the folder, then open this panel again."
     ],
     "src/studio/ui/src/components/engine/RenderConfigDialog.tsx": [

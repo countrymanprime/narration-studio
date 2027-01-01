@@ -48,6 +48,7 @@ export const CAPABILITY_MATRIX: Record<DawCapabilityKey, readonly [MatrixCell, M
   click_repair: ['yes', 'yes', 'no', 'no'],
   undo_last: ['yes', 'soon', 'no', 'soon'],
   save_project: ['yes', 'soon', 'no', 'no'],
+  open_project: ['yes', 'soon', 'no', 'no'],
   monitor_level: ['yes', 'soon', 'no', 'no'],
   input_level: ['no', 'no', 'no', 'no'],
   punch_preroll: ['yes', 'soon', 'no', 'no'],

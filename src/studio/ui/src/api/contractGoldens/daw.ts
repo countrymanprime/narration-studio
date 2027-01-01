@@ -131,6 +131,9 @@ export const dawGoldens: Record<string, z.ZodType> = {
   'daw-save-project-done.json': dawResultSchema,
   'daw-save-project-refused-never.json': dawResultSchema,
   'daw-save-project-refused-capability.json': dawResultSchema,
+  // DawOpenProject (bindings_daw_open_project_test.go): a project opened, and a linked file that is gone.
+  'daw-open-project-done.json': dawResultSchema,
+  'daw-open-project-file-missing.json': dawResultSchema,
   // A take undone in REAPER (record_take): one take however many points it left.
   'daw-undo-last-take-done.json': dawResultSchema,
   // DawPunchPreroll (bindings_daw_preroll_test.go): REAPER's pre-roll on record at 1.5 measures, and the punch_preroll capability's refusal.

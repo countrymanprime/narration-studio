@@ -73,6 +73,9 @@ const (
 	// CapSaveProject has the engine write the open project to its own file, when the narrator asks the app to: Editing reads the
 	// saved file, so a take recorded since the last save is not there until the engine saves (#3262).
 	CapSaveProject Capability = "save_project"
+	// CapOpenProject has the engine bring the project this app is linked to in front, when the narrator asks the app to, so another
+	// project in front does not send them to the engine (#5053).
+	CapOpenProject Capability = "open_project"
 	// CapReplaceRange replaces words with a stretch of another narrator's audio that is in the project, and puts the narrator's audio
 	// back (#2251, docs/research/replace-audio.md).
 	CapReplaceRange Capability = "replace_range"
@@ -154,6 +157,7 @@ var specs = []Spec{
 	{CapClickRepair, "Repair clicks in a take", NeedsRunning, reflect.TypeFor[ClickRepairer](), nil},
 	{CapUndoLast, "Undo the app's last action", NeedsRunning, reflect.TypeFor[LastActionUndoer](), nil},
 	{CapSaveProject, "Save the project", NeedsRunning, reflect.TypeFor[ProjectSaver](), nil},
+	{CapOpenProject, "Open the linked project", NeedsRunning, reflect.TypeFor[ProjectOpener](), nil},
 	{CapMonitorLevel, "Set the monitor level", NeedsRunning, reflect.TypeFor[MonitorLeveler](), nil},
 	{CapInputLevel, "Set the input level", NeedsRunning, reflect.TypeFor[InputLeveler](), nil},
 	{CapPunchPreroll, "Punch pre-roll", NeedsRunning, reflect.TypeFor[PrerollReader](), nil},

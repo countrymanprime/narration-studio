@@ -415,6 +415,18 @@ Facts about REAPER, Audacity and the built-in recorder are copied from the pages
 - **Binding:** `DawSaveProject()` (`src/studio/desktop/bindings_daw_save_project.go`) answers a `DawResult`; the UI's API calls it as `dawSaveProject` and `DawClient.saveProject`. The host sends the project file it is linked to, never one the page names.
 - **Checked:** harness (`save_project_test.lua`, with mutations for each refusal). REAPER 7.82 on Linux, JACK dummy device, 2026-11-10, the real-REAPER scenarios `save_project_writes_the_take` (a take recorded onto a new voice since the save is written; no undo point; REAPER clean; a second save answers alike) and `save_project_refusals` (another project, recording, a project never saved: nothing written, no dialog, the bridge still answers). Not run: a file REAPER cannot write (it blocks the bridge, [REAPER](reaper.md)), Windows, a project on a network share.
 
+### `open_project`
+
+- **Intent:** bring the project this app is linked to in front when the engine has another one open, so the narrator stays in the app ([#5053](https://github.com/countrymanprime/narration-studio/issues/5053)). Only on the narrator's click.
+- **Role:** `ProjectOpener`, synchronous. `OpenProject(ctx, projectFile)` takes the project file the app is linked to and answers a `DawResult`.
+- **Result:** ok, with `changed` false and no undo step, and a message naming the file. The project is the tab that already holds it, or it is loaded into a new tab. No open project is saved, closed or changed.
+- **Refusals** (nothing switched): the capability's own sentence; no linked project file; the linked file gone (code `file_missing`, with where it was); the engine recording or playing; no new tab; the file not opened; no answer (code `no_answer`); taken by the engine and not confirmed in time (code `unconfirmed`, not offered again: the next read settles it); an older script.
+- **REAPER:** `open_project`, Experimental (`narration_open_project.lua`): `SelectProjectInstance` for a tab that holds the file, otherwise action 40859 (New project tab) and `Main_openProject` with `noprompt:` into that empty tab.
+- **Audacity:** not yet available. Its adapter opens no project.
+- **Built-in recorder:** unsupported. It keeps no project file.
+- **Binding:** `DawOpenProject()` (`src/studio/desktop/bindings_daw_open_project.go`) answers a `DawResult`; the UI calls it as `dawOpenProject` and `DawClient.openProject`. The host sends the file it is linked to, never one the page names.
+- **Checked:** harness (`open_project_test.lua`, with mutations for each refusal). Not yet run in a real REAPER.
+
 ### `monitor_level`
 
 - **Intent:** let the narrator set, from the Booth, the level they hear the project at, without touching the level the delivery files are rendered at.

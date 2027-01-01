@@ -95,6 +95,8 @@ type hostServices struct {
 	// projectSaver is the DAW port's save_project role over the same bridge client; nil (a true nil interface) with no bridge client
 	// or no such role.
 	projectSaver dawport.ProjectSaver
+	// projectOpener is the DAW port's open_project role over the same bridge client; nil with no bridge client or no such role.
+	projectOpener dawport.ProjectOpener
 	// monitorLeveler is the DAW port's monitor_level role over the same bridge client; nil (a true nil interface) with no bridge
 	// client or no such role.
 	monitorLeveler dawport.MonitorLeveler
@@ -191,6 +193,7 @@ func (h *Host) services() hostServices {
 		clickRepairer:    h.clickRepairer,
 		lastActionUndoer: h.lastActionUndoer,
 		projectSaver:     h.projectSaver,
+		projectOpener:    h.projectOpener,
 		monitorLeveler:   h.monitorLeveler,
 		prerollReader:    h.prerollReader,
 		meterReader:      h.meterReader,

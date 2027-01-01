@@ -149,6 +149,9 @@ export const dawFeedback = {
   'src/ports/daw.ts::dawSaveProject#1': adapter(
     'Forwards Save in REAPER and read; the binding already answers a DawResult, and Editing says a refusal in an error toast and the button is ready again.',
   ),
+  'src/ports/daw.ts::dawOpenProject#1': adapter(
+    "Forwards Open this book's project; the binding already answers a DawResult, and the dialog says a refusal in its own text with the button ready again.",
+  ),
   'src/ports/daw.ts::dawUndoLast#1': adapter(
     "Forwards Undo of the app's last action in the DAW with the kind and steps only; the binding already answers a DawResult.",
   ),

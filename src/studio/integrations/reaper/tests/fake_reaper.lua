@@ -586,11 +586,49 @@ function Fake:add_project_api(api)
   function api.APIExists(name)
     return api[name] ~= nil and not fake.missing_api[name]
   end
+  -- Project tabs. The tab in front is fake.front_tab (the fake itself until a test switches or adds one) with fake.project_path; the
+  -- others are fake.background, each { id =, path = }. EnumProjects(-1) answers the front one, 0.. every tab.
   function api.EnumProjects(index, _)
+    local front = fake.front_tab or fake
     if index == -1 then
-      return fake, fake.project_path
+      return front, fake.project_path
+    end
+    if index == 0 then
+      return front, fake.project_path
+    end
+    local tab = (fake.background or {})[index]
+    if tab then
+      return tab.id, tab.path
     end
     return nil, ''
+  end
+  local function to_background()
+    fake.background = fake.background or {}
+    fake.background[#fake.background + 1] = { id = fake.front_tab or fake, path = fake.project_path }
+  end
+  function api.SelectProjectInstance(project)
+    fake.calls[#fake.calls + 1] = { name = 'SelectProjectInstance' }
+    for index, tab in ipairs(fake.background or {}) do
+      if tab.id == project then
+        table.remove(fake.background, index)
+        to_background()
+        fake.front_tab, fake.project_path = tab.id, tab.path
+        return
+      end
+    end
+  end
+  -- Main_openProject(name) loads into the tab in front. open_fails models a file REAPER cannot read.
+  function api.Main_openProject(name)
+    fake.calls[#fake.calls + 1] = { name = 'Main_openProject', file = name, replaced = fake.project_path }
+    if not fake.open_fails then
+      fake.project_path = (name:gsub('^noprompt:', ''))
+    end
+  end
+  function fake.new_tab()
+    if not fake.new_tab_fails then
+      to_background()
+      fake.front_tab, fake.project_path = {}, ''
+    end
   end
   function api.GetResourcePath()
     return fake.resource_path or ''
@@ -797,7 +835,9 @@ function Fake:add_project_api(api)
   -- nothing is added to the project. fake.render_writes_nothing models a render that failed or was cancelled.
   function api.Main_OnCommand(command_id, flag)
     fake.calls[#fake.calls + 1] = { name = 'Main_OnCommand', command_id = command_id, flag = flag }
-    if command_id == 42230 then
+    if command_id == 40859 then
+      fake.new_tab()
+    elseif command_id == 42230 then
       fake:render()
     elseif command_id == 40638 then
       -- "Item: Show FX chain for item take" on the selected items (REAPER 7.82): a take with no FX gets the Add FX browser

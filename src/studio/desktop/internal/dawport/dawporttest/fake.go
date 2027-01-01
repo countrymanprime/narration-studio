@@ -84,6 +84,7 @@ func NewFake(kind dawport.Kind, levels map[dawport.Capability]dawport.Level) *Fa
 		dawport.CapClickRepair:       clickRepairRole{r(dawport.CapClickRepair)},
 		dawport.CapUndoLast:          undoLastRole{r(dawport.CapUndoLast)},
 		dawport.CapSaveProject:       saveProjectRole{r(dawport.CapSaveProject)},
+		dawport.CapOpenProject:       openProjectRole{r(dawport.CapOpenProject)},
 		dawport.CapMonitorLevel:      monitorLevelRole{r(dawport.CapMonitorLevel)},
 		dawport.CapFollowPosition:    placeRole{r(dawport.CapFollowPosition)},
 		dawport.CapTransportSync:     transportSyncRole{r(dawport.CapTransportSync)},
@@ -415,6 +416,12 @@ type saveProjectRole struct{ role }
 
 func (r saveProjectRole) SaveProject(_ context.Context, _ string) (dawport.Result, error) {
 	return r.result("SaveProject", "Saved the project.")
+}
+
+type openProjectRole struct{ role }
+
+func (r openProjectRole) OpenProject(_ context.Context, _ string) (dawport.Result, error) {
+	return r.result("OpenProject", "Opened the project.")
 }
 
 type placeRole struct{ role }

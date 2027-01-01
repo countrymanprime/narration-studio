@@ -204,7 +204,7 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
     const base = createMockApi();
     renderButton({ bootstrap: async () => ({ ...(await base.bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: false }) });
     await open(user);
-    await waitFor(() => expect(screen.getAllByText(/has a different project open than the one linked here/)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText(/has a different project open than this book's/)).toHaveLength(2));
   });
 
   it('leaves the entries live when the open project is the linked one', async () => {

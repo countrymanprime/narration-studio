@@ -394,8 +394,17 @@ describe('RecordSetup when the DAW has a different project open', () => {
   const different = { ...LINKED, openProject: 'different' as const };
   const linkResult = { selected: true, linked: true, path: 'D:/Audio/Open.rpp', insideProject: false };
 
+  /** A DAW that cannot open a project from the app: the dialog sends the narrator to it, with Check again. */
+  const noOpen = {
+    subscribeDawCapabilities: () => () => {},
+    dawCapabilities: async () => ({
+      ...DAW_SETUPS.reaper,
+      capabilities: { ...DAW_SETUPS.reaper.capabilities, open_project: { level: 'not_yet_available' as const, available: false, message: 'Not yet.' } },
+    }),
+  };
+
   it("says what is wrong in the narrator's words and offers to link the open one, to open Settings and to check again", () => {
-    mount(DAW_SETUPS.reaper, different);
+    mount(DAW_SETUPS.reaper, different, noOpen);
     // A take would land in the wrong project: the dialog opens by itself once.
     expect(screen.getByRole('dialog', { name: 'REAPER has a different project open' }).textContent).toContain('would not land in the project linked here');
     expect(screen.getByRole('button', { name: 'REAPER has another project open. Show details', hidden: true })).toBeTruthy();
@@ -404,10 +413,10 @@ describe('RecordSetup when the DAW has a different project open', () => {
   });
 
   it('says the DAW is recording a take now when it is, and only then', () => {
-    mount(DAW_SETUPS.reaper, different);
+    mount(DAW_SETUPS.reaper, different, noOpen);
     expect(screen.getByRole('dialog', { name: 'REAPER has a different project open' }).textContent).not.toContain('is recording a take now');
     cleanup();
-    mount(DAW_SETUPS.reaper, { ...different, dawRecording: true });
+    mount(DAW_SETUPS.reaper, { ...different, dawRecording: true }, noOpen);
     expect(screen.getByRole('dialog', { name: 'REAPER has a different project open' }).textContent).toContain(
       'REAPER is recording a take now. A take would not land',
     );
@@ -416,7 +425,7 @@ describe('RecordSetup when the DAW has a different project open', () => {
   it('shows what it waits for and when it last looked, with Check again', async () => {
     const onCheckAgain = vi.fn();
     render(
-      <ApiProvider api={createMockApi()}>
+      <ApiProvider api={createMockApi(noOpen)}>
         <RecordSetup
           capabilities={DAW_SETUPS.reaper}
           facts={different}
@@ -690,5 +699,239 @@ describe('a notice chip in the top bar', () => {
     view.unmount();
     await waitFor(() => expect(document.activeElement).toBe(main));
     main.remove();
+  });
+});
+
+describe("RecordSetup's Open this book's project (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const ok = { ok: true, changed: false, message: 'Opened Alice.rpp in REAPER.', undoSteps: 0 };
+  const refusedOpen = (reason: string, code?: 'file_missing' | 'no_answer') => ({
+    ok: false,
+    changed: false,
+    message: reason,
+    refused: reason,
+    undoSteps: 0,
+    ...(code ? { code } : {}),
+  });
+  const dialog = () => screen.getByRole('dialog', { name: 'REAPER has a different project open' });
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+
+  it('offers it beside Link the open project, and drops Check again', async () => {
+    mount(DAW_SETUPS.reaper, different);
+    await open();
+    expect(screen.getByRole('button', { name: 'Link the open project' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    expect(dialog().textContent).toContain('leaves your other project open in its own tab');
+  });
+
+  it('says it opened, closes and reads the project again', async () => {
+    const dawOpenProject = vi.fn(async () => ok);
+    const { say, onChanged } = mount(DAW_SETUPS.reaper, different, { dawOpenProject });
+    await userEvent.click(await open());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(dawOpenProject).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith('Opened Alice.rpp in REAPER.');
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('keeps the dialog with the reason in its text when nothing opened', async () => {
+    mount(DAW_SETUPS.reaper, different, {
+      dawOpenProject: async () => refusedOpen('REAPER is playing the other project. Stop it, then press again.'),
+    });
+    await userEvent.click(await open());
+    expect((await within(dialog()).findByRole('alert')).textContent).toBe('REAPER is playing the other project. Stop it, then press again.');
+  });
+
+  it('turns into Find the file… when the linked file is gone, and into Retry when REAPER did not answer', async () => {
+    mount(DAW_SETUPS.reaper, different, { dawOpenProject: async () => refusedOpen('Alice.rpp is not where it was: D:/Books/Alice.', 'file_missing') });
+    await userEvent.click(await open());
+    expect(await screen.findByRole('button', { name: 'Find the file…' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Open this book's project" })).toBeNull();
+    cleanup();
+    resetOpenOnce();
+    mount(DAW_SETUPS.reaper, different, { dawOpenProject: async () => refusedOpen('REAPER did not answer, so nothing was opened.', 'no_answer') });
+    await userEvent.click(await open());
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('is off with its reason while REAPER records in the other project', async () => {
+    const dawOpenProject = vi.fn(async () => ok);
+    mount(DAW_SETUPS.reaper, { ...different, dawRecording: true }, { dawOpenProject });
+    const button = await open();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(button);
+    expect(dawOpenProject).not.toHaveBeenCalled();
+    expect(dialog().textContent).toContain('REAPER is recording in the other project. Stop that take first.');
+  });
+});
+
+// A REAPER asking a question of its own, or loading a big project, stops answering: the Booth then reads it as not running.
+describe("RecordSetup while REAPER is silent during Open this book's project (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const silent = { ...LINKED, openProject: 'unknown' as const };
+
+  it('keeps the dialog, says so after ten seconds, and shows the refusal when it comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let answer!: (reason: string) => void;
+      const api = createMockApi({
+        dawOpenProject: () =>
+          new Promise((resolve) => {
+            answer = (reason) => resolve({ ok: false, changed: false, message: reason, refused: reason, undoSteps: 0, code: 'unconfirmed' });
+          }),
+      });
+      const ui = (capabilities: DawCapabilities, facts: RecordSetupFacts) => (
+        <ApiProvider api={api}>
+          <RecordSetup capabilities={capabilities} facts={facts} say={vi.fn()} onSettings={vi.fn()} onChanged={vi.fn()} graceMs={0} />
+        </ApiProvider>
+      );
+      const view = render(ui(DAW_SETUPS.reaper, different));
+      await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+      view.rerender(ui(recordRefused('not_running'), silent));
+      await act(async () => vi.advanceTimersByTime(11_000));
+      const dialog = screen.getByRole('dialog', { name: 'REAPER has a different project open' });
+      expect(dialog.textContent).toContain('REAPER has not opened it yet.');
+      await act(async () => answer('REAPER has not said the project is open yet.'));
+      expect(within(dialog).getByRole('alert').textContent).toBe('REAPER has not said the project is open yet.');
+      // Taken and not confirmed: it is not offered again.
+      expect(within(dialog).getByRole('button', { name: "Open this book's project" }).getAttribute('aria-disabled')).toBe('true');
+      // The project is heard open: the dialog goes by itself.
+      view.rerender(ui(DAW_SETUPS.reaper, { ...LINKED, openProject: 'same' }));
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('puts focus on Find the file… when the linked file is gone', async () => {
+    const reason = 'Alice.rpp is not where it was: D:/Books/Alice.';
+    mount(DAW_SETUPS.reaper, different, {
+      dawOpenProject: async () => ({ ok: false, changed: false, message: reason, refused: reason, undoSteps: 0, code: 'file_missing' }),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find the file…' })));
+  });
+});
+
+describe("RecordSetup's Open this book's project keeps the keyboard on the main button (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const refusal = (reason: string, code?: 'no_answer' | 'file_missing' | 'unconfirmed') => ({
+    ok: false,
+    changed: false,
+    message: reason,
+    refused: reason,
+    undoSteps: 0,
+    ...(code ? { code } : {}),
+  });
+
+  it.each([
+    ['did not answer', async () => refusal('REAPER did not answer.', 'no_answer'), 'Retry'],
+    ['is playing', async () => refusal('REAPER is playing.'), "Open this book's project"],
+    ['a broken connection', async () => Promise.reject(new Error('gone')), 'Retry'],
+    ['has not confirmed', async () => refusal('Not yet.', 'unconfirmed'), "Open this book's project"],
+    ['the file is gone', async () => refusal('Gone.', 'file_missing'), 'Find the file…'],
+  ] as const)('after "%s"', async (_name, dawOpenProject, label) => {
+    mount(DAW_SETUPS.reaper, different, { dawOpenProject });
+    const button = await screen.findByRole('button', { name: "Open this book's project" });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('alert');
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
+    // The same element as the one pressed: a new one would drop the keyboard a moment later.
+    expect(screen.getByRole('button', { name: label })).toBe(button);
+  });
+});
+
+describe("RecordSetup's Open this book's project: the ways on from an answer (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const refusal = (reason: string, code?: 'file_missing') => ({
+    ok: false,
+    changed: false,
+    message: reason,
+    refused: reason,
+    undoSteps: 0,
+    ...(code ? { code } : {}),
+  });
+  const missing = async () => refusal('Gone.', 'file_missing');
+  const linked = { selected: true, linked: true, path: 'D:/Books/Alice.rpp', insideProject: false };
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+  const view = (overrides: Partial<NarrationApi>, more: Partial<Parameters<typeof RecordSetup>[0]> = {}) => {
+    const api = createMockApi(overrides);
+    const onChanged = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <button type="button" id="brec">
+          Record
+        </button>
+        <RecordSetup capabilities={DAW_SETUPS.reaper} facts={different} say={vi.fn()} onSettings={vi.fn()} onChanged={onChanged} {...more} />
+      </ApiProvider>,
+    );
+    return { onChanged };
+  };
+
+  it('Find the file… opens the picker, and the dialog opened again offers to open the project found', async () => {
+    const linkDawFile = vi.fn(async () => linked);
+    view({ dawOpenProject: missing, linkDawFile });
+    await userEvent.click(await open());
+    await userEvent.click(await screen.findByRole('button', { name: 'Find the file…' }));
+    expect(linkDawFile).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'REAPER has another project open. Show details' }));
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('Gone.')).toBeNull();
+  });
+
+  it('Check again forgets a missing file, so it can be opened once it is back', async () => {
+    const onCheckAgain = vi.fn();
+    view({ dawOpenProject: missing }, { onCheckAgain });
+    await userEvent.click(await open());
+    await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('Gone.')).toBeNull();
+  });
+
+  it('a call that throws says why, with Retry', async () => {
+    view({ dawOpenProject: async () => Promise.reject(new Error('the host went away')) });
+    await userEvent.click(await open());
+    expect((await screen.findByRole('alert')).textContent).toBe('The project could not be opened: the host went away.');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('once open, reads again and gives the keyboard to Record', async () => {
+    const onCheckAgain = vi.fn();
+    const { onChanged } = view({}, { onCheckAgain });
+    await userEvent.click(await open());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Record' })));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Check again in the dialog when a read failed', async () => {
+    const onCheckAgain = vi.fn();
+    view({}, { onCheckAgain, readFailed: true });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RecordSetup's Open this book's project: closing the dialog (#5053)", () => {
+  it('forgets the last answer, so the dialog opened again offers to open the project', async () => {
+    mount(
+      DAW_SETUPS.reaper,
+      { ...LINKED, openProject: 'different' },
+      {
+        dawOpenProject: async () => ({ ok: false, changed: false, message: 'Gone.', refused: 'Gone.', undoSteps: 0, code: 'file_missing' }),
+      },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    await screen.findByRole('button', { name: 'Find the file…' });
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'REAPER has another project open. Show details' }));
+    expect(await screen.findByRole('button', { name: "Open this book's project" })).toBeTruthy();
+    expect(screen.queryByText('Gone.')).toBeNull();
   });
 });

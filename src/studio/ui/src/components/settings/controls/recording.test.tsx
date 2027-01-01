@@ -636,7 +636,7 @@ describe('App & updates: Capabilities', () => {
   it('says in one line how much the linked tool does now, and holds no table until it is opened', async () => {
     await renderPage({ category: 'App & updates' });
     const line = row('daw.capabilities');
-    expect(await within(line).findByText(/^REAPER does \d+ of 42 things the app asks of it now\.$/)).toBeTruthy();
+    expect(await within(line).findByText(/^REAPER does \d+ of 43 things the app asks of it now\.$/)).toBeTruthy();
     expect(within(line).queryByRole('table')).toBeNull();
     // Recording & DAW no longer carries it.
     cleanup();

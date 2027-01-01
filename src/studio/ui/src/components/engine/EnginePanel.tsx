@@ -10,6 +10,8 @@ import { InsetCard } from '../primitives/InsetCard';
 import { Panel } from '../primitives/Panel';
 import { SlideOver } from '../primitives/SlideOver';
 import type { Notify } from '../primitives/Toast';
+import { OtherProjectCard } from './OtherProjectCard';
+import { useOpenLinkedProject } from '../connection/useOpenLinkedProject';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { useStageRecommendations } from '../stages/useStageRecommendations';
@@ -316,7 +318,13 @@ function ProjectSection({
   link: EngineLinkState;
   onSelectRpp: (path: string) => void;
 }) {
-  const mismatch = link.dawFileLinked && link.dawReachable && !link.dawProjectMatches;
+  // A press on Open this book's project keeps the callout up while REAPER does not answer, as a question on its screen makes it.
+  const book = useOpenLinkedProject('[data-open-book-main]');
+  const { clear } = book;
+  useEffect(() => {
+    if (link.dawProjectMatches) clear();
+  }, [link.dawProjectMatches, clear]);
+  const mismatch = link.dawFileLinked && !link.dawProjectMatches && (link.dawReachable || book.held);
   const notRunning = link.dawFileLinked && !link.dawReachable;
   const starting = useDawStarting();
   // While the picker asks which of several files to read, the list is the choice: a second "link a file" route above it is left out (R3EN2-5).
@@ -356,21 +364,7 @@ function ProjectSection({
             </div>
           </InsetCard>
         )}
-        {mismatch && (
-          // A problem, so a callout with its two ways out beside it, not coloured body text (R3EN2-4, ENX-25). Link the open project is the
-          // shared link action, as the Booth's same notice names it.
-          <InsetCard tone="warn" fill className="space-y-2">
-            <p role="status" className="flex items-start gap-2" style={{ color: 'var(--warn-text)' }}>
-              <FontAwesomeIcon icon={faTriangleExclamation} className="mt-[0.2rem] flex-none" aria-hidden="true" />
-              <span>REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.</span>
-            </p>
-            <CheckLine waiting="Waiting for REAPER to open the linked project" unknown="REAPER has the linked project open" checkedAt={link.checkedAt} />
-            <div className="flex flex-wrap gap-2">
-              <IconButton action="linkFile" label="Link the open project" pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
-              <IconButton action="checkAgain" onClick={link.onCheckAgain} />
-            </div>
-          </InsetCard>
-        )}
+        {mismatch && <OtherProjectCard link={link} book={book} />}
         {!discovery && <p role="status">{unread ? 'The project file was not read.' : 'Looking for the REAPER project file…'}</p>}
         {discovery && discovery.candidates.length === 0 && (
           <p style={{ color: 'var(--text-muted)' }}>
