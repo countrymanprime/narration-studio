@@ -255,6 +255,75 @@ describe('hide-others-needs-a-kept-take-first', () => {
     await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
   });
 
+  it('gives that focus even when a zero-delay timer runs before the page has drawn the button', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    let release!: () => void;
+    holdHide = new Promise<void>((r) => (release = r));
+    const hide = button(/^Hide the other \d+ takes?$/);
+    hide.focus();
+    await act(async () => hide.click());
+    const real = window.setTimeout.bind(window);
+    // A busy machine: the timer wins against the draw, every time.
+    vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) =>
+      ms ? real(run, ms, ...rest) : (queueMicrotask(run), 0)) as typeof window.setTimeout);
+    release();
+    holdHide = null;
+    await flush();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
+  it('leaves the keyboard where it was when the hide was asked from elsewhere (H in the script)', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    const elsewhere = document.querySelector<HTMLElement>('[data-h]')!;
+    elsewhere.focus();
+    await pressH();
+    expect(button(/^Look at \d+ hidden takes?$/)).toBeTruthy();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('takes the keyboard to Look at hidden takes when H is pressed on a take that gets hidden', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    for (const index of [0, 1]) {
+      const play = () => [...document.querySelectorAll<HTMLElement>('[data-take]')].filter((row) => !row.textContent!.includes('T-8'))[index]!;
+      play().querySelector('button')!.focus();
+      expect(document.activeElement?.closest('[data-take]')).toBe(play());
+      await pressH();
+      await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+      cleanup();
+      mount();
+      await flush();
+      await keepT8();
+    }
+  });
+
+  it('takes the keyboard to Look at hidden takes when a control under the takes goes with the hide (Normalise)', async () => {
+    mount(unevenPassage());
+    await flush();
+    await keepT8();
+    button('Normalise').focus();
+    await pressH();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
+  it('gives the keyboard back to Hide the other takes when Undo removes the look-at button under it (#5150)', async () => {
+    journal = onlyAHide();
+    mount();
+    await flush();
+    vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 });
+    await keepT8();
+    await pressH();
+    button(/^Look at \d+ hidden takes?$/).focus();
+    const [entry] = await journal.entries();
+    await act(async () => expect(await journal.undo(entry!.id)).toMatchObject({ ok: true }));
+    expect(document.activeElement).toBe(button(/^Hide the other \d+ takes?$/));
+  });
+
   it('a hide the host rejects shows an error toast and hides nothing', async () => {
     mount();
     await flush();
