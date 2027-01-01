@@ -956,6 +956,20 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     expect(question.spec.body).toMatch(/^[^:]+: the settings file is locked$/);
   });
 
+  it('asks once for changed shortcuts and another row, naming both (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1, bindings: { 'reading.toggle': ['KeyJ'] } }) });
+    await api.saveSettings('Manuscript', 'global', { color_note: '112233' });
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('Appearance & keys');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(questions()).toBe(1);
+    expect(question.spec.body).toContain('Shortcuts');
+    expect(question.spec.body).toContain('Note colour');
+  });
+
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {
     const api = createMockApi();
     await api.saveSettings('General', 'global', { notifications: 'false', debug_logging: 'true' });
