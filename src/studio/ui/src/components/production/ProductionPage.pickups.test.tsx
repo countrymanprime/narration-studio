@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // Production's lists of pickup chapters: a chapter with no heading or one the book does not hold, and a list that cannot be read.
+import { overlay } from '../../overlay/overlayService';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -10,7 +11,6 @@ import { StudioProvider } from '../../studio/StudioProvider';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { TooltipProvider } from '../primitives/Tooltip';
 import type { PickupItem } from '../../api/contracts/pickups';
-import type { ToastAction } from '../primitives/Toast';
 import { ProductionPage } from './ProductionPage';
 
 afterEach(cleanup);
@@ -124,56 +124,31 @@ describe('Production’s pickup chapters', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('says the pickup list could not be read, and Retry reads it again', async () => {
+  const said = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read'));
+  const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it('reads an unread pickup list again by itself, and says so once with no button after the third failure (#5046)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let failing = true;
-    const { notify } = await page(async () => {
+    await page(async () => {
       if (failing) throw new Error('the list file is locked');
       return { pickups: [line('c1')], leftOut: [] };
     });
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        'The pickups could not be read: the list file is locked',
-        'error',
-        expect.anything(),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
     // A dash and "Not read", never 0: zero says there is nothing to do.
     const tile = () => within(screen.getByRole('list', { name: 'Production figures' })).getByRole('button', { name: /Open pickups/ });
     await waitFor(() => expect(tile().textContent).toBe('Open pickups—Not read'));
-    const action = notify.mock.calls.find((call) => String(call[0]).includes('locked'))![2] as ToastAction;
+    expect(said()).toEqual([]);
+    // In two steps: the wait for the second read is set once the first has been drawn.
+    await after(2000);
+    await after(10_000);
+    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['The pickups could not be read. The app keeps trying.']));
+    expect(said()[0]!.action).toBeUndefined();
     expect(screen.queryByText(/Pickup session/)).toBeNull();
     failing = false;
-    act(() => action.onAction());
+    await after(60_000);
     expect(await screen.findByText('Pickup session · 1 line')).toBeTruthy();
     expect(tile().textContent).toBe('Open pickups1');
-  });
-
-  it('says an unreadable list once however often it is read again, and again only after a read that worked', async () => {
-    let failing = true;
-    let reads = 0;
-    const { notify, pickupsEvent } = await page(async () => {
-      reads++;
-      if (failing) throw new Error('the list file is locked');
-      return { pickups: [line('c1')], leftOut: [] };
-    });
-    const said = () => notify.mock.calls.filter((call) => String(call[0]).includes('could not be read')).length;
-    const readAgain = async () => {
-      const before = reads;
-      await pickupsEvent();
-      await waitFor(() => expect(reads).toBeGreaterThan(before));
-      await act(async () => {});
-    };
-    await waitFor(() => expect(said()).toBe(1));
-    await readAgain();
-    expect(said()).toBe(1);
-    failing = false;
-    await readAgain();
-    await screen.findByText('Pickup session · 1 line');
-    failing = true;
-    await readAgain();
-    expect(said()).toBe(2);
+    expect(said()).toEqual([]);
+    vi.useRealTimers();
   });
 });

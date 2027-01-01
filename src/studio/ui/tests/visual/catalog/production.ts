@@ -12,7 +12,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'overview-failed',
     description:
-      'Production when only its overview could not be read (?mockInvalidPayload=production): the page is drawn, a message says the stage timer and hours could not be read, with Retry, Start timer is off, and the pipeline title row has Read again',
+      'Production when only its overview could not be read (?mockInvalidPayload=production): the page is drawn, a message with no button says the stage timer and hours could not be read and that the app keeps trying, Start timer is off, and the pipeline title row has Read again',
   },
   {
     page: 'production',
