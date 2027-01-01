@@ -35,6 +35,9 @@ export const MOCK_DAW_UNDO_LABELS = {
   /** narration_replace.lua (narration_bridge_core.lua's replace_range and restore_replacement). */
   replace: `${brand.name}: replace audio`,
   restoreReplacement: `${brand.name}: put audio back`,
+  /** narration_replace.lua (the use_retake and restore_retake labels). */
+  useRetake: `${brand.name}: use new read`,
+  restoreRetake: `${brand.name}: put old read back`,
   /** REAPER's own point for a stopped recording (REAPER 7.82, docs/research/reaper-recording-undo-2026-10-23.md), which record_take undoes. */
   recordedMedia: 'Recorded media',
 } as const;
@@ -45,6 +48,8 @@ const KIND_LABELS: Readonly<Record<DawActionKind, string>> = {
   record_take: MOCK_DAW_UNDO_LABELS.recordedMedia,
   replace_range: MOCK_DAW_UNDO_LABELS.replace,
   restore_replacement: MOCK_DAW_UNDO_LABELS.restoreReplacement,
+  use_retake: MOCK_DAW_UNDO_LABELS.useRetake,
+  restore_retake: MOCK_DAW_UNDO_LABELS.restoreRetake,
   use_take: MOCK_DAW_UNDO_LABELS.useTake,
   hide_takes: MOCK_DAW_UNDO_LABELS.hideTakes,
   stack_takes: MOCK_DAW_UNDO_LABELS.stack,
@@ -66,6 +71,8 @@ const KIND_NOUNS: Readonly<Record<DawActionKind, readonly [string, string]>> = {
   record_take: ['take', 'recorded passes of the take'],
   replace_range: ['replacement', 'replacements'],
   restore_replacement: ['put-back', 'put-backs'],
+  use_retake: ['new read', 'new reads'],
+  restore_retake: ['put-back', 'put-backs'],
   use_take: ['choice of take', 'choices of take'],
   hide_takes: ['hiding of takes', 'hidings of takes'],
   stack_takes: ['stacking of takes', 'stackings of takes'],

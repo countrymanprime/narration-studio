@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearToasts, findToast, toastTexts } from '../../fixtures/toasts';
+import { clearToasts, failTwiceMore, fakeClock, findToast, toastTexts } from '../../fixtures/toasts';
 import { OVERDUE_MS } from '../primitives/overdue';
 import { overlay } from '../../overlay/overlayService';
 import { CompareRun } from './CompareRun';
@@ -899,7 +899,8 @@ describe('CompareRun vocabulary hints feedback', () => {
 
   describe('hints that could not be read (#3850)', () => {
     const BAD = 'the saved vocabulary hints file is not a valid list';
-    const TOLD = `The saved vocabulary hints could not be read: ${BAD}`;
+    const TOLD = `The saved vocabulary hints could not be read. The app keeps trying. Reason: ${BAD}`;
+    afterEach(() => void vi.useRealTimers());
     const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Add a vocabulary term' });
     const again = () => screen.queryByRole('button', { name: 'Read the saved hints again' });
     const off = (control: HTMLElement) => control.getAttribute('aria-disabled') === 'true' && control.getAttribute('aria-description');
@@ -913,10 +914,18 @@ describe('CompareRun vocabulary hints feedback', () => {
     it('says so once, never "No hints yet", and keeps a Retry once the message has gone, busy while it reads, with the keyboard, until it works', async () => {
       const { out, read } = heldReads();
       const toast = vi.spyOn(overlay, 'toast');
+      fakeClock();
       renderHints({ transcriptHints: read });
       expect(screen.getByText('Reading the saved hints…')).toBeTruthy();
       await act(async () => out[0]!.reject(BAD));
+      expect(toast).not.toHaveBeenCalled();
+      // The app reads again by itself, and says it only when that has failed twice, with no button (#5046).
+      for (const wait of [2000, 10_000]) {
+        await act(async () => void (await vi.advanceTimersByTimeAsync(wait)));
+        await act(async () => out.at(-1)!.reject(BAD));
+      }
       const message = await findToast(TOLD);
+      expect(message.action).toBeUndefined();
       expect(toast).toHaveBeenCalledTimes(1);
       expect(screen.queryByText(/No hints yet/)).toBeNull();
       expect(screen.getByText(/The saved hints could not be read/)).toBeTruthy();
@@ -926,12 +935,11 @@ describe('CompareRun vocabulary hints feedback', () => {
       expect(again()!.getAttribute('aria-busy')).toBe('true');
       // A press while it is out joins it.
       fireEvent.click(again()!);
-      expect(read).toHaveBeenCalledTimes(2);
-      await act(async () => out[1]!.reject(BAD));
+      expect(read).toHaveBeenCalledTimes(4);
+      await act(async () => out[3]!.reject(BAD));
       expect(document.activeElement).toBe(again());
-      await findToast(TOLD);
       fireEvent.click(again()!);
-      await act(async () => out[2]!.resolve(['Alice']));
+      await act(async () => out[4]!.resolve(['Alice']));
       expect(screen.getByText('Alice')).toBeTruthy();
       expect(again()).toBeNull();
       expect(overlay.getSnapshot().toasts.some((one) => one.text === TOLD)).toBe(false);
@@ -1009,8 +1017,10 @@ describe('CompareRun vocabulary hints feedback', () => {
       });
 
       it('saves an empty list: the box is on and empty with the keyboard in it, and Retry and its message go', async () => {
+        fakeClock();
         const save = vi.fn().mockResolvedValue(undefined);
         const { notify } = draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await failTwiceMore();
         await findToast(TOLD);
         await open();
         await agree();
@@ -1026,10 +1036,12 @@ describe('CompareRun vocabulary hints feedback', () => {
       });
 
       it('a refused save says why in place of the read’s message, changes nothing, and goes with a save that works', async () => {
+        fakeClock();
         const REFUSED = 'The new hints list was not saved: the old hints file could not be set aside: access is denied';
         const refusal = new Error('the old hints file could not be set aside: access is denied');
         const save = vi.fn().mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal).mockResolvedValue(undefined);
         draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await failTwiceMore();
         await findToast(TOLD);
         await open();
         await agree();
@@ -1052,6 +1064,7 @@ describe('CompareRun vocabulary hints feedback', () => {
       });
 
       it('a Retry after a refusal reads, and its own failure is what is said then', async () => {
+        fakeClock();
         const read = vi.fn().mockRejectedValue(BAD);
         draw({ transcriptHints: read, transcriptSaveHints: vi.fn().mockRejectedValue(new Error('disk full')) });
         await open();
@@ -1060,8 +1073,10 @@ describe('CompareRun vocabulary hints feedback', () => {
         await waitFor(() => expect(question()).toBeNull());
         const reads = read.mock.calls.length;
         await userEvent.click(again()!);
-        await findToast(TOLD);
         expect(read).toHaveBeenCalledTimes(reads + 1);
+        // The read's own failure takes the refusal's place, said once the app's two reads after it have failed too.
+        await failTwiceMore();
+        await findToast(TOLD);
         expect(toastTexts()).toEqual([TOLD]);
       });
 
@@ -1112,11 +1127,10 @@ describe('CompareRun vocabulary hints feedback', () => {
         const save = vi.fn().mockResolvedValue(undefined);
         draw({ transcriptHints: read, transcriptSaveHints: save });
         await act(async () => out[0]!.reject(BAD));
-        const message = await findToast(TOLD);
         await open();
         await agree();
         await waitFor(() => expect(out).toHaveLength(2));
-        await act(async () => message.action!.onAction());
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Read the saved hints again', hidden: true })));
         await act(async () => out[2]!.resolve(['Alice']));
         await screen.findByText('Alice');
         await userEvent.type(box(), 'Zeph{Enter}');
@@ -1143,11 +1157,10 @@ describe('CompareRun vocabulary hints feedback', () => {
         const saves = heldSave();
         draw({ transcriptHints: read, transcriptSaveHints: saves.save });
         await act(async () => out[0]!.reject(BAD));
-        const message = await findToast(TOLD);
         await open();
         await agree();
         await waitFor(() => expect(out).toHaveLength(2));
-        await act(async () => message.action!.onAction());
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Read the saved hints again', hidden: true })));
         await waitFor(() => expect(out).toHaveLength(3));
         // The list still cannot be read for the new one, so the empty list is on its way when the Retry answers.
         await act(async () => out[1]!.reject(BAD));
@@ -1168,12 +1181,11 @@ describe('CompareRun vocabulary hints feedback', () => {
         const { out, save } = heldSave();
         const read = vi.fn().mockRejectedValue(BAD);
         draw({ transcriptHints: read, transcriptSaveHints: save });
-        const message = await findToast(TOLD);
         await open();
         await agree();
         await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
         const reads = read.mock.calls.length;
-        await act(async () => message.action!.onAction());
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Read the saved hints again', hidden: true })));
         expect(read).toHaveBeenCalledTimes(reads);
         await act(async () => out[0]!.resolve());
         await waitFor(() => expect(off(box())).toBe(false));

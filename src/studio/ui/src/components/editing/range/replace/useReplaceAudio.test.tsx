@@ -52,6 +52,8 @@ const narratorList = (): Narrator[] => [
 function fakeApi(): ReplaceAudioApi {
   const list = () => ({ chapterId: 'chapter-1', replacements: replacements.map((r) => ({ ...r })) });
   return {
+    // The retake calls are the takes list's and the note's, not this hook's.
+    ...({} as Pick<ReplaceAudioApi, 'retakePlan' | 'dawUseRetake' | 'dawRestoreRetake' | 'retakeForget'>),
     replaceNarrators: async () => ({ narrators: narratorList() }),
     replaceNarratorAdd: async () => ({ narrators: narratorList(), changed: [] }),
     replaceNarratorRemove: async () => ({ narrators: narratorList(), changed: [] }),

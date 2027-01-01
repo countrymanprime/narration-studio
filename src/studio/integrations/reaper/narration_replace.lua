@@ -580,7 +580,7 @@ end
 -- after the last audio on the track, with the pause it had before it: that place is always free and never inside the
 -- chapter, however the track has changed since. The old read must still be on the Cuts track and every piece of the new read
 -- still in its place; else nothing changes and it says which (ITEM_STALE|run|id|cut or item). Answers
--- RETAKE_RESTORED|run|restoredItemGuid|shift|undoPoints.
+-- RETAKE_RESTORED|run|restoredItemGuid|shift|undoPoints|at: at is the project second the new read starts at now.
 local UNDO_USE = core.undo_label('use_retake')
 local UNDO_RETURN = core.undo_label('restore_retake')
 local NEW_KEY = 'P_EXT:' .. PREFIX .. 'retake_new'
@@ -861,7 +861,7 @@ local function restore_retake(session_dir, run_id, id)
     guid = item_guid(old)
   end)
   if done then
-    event(session_dir, 'RETAKE_RESTORED', run_id, guid, string.format('%.6f', moved_by), 1)
+    event(session_dir, 'RETAKE_RESTORED', run_id, guid, string.format('%.6f', moved_by), 1, string.format('%.6f', home))
   end
 end
 

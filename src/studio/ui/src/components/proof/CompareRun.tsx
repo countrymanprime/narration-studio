@@ -599,7 +599,8 @@ export function CompareRun({
                   {hintsUnread && (
                     <IconButton
                       action="newHintsList"
-                      disabledReason={savedHints.again.busy ? READING_HINTS : undefined}
+                      // A read that waits for a new list being saved does not hold the button: the question says the save is still out.
+                      disabledReason={savedHints.again.busy && !newHints.isBlockedFor('') ? READING_HINTS : undefined}
                       onClick={() => setNewHintsQuestion(++newHintsAsked.current)}
                     />
                   )}

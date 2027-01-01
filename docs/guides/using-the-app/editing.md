@@ -449,8 +449,9 @@ changes, and one Undo in REAPER puts the previous lane back. The app never turns
 or the retake changed since the project was last saved, a message says so and nothing changes. What plays is read from the project as last saved in REAPER.
 
 A paragraph you read again after the chapter's last audio, as the recording check found it, is listed last, as **Retake after the last audio** (with a number when there
-are several, in the order they stand in the project). Its line says where it starts. **Open in Editing** from its note brings it into view. Play it, and compare it with the other takes, as any take. **Keep take** is off on it and says why: the app cannot put this retake in place of the old
-read yet. It is not drawn on the takes timeline, hidden or suggested. **Open in Editing** on its note or check finding in Proof opens the paragraph's takes.
+are several, in the order they stand in the project). Its line says where it starts. **Open in Editing** from its note brings it into view. Play it, and compare it with the other takes, as any take. It is not kept beside the old read: **Use the new read…** puts it in the old read's place. The app asks first, saying which paragraphs it replaces and how far the later audio moves; the old read goes to the muted Cuts track, nothing is deleted, and one Undo puts both back. The button is off, and says why, when the DAW cannot do it now, when the chapter's voices are on tracks of their own, when the track uses fixed item lanes, and for a retake listed by an earlier version (check the recording again). It is not drawn on the takes timeline, hidden or suggested.
+
+Later, even after a restart, the retake's note in Proof offers **Put the old read back**: the old read returns to its place and the new read goes after the last audio, and the message says where.
 
 ![Editing - Normalise from a suggestion's steps: the question says what it will change in the DAW](../../images/ui/editing-suggestion-step.webp)
 

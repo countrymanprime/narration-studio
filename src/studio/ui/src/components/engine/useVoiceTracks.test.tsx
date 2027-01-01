@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
+import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
@@ -8,7 +9,10 @@ import type { VoiceTracksState } from '../../api/contracts/voiceTracks';
 import { useVoiceTracks } from './useVoiceTracks';
 import { VoiceSetupProvider } from './voiceLayout';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 type Hook = ReturnType<typeof useVoiceTracks>;
 
@@ -293,22 +297,29 @@ describe('saving the voice setup', () => {
     expect(hook.current.charactersAgain.unread).toBe(false);
   });
 
-  it('a failed read of the project voice setup is said once by its name, and its Retry reads it again and takes it away', async () => {
+  it('a failed read of the project voice setup is read again by itself, said once by its name if it keeps failing, and taken away when it works', async () => {
     const api = createMockApi();
     api.guideEntities = async () => [];
+    let fail = true;
     let reads = 0;
     api.voiceTracksGet = async () => {
       reads += 1;
-      if (reads === 1) throw new Error('the voice tracks file is unreadable');
+      if (fail) throw new Error('the voice tracks file is unreadable');
       return state({});
     };
+    fakeClock();
     const { first } = mountTwo(api);
     await act(async () => {});
     expect(first.current.setupAgain.unread).toBe(true);
+    expect(overlay.getSnapshot().toasts).toEqual([]);
+    await failTwiceMore();
     const { toasts } = overlay.getSnapshot();
-    expect(toasts.map((toast) => toast.text)).toEqual([expect.stringMatching(/^The voice setup could not be read: the voice tracks file is unreadable/)]);
-    await act(async () => toasts[0].action!.onAction());
-    expect(reads).toBe(2);
+    expect(toasts.map((toast) => toast.text)).toEqual(['The voice setup could not be read. The app keeps trying. Reason: the voice tracks file is unreadable']);
+    expect(toasts[0].action).toBeUndefined();
+    fail = false;
+    const before = reads;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(reads).toBe(before + 1);
     expect(first.current.setupAgain.unread).toBe(false);
     expect(overlay.getSnapshot().toasts).toEqual([]);
   });

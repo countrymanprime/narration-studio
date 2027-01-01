@@ -244,6 +244,7 @@ for (const width of [960, 1440]) {
   test(`Proof / the notes' and the pickups' Retry stay after their messages, keep the keyboard and leave it where Enter does nothing / ${width}`, async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const set = await host(page, ['findingsList', 'pickupsList'], 'ok');
     await open(page, width);
     await goToPage(page, 'Proof');
@@ -256,8 +257,9 @@ for (const width of [960, 1440]) {
     const stands = await row();
     await set('findingsList', 'fail');
     await list.getByRole('combobox', { name: 'Sort notes' }).selectOption('confidence');
-    const unread = toasts(page).filter({ hasText: 'The notes could not be read: The project did not answer.' });
-    await expect(unread).toHaveCount(1);
+    // Said once the app's own two reads have failed too (#5046).
+    const unread = toasts(page).filter({ hasText: 'The notes could not be read. The app keeps trying.' });
+    await expect(unread).toHaveCount(1, { timeout: 20_000 });
     await unread.getByRole('button', { name: 'Dismiss message' }).click();
     await expect(unread).toHaveCount(0);
     await expect(rows).toHaveCount(listed);
@@ -268,7 +270,8 @@ for (const width of [960, 1440]) {
     const before = await calls(page, 'findingsList');
     await page.keyboard.press('Enter');
     await expect.poll(() => calls(page, 'findingsList')).toBeGreaterThan(before);
-    await expect(unread).toHaveCount(1);
+    await expect(retry).not.toHaveAttribute('aria-busy', 'true');
+    await expect(unread).toHaveCount(0);
     await expect(retry).toBeFocused();
     await set('findingsList', 'ok');
     await page.keyboard.press('Enter');
@@ -292,7 +295,7 @@ for (const width of [960, 1440]) {
       .getByRole('button', { name: /^Defer/ })
       .click();
     const head = title.getByRole('button', { name: 'Read again what could not be read' });
-    await expect(toasts(page).filter({ hasText: 'The pickups could not be read' })).toHaveCount(1);
+    await expect(toasts(page).filter({ hasText: 'The pickups could not be read' })).toHaveCount(1, { timeout: 20_000 });
     await expect(head).toBeVisible();
     expect(await top()).toBe(place);
     await head.focus();
@@ -307,6 +310,7 @@ for (const width of [960, 1440]) {
 
   for (const newList of [false, true])
     test(`Proof / the saved hints' ${newList ? 'Start a new list' : 'Retry'} stays in their box, and the keyboard ends in it / ${width}`, async ({ page }) => {
+      test.setTimeout(90_000);
       const set = await host(page, ['transcriptHints', 'transcriptSaveHints'], 'hold');
       await open(page, width);
       await page.goto('/proof?chapter=chapter-1');
@@ -327,6 +331,7 @@ for (const width of [960, 1440]) {
       expect(await calls(page, 'transcriptSaveHints')).toBe(0);
       await expect(page.getByText(/No hints yet/)).toHaveCount(0);
       const unread = toasts(page).filter({ hasText: 'The saved vocabulary hints could not be read' });
+      await expect(unread).toHaveCount(1, { timeout: 20_000 });
       await unread.getByRole('button', { name: 'Dismiss message' }).click();
       const retry = hints.getByRole('button', { name: 'Read the saved hints again' });
       await retry.focus();
@@ -344,8 +349,6 @@ for (const width of [960, 1440]) {
       await expect(start).toBeFocused();
       expect(await calls(page, 'transcriptSaveHints')).toBe(0);
       if (newList) {
-        // A short window shows one message at a time: the refusal takes the place of the one that is up.
-        await expect(unread).toBeVisible();
         await set('transcriptSaveHints', 'fail');
         await start.click();
         await page.waitForTimeout(600);

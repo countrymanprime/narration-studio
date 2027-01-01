@@ -1895,6 +1895,31 @@ describe('EditingPage', () => {
       expect(document.querySelector('[data-unstack]')).toBeNull();
     });
 
+    // The page gives the takes their way to the new-read question: without it the button does nothing.
+    it('Use the new read… on a retake asks the question', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      const retake = { ...take, id: 'after:f1', source: 'after_audio', action: 'none', label: 'Retake after the last audio', active: false };
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 0,
+        lastParagraph: 0,
+        words: 1,
+        passageId: 'x',
+        itemGuid: 'g',
+        candidates: [{ ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: true }, retake],
+      });
+      const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(false);
+      mount({ chapterId: 'c1', api: { workspaceTakes } as never });
+      await script();
+      await waitFor(() => expect(document.querySelector('[data-tchip="p1"]')).not.toBeNull());
+      fireEvent.click(document.querySelector<HTMLElement>('[data-tchip="p1"]')!);
+      fireEvent.click(await screen.findByRole('button', { name: 'Use the new read…' }));
+      await waitFor(() => expect(confirm).toHaveBeenCalled());
+      expect(confirm.mock.calls[0]![0].title).toMatch(/^Use the new read of/);
+    });
+
     it('Undo choice takes a kept take back', async () => {
       const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'this' });
       render(

@@ -366,6 +366,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   {
+    file: 'components/proof/inspector/PutOldReadBack.tsx',
+    text: 'The new read is in the old read’s place. The old read is on the Cuts track.',
+    class: 'state',
+  },
+  {
     file: 'components/proof/proofOptions/ProofOptions.tsx',
     text: 'Saved at once for this project. Settings sets the same values for every project.',
     class: 'overlay',

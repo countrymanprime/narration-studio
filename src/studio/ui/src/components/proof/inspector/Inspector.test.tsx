@@ -313,6 +313,12 @@ describe('a-note-said-twice-opens-in-editing', () => {
     expect(screen.getByText('¶ 12 to 14 were read again after the last audio, at 00:14:02.000.')).toBeTruthy();
   });
 
+  it('offers Put the old read back for a retake that was used, in place of the way to Editing', () => {
+    setup({ ...said, evidence: { ...said.evidence, after_last_audio: true, used: true } }, { onOpenEditing: vi.fn() });
+    expect(screen.getByRole('button', { name: 'Put the old read back' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();
+  });
+
   it('offers nothing for any other note, or with no chapter or no handler', () => {
     setup(inspectorFinding({ manuscript: { chapter_id: 'c-1', expected: 'a', recorded: 'b' } }), { onOpenEditing: vi.fn() });
     expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();

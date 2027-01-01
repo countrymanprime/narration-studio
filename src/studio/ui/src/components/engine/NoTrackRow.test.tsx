@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../overlay/overlayService';
@@ -12,7 +13,10 @@ import { NoTrackRow } from './NoTrackRow';
 import { VoiceSetupProvider } from './voiceLayout';
 import type { Voice } from './voices';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 const chapterId = WIRE_CHAPTERS[0].id;
 const voice = (name: string, key: string): Voice => ({ guid: `{${name}}`, name, key, narrator: key === '0', notVoice: false, characters: [] });
@@ -205,30 +209,41 @@ describe('the Voices card\'s "No track" row', () => {
     let api!: ReturnType<typeof createMockApi>;
     const run = vi.fn(() => Promise.resolve());
     const charactersAgain = { what: 'The characters', unread: true, failure: { why: 'The Story Bible is busy.', at: 0 }, busy: false, run };
+    fakeClock();
     show({ charactersAgain }, (mock) => {
       api = mock;
       api.guideDialogueCues = vi.fn(async () => Promise.reject(new Error('The Story Bible is busy.')));
     });
     const retry = await screen.findByRole('button', { name: 'Read again what could not be read' });
     expect(screen.getByRole('row', { name: /No track/ }).textContent).toContain('Could not be read');
+    await failTwiceMore();
     await waitFor(() =>
-      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['The characters could not be read: The Story Bible is busy.']),
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([
+        'The characters could not be read. The app keeps trying. Reason: The Story Bible is busy.',
+      ]),
     );
+    const before = { run: run.mock.calls.length, cues: vi.mocked(api.guideDialogueCues).mock.calls.length };
     retry.focus();
     await userEvent.keyboard('{Enter}');
-    expect(run).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    expect(run).toHaveBeenCalledTimes(before.run + 1);
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(before.cues + 1));
     expect(document.activeElement).toBe(retry);
   });
 
   it('draws the row again once the read works, and hands the keyboard to the chapter picker', async () => {
     let fail = true;
+    fakeClock();
     show({}, (api) => {
       const read = api.guideDialogueCues.bind(api);
       api.guideDialogueCues = async () => (fail ? Promise.reject(new Error('busy')) : read());
     });
     const retry = await screen.findByRole('button', { name: 'Read again what could not be read' });
-    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([expect.stringMatching(/^Who speaks in the chapter could not be read: busy/)]);
+    await failTwiceMore();
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([
+        'Who speaks in the chapter could not be read. The app keeps trying. Reason: busy',
+      ]),
+    );
     fail = false;
     retry.focus();
     await userEvent.keyboard('{Enter}');
@@ -269,12 +284,15 @@ describe('the Voices card\'s "No track" row', () => {
         </table>
       </ApiProvider>
     );
+    fakeClock();
     const view = render(at(WIRE_CHAPTERS[0].id));
     const said = () => overlay.getSnapshot().toasts;
-    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['The characters could not be read: busy']));
+    await failTwiceMore();
+    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['The characters could not be read. The app keeps trying. Reason: busy']));
     act(() => overlay.dismissToast(said()[0].id));
+    const reads = vi.mocked(api.guideDialogueCues).mock.calls.length;
     view.rerender(at(WIRE_CHAPTERS[1].id));
-    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(reads + 1));
     await act(async () => {});
     expect(said()).toEqual([]);
   });
@@ -305,6 +323,7 @@ describe('the Voices card\'s "No track" row', () => {
         </table>
       </ApiProvider>
     );
+    fakeClock();
     const view = render(at(WIRE_CHAPTERS[0].id));
     await screen.findByText('Could not be read');
     view.rerender(at(WIRE_CHAPTERS[1].id));
@@ -313,6 +332,11 @@ describe('the Voices card\'s "No track" row', () => {
     await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
     await act(async () => fail());
     expect(screen.getByText('Could not be read')).toBeTruthy();
-    expect(overlay.getSnapshot().toasts).toHaveLength(1);
+    // Said once the app's own two reads of this chapter have failed too.
+    for (const wait of [2000, 10_000]) {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(wait)));
+      await act(async () => fail());
+    }
+    await waitFor(() => expect(overlay.getSnapshot().toasts).toHaveLength(1));
   });
 });
