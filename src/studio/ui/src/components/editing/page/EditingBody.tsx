@@ -71,7 +71,7 @@ import { TakeChip } from '../takes/TakeChip';
 import { TakeLines } from '../takes/TakeLines';
 import { takeSourceLabel } from '../takes/takeSource';
 import { registerTakesMenuSection } from '../takes/takesMenuSection';
-import { choosableTakes, type LinePassage, type LineTake } from '../takes/types';
+import type { LinePassage, LineTake } from '../takes/types';
 import { useLineTakes } from '../takes/useLineTakes';
 import { useTakesGate } from '../takes/useTakesGate';
 import type { PlaylistSegment } from '../../proof/playlist';
@@ -306,8 +306,7 @@ export function EditingBody(props: EditingBodyProps) {
   const stackLines = useMemo((): StackLine[] => {
     const out: StackLine[] = [];
     for (const line of lines.byId.values()) {
-      const takes = choosableTakes(line.takes);
-      if (takes.length < 2) continue;
+      if (line.takes.length < 2) continue;
       const start = doc.paras.find((p) => p.p.id === line.id)?.start ?? 0;
       const keptId = keep.kept[line.id] ?? null;
       out.push({
@@ -315,7 +314,7 @@ export function EditingBody(props: EditingBodyProps) {
         chapterId,
         kept: keptId !== null,
         keptId,
-        takes: takes.map((t) => ({ id: t.id, start, len: t.sourceLength })),
+        takes: line.takes.map((t) => ({ id: t.id, label: t.label, start, len: t.sourceLength })),
         script: line.script,
         firstToken: line.firstToken,
         lastToken: line.lastToken,

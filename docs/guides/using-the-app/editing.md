@@ -440,7 +440,7 @@ why it is suggested and the steps that would make the comparison surer: **Trim w
 **Normalise**, each asking before it changes anything in the DAW. Then each take, with its waveform, what share of the
 script it read as written, and its pause, level, noise, clarity and breaths. A take's second line says where it begins, how long it lasts and what the DAW calls it
 (a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. While a take plays, its bar fills and its line says where it is, such as **at 0:06 of 0:24**, or **at 0:16 of the first 1:00** when only the first part of a long take plays. A line with more than one take has **Play every take** above them, which plays them in order, and two pickers with **A then B**, which plays the two you pick. **A then B**'s hint says why it is off, or how far apart in level the two takes are (too far to compare by loudness or noise); takes **Play every take** had to leave out are named in a message. While takes play this way, the button you pressed reads **Stop comparing** and ends it, and so do a take's own Stop, playing another take, playing the script or a voice sample, and Escape on these controls. One thing plays at a time on this page: starting the script, a take, a voice sample or an effect's **Compare** stops whichever of the others is playing. A **Compare** also stops when you close its effect: another effect, another tab or a closed drawer. If a take cannot play, a message says why and offers **Retry**. **Keep take**
-(Enter) makes it the one that plays, and **Hide others** (H) hides the other takes from the lanes. Hiding mutes them in your DAW after a question and deletes nothing; where your DAW can take that back, the message has **Undo** (your Undo key does the same). **Show in REAPER** (it names your DAW)
+(Enter) makes it the one that plays, and **Hide others** (H) hides the other takes from the lanes. Hiding mutes them in your DAW after a question and deletes nothing, and focus moves to **Look at N hidden takes**; where your DAW can take that back, the message has **Undo** (your Undo key does the same). **Show in REAPER** (it names your DAW)
 moves the DAW to the line, on a DAW that can move to a place in the project.
 
 Retakes recorded into REAPER's fixed item lanes are listed with the line's other takes, each as **Retake on lane N**, and are chosen the same way. **Keep take**
@@ -450,14 +450,13 @@ or the retake changed since the project was last saved, a message says so and no
 
 A paragraph you read again after the chapter's last audio, as the recording check found it, is listed last, as **Retake after the last audio** (with a number when there
 are several, in the order they stand in the project). Its line says where it starts. **Open in Editing** from its note brings it into view. Play it, and compare it with the other takes, as any take. **Keep take** is off on it and says why: the app cannot put this retake in place of the old
-read yet. It is not drawn on the takes timeline, stacked, hidden or suggested. **Open in Editing** on its note or check finding in Proof opens the paragraph's takes.
+read yet. It is not drawn on the takes timeline, hidden or suggested. **Open in Editing** on its note or check finding in Proof opens the paragraph's takes.
 
 ![Editing - Normalise from a suggestion's steps: the question says what it will change in the DAW](../../images/ui/editing-suggestion-step.webp)
 
-**How retries are kept** decides, for the line or the whole chapter, whether a line read again later in the chapter is
-stacked as a take of the first read or left where it was. With Stack, **Stack retries as takes** shows the plan before
-the DAW moves anything. Where your DAW can take a step back, the message after a stack or an un-stack has **Undo** (your Undo key does the same). If the choice cannot be read or saved, a message says why, with **Retry** for a read, and the
-choices stay off until it is read.
+Stacking a line read again later in the chapter, as a take of the first read, is not offered for now. A stack made earlier has **Un-stack the
+takes** under the line's takes: its question names each take and where it returns to, and nothing moves until you confirm. Where your DAW can
+take a step back, the message after an un-stack has **Undo** (your Undo key does the same).
 
 ![Editing - a line's takes opened under it: the suggested take with the steps that would make it surer and each take's evidence](../../images/ui/editing-takes.webp)
 

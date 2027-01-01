@@ -22,13 +22,5 @@ export function stackedView(line: Pick<StackLine, 'takes' | 'stack' | 'kept'>): 
 /** Why both stack actions are off for the line, or undefined when it can be stacked or un-stacked. */
 export const keptReason = (line: Pick<StackLine, 'kept'>): string | undefined => (line.kept ? KEPT_REASON : undefined);
 
-/** The reads a clean-up would hide: the ones that are not the kept take and not hidden already. */
-export const otherReads = (line: StackLine): string[] => line.takes.filter((t) => t.id !== line.keptId && !line.hidden.includes(t.id)).map((t) => t.id);
-
-/** The clean-up is offered for a kept line whose reads were left where they are, and only while there are reads left to hide. */
-export function canCleanUp(line: StackLine, settings: RetrySettings): boolean {
-  return line.kept && !isStacked(line) && retryModeOf(settings, line) === 'leave' && otherReads(line).length > 0;
-}
-
 /** The menu offers stacking only to a line that follows the stack choice. */
 export const stackModeOf = (line: StackLine, settings: RetrySettings): RetryMode => retryModeOf(settings, line);
