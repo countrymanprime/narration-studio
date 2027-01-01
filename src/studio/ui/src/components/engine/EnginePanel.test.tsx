@@ -868,3 +868,41 @@ describe("EnginePanel's Open this book's project: the ways on from an answer (#5
     }
   });
 });
+
+describe("EnginePanel's Open this book's project while the link facts move (#5053)", () => {
+  const panel = (dawOpenProject: NarrationApi['dawOpenProject']) => {
+    const api = createMockApi({ dawOpenProject });
+    const tree = (link: Partial<EngineLinkState>) => (
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <StudioProvider>
+            <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+              <EnginePanel open onClose={() => {}} notify={() => {}} link={{ ...LINKED, ...link }} onOpenRecordingSettings={() => {}} />
+            </ChapterTrackStateProvider>
+          </StudioProvider>
+        </ApiProvider>
+      </MemoryRouter>
+    );
+    const view = render(tree({ dawReachable: true, dawProjectMatches: false }));
+    return (link: Partial<EngineLinkState>) => view.rerender(tree(link));
+  };
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+
+  it('keeps its box up while REAPER is silent during a press, as a question on its screen makes it', async () => {
+    const to = panel(() => new Promise<never>(() => {}));
+    await userEvent.click(await open());
+    to({ dawReachable: false, dawProjectMatches: false });
+    expect((await open()).getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('forgets the last answer once the right project is open', async () => {
+    const to = panel(async () => ({ ok: false, changed: false, message: 'No.', refused: 'No.', undoSteps: 0 }));
+    await userEvent.click(await open());
+    await screen.findByText('No.');
+    to({ dawReachable: true, dawProjectMatches: true });
+    await act(async () => {});
+    to({ dawReachable: true, dawProjectMatches: false });
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('No.')).toBeNull();
+  });
+});

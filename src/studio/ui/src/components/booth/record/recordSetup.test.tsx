@@ -917,3 +917,21 @@ describe("RecordSetup's Open this book's project: the ways on from an answer (#5
     expect(onCheckAgain).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("RecordSetup's Open this book's project: closing the dialog (#5053)", () => {
+  it('forgets the last answer, so the dialog opened again offers to open the project', async () => {
+    mount(
+      DAW_SETUPS.reaper,
+      { ...LINKED, openProject: 'different' },
+      {
+        dawOpenProject: async () => ({ ok: false, changed: false, message: 'Gone.', refused: 'Gone.', undoSteps: 0, code: 'file_missing' }),
+      },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    await screen.findByRole('button', { name: 'Find the file…' });
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'REAPER has another project open. Show details' }));
+    expect(await screen.findByRole('button', { name: "Open this book's project" })).toBeTruthy();
+    expect(screen.queryByText('Gone.')).toBeNull();
+  });
+});

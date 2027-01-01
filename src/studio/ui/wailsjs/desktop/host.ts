@@ -958,7 +958,7 @@ export function DawMonitorLevel(): $CancellablePromise<string> {
 /**
  * DawOpenProject has the DAW bring the project this app is linked to in front, on the narrator's click (#5053): with another project in
  * front the narrator need not go to the DAW. It saves, closes and changes no project. It answers a DawResult: a link whose file is gone
- * is refused with code file_missing and where it was, no answer with code no_answer, and everything else in the DAW's own sentence. The
+ * is refused with code file_missing and where it was, no answer with code no_answer (unconfirmed when the DAW took the command and may still do it), and everything else in the DAW's own sentence. The
  * host sends the file it is linked to, never one the page names, and nothing else in the host calls it.
  */
 export function DawOpenProject(): $CancellablePromise<string> {

@@ -711,7 +711,7 @@ export function createMockApi(
     ...createRepairClickMock(daw, (chapterId) => manuscriptReady.then(() => s.chapters.some((chapter) => chapter.id === chapterId))),
     ...createUndoLastMock(daw, undoHistory),
     ...createSaveProjectMock(daw, initial.daw?.neverSaved),
-    ...createOpenProjectMock(daw),
+    ...createOpenProjectMock(daw, () => dawControl.openProject('linked')),
     ...createFilesMock(daw, filePreview),
     workspacePreviewTake: previewTakeMock(daw, workspaceTakes.workspaceTakes, filePreview, () => dawControl.recording()),
     ...createMasterFilesMock(daw, lastRunFiles, filePreview),
@@ -1285,13 +1285,14 @@ function createSaveProjectMock(daw: DawCapabilitiesApi, neverSaved = false): Daw
   };
 }
 
-/** DawOpenProject as bindings_daw_open_project.go answers it: the open_project capability's refusal, or the project opened. */
-function createOpenProjectMock(daw: DawCapabilitiesApi): DawOpenProjectApi {
+/** DawOpenProject as bindings_daw_open_project.go answers it: the open_project capability's refusal, or the linked project brought in front (`bringLinked`). */
+function createOpenProjectMock(daw: DawCapabilitiesApi, bringLinked: () => void): DawOpenProjectApi {
   return {
     async dawOpenProject() {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.open_project;
       if (!support?.available) return refusedResult(support?.message ?? '');
+      bringLinked();
       return { ok: true, changed: false, message: DAW_ANSWERS.projectOpened, undoSteps: 0 };
     },
   };
