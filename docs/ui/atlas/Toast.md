@@ -93,9 +93,7 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/settings/KeyboardPanel.tsx`
 - `src/components/settings/ManuscriptSection.tsx`
 - `src/components/settings/RetailSamplePanel.tsx`
-- `src/components/settings/UpdatesPanel.tsx`
 - `src/components/settings/controls/AppearanceBodies.tsx`
-- `src/components/settings/data/settingsForms.tsx`
 - `src/components/settings/page/DeleteStoryBibleData.tsx`
 - `src/components/settings/page/ProjectDataPanel.tsx`
 - `src/components/settings/page/ScopedFieldsPanel.tsx`
