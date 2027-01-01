@@ -24,7 +24,8 @@ type Options = { setup?: 'reaper' | 'builtin' | 'reaper-off'; recorded?: boolean
 
 async function booth({ setup = 'reaper', recorded = true, punch = async () => FOUND }: Options = {}) {
   const boothPunchTarget = vi.fn(punch);
-  const api = pageApi({ passageMapRecordRun: async () => [], teleprompterStop: async () => {}, boothPunchTarget } as never);
+  const boothVoiceSet = vi.fn(async () => ({ outcome: 'selected' }));
+  const api = pageApi({ passageMapRecordRun: async () => [], teleprompterStop: async () => {}, boothPunchTarget, boothVoiceSet } as never);
   const chapters = api.manuscriptChapters.bind(api);
   api.manuscriptChapters = async () => {
     const list = await chapters();
@@ -60,7 +61,7 @@ async function booth({ setup = 'reaper', recorded = true, punch = async () => FO
     await act(async () => void fireEvent.click(document.querySelector(`[data-booth-text] [data-paragraph]:not([data-heading]) [data-word="${word}"]`)!));
     await tick(LOOKUP_SETTLE_MS + 50);
   };
-  return { boothPunchTarget, recordStart, journal, click, press, tick, line, record, said, inFront };
+  return { boothPunchTarget, boothVoiceSet, recordStart, journal, click, press, tick, line, record, said, inFront };
 }
 
 describe('the line beside Record (#5061)', () => {
@@ -142,7 +143,9 @@ describe('the line beside Record (#5061)', () => {
     expect(page.line()).toBeNull();
     await page.press(' ', 'Space');
     await screen.findByRole('button', { name: /^Stop$/ });
-    expect(page.recordStart).not.toHaveBeenCalledWith('c1', expect.any(Number));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledWith('c1', 'end'));
+    expect(page.boothVoiceSet).not.toHaveBeenCalled();
+    expect(page.said()).toContain('Recording a new take of ¶ 1, after the last audio.');
   });
 
   it('asks again when the window comes back, since the DAW’s items may have moved', async () => {
