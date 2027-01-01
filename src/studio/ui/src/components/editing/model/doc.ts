@@ -357,6 +357,7 @@ export function buildDoc(input: ChapterInput): ChapterDoc {
       ops.forEach((op) => {
         if (op.kind === 'x') {
           const h = op.heard;
+          const newRead = !xReads.length || xRead.checkRun !== h.checkRun;
           const it: DocItem = {
             key: p.id + ':x' + xn++,
             kind: 'x',
@@ -374,9 +375,9 @@ export function buildDoc(input: ChapterInput): ChapterDoc {
             ...(h.src ? { src: h.src } : {}),
             takeId: seg.takeId,
             fx: [],
-            run: xRun.length ? run - 1 : run++,
+            run: newRead ? run++ : run - 1,
           };
-          if (!xReads.length || xRead.checkRun !== h.checkRun) {
+          if (newRead) {
             xRead = { items: [], repeats: false, checkRun: h.checkRun };
             xReads.push(xRead);
           }
