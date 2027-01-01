@@ -31,12 +31,18 @@ export function askWhenNotTyping(ask: () => void, signal: AbortSignal): void {
   if (!takesTypedText(document.activeElement) && !modalLayerOpen()) return ask();
   let last = Date.now();
   const note = () => void (last = Date.now());
-  const events = ['keydown', 'input', 'pointerdown', 'pointerup'] as const;
-  for (const event of events) document.addEventListener(event, note, true);
+  // Written out, so `listenerGuard.test.ts` sees the keydown listener.
+  document.addEventListener('keydown', note, true);
+  document.addEventListener('input', note, true);
+  document.addEventListener('pointerdown', note, true);
+  document.addEventListener('pointerup', note, true);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
     clearTimeout(timer);
-    for (const event of events) document.removeEventListener(event, note, true);
+    document.removeEventListener('keydown', note, true);
+    document.removeEventListener('input', note, true);
+    document.removeEventListener('pointerdown', note, true);
+    document.removeEventListener('pointerup', note, true);
   };
   const check = () => {
     if (modalLayerOpen()) note();

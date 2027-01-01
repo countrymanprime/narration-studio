@@ -83,6 +83,23 @@ describe('a-play-that-did-nothing-is-asked-about', () => {
     expect(retry).not.toHaveBeenCalled();
   });
 
+  it('waits while a text box has the keyboard, and a newer play calls off a question still waiting', async () => {
+    vi.useFakeTimers();
+    const box = document.body.appendChild(document.createElement('textarea'));
+    box.focus();
+    ask();
+    expect(asked()).toEqual([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1600)));
+    expect(asked()).toHaveLength(1);
+    await act(async () => withdrawPlayNotice('a-play'));
+    ask();
+    await act(async () => withdrawPlayNotice('a-play'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    expect(asked()).toEqual([]);
+    box.remove();
+    vi.useRealTimers();
+  });
+
   it('is only said while the leave question is open', () => {
     const open = vi.spyOn(unsavedDrafts, 'leaveQuestionOpen').mockReturnValue(true);
     ask();
