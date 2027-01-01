@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { describeApiError } from '../../../api/errorMessage';
+import { saveOrAsk } from '../../layout/saveOrAsk';
+import { useOverlay } from '../../../overlay/OverlayProvider';
 import { usePort } from '../../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import { Panel } from '../../primitives/Panel';
-import { type Notify, retryAction } from '../../primitives/Toast';
+import type { Notify } from '../../primitives/Toast';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import { numberProblem } from '../numberSetting';
 import { ScopedSetting } from '../ScopedSetting';
@@ -142,6 +143,14 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
   const taken = useRef<{ over: typeof read; values: Record<string, string | null> }>(undefined);
   // The save that is out, with the values it carries.
   const saveOut = useRef<{ values: Record<string, string>; ended: Promise<boolean>; next?: Promise<boolean> }>(undefined);
+  const overlay = useOverlay();
+  // A panel the narrator has left asks nothing: its failure is only reported.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  const wanted = useCallback(() => mounted.current, []);
   const save = useCallback((): Promise<boolean> => {
     const out = saveOut.current;
     // A second submit before the answer (Enter held in a box, Save pressed twice) joins the save that is out instead of sending the same values again.
@@ -158,29 +167,28 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
         notify(problem, 'error');
         return false;
       }
-      try {
-        const changed = changedValues(heldByHost(readNow, taken.current), sent);
-        // An edit that was put back leaves nothing to save: the host is not asked, and "Unsaved changes" clears.
-        if (Object.keys(changed).length > 0) {
-          await system.saveSettings(tool, sentScope, changed);
-          taken.current = { over: readNow, values: { ...(taken.current?.over === readNow ? taken.current.values : {}), ...changed } };
-          notify(`${sentScope === 'global' ? 'Global' : 'Project'} settings saved.`);
+      const changed = changedValues(heldByHost(readNow, taken.current), sent);
+      // An edit that was put back leaves nothing to save: the host is not asked, and "Unsaved changes" clears.
+      if (Object.keys(changed).length > 0) {
+        const saved = await saveOrAsk(overlay, {
+          of: `settings:${tool}:${sentScope}`,
+          failed: 'The settings were not saved',
+          save: () => system.saveSettings(tool, sentScope, changed),
+          wanted,
+        });
+        if (!saved) {
+          // This save has ended, so the next submit starts a new one.
+          saveOut.current = undefined;
+          return false;
         }
-        await reload();
-        // The form is clean only if it still holds what was sent: a value changed while the save was out stays, with "Unsaved changes".
-        // It is cleared after the new read, not before: a clean form over the old read would show the old values until the read landed.
-        if (sameValues(sent, form.current.values)) setDirty(false);
-        return true;
-      } catch (failure) {
-        // This save has ended before the toast is up, so its Retry starts a new one. Saving the same edit again sets the same values, so it is safe to repeat.
-        saveOut.current = undefined;
-        notify(
-          describeApiError(failure),
-          'error',
-          retryAction(() => void save()),
-        );
-        return false;
+        taken.current = { over: readNow, values: { ...(taken.current?.over === readNow ? taken.current.values : {}), ...changed } };
+        notify(`${sentScope === 'global' ? 'Global' : 'Project'} settings saved.`);
       }
+      await reload();
+      // The form is clean only if it still holds what was sent: a value changed while the save was out stays, with "Unsaved changes".
+      // It is cleared after the new read, not before: a clean form over the old read would show the old values until the read landed.
+      if (sameValues(sent, form.current.values)) setDirty(false);
+      return true;
     };
     const ended = send().then((saved) => {
       if (saveOut.current?.ended === ended) saveOut.current = undefined;
@@ -188,7 +196,7 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
     });
     saveOut.current = { values: sent, ended };
     return ended;
-  }, [system, notify, reload, tool, setDirty]);
+  }, [system, notify, reload, tool, setDirty, overlay, wanted]);
   const discard = useCallback(async () => {
     setDirty(false);
     await reload();
@@ -200,17 +208,10 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
 
   const clearOverride = async (key: string) => {
     if (!tool) return;
-    try {
-      await system.saveSettings(tool, 'project', { [key]: null });
-      notify('Project override cleared.');
-      await reload();
-    } catch (failure) {
-      notify(
-        describeApiError(failure),
-        'error',
-        retryAction(() => void clearOverride(key)),
-      );
-    }
+    const save = () => system.saveSettings(tool, 'project', { [key]: null });
+    if (!(await saveOrAsk(overlay, { of: `override:${tool}:${key}`, failed: 'The project override was not cleared', save, wanted }))) return;
+    notify('Project override cleared.');
+    await reload();
   };
   const chooseScope = (next: Scope) => {
     if (next === scope) return;

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findQuestion, clearQuestions } from './fixtures/toasts';
 import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -56,6 +57,8 @@ beforeEach(() => {
   if (!appKeptAcrossTests) window.localStorage.clear();
   if (!appKeptAcrossTests) resetDocument();
 });
+// A question left open by one test would stand over the next one (the overlay is one service).
+afterEach(() => act(() => clearQuestions()));
 afterEach(cleanup);
 
 // This file mounts the whole app. On a small CI runner with the suite running in parallel that takes longer than the 5 s
@@ -3104,7 +3107,10 @@ describe('App Back and Forward', () => {
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       headerSwitch();
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
-      await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+      // Tried twice, then asked about (#5046): Cancel stays on Settings.
+      const question = await findQuestion('The settings were not saved');
+      expect(saveSettings).toHaveBeenCalledTimes(2);
+      await act(async () => question.answer(false));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       expect(window.location.pathname).toBe('/settings');

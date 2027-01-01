@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
+import { findToast, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,8 @@ async function renderPanel(api: NarrationApi = createMockApi()) {
 const panel = () => screen.getByRole('region', { name: 'Story Bible types' });
 const nameField = (type: string) => within(panel()).getByRole('textbox', { name: `Type name: ${type}` }) as HTMLInputElement;
 const removeButton = (type: string) => within(panel()).getByRole('button', { name: `Remove ${type}` });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('Story Bible types panel (SN-M53)', () => {
   it('a type colour edit recolours the list', async () => {
@@ -307,6 +309,7 @@ describe('Story Bible types panel (SN-M53)', () => {
   });
 
   it('shows the host sentence when the types cannot be read', async () => {
+    fakeClock();
     const api = createMockApi();
     api.guideTypes = async () => {
       throw new Error('no project is open');
@@ -316,11 +319,14 @@ describe('Story Bible types panel (SN-M53)', () => {
         <StoryBibleTypesPanel />
       </ApiProvider>,
     );
-    expect((await findToast('no project is open')).action?.label).toBe('Retry');
+    await screen.findByRole('button', { name: 'Retry' });
+    await failTwiceMore();
+    expect((await findToast('no project is open')).action).toBeUndefined();
     expect(within(panel()).queryByRole('alert')).toBeNull();
   });
 
   it('keeps a Retry in the panel after the toast has gone, and takes the toast away with the panel', async () => {
+    fakeClock();
     const api = createMockApi();
     const real = api.guideTypes.bind(api);
     let failing = true;
@@ -333,9 +339,8 @@ describe('Story Bible types panel (SN-M53)', () => {
         <StoryBibleTypesPanel />
       </ApiProvider>,
     );
-    await findToast('no project is open');
-    clearToasts();
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('button', { name: 'Retry' });
+    await failTwiceMore();
     await findToast('no project is open');
     view.unmount();
     expect(toastTexts()).toEqual([]);

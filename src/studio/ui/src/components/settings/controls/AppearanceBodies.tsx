@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOverlay } from '../../../overlay/OverlayProvider';
+import { saveOrAsk } from '../../layout/saveOrAsk';
 import { ZOOM_STEPS } from '../../../hooks/useZoom';
-import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { announceBrowserSettingChange, useBrowserSetting, useBrowserSettingsVersion } from '../../../browserSettings';
 import { useTheme } from '../../../theme/ThemeContext';
@@ -9,7 +10,6 @@ import { useMotionPreference, type MotionPreference } from '../../../motion';
 import { IconButton } from '../../primitives/IconButton';
 import { RadioGroup } from '../../primitives/RadioGroup';
 import { Select } from '../../primitives/Select';
-import { retryAction } from '../../primitives/Toast';
 import { InsetCard } from '../../primitives/InsetCard';
 import { Checkbox } from '../../primitives/Checkbox';
 import { Slider } from '../../primitives/Slider';
@@ -215,8 +215,13 @@ const percent = (level: number): string => `${Math.round(level * 100)}%`;
  * header's zoom chip and Ctrl + plus, minus and 0 change the same level, and the `resize` they cause updates this select.
  */
 export function ZoomRowBody() {
+  const overlay = useOverlay();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
   const system = usePort('system');
-  const { notify } = useSettingsHost();
   const [level, setLevel] = useState(1);
 
   const read = useCallback(() => {
@@ -233,22 +238,20 @@ export function ZoomRowBody() {
     return () => window.removeEventListener('resize', read);
   }, [read, browserVersion]);
 
-  // A failed set or save is an error toast with Retry: setting the same level and saving it again writes the same value (issue #2919).
+  // Setting the same level and saving it again writes the same value, so a failure is tried again before it is asked about.
   const choose = (next: number): void =>
-    void system
-      .windowSetZoom(next)
-      .then(async (result) => {
+    void saveOrAsk(overlay, {
+      of: 'zoom',
+      // A question raised after the narrator left the page would take the keyboard from wherever they are, a running take included.
+      wanted: () => mounted.current,
+      failed: 'The zoom was not saved',
+      save: async () => {
+        const result = await system.windowSetZoom(next);
         setLevel(result.level);
         await system.windowSaveZoom(result.level);
         announceBrowserSettingChange();
-      })
-      .catch((failure: unknown) =>
-        notify(
-          apiErrorMessage(failure),
-          'error',
-          retryAction(() => choose(next)),
-        ),
-      );
+      },
+    });
 
   // A level under 100% (Ctrl + wheel) is shown as it is, though it is not one to choose.
   const levels = ZOOM_STEPS.includes(level) ? ZOOM_STEPS : [...ZOOM_STEPS, level].sort((a, b) => a - b);

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { findQuestion, questions, clearQuestions } from '../../../fixtures/toasts';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import type { NarrationApi } from '../../../types';
-import type { Notify } from '../../primitives/Toast';
 import { ClearProjectData } from './ProjectDataPanel';
 import { ScopedFieldsPanel } from './ScopedFieldsPanel';
 import { SettingsFormsProvider } from '../data/settingsForms';
@@ -42,41 +42,42 @@ describe('ClearProjectData', () => {
 });
 
 describe('ScopedFieldsPanel save', () => {
-  it('puts a Retry on the failure toast that saves the same edit again', async () => {
+  it('asks nothing about a save that fails once the panel is gone (#5046)', async () => {
     const api = createMockApi();
-    const real = api.saveSettings;
-    let calls = 0;
-    api.saveSettings = async (...args: Parameters<typeof real>) => {
-      calls += 1;
-      if (calls === 1) throw new Error('The settings file is read-only.');
-      return real(...args);
-    };
-    // Each toast settles the wait set up before the action that shows it. A polled waitFor gives up after a second of wall
-    // time, which a starved CI worker can spend before its next check, though the toast is only a microtask away.
-    const waiting: Array<() => void> = [];
-    const notify = vi.fn<Notify>(() => waiting.shift()?.());
-    const nextToast = () => new Promise<void>((resolve) => waiting.push(resolve));
-    render(
-      <ApiProvider api={api}>
-        <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
-          <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['global']} notify={notify} />
-        </SettingsFormsProvider>
-      </ApiProvider>,
-    );
+    let refuse: (reason: Error) => void = () => undefined;
+    const saveSettings = vi.fn(() => new Promise<never>((_, reject) => (refuse = reject)));
+    api.saveSettings = saveSettings;
+    const view = withForms(api, <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['global']} notify={vi.fn()} />);
     const field = (await screen.findAllByRole('textbox'))[0] ?? (await screen.findAllByRole('spinbutton'))[0];
     fireEvent.change(field!, { target: { value: '0.7' } });
-    const save = await screen.findByRole('button', { name: 'Save' });
-    const failed = nextToast();
-    fireEvent.click(save);
-    await failed;
-    expect(notify).toHaveBeenCalledTimes(1);
-    const [, tone, action] = notify.mock.calls[0]!;
-    expect(tone).toBe('error');
-    expect(action?.label).toBe('Retry');
-    const saved = nextToast();
-    action!.onAction();
-    await saved;
-    expect(calls).toBe(2);
-    expect(notify).toHaveBeenLastCalledWith('Global settings saved.');
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => refuse(new Error('The settings file is read-only.')));
+    expect(questions()).toBe(0);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about a save that fails twice, and Retry saves the same edit', async () => {
+    const api = createMockApi();
+    const real = api.saveSettings;
+    let refused = true;
+    const saveSettings = vi.fn(async (...args: Parameters<typeof real>) => {
+      if (refused) throw new Error('The settings file is read-only.');
+      return real(...args);
+    });
+    api.saveSettings = saveSettings;
+    withForms(api, <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['global']} notify={vi.fn()} />);
+    const field = (await screen.findAllByRole('textbox'))[0] ?? (await screen.findAllByRole('spinbutton'))[0];
+    fireEvent.change(field!, { target: { value: '0.7' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    const question = await findQuestion('The settings were not saved');
+    expect(saveSettings).toHaveBeenCalledTimes(2);
+    refused = false;
+    await act(async () => question.answer(true));
+    expect(saveSettings).toHaveBeenCalledTimes(3);
+    expect(saveSettings.mock.calls[2]).toEqual(saveSettings.mock.calls[0]);
+    expect(questions()).toBe(0);
+    clearQuestions();
   });
 });
