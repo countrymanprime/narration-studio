@@ -563,7 +563,274 @@ local function import_audio_track(session_dir, run_id, name, path, extra)
   event(session_dir, 'AUDIO_TRACK_ADDED', run_id, track_guid(track), item_guid(item), string.format('%.6f', length), 1)
 end
 
+-- use_retake and restore_retake (#5114): a retake the narrator recorded after the chapter's last audio, put in the old
+-- read's place, and both moved back.
+--
+-- use_retake(run, item_guid, start, end, retake_guid, retake_start|retake_end_guid|retake_end|fade_ms|id) moves project seconds
+-- retake_start..retake_end of the narrator's track (from retake_guid's item to retake_end_guid's, which may be the same
+-- item as the words') into the place of project seconds start..end of item_guid, in one undo block. Nothing is copied or
+-- deleted: the old read goes to the muted Cuts track and the retake's own pieces move. Audio between the two moves by the
+-- difference in length; audio after the retake closes by the retake's length less that, so its pauses stay. It refuses,
+-- changing nothing, while recording, on a range outside its item, on a retake that does not start after the words, on an
+-- item on another track, on another item over the words, and on words already replaced. A GUID that does not resolve answers
+-- ITEM_STALE|run|guid|item, source or end. Answers RETAKE_USED|run|newItemGuid|cutItemGuid|shift|undoPoints: shift is the
+-- seconds the audio between the two moved.
+--
+-- restore_retake(run, id) puts both back, after a save and reopen too. The old read must still be on the Cuts track and
+-- every piece of the new read still together on its track, else nothing changes and it says which (ITEM_STALE|run|id|cut or
+-- item). Answers RETAKE_RESTORED|run|restoredItemGuid|shift|undoPoints.
+local UNDO_USE = core.undo_label('use_retake')
+local UNDO_RETURN = core.undo_label('restore_retake')
+local NEW_KEY = 'P_EXT:' .. PREFIX .. 'retake_new'
+local OLD_KEY = 'P_EXT:' .. PREFIX .. 'retake_old'
+
+local function set_ext(item, key, value)
+  reaper.GetSetMediaItemInfo_String(item, key, value, true)
+end
+
+local function track_items(track)
+  local out = {}
+  for index = 0, reaper.CountTrackMediaItems(track) - 1 do
+    out[#out + 1] = reaper.GetTrackMediaItem(track, index)
+  end
+  return out
+end
+
+local function split_at(track, time)
+  for _, item in ipairs(track_items(track)) do
+    if start_of(item) < time - EDGE_TOLERANCE and end_of(item) > time + EDGE_TOLERANCE then
+      reaper.SplitMediaItem(item, time)
+    end
+  end
+end
+
+-- The track's items wholly inside first..last, in time order.
+local function items_within(track, first, last)
+  local out = {}
+  for _, item in ipairs(track_items(track)) do
+    if start_of(item) >= first - EDGE_TOLERANCE and end_of(item) <= last + EDGE_TOLERANCE then
+      out[#out + 1] = item
+    end
+  end
+  table.sort(out, function(a, b)
+    return start_of(a) < start_of(b)
+  end)
+  return out
+end
+
+-- One undo block that is taken back whole when a step fails.
+local function in_undo_block(session_dir, run_id, label, fn)
+  reaper.Undo_BeginBlock2(0)
+  local ok = pcall(fn)
+  reaper.Undo_EndBlock2(0, label, -1)
+  if not ok then
+    reaper.Undo_DoUndo2(0)
+    event(session_dir, 'ERROR', run_id, 'REAPER could not finish, so the change was taken back.')
+  end
+  reaper.UpdateArrange()
+  return ok
+end
+
+local function use_retake(session_dir, run_id, guid_text, start_text, end_text, retake_text, tail)
+  local first_cut, last_cut = span(start_text, end_text)
+  local retake_text_start, end_guid, retake_text_end, fade_text, id = tostring(tail or ''):match('^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$')
+  local retake_first, retake_last = span(retake_text_start, retake_text_end)
+  local fade_ms = finite(fade_text)
+  if not first_cut or not retake_first then
+    event(session_dir, 'ERROR', run_id, 'The words and the retake are not usable pairs of times.')
+    return
+  end
+  if not valid_id(id) then
+    event(session_dir, 'ERROR', run_id, BAD_ID)
+    return
+  end
+  if not fade_ms or fade_ms ~= math.floor(fade_ms) or fade_ms < 0 or fade_ms > MAX_FADE_MS then
+    event(session_dir, 'ERROR', run_id, 'The fade must be a whole number of milliseconds from 0 to 500.')
+    return
+  end
+  if recording() then
+    event(session_dir, 'ERROR', run_id, RECORDING)
+    return
+  end
+  if not supported() then
+    event(session_dir, 'ERROR', run_id, 'This REAPER version cannot move audio.')
+    return
+  end
+  local item, source, source_end = find_item(guid_text), find_item(retake_text), find_item(end_guid)
+  for _, found in ipairs({ { item, guid_text, 'item' }, { source, retake_text, 'source' }, { source_end, end_guid, 'end' } }) do
+    if not found[1] then
+      event(session_dir, 'ITEM_STALE', run_id, found[2], found[3])
+      return
+    end
+  end
+  local track = reaper.GetMediaItem_Track(item)
+  local cuts, keyed = find_cuts()
+  if reaper.GetMediaItem_Track(source) ~= track or reaper.GetMediaItem_Track(source_end) ~= track or (cuts and track == cuts) then
+    event(session_dir, 'ERROR', run_id, 'The retake is not on the same track as the words, so nothing changed.')
+    return
+  end
+  if #item_ext(item, REPLACEMENT_KEY) > 0 then
+    event(session_dir, 'ERROR', run_id, 'Those words are already replaced. Put your audio back first.')
+    return
+  end
+  if first_cut < start_of(item) - EDGE_TOLERANCE or last_cut > end_of(item) + EDGE_TOLERANCE then
+    event(session_dir, 'ERROR', run_id, 'The words to replace are not inside that item.')
+    return
+  end
+  if
+    retake_first < start_of(source) - EDGE_TOLERANCE
+    or retake_first > end_of(source)
+    or retake_last < start_of(source_end)
+    or retake_last > end_of(source_end) + EDGE_TOLERANCE
+    or retake_first < last_cut - EDGE_TOLERANCE
+  then
+    event(session_dir, 'ERROR', run_id, 'The retake is not where it was heard, so nothing changed.')
+    return
+  end
+  local covered = overlapping(track, item, first_cut, last_cut)
+  if covered then
+    event(session_dir, 'ERROR', run_id, 'Another item on the track overlaps the words to replace, so nothing changed.')
+    return
+  end
+  local old_length, length = last_cut - first_cut, retake_last - retake_first
+  local moved_by = length - old_length
+  local new_guid, cut_guid
+  local done = in_undo_block(session_dir, run_id, UNDO_USE, function()
+    split_at(track, last_cut)
+    split_at(track, first_cut)
+    split_at(track, retake_first)
+    split_at(track, retake_last)
+    local old = items_within(track, first_cut, last_cut)[1]
+    local new = items_within(track, retake_first, retake_last)
+    local between, after = {}, {}
+    for _, other in ipairs(track_items(track)) do
+      if start_of(other) >= retake_last - EDGE_TOLERANCE then
+        after[#after + 1] = other
+      elseif start_of(other) >= last_cut - EDGE_TOLERANCE and start_of(other) < retake_first - EDGE_TOLERANCE then
+        between[#between + 1] = other
+      end
+    end
+    reaper.MoveMediaItemToTrack(old, ensure_cuts(cuts, keyed))
+    shift_items(between, moved_by)
+    shift_items(after, -old_length)
+    local fade = math.min(fade_ms / 1000, length / 2)
+    for index, piece in ipairs(new) do
+      local offset = start_of(piece) - retake_first
+      reaper.SetMediaItemInfo_Value(piece, 'D_POSITION', first_cut + offset)
+      set_ext(piece, NEW_KEY, string.format('%s %d %d %.6f', id, index, #new, offset))
+    end
+    if fade > 0 then
+      reaper.SetMediaItemInfo_Value(new[1], 'D_FADEINLEN', fade)
+      reaper.SetMediaItemInfo_Value(new[#new], 'D_FADEOUTLEN', fade)
+    end
+    -- The old read keeps what its return needs: the two lengths and the audio that was between it and the retake.
+    set_ext(old, OLD_KEY, string.format('%s %.6f %.6f %.6f', id, old_length, length, retake_first - last_cut))
+    new_guid, cut_guid = item_guid(new[1]), item_guid(old)
+  end)
+  if done then
+    event(session_dir, 'RETAKE_USED', run_id, new_guid, cut_guid, string.format('%.6f', moved_by), 1)
+  end
+end
+
+local function restore_retake(session_dir, run_id, id)
+  if not valid_id(id) then
+    event(session_dir, 'ERROR', run_id, BAD_ID)
+    return
+  end
+  if recording() then
+    event(session_dir, 'ERROR', run_id, RECORDING)
+    return
+  end
+  if not supported() then
+    event(session_dir, 'ERROR', run_id, 'This REAPER version cannot put the audio back.')
+    return
+  end
+  local cuts = find_cuts()
+  local old, old_length, length, gap
+  for _, item in ipairs(cuts and track_items(cuts) or {}) do
+    local found, a, b, c = item_ext(item, OLD_KEY):match('^(%S+) (%S+) (%S+) (%S+)$')
+    if found == id then
+      old, old_length, length, gap = item, tonumber(a), tonumber(b), tonumber(c)
+      break
+    end
+  end
+  if not old or math.abs(reaper.GetMediaItemInfo_Value(old, 'D_LENGTH') - old_length) > 0.001 then
+    event(session_dir, 'ITEM_STALE', run_id, id, 'cut')
+    return
+  end
+  local new, total, track = {}, nil, nil
+  for index = 0, reaper.CountMediaItems(0) - 1 do
+    local item = reaper.GetMediaItem(0, index)
+    local found, n, count, offset = item_ext(item, NEW_KEY):match('^(%S+) (%d+) (%d+) (%S+)$')
+    if found == id and reaper.GetMediaItem_Track(item) ~= cuts then
+      new[tonumber(n)] = { item = item, offset = tonumber(offset) }
+      total, track = tonumber(count), reaper.GetMediaItem_Track(item)
+    end
+  end
+  local at = new[1] and start_of(new[1].item)
+  local whole = at ~= nil
+  for index = 1, total or 1 do
+    local piece = new[index]
+    local next_offset = index < (total or 1) and new[index + 1] and new[index + 1].offset or length
+    whole = whole
+      and piece ~= nil
+      and reaper.GetMediaItem_Track(piece.item) == track
+      and math.abs(start_of(piece.item) - at - piece.offset) <= 0.001
+      and math.abs(reaper.GetMediaItemInfo_Value(piece.item, 'D_LENGTH') - (next_offset - piece.offset)) <= 0.001
+  end
+  if not whole then
+    event(session_dir, 'ITEM_STALE', run_id, id, 'item')
+    return
+  end
+  local mine = {}
+  for _, piece in ipairs(new) do
+    mine[piece.item] = true
+  end
+  local edge = at + length + gap
+  local between, after = {}, {}
+  for _, other in ipairs(track_items(track)) do
+    if not mine[other] and start_of(other) >= at + length - EDGE_TOLERANCE then
+      if start_of(other) < edge - 0.001 then
+        between[#between + 1] = other
+      else
+        after[#after + 1] = other
+      end
+    end
+  end
+  local guid
+  local moved_by = old_length - length
+  local done = in_undo_block(session_dir, run_id, UNDO_RETURN, function()
+    shift_items(between, moved_by)
+    shift_items(after, old_length)
+    for _, piece in ipairs(new) do
+      reaper.SetMediaItemInfo_Value(piece.item, 'D_POSITION', at + old_length + gap + piece.offset)
+      set_ext(piece.item, NEW_KEY, '')
+    end
+    reaper.SetMediaItemInfo_Value(new[1].item, 'D_FADEINLEN', 0)
+    reaper.SetMediaItemInfo_Value(new[#new].item, 'D_FADEOUTLEN', 0)
+    reaper.MoveMediaItemToTrack(old, track)
+    reaper.SetMediaItemInfo_Value(old, 'D_POSITION', at)
+    set_ext(old, OLD_KEY, '')
+    guid = item_guid(old)
+  end)
+  if done then
+    event(session_dir, 'RETAKE_RESTORED', run_id, guid, string.format('%.6f', moved_by), 1)
+  end
+end
+
 return function(registry)
+  registry.register('use_retake', function(ctx, args)
+    if registry.interrupt_compare then
+      registry.interrupt_compare()
+    end
+    use_retake(ctx.session_dir, args[1] or '', args[2] or '', args[3], args[4], args[5] or '', args[6])
+  end)
+  registry.register('restore_retake', function(ctx, args)
+    if registry.interrupt_compare then
+      registry.interrupt_compare()
+    end
+    restore_retake(ctx.session_dir, args[1] or '', args[2] or '')
+  end)
   registry.register('replace_range', function(ctx, args)
     if registry.interrupt_compare then
       registry.interrupt_compare()

@@ -4772,5 +4772,23 @@
     "file": "narration_transport.lua",
     "find": "  if record.taken_over and found and record.last_play",
     "replace": "  if false and found and record.last_play"
+  },
+  {
+    "name": "restore_retake puts back without checking both reads",
+    "file": "narration_replace.lua",
+    "find": "  if not whole then",
+    "replace": "  if false then"
+  },
+  {
+    "name": "use_retake keeps a half-made change",
+    "file": "narration_replace.lua",
+    "find": "    reaper.Undo_DoUndo2(0)\n    event",
+    "replace": "    event"
+  },
+  {
+    "name": "use_retake takes a retake that is not after the words",
+    "file": "narration_replace.lua",
+    "find": "    or retake_first < last_cut - EDGE_TOLERANCE",
+    "replace": "    or false"
   }
 ]
