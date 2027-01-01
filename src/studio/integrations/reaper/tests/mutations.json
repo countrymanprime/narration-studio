@@ -4774,16 +4774,22 @@
     "replace": "  if false and found and record.last_play"
   },
   {
-    "name": "restore_retake puts back without checking both reads",
+    "name": "restore_retake takes a copy of a piece for the piece",
     "file": "narration_replace.lua",
-    "find": "  if not whole then",
-    "replace": "  if false then"
+    "find": "      if new[tonumber(n)] then",
+    "replace": "      if false then"
+  },
+  {
+    "name": "restore_retake puts the retake over what stands there",
+    "file": "narration_replace.lua",
+    "find": "    if start_of(other) + old_length < home + length - 0.001 then",
+    "replace": "    if false then"
   },
   {
     "name": "use_retake keeps a half-made change",
     "file": "narration_replace.lua",
-    "find": "    reaper.Undo_DoUndo2(0)\n    event",
-    "replace": "    event"
+    "find": "      reaper.Undo_DoUndo2(0)\n    end",
+    "replace": "    end"
   },
   {
     "name": "use_retake takes a retake that is not after the words",
