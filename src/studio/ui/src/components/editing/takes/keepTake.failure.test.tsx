@@ -17,10 +17,10 @@ afterEach(() => vi.restoreAllMocks());
 const base = () => createMockDawClient(DAW_SETUPS.reaper, { chapterIds: ['5'], candidateIds: ['t-7', 't-8', 't-9'], findingIds: [] });
 const journal = () => createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
 
-function mount(useTake: DawClient['useTake']) {
+function mount(useTake: DawClient['useTake'], onRetake?: (passage: unknown, take: unknown) => Promise<void>) {
   const passage = measuredPassage();
   const daw: DawClient = { ...base(), useTake };
-  const hook = renderHook(() => useKeepTakes(journal(), new Map([[passage.id, passage]])), {
+  const hook = renderHook(() => useKeepTakes(journal(), new Map([[passage.id, passage]]), undefined, onRetake), {
     wrapper: ({ children }) => (
       <ApiProvider api={createMockApi()}>
         <PortOverrides clients={{ daw }}>{children}</PortOverrides>
@@ -91,5 +91,22 @@ describe('Keep on a retake after the last audio', () => {
     });
     expect(toast).toHaveBeenCalledWith('Not yet.');
     expect(useTake).not.toHaveBeenCalled();
+  });
+});
+
+describe('a retake that can be used', () => {
+  it('is handed to the new-read question, once while that is open', async () => {
+    let release = () => {};
+    const onRetake = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    const { result } = mount(vi.fn<DawClient['useTake']>(), onRetake);
+    const passage = retakePassage();
+    const retake = { ...passage.takes[1]!, useReason: undefined };
+    await act(async () => {
+      void result.current.keep(passage, retake);
+      void result.current.keep(passage, retake);
+    });
+    expect(onRetake).toHaveBeenCalledTimes(1);
+    expect(onRetake).toHaveBeenCalledWith(passage, retake);
+    await act(async () => release());
   });
 });

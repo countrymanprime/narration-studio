@@ -161,7 +161,17 @@ export function useKeepTakes(
       // The keys and the menu reach every take: a retake is not kept, it takes the old read's place.
       if (take.retake) {
         if (take.useReason) return void overlay.toast(take.useReason);
-        return void (await onRetake?.(passage, take));
+        const held = busy.get(passage.id);
+        // A second press of the same move sends nothing; a Hide still on its way says so.
+        if (held) return void (held === 'hide' && overlay.toast(LINE_BUSY));
+        // The line is held until the move has answered, so no Keep or Hide lands on takes that are about to change.
+        busy.set(passage.id, 'keep');
+        try {
+          await onRetake?.(passage, take);
+        } finally {
+          busy.delete(passage.id);
+        }
+        return;
       }
       const doing = busy.get(passage.id);
       if (doing) {

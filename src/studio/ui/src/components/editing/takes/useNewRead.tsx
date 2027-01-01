@@ -1,8 +1,7 @@
 import { useCallback, useRef } from 'react';
-import { askFocus } from '../../../hooks/focusIsLost';
+import { askFocus, focusIsLost } from '../../../hooks/focusIsLost';
 import type { RetakePlan } from '../../../api/contracts/replace';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { useApi } from '../../../api/ApiContext';
 import { usePort } from '../../../ports/usePort';
 import { overlay } from '../../../overlay/overlayService';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -77,7 +76,7 @@ function retakeCommand(
 
 /** **Use the new read…** on a retake: asks first, moves it in the DAW and offers Undo. `changed` reads the takes again. */
 export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () => void): (passage: LinePassage, take: LineTake) => Promise<void> {
-  const api = useApi();
+  const api = usePort('replaceAudio');
   const daw = usePort('daw');
   const { caps } = useDawCapabilities();
   const dawName = caps && caps.daw !== 'none' ? caps.daw : 'the DAW';
@@ -91,14 +90,16 @@ export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () =
       // The retake leaves the takes once used, so the keyboard goes to the line's takes button, or to the script when the line
       // has nothing left to set side by side.
       const several = choosableTakes(passage.takes).length > 1;
-      const focusLine = () => {
+      const place = () =>
+        (several ? document.querySelector<HTMLElement>(`[data-tchip="${passage.id}"]`) : null) ??
+        document.querySelector<HTMLElement>('[role="textbox"][aria-label="Script with what was heard"]');
+      // After an Undo only a keyboard left nowhere is placed: a narrator who went on keeps their place.
+      const focusIfLost = () => {
         const ask = askFocus();
-        ask.give(
-          () =>
-            (several ? document.querySelector<HTMLElement>(`[data-tchip="${passage.id}"]`) : null) ??
-            document.querySelector<HTMLElement>('[role="textbox"][aria-label="Script with what was heard"]'),
-        );
-        ask.cancel();
+        requestAnimationFrame(() => {
+          ask.give(() => (focusIsLost() ? place() : null));
+          ask.cancel();
+        });
       };
       try {
         const plan = await api.retakePlan(passage.chapterId, findingId);
@@ -106,11 +107,17 @@ export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () =
         const question = newReadQuestion(plan);
         const yes = await overlay.confirm({ title: question.title, body: question.body, confirmLabel: 'Use new read' });
         if (!yes) return;
-        const deps = { api, daw, changed, undone: focusLine };
+        // Asked now, given when the DAW has answered: a narrator who clicks or types meanwhile keeps their place.
+        const ask = askFocus();
+        const deps = { api, daw, changed, undone: focusIfLost };
         const command = retakeCommand(deps, passage.chapterId, findingId, `Used the new read of ${paragraphs(plan)}`);
         const result = await journal.act(command);
-        if (!result.ok) return void overlay.toast(result.refusal.reason, { tone: 'error' });
-        focusLine();
+        if (!result.ok) {
+          ask.cancel();
+          return void overlay.toast(result.refusal.reason, { tone: 'error' });
+        }
+        ask.give(place);
+        ask.cancel();
         overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
       } catch (e) {
         overlay.toast(`${dawName} could not use the new read: ${apiErrorMessage(e)}`, { tone: 'error' });

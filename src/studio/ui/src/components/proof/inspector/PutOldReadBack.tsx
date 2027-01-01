@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Finding } from '../../../types';
-import { useApi } from '../../../api/ApiContext';
+import { usePort } from '../../../ports/usePort';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
 import { askFocus } from '../../../hooks/focusIsLost';
@@ -8,7 +8,7 @@ import { Button } from '../../primitives/Button';
 
 /** For a retake that was used (#5114): the way back, which works after a restart, when the DAW's own history is gone. */
 export function PutOldReadBack({ finding, disabled, onDone }: { finding: Finding; disabled: boolean; onDone: () => void }) {
-  const api = useApi();
+  const api = usePort('replaceAudio');
   const [busy, setBusy] = useState(false);
   const chapterId = finding.manuscript?.chapter_id ?? '';
   const put = async () => {

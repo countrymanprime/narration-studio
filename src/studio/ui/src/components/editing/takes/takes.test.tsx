@@ -439,6 +439,18 @@ describe('menu-section-offers-the-takes', () => {
     remove();
     expect(keeps.map((i) => [i.key, i.unavailable])).toEqual([['keep-take-after:f1', 'Not yet.']]);
   });
+  it('names a retake’s item for what it does', () => {
+    const passage = retakePassage();
+    passage.takes[1] = { ...passage.takes[1]!, useReason: undefined };
+    const keep = vi.fn();
+    const remove = registerTakesMenuSection({ keymap: () => defaultKeymap(), passageOf: () => passage, show: () => {}, keep, gate: () => ({ ok: true }) });
+    const item = buildWordMenu(selection())
+      .groups.flat()
+      .find((i) => i.key === 'keep-take-after:f1')!;
+    remove();
+    expect(item.label).toBe('Use the new read (Retake after the last audio)…');
+  });
+
   it('offers Show takes of this line and one Keep per take with the active one marked, and runs them', () => {
     const passage = measuredPassage();
     const keep = vi.fn();
