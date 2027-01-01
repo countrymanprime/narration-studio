@@ -792,3 +792,117 @@ describe("EnginePanel's live track list", () => {
     await waitFor(() => expect(tracksLive.mock.calls.length).toBeGreaterThan(beforeAnswer), { timeout: 2000 });
   });
 });
+
+describe("EnginePanel's Open this book's project (#5053)", () => {
+  it('opens it from the callout and reads the project again', async () => {
+    const onCheckAgain = vi.fn();
+    const dawOpenProject = vi.fn(async () => ({ ok: true, changed: false, message: 'Opened Alice.rpp in REAPER.', undoSteps: 0 }));
+    renderPanel({ dawOpenProject }, {}, { dawReachable: true, dawProjectMatches: false, onCheckAgain });
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    await waitFor(() => expect(onCheckAgain).toHaveBeenCalledTimes(1));
+    expect(dawOpenProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to find the file when the linked one is gone', async () => {
+    const reason = 'Alice.rpp is not where it was: D:/Books/Alice.';
+    const dawOpenProject = async () => ({ ok: false, changed: false, message: reason, refused: reason, undoSteps: 0, code: 'file_missing' as const });
+    renderPanel({ dawOpenProject }, {}, { dawReachable: true, dawProjectMatches: false });
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    expect(await screen.findByRole('button', { name: 'Find the file…' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Open this book's project" })).toBeNull();
+  });
+});
+
+describe("EnginePanel's Open this book's project keeps the keyboard on the main button (#5053)", () => {
+  it.each([
+    ['did not answer', 'no_answer', 'Retry'],
+    ['the file is gone', 'file_missing', 'Find the file…'],
+    ['has not confirmed', 'unconfirmed', "Open this book's project"],
+  ] as const)('after "%s"', async (_name, code, label) => {
+    const dawOpenProject = async () => ({ ok: false, changed: false, message: 'No.', refused: 'No.', undoSteps: 0, code });
+    renderPanel({ dawOpenProject }, {}, { dawReachable: true, dawProjectMatches: false });
+    const button = await screen.findByRole('button', { name: "Open this book's project" });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText('No.');
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
+    expect(screen.getByRole('button', { name: label })).toBe(button);
+  });
+});
+
+describe("EnginePanel's Open this book's project: the ways on from an answer (#5053)", () => {
+  const refusal = (code: 'file_missing' | 'no_answer') => async () => ({ ok: false, changed: false, message: 'No.', refused: 'No.', undoSteps: 0, code });
+  const mismatch = { dawReachable: true, dawProjectMatches: false };
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+
+  it.each([['Find the file…'], ['Check again']])("%s forgets a missing file, so Open this book's project comes back", async (name) => {
+    const onLinkDawFile = vi.fn();
+    renderPanel({ dawOpenProject: refusal('file_missing') }, {}, { ...mismatch, onLinkDawFile });
+    await userEvent.click(await open());
+    const said = await screen.findByText('No.');
+    await userEvent.click(within(said.closest('[role="status"]')!.parentElement!).getByRole('button', { name }));
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('No.')).toBeNull();
+    expect(onLinkDawFile).toHaveBeenCalledTimes(name === 'Check again' ? 0 : 1);
+  });
+
+  it('says why in its box and offers Retry, which sends it again', async () => {
+    const dawOpenProject = vi.fn(refusal('no_answer'));
+    renderPanel({ dawOpenProject }, {}, mismatch);
+    await userEvent.click(await open());
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(screen.getByText('No.')).toBeTruthy();
+    expect(dawOpenProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('says it has not opened yet after ten seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPanel({ dawOpenProject: () => new Promise<never>(() => {}) }, {}, mismatch);
+      await userEvent.click(await open());
+      await act(async () => vi.advanceTimersByTime(11_000));
+      expect(screen.getByText(/REAPER has not opened it yet\./)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("EnginePanel's Open this book's project while the link facts move (#5053)", () => {
+  const panel = (dawOpenProject: NarrationApi['dawOpenProject']) => {
+    const api = createMockApi({ dawOpenProject });
+    const tree = (link: Partial<EngineLinkState>) => (
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <StudioProvider>
+            <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+              <EnginePanel open onClose={() => {}} notify={() => {}} link={{ ...LINKED, ...link }} onOpenRecordingSettings={() => {}} />
+            </ChapterTrackStateProvider>
+          </StudioProvider>
+        </ApiProvider>
+      </MemoryRouter>
+    );
+    const view = render(tree({ dawReachable: true, dawProjectMatches: false }));
+    return (link: Partial<EngineLinkState>) => view.rerender(tree(link));
+  };
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+
+  it('keeps its box up while REAPER is silent during a press, as a question on its screen makes it', async () => {
+    const to = panel(() => new Promise<never>(() => {}));
+    await userEvent.click(await open());
+    to({ dawReachable: false, dawProjectMatches: false });
+    expect((await open()).getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('forgets the last answer once the right project is open', async () => {
+    const to = panel(async () => ({ ok: false, changed: false, message: 'No.', refused: 'No.', undoSteps: 0 }));
+    await userEvent.click(await open());
+    await screen.findByText('No.');
+    to({ dawReachable: true, dawProjectMatches: true });
+    await act(async () => {});
+    to({ dawReachable: true, dawProjectMatches: false });
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('No.')).toBeNull();
+  });
+});

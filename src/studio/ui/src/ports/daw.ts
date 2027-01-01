@@ -261,6 +261,9 @@ export interface DawClient {
    * `save_project` capability's own, no linked project file, the DAW not answering, a project that was never saved, another project open, a
    * recording in progress, a file the DAW could not write. */
   saveProject(): Promise<DawResult>;
+  /** Bring the linked project in front in the DAW (#5053), on the narrator's click; nothing open is saved, closed or changed. Refused in a
+   * sentence, with code `file_missing` or `no_answer` where the page has its own next step. */
+  openProject(): Promise<DawResult>;
   /** Clone the audio around the request's words before an edit, so it can be put back. It changes no audio (`changed: false`). */
   backupAround(request: BackupRequest): Promise<DawResult>;
   /** Put a backup's audio back over the window it came from. Refused when the DAW has no backup with that id. */
@@ -320,6 +323,7 @@ export type DawHostApi = Pick<
   | 'dawLastAction'
   | 'dawUndoLast'
   | 'dawSaveProject'
+  | 'dawOpenProject'
   | 'dawBackupAround'
   | 'dawRestoreBackup'
   | 'dawBackups'
@@ -567,6 +571,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     undoLast: (action, steps) => api.dawUndoLast(action, steps),
     /** The binding answers a DawResult already and takes nothing: the host sends the project file it is linked to. */
     saveProject: () => api.dawSaveProject(),
+    openProject: () => api.dawOpenProject(),
     /** The bindings answer a DawResult already and take ids only: the host resolves the window and the track itself. */
     backupAround: ({ chapterId, firstToken, lastToken, label, said = [] }) => api.dawBackupAround(chapterId, firstToken, lastToken, label, said),
     restoreBackup: (backupId) => api.dawRestoreBackup(backupId),
@@ -649,6 +654,10 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
     async saveProject() {
       const sentence = unavailable(setup, 'save_project', 'saveProject');
       return sentence ? refused(sentence, 'saveProject') : { ...done(false, 0), message: DAW_ANSWERS.projectSaved };
+    },
+    async openProject() {
+      const sentence = unavailable(setup, 'open_project', 'openProject');
+      return sentence ? refused(sentence, 'openProject') : { ...done(false, 0), message: DAW_ANSWERS.projectOpened };
     },
     async recordStop() {
       const sentence = unavailable(setup, 'record', 'recordStop');

@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { handFocusToPage } from '../../primitives/focusReturn';
 import type { DawCapabilities, DawKind } from '../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { useLinkDawFile } from '../../connection/linkDawFile';
+import { OPEN_BOOK_LABEL, stillOpening, useOpenLinkedProject } from '../../connection/useOpenLinkedProject';
 import { Button } from '../../primitives/Button';
 import { CheckLine } from '../../layout/CheckLine';
 import { claimAttachRefusal } from '../../connection/attachRefusal';
@@ -65,13 +66,20 @@ export function RecordSetup({
   asked?: number;
 }) {
   const plan = recordSetupFor(capabilities, facts);
-  if (!plan) return null;
+  // A press on Open this book's project holds its dialog: a DAW asking a question, or loading a big project, stops answering, and the
+  // plan would turn into the connect one and take the dialog, and the answer, away.
+  const [holding, setHolding] = useState(false);
+  const other = useRef<OtherPlan | null>(null);
+  if (plan?.kind === 'other-project') other.current = plan;
+  const shown = holding && facts.openProject !== 'same' && other.current ? other.current : plan;
+  if (!shown) return null;
   const check = { checkedAt, readFailed, onCheckAgain };
-  if (plan.kind === 'other-project') return <OtherProject plan={plan} say={say} onSettings={onSettings} onChanged={onChanged} check={check} asked={asked} />;
+  if (shown.kind === 'other-project')
+    return <OtherProject plan={shown} onHold={setHolding} say={say} onSettings={onSettings} onChanged={onChanged} check={check} asked={asked} />;
   return (
     <Connect
       asked={asked}
-      plan={plan}
+      plan={shown}
       say={say}
       onChanged={onChanged}
       check={check}
@@ -82,6 +90,8 @@ export function RecordSetup({
     />
   );
 }
+
+type OtherPlan = Extract<RecordSetupPlan, { kind: 'other-project' }>;
 
 type CheckProps = { checkedAt?: number | null; readFailed?: boolean; onCheckAgain?: () => void };
 
@@ -127,13 +137,16 @@ export function NoticeChip({ id, label, onOpen, muted }: { id: string; label: st
  */
 function OtherProject({
   plan,
+  onHold,
   say,
   onSettings,
   onChanged,
   check,
   asked,
 }: {
-  plan: Extract<RecordSetupPlan, { kind: 'other-project' }>;
+  plan: OtherPlan;
+  /** Told while a press is out or its answer is shown, so the dialog is kept up. */
+  onHold: (held: boolean) => void;
   say: Say;
   onSettings: () => void;
   onChanged: () => void;
@@ -155,22 +168,89 @@ function OtherProject({
       if (outcome.kind === 'refused') return say(outcome.message, 'error');
       if (outcome.kind === 'failed') return say(`The project could not be linked: ${apiErrorMessage(outcome.error)}`, 'error');
       say(outcome.note ? `${Name} project linked. ${outcome.note}` : `${Name} project linked.`);
+      book.clear();
       dialog.close();
       onChanged();
     });
+  const book = useOpenLinkedProject('[data-resolve-primary]');
+  const { held } = book;
+  useEffect(() => {
+    onHold(held);
+    return () => onHold(false);
+  }, [held, onHold]);
+  const close = () => {
+    book.clear();
+    dialog.close();
+  };
+  const openBook = async () => {
+    const result = await book.open();
+    // Not opened: the dialog stays, with the reason in its text.
+    if (!result) return;
+    say(result.message);
+    dialog.close();
+    onChanged();
+    check.onCheckAgain?.();
+  };
+  const recordingReason = `${Name} is recording in the other project. Stop that take first.`;
+  const findFile = book.failed?.next === 'find-file';
+  const linkLabel = 'Link the open project';
+  const actions = book.available
+    ? {
+        primary: findFile
+          ? // `disabledReason` on every form of this button: without it in one, the button is a new element and the keyboard is lost.
+            { label: 'Find the file…', onPress: () => void linkOpen(), pending: busy, disabledReason: recordingReason }
+          : {
+              label: book.failed?.next === 'retry' ? 'Retry' : OPEN_BOOK_LABEL,
+              onPress: () => void openBook(),
+              pending: book.busy,
+              // Taken by the DAW and not confirmed: the next read settles it, so it is not sent again.
+              disabled: recording || book.failed?.next === 'wait',
+              disabledReason: book.failed?.next === 'wait' && !recording ? book.failed.reason : recordingReason,
+            },
+        // With the file gone the main button is the link picker already, so the other one looks again.
+        secondary: findFile
+          ? {
+              label: 'Check again',
+              // The file may be back: the old answer goes, and Open this book's project is offered again.
+              onPress: () => {
+                book.clear();
+                check.onCheckAgain?.();
+              },
+            }
+          : { label: linkLabel, onPress: () => void linkOpen(), pending: busy },
+      }
+    : {
+        primary: { label: linkLabel, onPress: () => void linkOpen(), pending: busy },
+        secondary: { label: 'Check again', onPress: () => check.onCheckAgain?.() },
+      };
   return (
     <>
       <NoticeChip id="brec-setup" label={`${Name} has another project open`} onOpen={dialog.reopen} />
       {dialog.open && (
         <ResolveShell
           title={`${Name} has a different project open`}
-          description={`${recording ? `${recordingATakeNow(Name)} ` : ''}A take would not land in the project linked here. Open the linked project in ${dawName}, or link the open project.`}
-          onClose={dialog.close}
-          primary={{ label: 'Link the open project', onPress: () => void linkOpen(), pending: busy }}
-          secondary={{ label: 'Check again', onPress: () => check.onCheckAgain?.() }}
+          description={
+            book.available
+              ? "A take would not land in this book's project. Opening it leaves your other project open in its own tab, unchanged."
+              : `${recording ? `${recordingATakeNow(Name)} ` : ''}A take would not land in the project linked here. Open the linked project in ${dawName}, or link the open project.`
+          }
+          onClose={close}
+          // Once it is open the notice goes with this dialog: focus goes to Record, and no take starts by itself.
+          returnFocus={() => document.getElementById('brec')}
+          {...actions}
         >
-          {/* The caption sits with the action it describes; DAW settings, which only shows the linked file, has its own line. */}
-          <p className="text-[var(--text-muted)]">Link the open project asks you to choose the project file {dawName} has open.</p>
+          {/* One line, so what the DAW says takes the caption's place and the buttons stay where they are. */}
+          {book.failed ? (
+            <p role="alert" className="text-[var(--danger-text)]">
+              {book.failed.reason}
+            </p>
+          ) : book.available && recording ? (
+            <p role="status">{recordingReason}</p>
+          ) : book.asking ? (
+            <p role="status">{stillOpening(Name)}</p>
+          ) : (
+            <p className="text-[var(--text-muted)]">Link the open project asks you to choose the project file {dawName} has open.</p>
+          )}
           <p className="flex flex-wrap items-center gap-2 text-[var(--text-muted)]">
             The file linked now is in
             <Button variant="secondary" onClick={onSettings}>
@@ -184,6 +264,11 @@ function OtherProject({
               checkedAt={check.checkedAt}
               readFailed={check.readFailed}
             />
+          )}
+          {book.available && check.readFailed && check.onCheckAgain && (
+            <Button variant="secondary" className="self-start" onClick={check.onCheckAgain}>
+              Check again
+            </Button>
           )}
         </ResolveShell>
       )}

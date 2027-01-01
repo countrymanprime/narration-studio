@@ -273,6 +273,8 @@ var eventSpecs = map[string]eventSpec{
 	"UNDONE_LAST": {required: []fieldSpec{text("run"), text("kind"), count("steps"), count("undone")}},
 	// save_project (narration_save_project.lua): the tracks and media items of the project REAPER just saved to its own file.
 	"SAVED": {required: []fieldSpec{text("run"), count("tracks"), count("items")}},
+	// open_project (narration_open_project.lua): where the linked project was found: front, tab or new.
+	"OPENED": {required: []fieldSpec{text("run"), text("where")}},
 	// monitor_level (narration_levels.lua): the monitor level now held, a whole number from 0 to 100, read back after a set.
 	"MONITOR_LEVEL": {required: []fieldSpec{text("run"), count("level")}},
 	// punch_preroll (narration_preroll.lua): REAPER's pre-roll on record (0 or 1), its length in measures and one measure in seconds.

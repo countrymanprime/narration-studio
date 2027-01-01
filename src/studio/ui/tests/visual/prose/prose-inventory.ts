@@ -53,11 +53,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'The Booth reads narration chapters. Import a manuscript with at least one narration chapter first.',
     class: 'empty',
   },
-  {
-    file: 'components/booth/record/RecordSetup.tsx',
-    text: '…A take would not land in the project linked here. Open the linked project in …, or link the open project.',
-    class: 'error',
-  },
+  { file: 'components/booth/record/RecordSetup.tsx', text: '… is recording in the other project. Stop that take first.', class: 'error' },
   { file: 'components/booth/record/RecordSetup.tsx', text: 'Link the open project asks you to choose the project file … has open.', class: 'overlay' },
   {
     file: 'components/mapping/ChapterTrackLinkFix.tsx',
@@ -212,8 +208,13 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'empty',
   },
   {
-    file: 'components/engine/EnginePanel.tsx',
-    text: 'REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.',
+    file: 'components/engine/OtherProjectCard.tsx',
+    text: "REAPER has a different project open than this book's. Open this book's project, or link the open one.",
+    class: 'error',
+  },
+  {
+    file: 'components/engine/OtherProjectCard.tsx',
+    text: 'REAPER has a different project open than the one linked here. Link the open project to record and edit against it.',
     class: 'error',
   },
   {

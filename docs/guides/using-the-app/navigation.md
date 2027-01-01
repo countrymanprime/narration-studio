@@ -245,12 +245,13 @@ and, beside the heading, a link icon (**Link a project file**, or **Change the l
 and the same one [Settings](settings.md#daw-integration) makes. The file can be anywhere: in the project
 folder or a subfolder of it (the link then survives moving the whole project), or in a separate folder or
 drive kept for REAPER (a short note says where the file and the project are). When REAPER has a different project
-open than the linked one, a warning box in the card says so: link the open project, or switch REAPER to the linked file. It
+open than the linked one, a warning box in the card says so. **Open this book's project** brings the linked project in front
+in REAPER, in the tab that holds it or a new one, changing no open project; if it cannot, a message says why. **Link the open
+project…** picks the file REAPER has open, and **Check again** reads the project's state from the app again at once. The box
 says what it is waiting for ("Waiting for REAPER to open the linked project") and when the app last checked ("Last checked 4 s
-ago"), and has two buttons: **Link the open project…**, which picks the file REAPER has open, and **Check again**, which reads
-the project's state from the app again at once.
+ago").
 
-![The audio engine panel when REAPER has a different project open: the notice with when it last checked, and Check again](../../images/ui/engine-panel-wrong-project.webp)
+![The audio engine panel when REAPER has a different project open: the notice with Open this book's project, Link the open project and Check again](../../images/ui/engine-panel-wrong-project.webp)
 
 If the project folder holds more than one `.rpp` file, the panel asks which one to read: each file is a row with its name
 first and its folder under it, and pressing the row reads that file. Backup copies

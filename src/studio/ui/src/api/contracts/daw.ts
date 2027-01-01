@@ -41,8 +41,8 @@ export const DAW_RESULT_MAX_UNDO_STEPS = 12;
 
 /** The refusal codes a page branches on (dawport.CodeStale and CodeRecording in Go). `stale`: the call named an item, track or finding
  * the DAW no longer has where the app read it, so read the project again. `recording`: the DAW is recording, so a play is final and the
- * app stays quiet too. */
-export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed'] as const;
+ * app stays quiet too. `file_missing` and `no_answer`: Open this book's project opened nothing, and the page offers the file picker or a retry. */
+export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed', 'file_missing', 'no_answer'] as const;
 export type DawRefusalCode = (typeof DAW_REFUSAL_CODES)[number];
 
 /** What one call to the DAW answered (dawport.Result in Go). A refused call changed nothing, except one with code
@@ -99,6 +99,7 @@ export type DawCapabilityKey =
   | 'click_repair'
   | 'undo_last'
   | 'save_project'
+  | 'open_project'
   | 'monitor_level'
   | 'input_level'
   | 'punch_preroll'
@@ -154,6 +155,7 @@ export const DAW_CAPABILITIES: ReadonlyArray<{ key: DawCapabilityKey; label: str
   { key: 'click_repair', label: 'Repair clicks in a take' },
   { key: 'undo_last', label: "Undo the app's last action" },
   { key: 'save_project', label: 'Save the project' },
+  { key: 'open_project', label: 'Open the linked project' },
   { key: 'monitor_level', label: 'Set the monitor level' },
   { key: 'input_level', label: 'Set the input level' },
   { key: 'punch_preroll', label: 'Punch pre-roll' },
@@ -552,6 +554,15 @@ export interface DawSaveProjectApi {
    * was never saved (a save would open the DAW's file dialog), another project open, a recording in progress, a file it could not write.
    * The host sends the file it is linked to, never one the page names. */
   dawSaveProject(): Promise<DawResult>;
+}
+
+/** DawOpenProject (#5053; src/studio/desktop/bindings_daw_open_project.go): the DAW brings the project this app is linked to in front, on
+ * the narrator's click. No open project is saved, closed or changed. */
+export interface DawOpenProjectApi {
+  /** Open the linked project in the DAW. Opened: `ok`, not `changed`, and the message names the file. Refused with nothing switched, in a
+   * sentence for the dialog to show; code `file_missing` when the linked file is gone (the sentence says where it was) and `no_answer` when
+   * the DAW did not answer. The host sends the file it is linked to, never one the page names. */
+  dawOpenProject(): Promise<DawResult>;
 }
 
 /** What `dawMonitorLevel` and `dawSetMonitorLevel` answer (src/studio/desktop/bindings_daw_levels.go): the DAW's monitor (output) level as the page's

@@ -70,6 +70,7 @@ H.test('the bridge registers exactly the commands the host and the docs know abo
     'monitor_level',
     'monitor_restore',
     'navigate_item',
+    'open_project',
     'pick_retake_lane',
     'ping',
     'play_from',

@@ -728,6 +728,12 @@ type ProjectSaver interface {
 	SaveProject(ctx context.Context, projectFile string) (Result, error)
 }
 
+// ProjectOpener brings the project file the app is linked to in front, on the narrator's click. No open project is saved, closed or
+// changed. A recording or playback in progress and a file the engine cannot open are each a Refused result in a sentence.
+type ProjectOpener interface {
+	OpenProject(ctx context.Context, projectFile string) (Result, error)
+}
+
 // RangeReplacer replaces words with another narrator's audio and puts the narrator's audio back. ImportTheirAudio puts a file the
 // narrator chose on a new track of the project named for the other narrator, muted so the whole file never plays, one item from 0;
 // one undo point. ReplaceRange sets the narrator's piece aside where it is not heard and never deletes it, plays their stretch in

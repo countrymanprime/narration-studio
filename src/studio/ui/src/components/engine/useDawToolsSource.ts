@@ -53,12 +53,13 @@ export function useDawToolsSource(opened: number): DawToolsSource {
 
   // Whether the DAW has the linked project open, read as the Booth reads it: only a linked, heard DAW that disagrees counts. A read that fails is said, so no entry is silently live.
   const dawKind = useDawState((state) => state.caps?.daw);
+  const canOpen = useDawState((state) => state.caps?.capabilities.open_project?.available);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     system.bootstrap().then(
       (data) => {
-        if (active) setWrongProject(data.dawFileLinked && data.dawReachable && !data.dawProjectMatches ? wrongProjectReason(dawKind) : null);
+        if (active) setWrongProject(data.dawFileLinked && data.dawReachable && !data.dawProjectMatches ? wrongProjectReason(dawKind, canOpen) : null);
       },
       (reason) => {
         if (active) setWrongProject(`Whether ${recorderName(dawKind)} has the linked project open could not be read: ${cutHostWords(apiErrorMessage(reason))}`);
@@ -67,7 +68,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
     return () => {
       active = false;
     };
-  }, [system, enabled, opened, reachable, dawKind]);
+  }, [system, enabled, opened, reachable, dawKind, canOpen]);
 
   const links = useChapterLinks(tracks, opened, noop, null, enabled);
   const linked = links.rows.filter((row) => row.state === 'linked' || row.state === 'several').length;

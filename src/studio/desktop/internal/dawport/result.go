@@ -20,6 +20,13 @@ const CodeRecording = "recording"
 // CodeUnconfirmed is the refusal code for a change the DAW took and did not confirm: it may still land, so the page does not offer it again.
 const CodeUnconfirmed = "unconfirmed"
 
+// CodeFileMissing and CodeNoAnswer are what an open_project refusal carries where the page has its own next step: the linked project
+// file is gone (pick it again), or the DAW did not answer (try again).
+const (
+	CodeFileMissing = "file_missing"
+	CodeNoAnswer    = "no_answer"
+)
+
 // Result is what one call to the DAW answered, the shape every role that changes the project returns on the wire.
 // A refused call changed nothing, except one with CodeUnconfirmed, which may still land. Refused holds the reason and Message repeats
 // it, so the UI shows Message either way.

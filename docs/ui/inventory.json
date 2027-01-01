@@ -337,6 +337,7 @@
         "src/components/engine/EnginePanelContext.tsx",
         "src/components/engine/LinkChaptersDialog.tsx",
         "src/components/engine/NestedChaptersNotice.tsx",
+        "src/components/engine/OtherProjectCard.tsx",
         "src/components/engine/RenderConfigDialog.tsx",
         "src/components/help/ShortcutSheet.tsx",
         "src/components/layout/AddressGate.tsx",
@@ -1585,6 +1586,7 @@
         "src/components/engine/AudacityLinkCard.tsx",
         "src/components/engine/ChapterLinksTable.tsx",
         "src/components/engine/NoTrackRow.tsx",
+        "src/components/engine/OtherProjectCard.tsx",
         "src/components/layout/AppShell.tsx",
         "src/components/layout/Brand.tsx",
         "src/components/layout/JumpMenu.tsx",
@@ -1698,6 +1700,7 @@
         "src/components/engine/LiveTracksStatus.tsx",
         "src/components/engine/NestedChaptersNotice.tsx",
         "src/components/engine/NoTrackRow.tsx",
+        "src/components/engine/OtherProjectCard.tsx",
         "src/components/engine/ShowInDaw.tsx",
         "src/components/engine/VoicesCard.tsx",
         "src/components/layout/AppShell.tsx",
@@ -1857,6 +1860,7 @@
         "src/components/editing/range/fx/FxPieces.tsx",
         "src/components/engine/ChapterSyncPanel.tsx",
         "src/components/engine/EnginePanel.tsx",
+        "src/components/engine/OtherProjectCard.tsx",
         "src/components/engine/ToolResult.tsx",
         "src/components/layout/StartupScreen.tsx",
         "src/components/production/ChapterTrackPanel.tsx",
@@ -3072,7 +3076,10 @@
         "Connect Reaper",
         "Reaper Not Answering",
         "No Project Linked",
-        "Other Project Open"
+        "Other Project Open",
+        "Other Project Recording",
+        "Other Project File Missing",
+        "Other Project Asking"
       ],
       "consumers": [
         "src/components/booth/page/BoothNextPage.tsx",

@@ -150,6 +150,7 @@ var experimentalCapability = map[string]dawport.Capability{
 	"last_action":                dawport.CapUndoLast,
 	"undo_last":                  dawport.CapUndoLast,
 	"save_project":               dawport.CapSaveProject,
+	"open_project":               dawport.CapOpenProject,
 	"monitor_level":              dawport.CapMonitorLevel,
 	"read_place":                 dawport.CapFollowPosition,
 	"go_to":                      dawport.CapFollowPosition,
