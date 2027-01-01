@@ -56,7 +56,9 @@ type backgroundChecks struct {
 	// took is set by a take and cleared at the next look; narratorWaits is set while a check of the narrator's stopped for a
 	// take and the page was not told to go on. Both outlive the coverage service, which a project's DAW choice rebuilds.
 	// +checklocks:mu
-	took, narratorWaits bool
+	took bool
+	// +checklocks:mu
+	narratorWaits bool
 	// lastTake is when a look last saw a take (resumeAfterTake).
 	// +checklocks:mu
 	lastTake time.Time
@@ -65,7 +67,6 @@ type backgroundChecks struct {
 	attempted map[string]time.Time
 	// +checklocks:mu
 	last coverage.BackgroundDecision
-	// +checklocks:mu
 	// +checklocks:mu
 	looked bool
 }
