@@ -1,6 +1,6 @@
 // The Script page's pure selectors against the mock's rules: the chapter facts line, phrases from the dialogue cues, words,
 // entries and mentions. Property tests pin that each is pure: the same input gives the same output and nothing is mutated.
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../../api/contracts/storyBible';
 import type { Mark, MarkType } from '../../../../api/contracts/marks';

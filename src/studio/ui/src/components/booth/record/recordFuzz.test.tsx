@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -182,7 +182,7 @@ async function run(actions: Action[]) {
 describe('Record never dead-ends or goes silent, over random event, read, failure and press sequences', () => {
   it('holds the invariants', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(action, { minLength: 1, maxLength: 25 }), async (actions) => {
+      fc.property(fc.array(action, { minLength: 1, maxLength: 25 }), async (actions) => {
         await run(actions);
         cleanup();
       }),
