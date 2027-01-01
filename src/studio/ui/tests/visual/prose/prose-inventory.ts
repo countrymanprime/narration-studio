@@ -139,7 +139,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Keep … and mute the other …. They are muted, not deleted: they stay in the project, and you can look at them again here.',
     class: 'overlay',
   },
-  { file: 'components/editing/takes/prep/HideOthersConfirm.tsx', text: 'It is one undo step in …: Undo there brings them back.', class: 'overlay' },
   {
     file: 'components/editing/takes/prep/PrepConfirm.tsx',
     text: 'Bring … on this chapter&apos;s linked track to … dBFS RMS, so the takes can be compared. This sets each item&apos;s volume in …, replacing a volume you set on it by hand.',

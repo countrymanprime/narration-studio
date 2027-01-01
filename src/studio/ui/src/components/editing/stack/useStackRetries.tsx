@@ -12,7 +12,7 @@ import { registerTakeControl } from '../takes/takeControls';
 import { StackControls } from './StackControls';
 import { StackDialog, stackTitle, type StackDirection } from './StackDialog';
 import { cleanUpCommand, stackCommand, unstackCommand, type StackDone } from './stackCommand';
-import { BUILT_IN, isRecorder, planStack, type StackActing, type StackHow } from './stackPlan';
+import { planStack, type StackActing, type StackHow } from './stackPlan';
 import { canCleanUp, keptReason, otherReads, stackModeOf } from './stackedLine';
 import { CHECKING, KEPT_UNSTACK, NO_ANSWER, NO_RETRIES, NO_STACKED, STACK_TEXT } from './stackText';
 import type { StackLine } from './types';
@@ -70,7 +70,6 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
 
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
   const how = useMemo<StackHow | null>(() => (dawFailed ? { kind: 'refused', reason: NO_ANSWER } : dawCaps ? planStack(dawCaps) : null), [dawCaps, dawFailed]);
-  const dawName = dawCaps ? (isRecorder(dawCaps) ? BUILT_IN : dawCaps.daw) : 'the DAW';
 
   const ids = useMemo(() => lines.map((l) => l.id).join('\n'), [lines]);
   useEffect(() => {
@@ -218,12 +217,12 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
         })
         .then(async (yes) => {
           if (!yes) return;
-          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length, dawName));
+          const result = await journal.act(cleanUpCommand(daw, line, keptId, others.length));
           if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
           overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
         });
     },
-    [merged, settings, journal, daw, dawName],
+    [merged, settings, journal, daw],
   );
 
   const latest = useRef({ requestStack, requestUnstack, requestCleanUp, reasonFor, merged, settings, passageOf, count, refresh });

@@ -7,7 +7,7 @@ export function HideOthersConfirmBody({ keptLabel, count, dawName }: { keptLabel
         Keep {keptLabel} and mute the other {count === 1 ? 'take' : plural(count, 'take')}. They are muted, not deleted: they stay in the project, and you can
         look at them again here.
       </p>
-      <p className="m-0 text-[var(--text-muted)]">It is one undo step in {dawName}: Undo there brings them back.</p>
+      <p className="m-0 text-[var(--text-muted)]">It is one undo step in {dawName}, and Undo brings them back.</p>
     </div>
   );
 }

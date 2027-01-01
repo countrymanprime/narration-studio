@@ -1,7 +1,7 @@
 import type { DawResult } from '../../../api/contracts/daw';
 import type { EditStackMode, EditStacksApi } from '../../../api/contracts/editStacks';
 import type { DawClient, StackGroup } from '../../../ports/daw';
-import { PROJECT_CHANGED, type Command, type Result } from '../../../studio/journal/createJournal';
+import { dawUndoRefusal, PROJECT_CHANGED, type Command, type Result } from '../../../studio/journal/createJournal';
 import type { StackPlan } from '../model/stacking';
 import type { StackActing } from './stackPlan';
 import { NO_BACKUP } from './stackText';
@@ -138,11 +138,10 @@ export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk)
 
 /** Hides the reads that were not kept, in the DAW, and never deletes. A DAW that changed nothing is a refusal, so no entry is made. */
 export function cleanUpCommand(
-  daw: Pick<DawClient, 'hideTakes'>,
+  daw: Pick<DawClient, 'hideTakes' | 'undoLast'>,
   line: { id: string; chapterId: string; firstToken: number; lastToken: number },
   keptId: string,
   count: number,
-  dawName: string,
 ): Command<DawResult> {
   return {
     label: `Hid ${plural(count, 'other read', 'other reads')}`,
@@ -153,6 +152,10 @@ export function cleanUpCommand(
       if (!res.ok || !res.changed) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
       return { ok: true, value: res };
     },
-    notUndoableReason: `Undo the hide in ${dawName}.`,
+    dawAction: () => ({ kind: 'hide_takes', steps: 1 }),
+    async undo() {
+      const res = await daw.undoLast('hide_takes', 1).catch((e: unknown) => ({ ...failed(e), code: 'unconfirmed' as const }));
+      return res.ok ? { ok: true, value: res } : dawUndoRefusal(res);
+    },
   };
 }

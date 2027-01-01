@@ -150,7 +150,7 @@ local function hide_takes(session_dir, run_id, item_text, keep_text)
     reaper.SetActiveTake(keep)
   end
   reaper.UpdateItemInProject(item)
-  reaper.Undo_EndBlock2(0, core.brand.name .. ': hide other takes', -1)
+  reaper.Undo_EndBlock2(0, core.undo_label('hide_takes'), -1)
   reaper.UpdateArrange()
   event(session_dir, 'TAKES_HIDDEN', run_id, item_guid(item), #to_hide, 1)
 end

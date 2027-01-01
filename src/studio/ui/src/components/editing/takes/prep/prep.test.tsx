@@ -42,6 +42,7 @@ let levelMatchPreview: Mock<NarrationApi['levelMatchPreview']>;
 let levelMatchApply: Mock<NarrationApi['levelMatchApply']>;
 let confirm: ReturnType<typeof vi.spyOn>;
 let toast: ReturnType<typeof vi.spyOn>;
+let toastUndo: ReturnType<typeof vi.spyOn>;
 let hide: ReturnType<typeof useHideOthers>;
 let nextEvidence: TakeEvidenceResult | Error;
 let rangesOf: Mock<RangesOf>;
@@ -123,7 +124,7 @@ beforeEach(() => {
   dawCalls = [];
   confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
   toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
-  vi.spyOn(overlay, 'toastUndo').mockImplementation(() => {});
+  toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => {});
   rangesOf = vi.fn<RangesOf>(async () => ONE_PAUSE);
   levelMatchPreview = vi.fn<NarrationApi['levelMatchPreview']>(async () => ({ candidates: [{ itemGuid: '{1}', deltaDb: 2.4 }] }));
   levelMatchApply = vi.fn<NarrationApi['levelMatchApply']>(async () => ({ changed: [{ itemGuid: '{1}', beforeVolume: 1, afterVolume: 1.3 }], stale: [] }));
@@ -171,7 +172,7 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(hideTakes).toHaveBeenCalledTimes(1);
     expect(hideTakes).toHaveBeenCalledWith('5', 10, 20, 't-8');
     expect((await journal.entries()).filter((e) => /Hid 2 other takes/.test(e.label))).toHaveLength(1);
-    expect(toast.mock.calls.at(-1)![0]).toMatch(/hidden, not deleted/);
+    expect(toastUndo.mock.calls.at(-1)![0]).toMatch(/hidden, not deleted/);
     expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
     await pressH();
     expect(document.querySelectorAll('[data-take]')).toHaveLength(3);
@@ -179,6 +180,19 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(document.querySelectorAll('[data-take]')).toHaveLength(1);
     expect(hideTakes).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  // #5053: the hide is taken back from inside the app, not with the DAW's own Undo.
+  it('its Undo takes the hide back in the DAW and shows the takes again', async () => {
+    mount();
+    await flush();
+    const undoLast = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 });
+    await keepT8();
+    await pressH();
+    const [entry] = await journal.entries();
+    await act(async () => expect(await journal.undo(entry!.id)).toMatchObject({ ok: true }));
+    expect(undoLast.mock.calls).toEqual([['hide_takes', 1]]);
+    expect(document.querySelectorAll('[data-take]')).toHaveLength(3);
   });
 
   it('a hide the host rejects shows an error toast and hides nothing', async () => {

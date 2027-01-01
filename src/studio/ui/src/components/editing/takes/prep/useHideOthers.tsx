@@ -5,7 +5,7 @@ import { apiErrorMessage } from '../../../../api/errorMessage';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { DawClient } from '../../../../ports/daw';
-import type { Command, Journal, Result } from '../../../../studio/journal/createJournal';
+import { dawUndoRefusal, type Command, type Journal, type Result } from '../../../../studio/journal/createJournal';
 import type { EditingKeyHandlers } from '../../keys/useEditingKeys';
 import { registerWordMenuSection, type WordMenuSelection } from '../../menu/wordMenuRegistry';
 import { LINE_BUSY, createLineBusy, type LineBusy } from '../keepTake';
@@ -50,8 +50,11 @@ const refusal = (r: DawResult): Result<never> => {
   return { ok: false, refusal: { code: r.code ?? 'daw_refused', reason: sentence || 'Could not hide the other takes.' } };
 };
 
-/** Mutes the other takes in the DAW (one undo step there). Nothing is deleted. A DAW that muted nothing is a refusal, so no entry is made. */
-function hideCommand(daw: DawClient, passage: LinePassage, keptId: string, count: number, dawName: string): Command<DawResult> {
+/**
+ * Mutes the other takes in the DAW (one undo step there). Nothing is deleted. A DAW that muted nothing is a refusal, so no entry is made.
+ * Undo takes that step back in the DAW, then `onUndone` shows the takes in the page again.
+ */
+function hideCommand(daw: DawClient, passage: LinePassage, keptId: string, count: number, onUndone: () => void): Command<DawResult> {
   return {
     label: `Hid ${formatCount(count)} other ${pluralWord(count, 'take')}`,
     touches: [`takes/${passage.id}`],
@@ -66,7 +69,13 @@ function hideCommand(daw: DawClient, passage: LinePassage, keptId: string, count
       if (!result.ok || !result.changed) return refusal(result);
       return { ok: true, value: result };
     },
-    notUndoableReason: `Undo the hide in ${dawName}.`,
+    dawAction: () => ({ kind: 'hide_takes', steps: 1 }),
+    async undo() {
+      const res = await daw.undoLast('hide_takes', 1).catch((error: unknown) => ({ ok: false, message: apiErrorMessage(error), code: 'unconfirmed' }));
+      if (!res.ok) return dawUndoRefusal(res);
+      onUndone();
+      return { ok: true, value: res };
+    },
   };
 }
 
@@ -107,12 +116,16 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
         confirmLabel: 'Hide takes',
       });
       if (!yes) return;
-      const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, dawName));
+      const showAgain = () => setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
+      const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, showAgain));
       if (!result.ok) return void overlay.toast(result.refusal.reason, { tone: 'error' });
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
-      overlay.toast(
-        `Hid ${formatCount(others.length)} other ${pluralWord(others.length, 'take')}: hidden, not deleted. They are still in the project. ${result.value.value.message}`,
+      const { id, value } = result.value;
+      overlay.toastUndo(
+        `Hid ${formatCount(others.length)} other ${pluralWord(others.length, 'take')}: hidden, not deleted. They are still in the project. ${value.message}`,
+        () => journal.undo(id),
+        { entry: id },
       );
     },
     [daw, dawName, journal],
