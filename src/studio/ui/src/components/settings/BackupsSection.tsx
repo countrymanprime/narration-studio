@@ -168,16 +168,12 @@ export function BackupsSection() {
     mounted.current = true;
     return () => void (mounted.current = false);
   }, []);
-  // Which save of each key went out last: a failed earlier one is not asked about, so it cannot write an older value over a newer one.
-  const sent = useRef<Record<string, number>>({});
-  const sends = useRef(0);
   const save = useCallback(
     async (scope: Scope, values: Record<string, string | null>) => {
-      const mine = ++sends.current;
-      for (const key in values) sent.current[key] = mine;
-      const wanted = () => mounted.current && !Object.keys(values).some((key) => sent.current[key] !== mine);
+      const of = `backups:${scope}:${Object.keys(values).join()}`;
+      const wanted = () => mounted.current;
       // The box keeps what was typed.
-      if (!(await saveOrAsk(overlay, { failed: 'The change was not saved', save: () => system.saveSettings(TOOL, scope, values), wanted }))) return;
+      if (!(await saveOrAsk(overlay, { of, failed: 'The change was not saved', save: () => system.saveSettings(TOOL, scope, values), wanted }))) return;
       await readShown();
       // Only what was saved leaves the form: what is being typed in the other box stays.
       holdDrafts(Object.fromEntries(Object.entries(latestDrafts.current).filter(([key]) => !(key in values))));

@@ -236,6 +236,7 @@ export function ZoomRowBody() {
   // Setting the same level and saving it again writes the same value, so a failure is tried again before it is asked about.
   const choose = (next: number): void =>
     void saveOrAsk(overlay, {
+      of: 'zoom',
       failed: 'The zoom was not saved',
       save: async () => {
         const result = await system.windowSetZoom(next);

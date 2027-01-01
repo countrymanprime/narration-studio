@@ -170,7 +170,12 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
       const changed = changedValues(heldByHost(readNow, taken.current), sent);
       // An edit that was put back leaves nothing to save: the host is not asked, and "Unsaved changes" clears.
       if (Object.keys(changed).length > 0) {
-        const saved = await saveOrAsk(overlay, { failed: 'The settings were not saved', save: () => system.saveSettings(tool, sentScope, changed), wanted });
+        const saved = await saveOrAsk(overlay, {
+          of: `settings:${tool}:${sentScope}`,
+          failed: 'The settings were not saved',
+          save: () => system.saveSettings(tool, sentScope, changed),
+          wanted,
+        });
         if (!saved) {
           // This save has ended, so the next submit starts a new one.
           saveOut.current = undefined;
@@ -204,7 +209,7 @@ export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, bef
   const clearOverride = async (key: string) => {
     if (!tool) return;
     const save = () => system.saveSettings(tool, 'project', { [key]: null });
-    if (!(await saveOrAsk(overlay, { failed: 'The project override was not cleared', save, wanted }))) return;
+    if (!(await saveOrAsk(overlay, { of: `override:${tool}:${key}`, failed: 'The project override was not cleared', save, wanted }))) return;
     notify('Project override cleared.');
     await reload();
   };

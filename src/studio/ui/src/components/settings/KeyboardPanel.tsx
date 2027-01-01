@@ -437,7 +437,7 @@ export function KeyboardPanel({
       const bindings = bindingsFromKeymap(nextKeymap, catalog);
       const save = () => api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1 as const, bindings }) });
       try {
-        if (!(await saveOrAsk(overlay, { failed: 'The shortcut was not saved', save, wanted: () => mounted.current }))) return;
+        if (!(await saveOrAsk(overlay, { of: 'keymap', failed: 'The shortcut was not saved', save, wanted: () => mounted.current }))) return;
         if (!keepOpen) closeRecorder(recordingId);
         const said = message ?? describeChange(everyCommand, keymap, nextKeymap);
         const undo = undoTo
