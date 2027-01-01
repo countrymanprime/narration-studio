@@ -1,4 +1,5 @@
 import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
+import type { PressedTrim } from './inspector/TrimGap';
 import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
@@ -623,6 +624,9 @@ export function ProofPage({
   const listRef = useRef(findings);
   listRef.current = findings;
   const entryOf = useRef(new Map<string, number>());
+  // A trim pressed on a note, waiting for the decision it leads to; and what it did, until that decision's message has said it.
+  const heldTrim = useRef<{ id: string; trim: PressedTrim } | null>(null);
+  const trimSaid = useRef(new Map<string, string>());
   const scopeRef = useRef({ all, scope });
   scopeRef.current = { all, scope };
   const journalledReview = useCallback(
@@ -632,9 +636,12 @@ export function ProofPage({
       if (!before || (before.review.status === request.status && sameFix && (before.review.note ?? '') === request.note))
         return findingsApi.findingsReview(request);
       let failure: unknown;
+      const held = heldTrim.current?.id === request.id ? heldTrim.current.trim : undefined;
+      heldTrim.current = null;
       const home = chapters.find((c) => c.id === chapterOf(before));
       const result = await reviewFinding(journal, findingsApi, before, request, {
-        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
+        ...(held ? { also: held } : {}),
+        label: `${held ? 'Trimmed the gap. ' : ''}Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
         describe: describeApiError,
         onFailure: (error) => {
           failure = error;
@@ -664,6 +671,10 @@ export function ProofPage({
       // The Inspector tells a stale decision from any other failure by what the host threw, so that is what it gets back.
       if (!result.ok) throw failure ?? new Error(result.refusal.reason);
       entryOf.current.set(request.id, result.value.id);
+      if (held) {
+        held.claimed = true;
+        trimSaid.current.set(request.id, held.said);
+      }
       return result.value.value;
     },
     [findingsApi, journal, replace, select, choose, chapters, toSelectedRow],
@@ -711,7 +722,9 @@ export function ProofPage({
           }
         }
         // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
-        overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
+        const trimmed = trimSaid.current.get(next.id);
+        trimSaid.current.delete(next.id);
+        overlay.toastUndo(`${trimmed ? `${trimmed} ` : ''}${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
           entry,
           topic: 'proof-decision',
         });
@@ -1164,6 +1177,9 @@ export function ProofPage({
                 order={order}
                 onSelect={pickNote}
                 onChanged={changed}
+                onHoldTrim={(id, trim) => {
+                  heldTrim.current = trim ? { id, trim } : null;
+                }}
                 onReadAgain={readNotesAgain}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={moving}

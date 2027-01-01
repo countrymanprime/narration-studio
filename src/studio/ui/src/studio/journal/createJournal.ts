@@ -31,6 +31,11 @@ export type Command<R> = {
    */
   dawAction?(result: R): DawAction | undefined;
   /**
+   * Answers true once the DAW half of the inverse is done and only the app's own records are left: a retried Undo then asks the DAW nothing,
+   * since its last action is no longer this change.
+   */
+  dawSettled?(): boolean;
+  /**
    * A command that writes a record, or asks the DAW again, after awaiting the DAW asks `stillOpen` first and answers `PROJECT_CHANGED` when it
    * says no (#4069).
    */
@@ -50,7 +55,7 @@ export type Command<R> = {
 };
 
 /** The change a DAW entry made, as the DAW's undo history knows it: a kind the DAW port names and the undo points it left. */
-type DawAction = { kind: string; steps: number };
+export type DawAction = { kind: string; steps: number };
 
 /** What the DAW says about the head of its own undo history: whether it is this action (`undefined` for an entry that named none), another, or cannot be told. */
 export type DawLastAction = (action: DawAction | undefined) => Promise<'this' | 'other' | 'unknown'>;
@@ -129,6 +134,7 @@ type Entry = {
   touches: readonly string[];
   /** What the DAW's undo history holds for it, when the command said. */
   dawAction: DawAction | undefined;
+  dawSettled: () => boolean;
   /** Runs the inverse with the value `run` returned; absent when the command has none. */
   inverse: ((stillOpen: StillOpen) => Promise<Result<unknown>>) | null;
   notUndoableReason: string;
@@ -224,7 +230,7 @@ export function createJournal(options: JournalOptions): Journal {
       const name = dawName();
       return { code: 'daw-unchecked', reason: `${name} cannot tell this change from the one removed from the history. Use Edit > Undo in ${name}.` };
     }
-    if (entry.daw && newest) return { code: 'daw-came-after', reason: `Undo '${newest.label}' first. It came after this.` };
+    if (entry.daw && !entry.dawSettled() && newest) return { code: 'daw-came-after', reason: `Undo '${newest.label}' first. It came after this.` };
     return null;
   }
 
@@ -235,7 +241,7 @@ export function createJournal(options: JournalOptions): Journal {
   };
 
   async function dawRefusal(entry: Entry): Promise<Refusal | null> {
-    if (!entry.daw) return null;
+    if (!entry.daw || entry.dawSettled()) return null;
     const answer = await dawLastAction(entry.dawAction).catch(() => 'unknown' as const);
     if (answer === 'this') return null;
     const name = dawName();
@@ -316,6 +322,7 @@ export function createJournal(options: JournalOptions): Journal {
       daw: command.daw === true,
       touches: [...command.touches],
       dawAction: command.dawAction?.(result.value),
+      dawSettled: () => command.dawSettled?.() === true,
       inverse: undo ? (still) => undo.call(command, result.value, still) : null,
       notUndoableReason: undo ? '' : notUndoableSentence(command),
     };

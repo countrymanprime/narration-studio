@@ -24,7 +24,7 @@ const NO_TRIM = 'The DAW cannot trim ranges here yet.';
 
 export interface CleanupTabProps {
   chapterId: string;
-  journal: Pick<Journal, 'act'>;
+  journal: Pick<Journal, 'act' | 'undo'>;
   /** The DAW's range cut and the cuts port, lent by the page. Without it Apply stays off with the reason. */
   deps?: CleanupDeps;
   /** The page's playback, the one the take's Play uses, lent for Preview. Without it Preview lists and says it cannot play. */
@@ -127,7 +127,11 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     }
     applied.current = true;
     const outcome = result.value.value;
-    overlay.toast(outcomeSentence(op, outcome, params[op]), outcome.refused ? { tone: 'error' } : undefined);
+    const said = outcomeSentence(op, outcome, params[op]);
+    const { id } = result.value;
+    if (op === 'gaps' && deps.takeBack && outcome.applied.length && !outcome.refused) {
+      overlay.toastUndo(said, () => journal.undo(id), { entry: id });
+    } else overlay.toast(said, outcome.refused ? { tone: 'error' } : undefined);
     setVersion((v) => v + 1);
     notifyCleanupChanged();
   };
