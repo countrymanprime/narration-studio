@@ -1738,6 +1738,39 @@ describe('linking a track from the check card', () => {
     expect(within(card()).queryByRole('button', { name: 'Link track' })).toBeNull();
   });
 
+  it('says where to save a track the saved project lacks when the DAW cannot save from the app', async () => {
+    const { chapters } = await createMockApi().manuscriptChapters();
+    // Linked to a track REAPER has (read live), while the saved project, which the chapter list is read from, does not have it yet.
+    const mapping = {
+      trackGuid: WIRE_TRACKS_PROJECT.tracks[0]!.guid,
+      chapterId: chapters[0]!.id,
+      chapterTitle: chapters[0]!.title,
+      confirmedAt: '2026-01-01T00:00:00Z',
+    };
+    const api = createMockApi({}, { chapterTrackMappings: [mapping] });
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => (c.id === mapping.chapterId ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c))),
+    );
+    const capabilities = Object.fromEntries(Object.entries(DAW_SETUPS.reaper.capabilities).filter(([key]) => key !== 'save_project'));
+    vi.spyOn(api, 'dawCapabilities').mockResolvedValue({ ...DAW_SETUPS.reaper, capabilities } as DawCapabilities);
+    renderPage({ api, at: `/proof?chapter=${mapping.chapterId}`, trackState: true });
+    expect(await screen.findByText('Its track is not in the saved project yet. Save the project in your DAW.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: /^Save in/ })).toBeNull();
+  });
+
+  it('offers Link track and no save for a track REAPER does not have either', async () => {
+    const api = createMockApi();
+    const { chapters } = await api.manuscriptChapters();
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c))),
+    );
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    expect(
+      await within(await screen.findByRole('region', { name: 'Recording check' })).findByRole('button', { name: 'Link track' }, { timeout: 5000 }),
+    ).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: /^Save in/ })).toBeNull();
+  });
+
   it.each([
     ['multiple_tracks', 'Linking one track replaces the others.'],
     ['track_missing', 'Linking a track replaces the old link.'],
