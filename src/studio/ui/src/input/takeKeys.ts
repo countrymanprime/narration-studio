@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import { pressAgeMs } from '../components/primitives/echoGuard';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
-import { onTab } from './onTab';
 import { holdAgain, notePick, pickHeld, resetPickHold } from './pickHold';
 import { STOP_GUARD_MS } from './stopGuard';
 import {
@@ -30,7 +29,6 @@ import {
  *   nothing (F8, PageDown: a footswitch's key) is the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
  * A toast's button is no exception: the take key does not press it, so a take key right after a press on one is a take key like any other.
  * - Enter in a bookmark editor's box while the DAW's own take runs (`data-enter-saves`): it saves there, since the app cannot stop that take (#4796).
- * - Enter on a button of the slide-over (the engine panel) that the narrator clicked or tabbed to presses it (`reachedPanelButton`, #5145). Focus the panel placed itself does not count, and Space is still the take.
  * There is one more, inside "Stop recording?" only: a button the narrator moved to there does what it says (`focusedAnswerButton`). There is no other exception. A Booth that cannot record (a gate, a start under way, a take REAPER started) still takes the key, and the page says why instead of the focused control acting.
  */
 
@@ -45,51 +43,12 @@ export const KEEP_HOLD_MS = STOP_GUARD_MS;
 let keptAt = -Infinity;
 let mounted = 0;
 
-const PANEL = '[data-slide-over]';
-
-/** The buttons the narrator moved to themselves, by a press on one or by Tab: what tells them from one that only has the focus (a panel that opens, or gets it back). */
-const reached = new WeakSet<Element>();
-
-/** Notes those buttons while a take key is mounted. Returns what ends it. */
-function watchReach(): () => void {
-  let tabbing = false;
-  const pressed = (event: Event): void => {
-    tabbing = false;
-    const button = event.target instanceof Element ? event.target.closest('button') : null;
-    if (button) reached.add(button);
-  };
-  const focused = (event: Event): void => {
-    // A focus trap's guard only passes the Tab on to the other end of the panel.
-    if (!(event.target instanceof Element) || event.target.hasAttribute('data-base-ui-focus-guard')) return;
-    if (tabbing) reached.add(event.target);
-    tabbing = false;
-  };
-  const stopTab = onTab(() => (tabbing = true));
-  document.addEventListener('pointerdown', pressed, true);
-  document.addEventListener('focusin', focused, true);
-  return () => {
-    stopTab();
-    document.removeEventListener('pointerdown', pressed, true);
-    document.removeEventListener('focusin', focused, true);
-  };
-}
-
-/** Whether `target` is a button of a panel that is not leaving, which the narrator clicked or tabbed to. */
-function reachedPanelButton(target: EventTarget | null): target is Element {
-  const button = target instanceof Element ? target.closest('button') : null;
-  return button !== null && reached.has(button) && button.closest(PANEL) !== null && button.closest(CLOSING) === null;
-}
-
-/** Whether the layer an Enter was left to is still there to take the next one. */
-const stillLeftTo = (target: Element): boolean =>
-  insidePicker(target) || insideQuestionLayer(target) || (target.closest(PANEL) !== null && target.closest(CLOSING) === null);
-
-/** Arms the hold if the picker, the dialog or the panel this Enter was left to is gone once the press has been handled; one that stays open (nothing to choose, a refused form) arms nothing. */
+/** Arms the hold if the picker or the dialog this Enter was left to is gone once the press has been handled; one that stays open (nothing to choose, a refused form) arms nothing. */
 function armPickHold(target: Element, at: number): void {
   // Armed at once, for a second press with no gap, and let go if this one stayed.
   notePick(at);
   setTimeout(() => {
-    if (target.isConnected && stillLeftTo(target)) resetPickHold();
+    if (target.isConnected && (insidePicker(target) || insideQuestionLayer(target))) resetPickHold();
   }, 0);
 }
 
@@ -132,12 +91,6 @@ export function takeKeyClaim(event: ClaimEvent, takeRunning = false): CommandCla
   if (plainEnter && pickerOpen()) {
     if (!insidePicker(event.target)) return 'swallow';
     if (!event.repeat) armPickHold(event.target as Element, at);
-    return null;
-  }
-  // The narrator's own button in the panel is pressed by Enter (#5145). A held Enter does not press it again and again, and the second Enter of a double press on Close starts no take.
-  if (plainEnter && reachedPanelButton(event.target)) {
-    if (event.repeat) return 'swallow';
-    armPickHold(event.target, at);
     return null;
   }
   // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175). The Booth's one such box, a bookmark's Note, saves what
@@ -238,9 +191,7 @@ export function useTakeKey(
   const claimed = useRef('');
   useEffect(() => {
     mounted += 1;
-    const unwatch = watchReach();
     return () => {
-      unwatch();
       cancelRetry.current();
       // The hold after Keep recording belongs to the Booth that kept the take: it ends with the last take-key command.
       mounted -= 1;
