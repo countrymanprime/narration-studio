@@ -37,7 +37,11 @@ function mayShow(root: HTMLElement, button: HTMLElement): boolean {
   const reading = text.querySelector('[data-current]');
   const focused = document.activeElement;
   // A box that holds the button (the page, <main>) has the keyboard without being under it, and so has the text box it lies over.
-  const held = focused instanceof HTMLElement && !focused.contains(button) && !button.contains(focused) && focused !== text ? [focused] : [];
+  // Nor a message's control: the toasts place themselves clear of the button, and hiding it while one is on its way there would leave it hidden (#5143).
+  const held =
+    focused instanceof HTMLElement && !focused.contains(button) && !button.contains(focused) && focused !== text && !focused.closest('[data-toast-region]')
+      ? [focused]
+      : [];
   return ![...openOverThePage(text), ...(reading ? [reading] : []), ...held].some(
     (other) => !other.closest(LEAVING) && overlaps(at, other.getBoundingClientRect()),
   );
@@ -46,7 +50,7 @@ function mayShow(root: HTMLElement, button: HTMLElement): boolean {
 /**
  * "Back to top", floating at the lower right of the chapter's text once the reader has left the top (#5048). It moves nothing on the page, and it
  * gives way: it hides while a menu or an editor would touch it, and while the word being read or the focused control is where it stands. A toast
- * places itself clear of it (`toastPlacement`). The page does not draw it while a take or a cold read runs or starts.
+ * places itself clear of it (`toastPlacement`), so a toast's focused control is not counted. The page does not draw it while a take or a cold read runs or starts.
  */
 export function BackToTop({ page, keymap, onPress }: { page: RefObject<HTMLElement | null>; keymap: Keymap; onPress: () => void }) {
   const holder = useRef<HTMLDivElement>(null);
