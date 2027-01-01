@@ -415,6 +415,7 @@ func (h *Host) readAloudRecordStart(chapterID string, endOnly bool) (string, err
 	result, err := readAloudRecordStartFrom(ctx, h.services(), recorder, puncher, trackStateReaderFrom(svc), chapterID, nil, endOnly)
 	if err == nil && result.Outcome == "started" {
 		h.setReadAloudRecording(chapterID, recorder)
+		h.noteTakeSources(svc, trackStateReaderFrom(svc), chapterID)
 	}
 	return encodeBinding(result, err)
 }
@@ -503,6 +504,7 @@ func (h *Host) ReadAloudRecordStartAt(chapterID string, at float64) (string, err
 	result, err := readAloudRecordStartAtIn(ctx, h.services(), recorder, puncherFrom(svc), trackStateReaderFrom(svc), chapterID, at)
 	if err == nil && result.Outcome == "started" {
 		h.setReadAloudRecording(chapterID, recorder)
+		h.noteTakeSources(svc, trackStateReaderFrom(svc), chapterID)
 	}
 	return encodeBinding(result, err)
 }
