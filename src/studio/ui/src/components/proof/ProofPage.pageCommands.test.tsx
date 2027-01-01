@@ -2,7 +2,8 @@
 // What Proof offers the jump menu: its chapters, the decisions for the selected note and the recording check, read from the page's own state.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { createPath, MemoryRouter, Route, Router, Routes, useLocation, type To } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import type { DawCapabilities } from '../../api/contracts/daw';
@@ -40,11 +41,31 @@ function Where() {
 }
 const where = () => screen.getByTestId('where').textContent;
 
-function renderPage({ api = createMockApi(), at = '/proof' }: { api?: NarrationApi; at?: string } = {}) {
+// An address that has moved while the page still draws the one before, as the browser's router does (it moves the address, then draws): every move is
+// kept in `moves` and never drawn.
+function HeldRouter({ at, moves, children }: { at: string; moves: string[]; children: ReactNode }) {
+  const move = (to: To) => void moves.push(typeof to === 'string' ? to : createPath(to));
+  const navigator = { createHref: (to: To) => (typeof to === 'string' ? to : createPath(to)), go: () => {}, push: move, replace: move };
+  return (
+    <Router location={at} navigator={navigator}>
+      {children}
+    </Router>
+  );
+}
+
+function renderPage({ api = createMockApi(), at = '/proof', moves }: { api?: NarrationApi; at?: string; moves?: string[] } = {}) {
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
   const handlers = { goTo: vi.fn(), goToScript: vi.fn(), goToBooth: vi.fn(), goToEditing: vi.fn() };
+  const Addressed = ({ children }: { children: ReactNode }) =>
+    moves ? (
+      <HeldRouter at={at} moves={moves}>
+        {children}
+      </HeldRouter>
+    ) : (
+      <MemoryRouter initialEntries={[at]}>{children}</MemoryRouter>
+    );
   const view = render(
-    <MemoryRouter initialEntries={[at]}>
+    <Addressed>
       <ApiProvider api={api}>
         <StudioProvider journal={journal}>
           <CommandRouter>
@@ -61,7 +82,7 @@ function renderPage({ api = createMockApi(), at = '/proof' }: { api?: NarrationA
           </CommandRouter>
         </StudioProvider>
       </ApiProvider>
-    </MemoryRouter>,
+    </Addressed>,
   );
   return { api, ...handlers, ...view };
 }
@@ -85,6 +106,22 @@ describe('proof-page-commands', () => {
     const asked = vi.spyOn(document, 'querySelector');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(asked).not.toHaveBeenCalledWith('section[aria-label="Notes"] tr[aria-current="true"]');
+  });
+
+  it('steps on from the chapter a row opened, and from each step, before the page has drawn it (#5159)', async () => {
+    const api = createMockApi();
+    const narration = (await api.manuscriptChapters()).chapters.filter((c) => (c.contentKind ?? 'narration') === 'narration');
+    const moves: string[] = [];
+    renderPage({ api, moves });
+    await ready();
+    await notesLoaded();
+    const user = userEvent.setup();
+    await user.click(document.querySelector('section[aria-label="Notes"] tr[data-row]')!);
+    await waitFor(() => expect(moves).toHaveLength(1));
+    const opened = narration.findIndex((c) => moves[0].endsWith(`chapter=${c.id}`));
+    await user.keyboard('{ArrowRight}');
+    await user.keyboard('{ArrowRight}');
+    expect(moves.slice(1)).toEqual([`/proof?chapter=${narration[opened + 1].id}`, `/proof?chapter=${narration[opened + 2].id}`]);
   });
 
   it('registers-as-Proof-replacing-the-global-chapter-rows-and-goes-when-the-page-unmounts', async () => {

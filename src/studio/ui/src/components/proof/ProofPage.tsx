@@ -20,7 +20,7 @@ import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePageAreaHeight } from '../../hooks/usePageAreaHeight';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { reviewFinding } from '../../studio/commands/reviewFinding';
 import { shownFindingNoteType, type Finding, type FindingNoteType, type FindingsSummary } from '../../api/contracts/findings';
@@ -397,8 +397,15 @@ export function ProofPage({
   );
   const headUnread = [chaptersRead.again, pickupsRead.again].filter((one) => one.unread);
 
+  // Where the narrator last went, which is ahead of the page until the page draws it: the address moves first, and a render meanwhile still holds
+  // the old one. So this follows the address only once a move to it is drawn, and not to a chapter a later pick or step has already left (#5159).
   const chosenScope = useRef(scope);
-  chosenScope.current = scope;
+  const notDrawn = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const at = notDrawn.current.indexOf(scope);
+    notDrawn.current = at < 0 ? [] : notDrawn.current.slice(at + 1);
+    if (at < 0) chosenScope.current = scope;
+  }, [locationKey, scope]);
   const choose = useCallback(
     (next: string) => {
       // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
@@ -408,6 +415,7 @@ export function ProofPage({
         chooseAll(projectFolder, false);
       } else chooseAll(projectFolder, true);
       chosenScope.current = next;
+      notDrawn.current.push(next);
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
     [setParams, projectFolder],
