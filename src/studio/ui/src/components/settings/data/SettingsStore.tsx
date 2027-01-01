@@ -1,6 +1,6 @@
 import { useEffect, createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { saveOrAsk } from '../../layout/saveOrAsk';
+import { forgetSaveReports, saveOrAsk } from '../../layout/saveOrAsk';
 import { overlay } from '../../../overlay/overlayService';
 import { rowOf } from '../registry/rows';
 import { usePort } from '../../../ports/usePort';
@@ -112,6 +112,8 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
           ? said
           : `${[...new Set(refused.map((change) => change.label ?? change.row.label))].join(', ')}: ${said}`;
       };
+      // What a message about this save is about: each leaves the list as it saves.
+      const things = pending.map(keyOf);
       const save = async () => {
         const refused: SettingChange[] = [];
         for (const change of pending.filter(current)) {
@@ -126,6 +128,9 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
             continue;
           }
           saved.add(change);
+          const at = things.indexOf(keyOf(change));
+          if (at >= 0) things.splice(at, 1);
+          forgetSaveReports(overlay, [keyOf(change)]);
           setRowError(row.id, undefined);
           counter.current += 1;
           setSaved({ row: row.id, n: counter.current });
@@ -134,9 +139,11 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
         }
         pending = refused.filter(current);
         if (pending.length > 0) throw new Error(reasons(pending));
+        // Each row forgot its own message as it saved.
+        return false;
       };
       batches.current += 1;
-      if (!(await saveOrAsk(overlay, { of: `rows:${batches.current}`, failed, save, wanted: stillAsking }))) {
+      if (!(await saveOrAsk(overlay, { of: `rows:${batches.current}`, failed, save, wanted: stillAsking, things }))) {
         // The question (or, with the page gone, the message) has said it; each row keeps its reason.
         announce('');
         for (const change of pending.filter(current)) markRow(change.row.id, why.get(change));

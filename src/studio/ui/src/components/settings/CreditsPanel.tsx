@@ -19,7 +19,7 @@ import { Select } from '../primitives/Select';
 import { Highlight } from '../primitives/Highlight';
 import { StatusBadge } from '../primitives/StatusBadge';
 import type { Notify } from '../primitives/Toast';
-import { saveOrAsk } from '../layout/saveOrAsk';
+import { forgetSaveReports, saveOrAsk } from '../layout/saveOrAsk';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
 import { overlay } from '../../overlay/overlayService';
@@ -355,6 +355,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       pendingCreates.current.delete(seq);
       // The template exists now: whatever the list read after this shows, the next Save of this draft writes to it and creates no second one (#3461 round 10 C-4).
       if (creating) createdIds.current.set(seq, saved.id);
+      forgetSaveReports(overlay, ['credit-template']);
       notify('Credit template saved.');
       // The narrator may have gone to another template while this ran (Discard & continue): then the save is done and the editor stays where they went, with what they
       // typed there. Text typed on this template since the save started is not in what was saved: it stays in the editor as an edit still to save, and Save template or Save & continue then sends it in a second save of its own (a second \"saved\" notice) (#3461).
@@ -464,7 +465,10 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
             },
           }),
     whyNot: () => whyNotSaved.current,
-    discard: () => setTemplateDirty(false),
+    discard: () => {
+      forgetSaveReports(overlay, ['credit-template']);
+      setTemplateDirty(false);
+    },
   });
   const newTemplate = () => {
     draftSeq.current += 1;
@@ -583,6 +587,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           await withinSaveLimit(api.saveCreditsProjectValues(sent));
           savedValues.current = sent;
           valuesRefused.current = false;
+          forgetSaveReports(overlay, ['credit-values']);
           projectDataChanged();
         } while (latestValues.current !== sent);
       } catch (error) {
@@ -609,6 +614,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
                 if (mounted.current) await typingRested();
                 // The leave question's Save sends them itself and says why itself.
                 if (!leavingValues.current) throw error;
+                return false;
               }
             },
           });
@@ -645,7 +651,10 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       return latestValues.current === savedValues.current;
     },
     whyNot: () => whyValuesNotSaved.current,
-    discard: () => showValues((valuesRefused.current ? null : sendingValues.current) ?? savedValues.current),
+    discard: () => {
+      forgetSaveReports(overlay, ['credit-values']);
+      showValues((valuesRefused.current ? null : sendingValues.current) ?? savedValues.current);
+    },
   });
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
@@ -677,6 +686,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       });
       if (!cleared) return;
       showValues(savedValues.current);
+      valuesRefused.current = false;
+      forgetSaveReports(overlay, ['credit-values']);
       projectDataChanged();
       notify('Credits cleared for this project.');
       // Left while it ran: the narrator is elsewhere by now, and focus stays with them (#4913).

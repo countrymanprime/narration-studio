@@ -8,6 +8,7 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { ThemeProvider } from '../../../theme/ThemeContext';
 import type { NarrationApi } from '../../../types';
+import * as unsavedDrafts from '../../../studio/drafts/unsavedDrafts';
 import { SettingsPage } from './SettingsPage';
 import { ROWS } from '../registry/rows';
 import { brand } from '../../../brand.gen';
@@ -681,6 +682,26 @@ describe('Settings: editing', () => {
     expect(off.getAttribute('tabindex')).toBe('0');
     act(() => off.focus());
     expect((await screen.findByRole('tooltip')).textContent).toMatch(/local model/);
+  });
+
+  it('takes the message about a row away once that row saves', async () => {
+    const open = vi.spyOn(unsavedDrafts, 'leaveQuestionOpen').mockReturnValue(true);
+    const api = createMockApi();
+    const real = api.saveSettings.bind(api);
+    let refuse = true;
+    api.saveSettings = async (...args) => {
+      if (refuse) throw new Error('the settings file is read-only');
+      return real(...args);
+    };
+    await renderPage({ api });
+    pick('App & updates');
+    const channel = await screen.findByRole('combobox', { name: /Update channel/ });
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await findToast(/Update channel was not saved/);
+    refuse = false;
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await waitFor(() => expect(toastTexts().join()).not.toMatch(/Update channel was not saved/));
+    open.mockRestore();
   });
 
   it('keeps the previous value and says why when the host refuses', async () => {
