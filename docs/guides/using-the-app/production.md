@@ -70,7 +70,8 @@ The six figures are one card; each opens the page it counts. Every amount of tim
   segments above **Not recorded yet**, and the finished length is the one every figure on the page is out of.
 - **Recording**, **Editing + proof**: the hours of work left at each stage, estimated from the
   words still to do. Under **Recording** is its multiple of the finished audio not yet recorded (**est. 3× not recorded**: a chapter recorded half-way counts for its other half, as the stage bar's **Not recorded yet** does); under **Editing + proof** are its two multiples (**est. 2.1× + 0.94×**: 2.1× the finished audio not yet edited plus 0.94× the finished audio not yet proofed, as the tip says). A phase counts as done only when you have marked it by the chapter's stage, here and on the [Schedule](schedule.md); a passing master marks nothing done, and **Delivered** in the stage bar needs a chapter marked Finalized as well as a passing master. The info icon on **Recording** opens the target pace: the standard rate or
-  your own, once enough chapters are measured. The basis you choose there sets the hours on this page and on
+  your own, once enough chapters are measured. It names the chapters your rate was worked out from while they are
+  few and short, and says how many they are otherwise. The basis you choose there sets the hours on this page and on
   [Schedule](schedule.md).
 - **Open pickups**: the open lines of the [Pickups](pickups.md) list, and the booth time to redo
   them once a pickup session has been timed (the count stands alone until then). Each chapter's **Pickups** cell in the pipeline counts

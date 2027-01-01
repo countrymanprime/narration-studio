@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProductionPlan, ProductionRateBasis } from '../../../api/contracts/production';
 import { usePort } from '../../../ports/usePort';
 import { useChapters } from '../../../studio/useChapters';
+import { UNTITLED_CHAPTER } from '../../../chapterHeading';
 import { isNarrationChapter } from '../../../chapterKinds';
+import { hasVisibleText } from '../../../visibleText';
 import { IconButton } from '../../primitives/IconButton';
 import { Popover, POPOVER_POPUP_SELECTOR } from '../../primitives/Popover';
 import { MIN_OWN_RATE_CHAPTERS, WPH } from '../../schedule/estimates';
@@ -13,7 +15,7 @@ import { TargetPopover } from './TargetPopover';
 
 /** How long the pointer may be off both the icon and the popover before a hover-opened popover closes (the mock's 250 ms). */
 const LEAVE_MS = 250;
-const tagOf = (id: string, title: string): string => (/^\d+$/.test(id) ? `Ch ${id}` : title);
+const tagOf = (id: string, title: string): string => (/^\d+$/.test(id) ? `Ch ${id}` : hasVisibleText(title) ? title.trim() : UNTITLED_CHAPTER);
 
 /**
  * The info icon beside the Recording KPI (the mock's `TargetInfoButton`). It sits on the KPI's corner out of the flow, so the KPI

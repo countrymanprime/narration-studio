@@ -87,6 +87,53 @@ describe('popover-shows-both-rates-and-the-breakdown', () => {
   });
 });
 
+// #3946 items 3, 6 and 7: the sentence stays one short line whatever the chapters are called or however many are measured.
+describe('the breakdown names few, short chapters and counts the rest', () => {
+  const sentence = (tags: string[]): string => {
+    const own = { ok: true as const, value: { wph: 9300, words: 9000, seconds: 3600, chapters: tags.map((tag, i) => ({ id: `c${i}`, tag, words: 1 })) } };
+    render(<TargetPopover own={own} hours={{ standard: 1, own: 1 }} basis="standard" onBasis={() => undefined} />);
+    return document.querySelector('p')?.textContent ?? '';
+  };
+
+  it('names five and counts six', () => {
+    expect(sentence(['Ch 1', 'Ch 2', 'Ch 3', 'Ch 4', 'Ch 5'])).toMatch(/^Ch 1, Ch 2, Ch 3, Ch 4 and Ch 5 have a measured length/);
+    cleanup();
+    expect(sentence(Array.from({ length: 6 }, (_, i) => `Ch ${i + 1}`))).toMatch(/^6 chapters have a measured length/);
+  });
+
+  it.each([
+    ['a title of 10,000 characters with no spaces', ['W'.repeat(10_000), 'Two', 'Three']],
+    ['two chapters that read the same', ['Untitled chapter', 'Untitled chapter', 'Three']],
+  ])('counts for %s', (_name, tags) => {
+    expect(sentence(tags)).toMatch(/^3 chapters have a measured length/);
+  });
+
+  it('calls a blank title "Untitled chapter", never a stray comma', async () => {
+    const api = createMockApi({
+      manuscriptChapters: async () =>
+        chaptersOf(
+          ['   ', 'Two', 'Three'].map((title, index) => ({
+            id: `c${index}`,
+            title,
+            index,
+            wordCount: 2000,
+            status: 'recording' as const,
+            contentKind: 'narration' as const,
+            recordedSeconds: 700,
+          })),
+        ),
+    });
+    render(
+      <ApiProvider api={api}>
+        <TargetInfoButton />
+      </ApiProvider>,
+    );
+    await userEvent.click(icon());
+    const pop = await popup();
+    await waitFor(() => expect(pop.textContent).toContain('Untitled chapter, Two and Three have a measured length'));
+  });
+});
+
 describe('basis-switch-writes-the-plan', () => {
   it('writes own for Your pace and standard for Standard', async () => {
     const { set } = mount({ basis: 'own' });

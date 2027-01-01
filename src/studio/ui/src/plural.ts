@@ -26,3 +26,16 @@ export function nameList(names: readonly string[], noun = 'character', most = 5)
   if (shown.length < 2) return shown[0] ?? '';
   return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
+
+/** A name holding the joiner of a list (" and ", a comma, the Arabic "و" and "،") makes "War and Peace and Pride and Prejudice" read as 2, 3 or 4 names. */
+const AMBIGUOUS = /\sand\s|\s&\s|,|،|\sو\s/i;
+
+/**
+ * `nameList` while the sentence stays one line and says each name once, else null: the caller says the count (or offers the whole list). Null past `most`
+ * names or `fit` characters, for two names that read the same, and among two or more for a name that holds a joiner. A blank name is the caller's to word.
+ */
+export function shortNameList(names: readonly string[], noun: string, most: number, fit = 40): string | null {
+  if (names.length > most || new Set(names).size < names.length || (names.length > 1 && names.some((name) => AMBIGUOUS.test(name)))) return null;
+  const named = nameList(names, noun, most);
+  return Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= fit ? named : null;
+}
