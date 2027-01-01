@@ -945,6 +945,17 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     expect(questions()).toBe(0);
   });
 
+  it('names the one setting a press could not reset (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('General', 'global', { debug_logging: 'true' });
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('App & updates');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toMatch(/^[^:]+: the settings file is locked$/);
+  });
+
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {
     const api = createMockApi();
     await api.saveSettings('General', 'global', { notifications: 'false', debug_logging: 'true' });

@@ -80,6 +80,12 @@ export async function deliveryProfileReset(delivery: Pick<PortOf<'deliveryProfil
   window.dispatchEvent(new Event(DELIVERY_PROFILES_CHANGED));
 }
 
+/** The write that clears the saved shortcut overrides: the row has no field of its own. */
+export function keymapClears(): SettingChange[] {
+  const row = rowOf('keys.map');
+  return row ? [{ row: { ...row, field: { tool: 'Keymap', key: 'overrides' } }, scope: 'global', value: null }] : [];
+}
+
 /**
  * The writes that clear every value the narrator chose, in the computer's layer and this project's, for the fields a panel row draws (the host takes null
  * as "back to the default"). Empty for a row that is no panel.
@@ -152,8 +158,7 @@ export function useRowResets(): Readonly<Record<(typeof RESETTABLE_ROWS)[number]
       // The shortcut list's own Reset all to defaults saves the default keymap; clearing the saved overrides is the same result.
       // Saved through the page's store, so its fields (which Changed reads) follow; the row has no field of its own.
       'keys.map': async () => {
-        const row = rowOf('keys.map');
-        if (row) await store.write({ ...row, field: { tool: 'Keymap', key: 'overrides' } }, 'global', null);
+        await store.writeAll(keymapClears(), 'The shortcuts were not reset');
         refreshUserKeymap();
       },
       'daw.engine': async () => {

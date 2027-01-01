@@ -1,4 +1,5 @@
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
+import { refreshUserKeymap } from '../../../input/useUserKeymap';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { usePageCommands } from '../../../input/pageCommands';
@@ -18,7 +19,7 @@ import type { Notify } from '../../primitives/Toast';
 import { SettingsFormsProvider } from '../data/settingsForms';
 import { SettingsStoreProvider, useSettingsStore, type SettingChange } from '../data/SettingsStore';
 import { isAnyChanged, isBrowserChanged, overrideValue } from '../data/values';
-import { isResettable, useRowResets, type RowReset, panelClears } from '../data/rowResets';
+import { isResettable, useRowResets, type RowReset, panelClears, keymapClears } from '../data/rowResets';
 import { AssetsStoreProvider } from '../models/AssetsStore';
 import { AboutSection } from '../controls/AboutSection';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -479,6 +480,7 @@ async function resetCategory(
 ): Promise<void> {
   const failed = new Set<string>();
   const changes: SettingChange[] = [];
+  let keymap = false;
   for (const row of rows) {
     // A page that was closed (or a project that was switched) stops the reset: the rest would be written to whatever is open by then.
     if (!alive()) return;
@@ -486,6 +488,9 @@ async function resetCategory(
       const { global, project } = store.fieldsOf(row);
       if (global?.isSet && global.value !== row.def) changes.push({ row, scope: 'global', value: null });
       if (row.scope === 'both' && project?.isSet) changes.push({ row, scope: 'project', value: null });
+    } else if (row.id === 'keys.map') {
+      keymap = true;
+      changes.push(...keymapClears());
     } else if (row.id in PANEL_ROWS) {
       // A panel's values go with the rows', so that one press asks one question.
       changes.push(...panelClears(store, row.id));
@@ -500,6 +505,7 @@ async function resetCategory(
   if (!alive()) return;
   // What the host refuses is asked about by name, so no message repeats it.
   await store.writeAll(changes, 'Some settings were not reset', alive);
+  if (keymap) refreshUserKeymap();
   if (failed.size > 0 && alive()) notify(`Could not reset ${[...failed].join(', ')}.`, 'error');
 }
 
