@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // A failed read or action under a Settings control is a toast, and what has to last or be pressed again is in a line that is there in every
 // state (docs/design/design-system.md#errors, issue #4045).
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
-import { clearToasts, findToast, pressToastAction, toasts, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toasts, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
 import { overlay } from '../../../overlay/overlayService';
 import { StudioProvider } from '../../../studio/StudioProvider';
 import { UnsavedDraftsProvider } from '../../../studio/drafts/unsavedDrafts';
@@ -83,6 +83,7 @@ describe('Merriam-Webster key: the key’s state cannot be read', () => {
 
 describe('Delivery profiles that cannot be read', () => {
   it('two rows say it in one toast, each keeps a Retry, and the toast goes with them', async () => {
+    fakeClock();
     const { api, recover } = failingOnce('deliveryProfiles');
     const view = renderWith(
       api,
@@ -91,17 +92,19 @@ describe('Delivery profiles that cannot be read', () => {
         <DeliveryCustomBody />
       </SettingsHostProvider>,
     );
-    expect((await findToast('The delivery profiles could not be read')).action?.label).toBe('Retry');
     await waitFor(() => expect(screen.getAllByText('No delivery profiles to show.')).toHaveLength(2));
+    await failTwiceMore();
+    expect((await findToast('The delivery profiles could not be read')).action).toBeUndefined();
     expect(toasts()).toHaveLength(1);
     recover();
-    pressToastAction(toasts()[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
     expect(await screen.findByRole('combobox', { name: 'Default profile for new projects' })).toBeTruthy();
     await waitFor(() => expect(toastTexts()).toEqual([]));
     view.unmount();
   });
 
   it('the toast is gone once the rows are', async () => {
+    fakeClock();
     const { api } = failingOnce('deliveryProfiles');
     const view = renderWith(
       api,
@@ -109,6 +112,8 @@ describe('Delivery profiles that cannot be read', () => {
         <DeliveryCustomBody />
       </SettingsHostProvider>,
     );
+    await screen.findByText('No delivery profiles to show.');
+    await failTwiceMore();
     await findToast('The delivery profiles could not be read');
     view.unmount();
     expect(toastTexts()).toEqual([]);
@@ -197,7 +202,7 @@ describe('Credits summary that cannot be read', () => {
     renderWith(
       api,
       <SettingsHostProvider value={{ notify, data: { projectFolder: 'book' } } as never}>
-        <SettingsFormsProvider notify={notify} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+        <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
           <SettingsStoreProvider>
             <CreditsRowBody />
           </SettingsStoreProvider>
@@ -265,14 +270,19 @@ describe('Retail sample that cannot be read', () => {
 });
 
 describe('Credits editor', () => {
-  it('takes its failure toasts, Retry and all, with it', async () => {
+  it('says both failed reads in one toast, and takes it with it', async () => {
+    fakeClock();
     const api = createMockApi({
       creditsProjectValues: () => Promise.reject(new Error('no')),
       creditsTemplates: () => Promise.reject(new Error('no')),
     });
     const view = renderWith(api, <CreditsPanel notify={notify} onChangeNarrator={() => {}} />);
-    await findToast('The project values could not be read');
-    await findToast('The templates could not be read');
+    await act(async () => {});
+    await failTwiceMore();
+    const toast = await findToast(/could not be read\. The app keeps trying\./);
+    expect(toast.text).toContain('this project’s values');
+    expect(toast.text.toLowerCase()).toContain('the templates');
+    expect(toasts()).toHaveLength(1);
     expect(within(view.container).getByText('No templates to show.')).toBeTruthy();
     expect(within(view.container).getByText('No values to show.')).toBeTruthy();
     view.unmount();

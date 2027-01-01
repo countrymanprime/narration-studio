@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fakeClock, failTwiceMore, findToast, toastTexts } from '../../../fixtures/toasts';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
-import { overlay } from '../../../overlay/overlayService';
 import { ScopedFieldsPanel } from './ScopedFieldsPanel';
 import { SettingsFormsProvider } from '../data/settingsForms';
 
 afterEach(cleanup);
+
+afterEach(() => void vi.useRealTimers());
 
 it('keeps an edit typed before the panel has copied the settings it just read', async () => {
   const api = createMockApi();
@@ -19,7 +21,7 @@ it('keeps an edit typed before the panel has copied the settings it just read', 
   api.saveSettings = saved;
   render(
     <ApiProvider api={api}>
-      <SettingsFormsProvider notify={vi.fn()} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+      <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
         <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['global']} notify={vi.fn()} />
       </SettingsFormsProvider>
     </ApiProvider>,
@@ -53,7 +55,7 @@ it('names the two chunk_seconds fields for what each one chunks, whatever the ho
   const draw = (tool: string) =>
     render(
       <ApiProvider api={createMockApi()}>
-        <SettingsFormsProvider notify={vi.fn()} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+        <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
           <ScopedFieldsPanel id={tool} title={tool} tool={tool} scopes={['global']} notify={vi.fn()} />
         </SettingsFormsProvider>
       </ApiProvider>,
@@ -73,7 +75,7 @@ function drawCompare(api = createMockApi()) {
   const notify = vi.fn();
   render(
     <ApiProvider api={api}>
-      <SettingsFormsProvider notify={vi.fn()} onDirtyChange={onDirtyChange} registerActions={vi.fn()}>
+      <SettingsFormsProvider onDirtyChange={onDirtyChange} registerActions={vi.fn()}>
         <ScopedFieldsPanel id="compare" title="Compare" tool="TranscriptCompare" scopes={['global', 'project']} notify={notify} />
       </SettingsFormsProvider>
     </ApiProvider>,
@@ -207,7 +209,7 @@ it('Enter on a colour saves it through the form, as before', async () => {
   const api = createMockApi();
   render(
     <ApiProvider api={api}>
-      <SettingsFormsProvider notify={vi.fn()} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+      <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
         <ScopedFieldsPanel id="compare" title="Compare" tool="TranscriptCompare" scopes={['global', 'project']} notify={notify} />
       </SettingsFormsProvider>
     </ApiProvider>,
@@ -361,7 +363,8 @@ it("an emptied colour under This project clears the project's own colour", async
   expect(screen.queryByText('Unsaved changes')).toBeNull();
 });
 
-it('takes the failed read’s toast away with the page, and its Retry then reads nothing', async () => {
+it('takes the failed read’s toast away with the page, and nothing reads after it', async () => {
+  fakeClock();
   const api = createMockApi();
   const answer = api.settingsForScope.bind(api);
   // The computer's read answers, so the project's failure is one the page does not already say: it is toasted.
@@ -370,20 +373,19 @@ it('takes the failed read’s toast away with the page, and its Retry then reads
     return answer(scope);
   });
   api.settingsForScope = read;
-  const notify = vi.fn();
-  const dismiss = vi.spyOn(overlay, 'dismissTopic');
   const view = render(
     <ApiProvider api={api}>
-      <SettingsFormsProvider notify={notify} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+      <SettingsFormsProvider onDirtyChange={vi.fn()} registerActions={vi.fn()}>
         <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['project']} notify={vi.fn()} />
       </SettingsFormsProvider>
     </ApiProvider>,
   );
-  await waitFor(() => expect(notify).toHaveBeenCalled());
-  const retry = notify.mock.calls[0]![2] as { onAction: () => void };
+  await act(async () => {});
+  await failTwiceMore();
+  await findToast('This project’s settings could not be read');
   view.unmount();
-  expect(dismiss).toHaveBeenCalledWith('settings-read:project');
-  retry.onAction();
-  expect(read.mock.calls.filter(([scope]) => scope === 'project')).toHaveLength(1);
-  dismiss.mockRestore();
+  expect(toastTexts()).toEqual([]);
+  const reads = read.mock.calls.length;
+  await act(async () => void (await vi.advanceTimersByTimeAsync(120_000)));
+  expect(read.mock.calls.length).toBe(reads);
 });

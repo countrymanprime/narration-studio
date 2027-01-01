@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { fakeClock } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -509,26 +510,16 @@ describe('CreditsPanel', () => {
   it('a project values read that fails says so with a Retry that reads them again and turns the fields on (#3461 round 14 BR-F2)', async () => {
     const real = createMockApi();
     let reads = 0;
-    const { notify } = renderPanel({
+    renderPanel({
       creditsProjectValues: () => {
         reads += 1;
         return reads === 1 ? Promise.reject(new Error('The host could not read them.')) : real.creditsProjectValues();
       },
     });
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('The project values could not be read'),
-        'error',
-        expect.anything(),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
+    await screen.findByText('No values to show.');
     expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText('No values to show.')).toBeTruthy();
-    const retry = notify.mock.calls.find((call) => String(call[0]).includes('project values could not be read'))![2] as { onAction: () => void };
-    await act(async () => retry.onAction());
+    fireEvent.click(within(screen.getByText('No values to show.').closest('[data-unread-line]') as HTMLElement).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(false));
     expect(reads).toBe(2);
   });
@@ -565,25 +556,16 @@ describe('CreditsPanel', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith(`Duplicated as "\u2066${arabic} copy\u2069".`));
   });
 
-  it('a template list that fails to read says so with a Retry, in the notice and beside the hint, and the editor returns when a read lands (#3461 round 15 BR-K1)', async () => {
+  it('a template list that fails to read keeps a Retry beside the hint, and the editor returns when a read lands (#3461 round 15 BR-K1)', async () => {
     let reads = 0;
     const real = createMockApi();
-    const { notify } = renderPanel({
+    renderPanel({
       creditsTemplates: () => {
         reads += 1;
         return reads === 1 ? Promise.reject(new Error('The host could not list them.')) : real.creditsTemplates();
       },
     });
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('The templates could not be read'),
-        'error',
-        expect.anything(),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
+    await screen.findByText('No templates to show.');
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).disabled).toBe(true);
     expect(screen.getByText('No templates to show.')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
@@ -606,10 +588,11 @@ describe('CreditsPanel', () => {
     await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(false));
   });
 
-  it('a Retry after a Delete whose list read failed does not blank text typed since, and the editor leaves the deleted template at once (#3461 round 16 BR-M)', async () => {
+  it('the read made again after a Delete whose list read failed does not blank text typed since, and the editor leaves the deleted template at once (#3461 round 16 BR-M)', async () => {
+    fakeClock();
     const real = createMockApi();
     let failNext = false;
-    const { api, notify } = renderPanel({
+    const { api } = renderPanel({
       creditsTemplates: () => {
         if (failNext) {
           failNext = false;
@@ -623,24 +606,14 @@ describe('CreditsPanel', () => {
     const deleted = select.value;
     failNext = true;
     pressDelete();
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('The templates could not be read'),
-        'error',
-        expect.anything(),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
+    await waitFor(() => expect(failNext).toBe(false));
+    await act(async () => {});
     // The editor and the picker are already on another template, and the deleted one is gone from the picker.
     expect(select.value).not.toBe(deleted);
     expect([...select.options].some((option) => option.value === deleted)).toBe(false);
     const body = screen.getByLabelText('Body') as HTMLTextAreaElement;
     fireEvent.change(body, { target: { value: 'Typed after the delete.' } });
-    const retry = notify.mock.calls.find((call) => String(call[0]).includes('templates could not be read'))![2] as { onAction: () => void };
-    await act(async () => retry.onAction());
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toBe('Typed after the delete.');
     expect([...select.options].some((option) => option.value === deleted)).toBe(false);
     expect((await api.creditsTemplates()).some((template) => template.id === deleted)).toBe(false);
@@ -726,22 +699,14 @@ describe('CreditsPanel', () => {
     expect((await real()).length).toBe(before + 1);
   });
 
-  it('a failed list read after a late answer says so, and the next Save writes to the created template, not a new one (#3461 round 9 C-2)', async () => {
-    const { api, notify } = renderPanel();
+  it('a failed list read after a late answer and the next Save writes to the created template, not a new one (#3461 round 9 C-2)', async () => {
+    const { api } = renderPanel();
     const { save, answers } = await newTemplateSaveGivenUp(api, 'Created late.');
     const real = api.creditsTemplates.bind(api);
     vi.spyOn(api, 'creditsTemplates').mockRejectedValueOnce(new Error('The host could not list them.'));
     answers[0]!();
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('The templates could not be read: The host could not list them.'),
-        'error',
-        expect.anything(),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
+    await waitFor(() => expect(api.creditsTemplates).toHaveBeenCalled());
+    await act(async () => {});
     const created = (await real()).find((template) => template.body === 'Created late.')!;
     fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'Created late, then changed.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save template' }));
@@ -749,28 +714,21 @@ describe('CreditsPanel', () => {
     expect(save.mock.calls[1]![0]).toBe(created.id);
   });
 
-  it('Retry on the templates-not-read notice only refreshes the list: a New draft started meanwhile keeps its text (#3461 round 10 C-3)', async () => {
-    const { api, notify } = renderPanel();
+  it('the read made again after the templates were not read only refreshes the list: a New draft started meanwhile keeps its text (#3461 round 10 C-3)', async () => {
+    const { api } = renderPanel();
     act(() => registry.setShell({ ask: (run) => run(), go: () => {} }));
     const { answers } = await newTemplateSaveGivenUp(api, 'Created late.');
+    fakeClock();
     vi.spyOn(api, 'creditsTemplates').mockRejectedValueOnce(new Error('The host could not list them.'));
     answers[0]!();
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('The templates could not be read'),
-        'error',
-        expect.anything(),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
-    // A second New draft, with text typed in it, and then Retry.
+    await waitFor(() => expect(api.creditsTemplates).toHaveBeenCalled());
+    await act(async () => {});
+    // A second New draft, with text typed in it, and then the app reads again.
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'second draft text' } });
-    const retry = notify.mock.calls.find((call) => String(call[0]).includes('could not be read'))![2] as { onAction: () => void };
-    retry.onAction();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    const before = vi.mocked(api.creditsTemplates).mock.calls.length;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect(vi.mocked(api.creditsTemplates).mock.calls.length).toBeGreaterThan(before);
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toBe('second draft text');
   });
 

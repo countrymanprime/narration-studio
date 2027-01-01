@@ -489,6 +489,47 @@ describe('Recording & DAW: Microphone', () => {
     expect(within(row('daw.mic')).getByRole('textbox')).toBeTruthy();
   });
 
+  // The recording tool's answer and the device list both fail and then work, which swaps the whole row.
+  const dawThatComesBack = () => {
+    const base = createMockApi();
+    const state = { failing: true };
+    const api = createMockApi({
+      teleprompterDevices: async () => (state.failing ? { devices: [], error: 'audio service is not running' } : base.teleprompterDevices()),
+      teleprompterReaperInput: async (id: string) => {
+        if (state.failing) throw new Error('no answer');
+        return base.teleprompterReaperInput(id);
+      },
+    });
+    return { api, state };
+  };
+  const readAgain = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+
+  it('keeps a name being typed when the recording tool’s own answer arrives', async () => {
+    fakeClock();
+    const { api, state } = dawThatComesBack();
+    await renderPage({ api, category: 'Recording & DAW' });
+    const box = await within(row('daw.mic')).findByRole('textbox');
+    await userEvent.type(box, 'Focusrite');
+    state.failing = false;
+    await readAgain();
+    await readAgain();
+    expect(within(row('daw.mic')).getByRole('textbox')).toBe(box);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('keeps the keyboard in the row when a read of its own swaps it under a focused button', async () => {
+    fakeClock();
+    const { api, state } = dawThatComesBack();
+    await renderPage({ api, category: 'Recording & DAW' });
+    const button = await within(row('daw.mic')).findByRole('button', { name: 'Refresh the list' });
+    await act(async () => button.focus());
+    state.failing = false;
+    await readAgain();
+    await readAgain();
+    await waitFor(() => expect(within(row('daw.mic')).queryByRole('textbox')).toBeNull());
+    expect(row('daw.mic').contains(document.activeElement)).toBe(true);
+  });
+
   it('keeps a name being typed through the reads the app makes by itself, and shows the list once the box is left', async () => {
     fakeClock();
     let failing = true;

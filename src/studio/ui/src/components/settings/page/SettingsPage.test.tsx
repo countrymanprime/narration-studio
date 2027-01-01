@@ -1280,14 +1280,14 @@ describe('Settings: states', () => {
     api.settingsForScope = async () => {
       throw new Error('the settings file is damaged');
     };
-    const notify = vi.fn();
-    await renderPage({ api, notify });
+    await renderPage({ api });
     await screen.findByRole('button', { name: 'Read the settings again' });
     await failTwiceMore();
     await findToast('Your settings could not be read.');
     // Both reads have ended by now; let the last one's handler run.
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
-    expect(notify.mock.calls.flat().filter((message) => String(message).includes('the settings file is damaged'))).toEqual([]);
+    expect(toastTexts()).toEqual([expect.stringContaining('Your settings could not be read.')]);
+    expect(toastTexts()[0]).not.toContain('project');
 
     cleanup();
     clearToasts();
@@ -1297,18 +1297,10 @@ describe('Settings: states', () => {
       if (scope === 'project') throw new Error('the project file is locked');
       return read(scope);
     };
-    const told = vi.fn();
-    await renderPage({ api: other, notify: told });
-    await waitFor(() =>
-      expect(told).toHaveBeenCalledWith(
-        expect.stringContaining('the project file is locked'),
-        'error',
-        expect.objectContaining({ label: 'Retry' }),
-        undefined,
-        undefined,
-        'settings-read:project',
-      ),
-    );
+    await renderPage({ api: other });
+    await act(async () => {});
+    await failTwiceMore();
+    expect((await findToast('the project file is locked')).action).toBeUndefined();
     expect(toastTexts().filter((text) => text.includes('Your settings could not be read.'))).toEqual([]);
   });
 
