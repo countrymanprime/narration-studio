@@ -47,7 +47,7 @@ export function RunningView({
           </Button>
         </div>
       ) : null}
-      <CheckActivityPanel view={view} percent={overall} startedAt={run.startedAt} ticking={!run.waiting} />
+      <CheckActivityPanel view={view} percent={overall} startedAt={run.startedAt} ticking={!run.waiting} waiting={run.waiting} />
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {run.ids.map((id) => {
           const chapter = chapters.find((candidate) => candidate.id === id);

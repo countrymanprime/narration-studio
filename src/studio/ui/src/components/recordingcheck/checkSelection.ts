@@ -86,6 +86,8 @@ export function finishedToast(totals: ReturnType<typeof runTotals>, names: reado
 }
 
 export function stoppedToast(finished: number, interrupted = 1): string {
+  // Nothing was in progress (the run waited for a take): what was listened to is kept, so nothing is said to be lost.
+  if (interrupted === 0) return finished === 0 ? 'Stopped. No chapter was finished.' : `Stopped. ${plural(finished, 'chapter', 'chapters')} finished and kept.`;
   const left = interrupted === 1 ? 'the one in progress stored nothing' : `the ${interrupted} in progress stored nothing`;
   return finished === 0 ? 'Stopped. Nothing was stored.' : `Stopped. ${plural(finished, 'chapter', 'chapters')} finished and kept; ${left}.`;
 }

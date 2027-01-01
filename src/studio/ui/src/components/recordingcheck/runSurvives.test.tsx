@@ -272,11 +272,14 @@ describe('a check waits for a take', () => {
     const h = await started();
     await h.emit({ runId: 'run-a', phase: 'cancelled', forTake: true });
     expect(within(await dialog()).getByText('Waits for your take')).toBeTruthy();
+    expect(within(await dialog()).getByText('Waiting')).toBeTruthy();
+    expect(within(await dialog()).queryByText('Done')).toBeNull();
     expect(within(await dialog()).getByRole('button', { name: 'Stop checking' })).toBeTruthy();
     expect(h.starts).toEqual(['a']);
     expect(overlay.getSnapshot().toasts).toEqual([]);
 
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    expect(chip()!.textContent).toBe('Check waiting');
     expect((await details()).textContent).toContain('Waits for your take');
     await userEvent.keyboard('{Escape}');
 

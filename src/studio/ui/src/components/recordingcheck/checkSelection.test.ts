@@ -82,5 +82,8 @@ describe('result sentences', () => {
     expect(finishedToast({ ...totals, chapters: 3 }, ['A', 'B', 'C'])).toMatch(/^Checked 3 chapters · /);
     expect(finishedToast({ ...totals, chapters: 1 }, ['x'.repeat(80)])).toContain(`Checked ${'x'.repeat(39)}… · `);
     expect(stoppedToast(0)).toBe('Stopped. Nothing was stored.');
+    // Stopped while waiting for a take: nothing was in progress.
+    expect(stoppedToast(0, 0)).toBe('Stopped. No chapter was finished.');
+    expect(stoppedToast(2, 0)).toBe('Stopped. 2 chapters finished and kept.');
   });
 });
