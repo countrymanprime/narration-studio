@@ -452,7 +452,9 @@ describe('the Clean up tab', () => {
     api.editingCandidates.mockImplementation(async () => []);
     fireEvent.click(apply);
     await waitFor(() => expect(reduce).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
+    // The old row is still drawn until the list has been read again.
+    await waitFor(() => expect(screen.getByRole('table').textContent).toContain('00:00:18.500'));
+    expect(screen.getByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
     expect(screen.getByRole('table').textContent).toContain('Fixed');
   });
 
