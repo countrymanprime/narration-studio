@@ -192,6 +192,7 @@ const EDITING_KEY_PLACES = {
   keepClear: '[role="toolbar"][aria-label="Selection"], [data-chapter-picker], [data-script] [data-heading] [data-k]',
   names: '[data-chapter-picker] > span[title]',
   keysBy: '[data-keys-button]',
+  keysOver: '[data-ribbon-surface]',
   beside: 'header button:not([data-chapter-picker])',
 };
 

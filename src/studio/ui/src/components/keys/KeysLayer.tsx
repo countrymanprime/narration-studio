@@ -17,7 +17,7 @@ const ANNOUNCE_HELD_MS = 600;
 const CARD =
   'inline-flex h-8 items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-[0.8125rem] leading-none shadow-[var(--shadow-lg)]';
 const STACKED =
-  'inline-flex flex-col items-center gap-0.5 rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-1 py-1 text-[0.75rem] leading-tight whitespace-nowrap text-[var(--text)] shadow-[var(--shadow-lg)]';
+  'inline-flex flex-col items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-1 py-0.5 text-[0.75rem] leading-none whitespace-nowrap text-[var(--text)] shadow-[var(--shadow-lg)]';
 const ROW = 'absolute inset-x-2 flex items-center justify-center gap-2';
 /** The messages drawn over the page: a label they would cover is left out. */
 const MESSAGES = '[data-toast-stack] > *';
@@ -47,6 +47,8 @@ export interface KeysPlaces {
   names?: string;
   /** The button the labels in place `keys` stand just above and left of; without it they are at the text's lower right. */
   keysBy?: string;
+  /** What those labels stand over, vertically centred; without it on screen they stand just above `keysBy`. */
+  keysOver?: string;
   /** Buttons a label under others moves beside rather than cover. */
   beside?: string;
 }
@@ -134,8 +136,12 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const always = layer.querySelector<HTMLElement>('[data-keys-always]');
   const by = always && places.keysBy ? page.querySelector(places.keysBy)?.getBoundingClientRect() : undefined;
   if (always && by) {
-    always.style.left = `${clamp(by.right - frame.left - always.offsetWidth, 0, frame.width - always.offsetWidth)}px`;
-    always.style.top = `${by.top - frame.top - always.offsetHeight - 8}px`;
+    // Over the middle of what it names, whatever size the text is, never over a button of the bar under it; ending short of its button's right
+    // edge, so the next button's label has room.
+    const over = places.keysOver ? page.querySelector(places.keysOver)?.getBoundingClientRect() : undefined;
+    const top = over?.height ? over.top + (over.height - always.offsetHeight) / 2 : by.top - always.offsetHeight - 8;
+    always.style.left = `${clamp(by.right - 16 - frame.left - always.offsetWidth, 0, frame.width - always.offsetWidth)}px`;
+    always.style.top = `${top - frame.top}px`;
   }
   for (const label of always?.querySelectorAll<HTMLElement>('[data-key-label]') ?? []) {
     const box = label.getBoundingClientRect();
@@ -276,13 +282,17 @@ function placeChips(page: HTMLElement, layer: HTMLElement, text: Element, frame:
     if (fits) draw(placed);
     return fits;
   };
-  // The two word buttons are far enough apart for one row, where the far row has no room.
-  if (!whole(at('words', (chip) => chip.dataset.keysFor)))
-    whole(
-      at('words', (chip) => chip.dataset.keysFor),
-      1,
-    );
-  if (!whole(at('actions', (chip) => chip.dataset.keysFor))) whole(at('actions', (chip) => chip.dataset.keysFallback));
+  // Over the black toolbar the selection's keys leave the word buttons to themselves, in one row. Without it the whole group is on the bottom
+  // bar, in one pattern with the word buttons, which stand among its buttons.
+  const words = at('words', (chip) => chip.dataset.keysFor);
+  const onToolbar = whole(at('actions', (chip) => chip.dataset.keysFor));
+  const onBar = onToolbar ? [] : at('actions', (chip) => chip.dataset.keysFallback);
+  if (onToolbar) {
+    if (!whole(words, 1)) whole(words);
+  } else if (!whole([...onBar, ...words])) {
+    whole(onBar);
+    if (!whole(words)) whole(words, 1);
+  }
 }
 
 function Label({ hint, className = '' }: { hint: KeyHintItem; className?: string }) {
