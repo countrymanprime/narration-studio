@@ -122,11 +122,8 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
       const { id, value } = result.value;
-      overlay.toastUndo(
-        `Hid ${formatCount(others.length)} other ${pluralWord(others.length, 'take')}: hidden, not deleted. They are still in the project. ${value.message}`,
-        () => journal.undo(id),
-        { entry: id },
-      );
+      // The DAW's own sentence alone: two lines beside Undo, and one count.
+      overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
     },
     [daw, dawName, journal],
   );
