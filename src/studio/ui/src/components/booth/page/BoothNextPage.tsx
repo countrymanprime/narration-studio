@@ -52,6 +52,7 @@ import { useWordsPerPage } from '../pages/useWordsPerPage';
 import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
 import { recordPlaceWords } from '../roll/recordPlace';
 import { voiceName } from '../voices/whoIsIn';
+import { GIVES_WAY_IN_A_SHORT_WINDOW } from '../frame/shortWindow';
 import { KeysButton } from '../../keys/KeysButton';
 import { KeysLayer } from '../../keys/KeysLayer';
 import { useKeysShown, useKeysUnderAlt } from '../../../input/useKeysShown';
@@ -1616,7 +1617,11 @@ function BoothSession({
             keymap={keymap}
             keys={
               // In a take it keeps its room, unseen and out of reach, so Record does not move in a narrow window.
-              <span ref={keysSlot} className={reading || inTake ? 'invisible inline-flex' : 'inline-flex'}>
+              <span
+                ref={keysSlot}
+                // In a short window it gives its row to the page, as the key strip did (`shortWindow.ts`): Alt and its key still work.
+                className={`${reading || inTake ? 'invisible ' : ''}inline-flex ${GIVES_WAY_IN_A_SHORT_WINDOW}`}
+              >
                 <KeysButton
                   shown={keys.shown}
                   onToggle={keys.toggle}
