@@ -227,7 +227,8 @@ export const PickupSession: Story = {
     await waitFor(() => expect(canvas.getAllByText('Pickups · 2 of 3 left').length).toBeGreaterThan(0));
     // The panel is a closed drawer at narrow widths, so the line is found by its jump id rather than by its (hidden) role.
     await expect(canvasElement.ownerDocument.querySelector('[data-pj="k1"]')?.getAttribute('aria-current')).toBe('true');
-    await expect(canvasElement.querySelector('#bkeys')?.textContent).toContain('Next pickup');
+    await userEvent.click(canvas.getByRole('button', { name: 'Keys' }));
+    await expect(canvasElement.querySelector('[data-keys-layer]')?.textContent).toContain('Next pickup');
   },
 };
 

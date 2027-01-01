@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 import { sayNothingPlays } from '../playback/appAudio';
 import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from './commands.catalog';
 import { serializeGesture, type Gesture } from './gestures';
+import { withoutHeldAlt } from './heldAlt';
 import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
@@ -37,6 +38,8 @@ const BUTTON_KEYS = ['Space', 'Enter', 'NumpadEnter'];
 type Registry = {
   register(id: CommandId, handler: CommandHandler, claims?: CommandClaims): () => void;
   catalog: readonly CommandDescriptor[];
+  /** Runs what is registered for a command, as its key would: a page's button for a command another part of the app handles. */
+  run(id: CommandId): void;
 };
 const RegistryContext = createContext<Registry | undefined>(undefined);
 
@@ -179,7 +182,9 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
     };
 
     watchTyping();
-    return activeSource.subscribe((event: GestureEvent) => {
+    return activeSource.subscribe((pressed: GestureEvent) => {
+      // While the keys are shown by a held Alt, a shown key is looked up without it (`heldAlt.ts`).
+      const event = { ...pressed, gesture: withoutHeldAlt(pressed.gesture) };
       // The capture phase of a keyboard gesture is only for the claim pass; the same key is delivered again in the bubble phase if nothing took it.
       if (event.early) {
         claim(event);
@@ -250,7 +255,8 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
     });
   }, [source]);
 
-  const registry = useMemo<Registry>(() => ({ register, catalog }), [register, catalog]);
+  const run = useCallback<Registry['run']>((id) => handlers.current.get(id)?.({ target: null }), []);
+  const registry = useMemo<Registry>(() => ({ register, catalog, run }), [register, catalog, run]);
   return (
     <ScopeStackContext.Provider value={push}>
       <RegistryContext.Provider value={registry}>{children}</RegistryContext.Provider>

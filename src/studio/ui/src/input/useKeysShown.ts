@@ -1,0 +1,74 @@
+import { useCallback, useEffect, useState } from 'react';
+import { keyLayerOpen } from './targets';
+
+/** How long Alt is held before the keys show: a quick chord (Alt+←, Alt+Tab) never draws them. */
+export const HOLD_ALT_MS = 400;
+
+/** `held`: until Alt is up. `kept`: a press of the Keys button (or its command), until Esc or the button again. */
+export type KeysShown = 'held' | 'kept' | null;
+
+/**
+ * Whether a page's keys are shown (#5144). Alt alone, held; not AltGr (which arrives as Ctrl+Alt or "AltGraph") and not a chord. `off` (a take,
+ * a cold read) shows nothing and closes what shows. With the keys kept, Esc closes them and goes no further.
+ */
+export function useKeysShown(off: boolean): { shown: KeysShown; toggle: () => void; close: () => void } {
+  const [state, setState] = useState<KeysShown>(null);
+  const shown = off ? null : state;
+  const close = useCallback(() => setState(null), []);
+  const toggle = useCallback(() => setState((was) => (was === 'kept' ? null : 'kept')), []);
+  useEffect(() => {
+    if (off) setState(null);
+  }, [off]);
+  useEffect(() => {
+    if (off) return;
+    let timer = 0;
+    const stop = () => {
+      window.clearTimeout(timer);
+      timer = 0;
+    };
+    const letGo = () => {
+      stop();
+      setState((was) => (was === 'held' ? null : was));
+    };
+    const down = (event: KeyboardEvent) => {
+      if (event.key === 'Alt' && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
+        // A tapped Alt would otherwise move the keyboard to the window's menu.
+        event.preventDefault();
+        if (!event.repeat) {
+          stop();
+          timer = window.setTimeout(() => setState((was) => was ?? 'held'), HOLD_ALT_MS);
+        }
+        return;
+      }
+      stop();
+    };
+    const up = (event: KeyboardEvent) => {
+      if (event.key !== 'Alt') return;
+      event.preventDefault();
+      letGo();
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', letGo);
+    return () => {
+      stop();
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', letGo);
+    };
+  }, [off]);
+  useEffect(() => {
+    if (shown !== 'kept') return;
+    const escape = (event: KeyboardEvent) => {
+      // Whatever is open over the page takes its own Escape first.
+      if (event.key !== 'Escape' || keyLayerOpen()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setState(null);
+    };
+    // The window's capture phase is before the router's (the document's), so the first Esc only closes the keys.
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [shown]);
+  return { shown, toggle, close };
+}

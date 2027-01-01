@@ -63,8 +63,8 @@ async function openRecorderFor(label: string) {
   return within(await screen.findByRole('group', { name: `Change "${label}"` }));
 }
 
-/** Rows listed with no default key (Make a range of the selected words). */
-const KEYLESS_ROWS = 1;
+/** Rows listed with no default key (Make a range of the selected words, Show or hide the keys). */
+const KEYLESS_ROWS = 2;
 
 afterEach(() => act(() => clearQuestions()));
 
@@ -502,7 +502,7 @@ describe('KeyboardPanel', () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
-    expect(await screen.findByText('No key')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('No key')).toHaveLength(KEYLESS_ROWS + 1));
     expect(screen.getByText('Changed')).toBeTruthy();
   });
 
@@ -678,7 +678,7 @@ describe('KeyboardPanel', () => {
     const { api, notify } = renderPanel();
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
-    await screen.findByText('No key');
+    await waitFor(() => expect(screen.getAllByText('No key')).toHaveLength(KEYLESS_ROWS + 1));
     const saveSettings = vi.spyOn(api, 'saveSettings');
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
     await waitFor(() =>

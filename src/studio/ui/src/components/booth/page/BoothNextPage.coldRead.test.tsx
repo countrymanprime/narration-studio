@@ -630,12 +630,18 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).not.toContain(COLD_READ_CHAPTER_CHANGED);
   });
 
-  it('the footer says what Space does in the chosen mode', async () => {
+  it('the keys say what Space does in the chosen mode', async () => {
     renderPage();
     await ready();
-    expect(document.getElementById('bkeys')!.textContent).toContain('Record / stop');
+    const keys = async () => {
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+      const text = document.querySelector('[data-keys-for="record"]')!.textContent;
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+      return text;
+    };
+    expect(await keys()).toContain('Record');
     await chooseCold();
-    expect(document.getElementById('bkeys')!.textContent).toContain('Cold read / stop');
+    expect(await keys()).toContain('Cold read');
   });
 
   it('a chapter change with only the mode chosen says nothing', async () => {

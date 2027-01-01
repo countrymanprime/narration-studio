@@ -1,4 +1,4 @@
-// One spacing for the "or" between alternative keys (designer review of f1578a213, B2): the same gap on both sides of the word, the same in the footer strip, in a key line (the Record options
+// One spacing for the "or" between alternative keys (designer review of f1578a213, B2): the same gap on both sides of the word, the same on the Booth's Record key (with the keys shown), in a key line (the Record options
 // popover's) and in the shortcut sheet. `KeyAlternatives` owns it; the row that holds the alternatives adds no gap before them.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
@@ -35,11 +35,12 @@ async function orGaps(page: Page, scope: string): Promise<{ count: number; gaps:
   }, scope);
 }
 
-test('the "or" has the same gap on both sides in the footer strip, a key line and the shortcut sheet', async ({ page }) => {
-  // The strip shows the other take keys from 89 rem (1424 px) wide.
+test('the "or" has the same gap on both sides on the Record key, a key line and the shortcut sheet', async ({ page }) => {
   await openBooth(page, 1500, 900);
-  const strip = await orGaps(page, '#bkeys');
-  expect(strip.count, 'the strip names the other take keys').toBeGreaterThanOrEqual(2);
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  const strip = await orGaps(page, '[data-keys-for="record"]');
+  expect(strip.count, 'the Record key names the other take keys').toBeGreaterThanOrEqual(2);
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Record options' }).click();
   const popup = page.getByRole('dialog', { name: 'Record options' });

@@ -58,7 +58,9 @@ async function booth({ setup = 'reaper', recorded = false, asks = false }: Optio
   const toast = (text: string) => overlay.getSnapshot().toasts.find((item) => item.text === text);
   const said = () => overlay.getSnapshot().toasts.map((item) => item.text);
   const line = () => document.getElementById('brec-place')?.textContent ?? null;
-  return { api, daw, recordStart, overlay, press, home, current, toast, said, line };
+  // The button is drawn with the keys (#5144).
+  const showKeys = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+  return { showKeys, api, daw, recordStart, overlay, press, home, current, toast, said, line };
 }
 
 // The floating button and the menus say the same words.
@@ -73,7 +75,10 @@ describe('Back to the top (#5039)', () => {
     await page.press(down);
     expect(page.current()).not.toBe(top);
     if (way === 'Home') await page.home();
-    else await act(async () => void fireEvent.click(screen.getByRole('button', { name: TOP_BUTTON })));
+    else {
+      await page.showKeys();
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: TOP_BUTTON })));
+    }
     expect(page.current()).toBe(top);
     expect(page.recordStart).not.toHaveBeenCalled();
   });
@@ -174,7 +179,9 @@ describe('Record after Back to the top (#5039)', () => {
   });
 
   it('names its key on the button', async () => {
-    await booth();
+    const page = await booth();
+    expect(screen.queryByRole('button', { name: TOP_BUTTON })).toBeNull();
+    await page.showKeys();
     expect(screen.getByRole('button', { name: TOP_BUTTON }).getAttribute('aria-keyshortcuts')).toBe('Home');
   });
 });

@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Measured } from '../../../api/schemas/base';
 import type { Keymap } from '../../../input/keymap';
-import { footerHints } from '../../../input/hints';
 import { useToastClearance } from '../../../hooks/useToastClearance';
 import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../../hooks/useErrorToast';
 import { shortened } from '../../../visibleText';
 import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SplitButton } from '../../primitives/SplitButton';
-import { KeyHints } from '../../primitives/KeyHints';
 import { useDawMeterLease } from '../../../daw/useDawSession';
 import { LevelsInline, LevelsMenu, type LevelsMenuProps } from './LevelsMenu';
 import { timerText } from './progressLine';
 import { useLevels } from './useLevels';
-import { GIVES_WAY_IN_A_SHORT_WINDOW } from './shortWindow';
 
 /**
  * "Room −58.6 dB" (a real minus sign, one decimal), or "Room not measured yet": the mock's room tone label. A read that failed says
@@ -69,8 +66,8 @@ type Mic = Pick<LevelsMenuProps, 'engine' | 'dawName' | 'reachable' | 'offReason
 
 /**
  * The Booth's footer (the mock's `bfoot`): one split button (the Record control from SN-O23 as a slot, the Cold read switch and the Levels menu), the take timer and the voice control, why Record
- * is unavailable, the open meter with the room tone, and the shared key hints under them. The hints come from the catalogue
- * (`footerHints('booth', keymap)`), so Esc Exit is a reminder here and not a button on the top bar.
+ * is unavailable, the open meter with the room tone, and the Keys button beside it
+ * (#5144: the keys show where they act, `KeysLayer`).
  */
 export function BoothFooter({
   record,
@@ -88,13 +85,9 @@ export function BoothFooter({
   roomToneOk = false,
   roomToneHint,
   keymap,
-  pickupSession = false,
   coldRead,
   voice,
-  voiceFolders = false,
-  narratorOff = false,
-  takeInDaw = false,
-  dawName,
+  keys,
 }: {
   record: ReactNode;
   seconds: number;
@@ -121,41 +114,18 @@ export function BoothFooter({
   /** Why there is no room tone and what measures one, shown as the chip's tooltip. */
   roomToneHint?: string;
   keymap: Keymap;
-  pickupSession?: boolean;
   /** The main button's mode, in the Levels menu on the split button's side; absent, the footer has no Cold read. */
   coldRead?: ColdReadToggle;
   /** The voice control, after Record and the timer (a chapter linked to a folder of voices draws one; otherwise it draws nothing). */
   voice?: ReactNode;
-  /** The chapter records on a folder of voices: the footer hints show the voice keys. */
-  voiceFolders?: boolean;
-  /** The folder's Narrator track is marked as not a voice: the Narrator hint is struck through. */
-  narratorOff?: boolean;
-  /** The running take was started in the DAW: Space and R cannot stop or roll it from here, so their hints are struck through. */
-  takeInDaw?: boolean;
-  /** What records, as `recorderName` words it: the struck hints' reasons name it. */
-  dawName?: string;
+  /** The Keys button, beside the level meter (#5144); none while a take or a cold read runs. */
+  keys?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // One reading for the menu and the inline meter, running for as long as the Booth shows: the meter beside the room tone follows the
   // microphone without the Levels menu being opened, and the DAW's own meters are read for as long as the footer is mounted too.
   useDawMeterLease();
   const { level, error } = useLevels(mic.device, { active: recording, enabled: true });
-  const hints = footerHints(
-    'booth',
-    keymap,
-    undefined,
-    undefined,
-    new Set([
-      ...(pickupSession ? ['pickupSession' as const] : []),
-      ...(voiceFolders ? ['voiceFolders' as const] : []),
-      recording ? ('take' as const) : ('noTake' as const),
-      ...(takeInDaw ? ['takeInDaw' as const] : []),
-      ...(narratorOff ? ['narratorOff' as const] : []),
-      // A cold read needs no voice, so the voice keys only explain then and their hints are struck through.
-      ...(coldRead?.mode && !recording ? ['coldRead' as const] : []),
-    ]),
-    dawName,
-  );
   // The footer is a bottom bar the shell keeps clear of messages (they stand in a strip under the page); the registration is for what is fixed over its edge.
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar);
@@ -174,33 +144,37 @@ export function BoothFooter({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:flex-1 md:basis-0 md:flex-nowrap">
           {/* Record and the timer come first: nothing left of Record changes width, so it never moves (#4379). The voice follows them. */}
-          <SplitButton label="Recording">
-            {record}
-            <LevelsMenu
-              {...mic}
-              keymap={keymap}
-              recording={recording}
-              mainButton={
-                coldRead
-                  ? {
-                      cold: coldRead.mode,
-                      onChange: coldRead.setMode,
-                      locked: recording || coldRead.on || Boolean(coldRead.starting),
-                      reason: coldRead.lockedReason,
-                    }
-                  : undefined
-              }
-              warn={listenWhy}
-              level={level}
-              error={error}
-              open={open}
-              onOpenChange={setOpen}
-            />
-          </SplitButton>
+          <span data-keys-target="record" className="inline-flex">
+            <SplitButton label="Recording">
+              {record}
+              <LevelsMenu
+                {...mic}
+                keymap={keymap}
+                recording={recording}
+                mainButton={
+                  coldRead
+                    ? {
+                        cold: coldRead.mode,
+                        onChange: coldRead.setMode,
+                        locked: recording || coldRead.on || Boolean(coldRead.starting),
+                        reason: coldRead.lockedReason,
+                      }
+                    : undefined
+                }
+                warn={listenWhy}
+                level={level}
+                error={error}
+                open={open}
+                onOpenChange={setOpen}
+              />
+            </SplitButton>
+          </span>
           <span id="btimer" className="flex-none font-mono text-lg text-[var(--text)]">
             {timerText(seconds)}
           </span>
-          <div className="flex min-w-0 empty:hidden">{voice}</div>
+          <div data-keys-target="voice" className="flex min-w-0 empty:hidden">
+            {voice}
+          </div>
           {why && !shownWhy ? (
             <span id="brec-why" className="sr-only">
               {why}
@@ -235,14 +209,10 @@ export function BoothFooter({
             </div>
           ) : null}
         </div>
-        <div className="ml-auto flex-none">
+        <div className="ml-auto flex flex-none items-center gap-3">
+          {keys}
           <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
         </div>
-      </div>
-      {/* In a short window (see shortWindow.ts) the hints are cut off at the bottom anyway, and the rows they take are what the side panel needs to be readable:
-          like the shell's footer below 860 px wide, they are not drawn, though a screen reader still has them (the side panel at 320x300 was 32 px tall). */}
-      <div className={GIVES_WAY_IN_A_SHORT_WINDOW}>
-        <KeyHints id="bkeys" hints={hints} />
       </div>
     </div>
   );

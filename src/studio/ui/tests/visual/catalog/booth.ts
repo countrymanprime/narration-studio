@@ -328,7 +328,8 @@ export const boothStates: StateEntry[] = [
   {
     page: 'booth',
     state: 'back-to-top-button',
-    description: 'Booth with the chapter read past its first screen: Back to top floats at the lower right of the text, with its Home key',
+    description:
+      'Booth with the keys shown by the Keys button (#5144): each key with its name where it acts, the other lines faded, and Back to top at the top edge of the text',
     ...REFLOW,
   },
   {

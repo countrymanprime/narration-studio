@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createOverlayService } from '../../../overlay/overlayService';
+import { HOLD_ALT_MS } from '../../../input/useKeysShown';
+import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
+import { BoothNextPage } from './BoothNextPage';
+import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
+
+// #5144: "keys where they act". The key strip is gone; holding Alt, or the Keys button, shows each key by what it does.
+
+afterEach(() => {
+  cleanup();
+  forgetAppTake();
+  window.localStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+async function booth() {
+  const api = pageApi({ passageMapRecordRun: async () => [], teleprompterStop: async () => {} } as never);
+  const daw = dawFor('reaper');
+  const recordStart = vi.spyOn(daw, 'recordStart');
+  const navigate = vi.fn();
+  render(
+    <BoothHost api={api} daw={daw} journal={newJournal()} overlay={createOverlayService()}>
+      <BoothNextPage hasManuscript navigate={navigate} />
+    </BoothHost>,
+  );
+  await screen.findByText('Nobody', { exact: false });
+  await waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
+  const down = async (init: KeyboardEventInit) => {
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, init));
+  };
+  const up = async (init: KeyboardEventInit) => act(async () => void fireEvent.keyUp(document.body, init));
+  const holdAlt = async () => {
+    await down({ key: 'Alt', code: 'AltLeft', altKey: true });
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, HOLD_ALT_MS + 50))));
+  };
+  const letGoOfAlt = () => up({ key: 'Alt', code: 'AltLeft' });
+  const layer = () => document.querySelector('[data-keys-layer]');
+  const keys = () => screen.getByRole('button', { name: 'Keys' });
+  const clickKeys = () => act(async () => void fireEvent.click(keys()));
+  const current = () => document.querySelector('[data-booth-text] [data-state="cur"]')?.getAttribute('data-unit');
+  return { navigate, recordStart, down, holdAlt, letGoOfAlt, layer, keys, clickKeys, current };
+}
+
+describe('keys where they act (#5144)', () => {
+  it('has no strip; holding Alt shows the labels and letting go takes them away', async () => {
+    const page = await booth();
+    expect(screen.queryByRole('note', { name: 'Keyboard shortcuts' })).toBeNull();
+    await page.holdAlt();
+    expect(page.layer()?.textContent).toContain('Next phrase');
+    await page.letGoOfAlt();
+    expect(page.layer()).toBeNull();
+  });
+
+  it("a quick Alt chord shows nothing and is still the app's own key", async () => {
+    const page = await booth();
+    await page.down({ key: 'Alt', code: 'AltLeft', altKey: true });
+    await page.down({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, HOLD_ALT_MS + 50))));
+    expect(page.layer()).toBeNull();
+  });
+
+  it('a shown key does what its label says with Alt still down', async () => {
+    const page = await booth();
+    const before = page.current();
+    await page.holdAlt();
+    await page.down({ key: 'ArrowDown', code: 'ArrowDown', altKey: true });
+    expect(page.current()).not.toBe(before);
+  });
+
+  it('a take key with Alt down starts the take at once, and the keys and their button go', async () => {
+    const page = await booth();
+    await page.holdAlt();
+    await page.down({ key: ' ', code: 'Space', altKey: true });
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(page.layer()).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Keys' })).toBeNull();
+    await page.holdAlt();
+    expect(page.layer()).toBeNull();
+  });
+
+  it('a click keeps them; the first Esc only closes them', async () => {
+    const page = await booth();
+    await page.clickKeys();
+    expect(page.keys().getAttribute('aria-pressed')).toBe('true');
+    expect(page.layer()).not.toBeNull();
+    await page.down({ key: 'Escape', code: 'Escape' });
+    expect(page.layer()).toBeNull();
+    expect(page.navigate).not.toHaveBeenCalled();
+    await page.down({ key: 'Escape', code: 'Escape' });
+    await waitFor(() => expect(page.navigate).toHaveBeenCalledWith('/script'));
+  });
+
+  it('a dialog over the page closes them', async () => {
+    const page = await booth();
+    await page.clickKeys();
+    await act(async () => {
+      document.body.insertAdjacentHTML('beforeend', '<div id="over" role="dialog"></div>');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(page.layer()).toBeNull();
+    document.getElementById('over')!.remove();
+  });
+});

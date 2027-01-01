@@ -26,7 +26,8 @@ describe('COMMAND_CATALOG', () => {
 
   it('has a non-empty label and at least one default gesture for every command but those listed as having none', () => {
     // Rare enough that a key of its own is too much (the designer's ruling on #4844): in the jump menu and in Settings for a narrator who wants one.
-    const keyless = new Set(['editing.range.make']);
+    // `booth.keys` is held with Alt, which is no gesture; a key or a pedal of its own is the narrator's to give (#5144).
+    const keyless = new Set(['editing.range.make', 'booth.keys']);
     for (const command of COMMAND_CATALOG) {
       expect(command.label.length).toBeGreaterThan(0);
       if (keyless.has(command.id)) expect(command.defaults).toEqual([]);
