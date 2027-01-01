@@ -158,6 +158,11 @@ flowchart LR
     chapter text. The host files an extra gap with `repeatOf` as a `duplicate_read` (an edit), not a pickup, and Editing
     shows it as **Read twice**. `null` for an aside and absent from a result stored before it.
 
+A run **after the last audio heard** is also matched against the whole chapter (`retakeOf`, #5114): it is tied to the one
+stretch of at least 5 words it reads (80% of the run), when that stretch was read before. It becomes an extra gap on
+that paragraph with `repeatOf` and `afterLastAudio`. When two stretches of the chapter would fit, it is not guessed at,
+and it stays unreported with the other words after the last audio.
+
   A realign is the host's alone: it re-aligns from the cached words files, starts no sidecar and never transcribes. The host reads the lines through the `WorkspaceAlignment` binding
   (`src/studio/desktop/bindings_coverage.go`, `coverage.AlignmentView`). A chapter with no stored result answers state `never` with the
   chapter's paragraphs and no tokens, extras or items, so the Editing page can show the script before any check has run.

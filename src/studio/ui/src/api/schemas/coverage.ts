@@ -191,6 +191,7 @@ const gapSchema = z.object({
   lastWord: z.string(),
   text: z.string().optional(),
   repeatOf: z.string().optional(),
+  afterLastAudio: z.boolean().optional(),
   position: optionalFromNull(regionPositionSchema),
   before: optionalFromNull(regionPositionSchema),
   after: optionalFromNull(regionPositionSchema),

@@ -29,6 +29,9 @@ package recordingcoverage
 
 import (
 	"fmt"
+	"slices"
+
+	"desktop/internal/compare"
 	"sort"
 )
 
@@ -676,6 +679,62 @@ func RepeatOf(run, doc []string, lineOf []int, before, after *int) *Repeat {
 	return nil
 }
 
+// minRetakeTokens is the fewest words that say which part of the whole chapter a run after the last audio reads again, and
+// retakeShare the share of the run that must be that text (a retake may be misread here and there).
+const (
+	minRetakeTokens = 5
+	retakeShare     = 0.8
+)
+
+// retakeOf is the chapter text a run said after the last audio reads again, wherever in the chapter it stands (#5114): nil
+// when no stretch holds retakeShare of the run, when it is too short to tell, when two stretches do (the same words twice
+// in the book: it is not guessed), or when the stretch was not read before (readTo is one past the last token heard).
+func retakeOf(run, doc []string, readTo int) *Repeat {
+	found := likeStretch(run, doc)
+	if found == nil || found.End > readTo {
+		return nil
+	}
+	rest := slices.Clone(doc)
+	for i := found.Start; i < found.End; i++ {
+		rest[i] = ""
+	}
+	if likeStretch(run, rest) != nil {
+		return nil
+	}
+	return found
+}
+
+// likeStretch is the stretch of doc the run reads, around their longest common block, or nil when none is near enough.
+func likeStretch(run, doc []string) *Repeat {
+	var longest compare.Match
+	for _, block := range compare.NewSequenceMatcher(doc, run, false).MatchingBlocks() {
+		if block.Size > longest.Size {
+			longest = block
+		}
+	}
+	if longest.Size == 0 {
+		return nil
+	}
+	from := max(longest.A-longest.B, 0)
+	to := min(from+len(run)+2, len(doc))
+	matched := 0
+	var found *Repeat
+	for _, block := range compare.NewSequenceMatcher(doc[from:to], run, false).MatchingBlocks() {
+		if block.Size == 0 {
+			continue
+		}
+		matched += block.Size
+		if found == nil {
+			found = &Repeat{Start: from + block.A, First: block.B}
+		}
+		found.End, found.Last = from+block.A+block.Size, block.B+block.Size
+	}
+	if matched < minRetakeTokens || float64(matched) < retakeShare*float64(len(run)) {
+		return nil
+	}
+	return found
+}
+
 func wholeLine(lineOf []int, start, end int) bool {
 	line := lineOf[start]
 	for i := start; i < end; i++ {
@@ -719,6 +778,16 @@ func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) []*Repe
 			}
 		}
 		out[k] = RepeatOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, a.TokenParagraph, before, after)
+		// After the last audio heard, what is read again may stand anywhere in the chapter.
+		if after == nil && before != nil {
+			readTo := 0
+			for _, h := range heard {
+				readTo = max(readTo, h.doc+1)
+			}
+			if far := retakeOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, readTo); far != nil && (out[k] == nil || far.End-far.Start > out[k].End-out[k].Start) {
+				out[k] = far
+			}
+		}
 	}
 	return out
 }
