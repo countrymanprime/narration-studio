@@ -262,6 +262,8 @@ const afterHandBack = (target: () => HTMLElement | null | undefined, then: (at: 
 const ECHO_MS = 300;
 /** The topic of the "saving is taking too long" message, taken away when the text it speaks of is discarded. */
 const SAVE_SLOW_TOPIC = 'save-slow';
+/** The topic of the leave question's own "did not save … What you typed is still here." message, taken away once nothing is held. */
+const SAVE_FAILED_TOPIC = 'save-failed-leaving';
 /** "Not saved: <why>." when the error says why in words, else "Not saved." (a rejection with nothing, an object or an empty message has no reason to show). */
 const notSaved = (error: unknown): string => {
   const why = isWireError(error) || error instanceof Error ? apiErrorMessage(error).trim() : typeof error === 'string' ? error.trim() : '';
@@ -1473,6 +1475,10 @@ function AppRoutes() {
   }, [questionOpen, drafts]);
   // What was held went away while the question was open (an editor closed itself): there is nothing left to ask about or to lose, so the move goes on.
   const nothingLeftToAsk = pendingMove !== undefined && !resolving && !settingsHeld && drafts.heldNow().length === 0;
+  // Nothing is held any more (a later save worked, or the text was discarded), so "did not save … still here" is no longer true (#5046).
+  useEffect(() => {
+    if (!settingsHeld && drafts.heldNow().length === 0) overlay.dismissTopic(SAVE_FAILED_TOPIC);
+  }, [drafts, settingsHeld, overlay]);
   // A question asked under one project is dropped when the project changes: its move (a link to a chapter of that project, a page of it) is not the narrator's move in the other.
   useEffect(() => {
     if (!pendingMove || moveUnder.current === data?.projectFolder) return;
@@ -1552,7 +1558,7 @@ function AppRoutes() {
       go: (to, state, after) => guardedNavigateRef.current(to, { state, after, write: true }),
       lateFailure: (outcome) => {
         const message = 'error' in outcome ? notSaved(outcome.error) : saveVerdict({ saved: false, failed: outcome.failed, kept: [] }).message;
-        overlay.toast(keptNote(message ?? 'Not saved.'), { tone: 'error' });
+        overlay.toast(keptNote(message ?? 'Not saved.'), { tone: 'error', topic: SAVE_FAILED_TOPIC });
       },
       // The text is saved after all: "Saving is taking too long. What you typed is still here." would now be false (#3491 PB-2b).
       lateSuccess: () => overlay.dismissTopic(SAVE_SLOW_TOPIC),
@@ -1868,7 +1874,7 @@ function AppRoutes() {
             // Save & continue never drops text (#3400): `saveVerdict` says whether to go on, and otherwise which draft could not be saved.
             const verdict = saveVerdict(outcome);
             if (!verdict.proceed) {
-              if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
+              if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error', topic: SAVE_FAILED_TOPIC });
               cancelPendingMove();
               // The field at fault is brought into view, marked as its own Save marked it (#4634).
               // It takes the focus too; with no field at fault, the entry's own Save does. After the closing question has handed focus back.
@@ -1889,7 +1895,7 @@ function AppRoutes() {
             if (token === moveToken.current)
               overlay.toast(error instanceof SaveTimeout ? 'Saving is taking too long. What you typed is still here.' : keptNote(notSaved(error)), {
                 tone: 'error',
-                topic: error instanceof SaveTimeout ? SAVE_SLOW_TOPIC : undefined,
+                topic: error instanceof SaveTimeout ? SAVE_SLOW_TOPIC : SAVE_FAILED_TOPIC,
               });
           } finally {
             if (token === moveToken.current) setResolving(false);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearQuestions, findQuestion, findToast, questions } from './fixtures/toasts';
+import { clearQuestions, findQuestion, findToast, questions, toastTexts } from './fixtures/toasts';
 import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -2834,6 +2834,37 @@ describe('App Back and Forward', () => {
       } finally {
         vi.useRealTimers();
       }
+      act(() => close());
+    });
+
+    it('takes “did not save” away once a later Save & continue works (#5046)', async () => {
+      renderApp();
+      await screen.findByRole('heading', { level: 1, name: 'Production' });
+      let refuse = true;
+      const Refused = () => {
+        const [text, setText] = useState('typed');
+        useUnsavedDraft('probe-later', {
+          dirty: text !== '',
+          label: 'your reply',
+          save: async () => {
+            if (refuse) return false;
+            setText('');
+            return true;
+          },
+          discard: () => setText(''),
+        });
+        return null;
+      };
+      const close = openProbe(<Refused />);
+      const leave = async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Go to Proof' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
+      };
+      await leave();
+      await findToast(/your reply did not save/i);
+      refuse = false;
+      await leave();
+      await waitFor(() => expect(toastTexts().join()).not.toMatch(/did not save/));
       act(() => close());
     });
 
