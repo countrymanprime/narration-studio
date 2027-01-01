@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { findQuestion, clearQuestions } from './fixtures/toasts';
+import { clearQuestions, findToast, questions } from './fixtures/toasts';
 import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -3107,10 +3107,10 @@ describe('App Back and Forward', () => {
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       headerSwitch();
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
-      // Tried twice, then asked about (#5046): Cancel stays on Settings.
-      const question = await findQuestion('The settings were not saved');
+      // Tried twice, then only said (#5046): the leave question was the one question, and the narrator stays on Settings.
+      await findToast(/^The settings were not saved: .*Disk full/);
       expect(saveSettings).toHaveBeenCalledTimes(2);
-      await act(async () => question.answer(false));
+      expect(questions()).toBe(0);
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       expect(window.location.pathname).toBe('/settings');
