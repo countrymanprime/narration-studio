@@ -1620,7 +1620,7 @@ function BoothSession({
                 <KeysButton
                   shown={keys.shown}
                   onToggle={keys.toggle}
-                  ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])}
+                  ariaKeys={ariaKeyShortcuts(keymap['booth.keys'] ?? [])}
                   disabledReason={panelOver ? 'Close the side panel first.' : ''}
                 />
               </span>
