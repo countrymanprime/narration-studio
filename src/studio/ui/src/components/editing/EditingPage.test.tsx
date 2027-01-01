@@ -2226,7 +2226,15 @@ describe('the take trims on the page', () => {
     })),
   };
 
-  function open(candidates: Finding[], caps: DawCapabilities = DAW_SETUPS.reaper) {
+  /** The DAW's word table: the first line's words from 0 to `end` project seconds, as the DAW has them when it is read. */
+  const wordsTo = (end: number) => ({
+    available: true,
+    version: `v${end}`,
+    changeCount: end,
+    items: ['{ITEM-1}'],
+    words: [0, 1, 2, 3, 4].map((i) => ({ i, state: 'placed' as const, start: (end / 5) * i, end: (end / 5) * (i + 1) })),
+  });
+  function open(candidates: Finding[], caps: DawCapabilities = DAW_SETUPS.reaper, extra: Partial<NarrationApi> = {}) {
     const daw = createMockDawClient(caps, {
       chapterIds: ['c1'],
       candidateIds: ['t1', 't2'],
@@ -2255,9 +2263,11 @@ describe('the take trims on the page', () => {
           kept.length = 0;
           return { cuts: [], changed: [] };
         },
+        workspaceWordTimes: async () => wordsTo(3),
+        ...extra,
       } as never,
     });
-    return { trimRange, undoLast };
+    return { daw, trimRange, undoLast };
   }
   const trimButton = async () => {
     await script();
@@ -2290,6 +2300,39 @@ describe('the take trims on the page', () => {
     expect(undoLast).toHaveBeenCalledWith('cut_range', expect.any(Number));
     fireEvent.click(await trimButton());
     await waitFor(() => expect(trimRange).toHaveBeenCalledTimes(2));
+  });
+
+  /** A pause of the next line: where it plays after an earlier trim moved the audio up. */
+  const nextPause = { ...pause, id: 'pause-2', time_range: { start: 5, end: 6.4 } } as Finding;
+
+  // #5176: the page's stored table can be behind the DAW, and the places asked for are the DAW's now.
+  it('reads the word table again for the press, so a late one does not take in the next line', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(false);
+    let end = 10;
+    open([pause, nextPause], DAW_SETUPS.reaper, { workspaceWordTimes: async () => wordsTo(end) } as never);
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    // The DAW moved: the first line ends at 3 s now, and the page has not been told.
+    end = 3;
+    fireEvent.click(button);
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    render(<>{confirm.mock.calls[0]![0].body}</>);
+    expect(screen.getByText(/^Shorten the 1 long pause /)).toBeTruthy();
+  });
+
+  it('trims nothing and says so when the DAW does not say where the audio is now', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm');
+    const toast = vi.spyOn(overlay, 'toast');
+    const { trimRange, daw } = open([pause]);
+    vi.spyOn(daw, 'locateGaps').mockImplementation(async (_chapter, gaps) => ({ places: gaps, unread: true }));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Nothing was trimmed: REAPER could not say where this line plays now. Try again.', { tone: 'error' }),
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
   });
 
   // Clean up's gap trim keeps its Undo where the DAW has none to give, so the take's step has to leave it out.

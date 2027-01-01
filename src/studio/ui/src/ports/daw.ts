@@ -1,5 +1,6 @@
 import type {
   DawGap,
+  DawGapPlaces,
   DawActionKind,
   DawBackup,
   DawCapabilities,
@@ -211,7 +212,7 @@ export interface DawClient {
    * it (code `stale`). */
   trimRange(request: RangeTrimRequest): Promise<DawResult>;
   /** Where the audio of listed gaps is now, one answer per gap in order; null is audio no one item holds whole. It changes nothing. */
-  locateGaps(chapterId: string, gaps: DawGap[]): Promise<(DawGap | null)[]>;
+  locateGaps(chapterId: string, gaps: DawGap[]): Promise<DawGapPlaces>;
   /** Put one of the narrator's saved chains on the request's words: the DAW splits the item at both ends and the chain goes on the middle
    * piece. The chain must be one `fxChains()` listed. */
   applyFxToRange(request: FxRangeRequest): Promise<DawResult>;
@@ -533,7 +534,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
       api.dawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said),
     /** The binding answers a DawResult already: it looks the item up on the chapter's track and checks the gap is inside it. */
     trimRange: ({ chapterId, itemId, start, end, fadeMs }) => api.dawTrimRange(chapterId, itemId, start, end, fadeMs),
-    locateGaps: async (chapterId, gaps) => (await api.dawLocateGaps(chapterId, gaps)).places,
+    locateGaps: (chapterId, gaps) => api.dawLocateGaps(chapterId, gaps),
     /** The bindings answer a DawResult already: they resolve the range on the host and check the chain against the DAW's list. */
     applyFxToRange: ({ chapterId, firstToken, lastToken, chainName, fadeMs }) => api.dawApplyFxToRange(chapterId, firstToken, lastToken, chainName, fadeMs),
     removeFxFromRange: ({ chapterId, firstToken, lastToken, chainName }) => api.dawRemoveFxFromRange(chapterId, firstToken, lastToken, chainName),
@@ -710,7 +711,7 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
     },
     // The mock reads no track, so each gap is where it was asked.
     async locateGaps(_chapterId, gaps) {
-      return gaps.map((gap) => ({ ...gap }));
+      return { places: gaps.map((gap) => ({ ...gap })) };
     },
     async applyFxToRange({ chapterId, firstToken, lastToken, chainName, fadeMs }) {
       const sentence = unavailable(setup, 'fx_range', 'applyFxToRange');

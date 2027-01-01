@@ -198,13 +198,15 @@ type DawGap struct {
 // DawGapPlaces is DawLocateGaps's answer: for each gap asked about, where its audio is now, or null.
 type DawGapPlaces struct {
 	Places []*DawGap `json:"places"`
+	// Unread says the track should have been read and was not, so the places are only the ones asked about.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // DawLocateGaps answers where the audio of listed gaps and breaths is now on chapterID's linked track as the DAW reports it,
 // so that a trim after an earlier one cuts the right piece at the right time without a new check (#5176). It reads only. A
 // place is null when no one item holds all of that audio (it was cut, or nothing says what it was). Where there is nothing to
 // follow (no live track read, an engine whose items the saved project does not name, a failed read) each gap is answered as
-// asked, and DawTrimRange refuses in its own words. The ids it is sent are only compared, never sent to the DAW (threat model
+// asked, and DawTrimRange refuses in its own words; a failed read also says so (Unread), as those places may be old. The ids it is sent are only compared, never sent to the DAW (threat model
 // row 5f).
 func (h *Host) DawLocateGaps(chapterID string, gaps []DawGap) (string, error) {
 	svc := h.services()
@@ -230,6 +232,7 @@ func dawLocateGapsIn(ctx context.Context, live splitLive, stored []findings.Find
 	if live != nil {
 		items, refused, err = live(ctx, chapterID)
 	}
+	unread := live != nil && (err != nil || refused != nil)
 	stretches := listedStretches(stored, chapterID)
 	for i, gap := range gaps {
 		if err != nil || refused != nil {
@@ -238,5 +241,5 @@ func dawLocateGapsIn(ctx context.Context, live splitLive, stored []findings.Find
 			places[i] = &place
 		}
 	}
-	return DawGapPlaces{Places: places}
+	return DawGapPlaces{Places: places, Unread: unread}
 }

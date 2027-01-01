@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -160,4 +161,13 @@ func TestLocateGapsPayloadIsTheContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	contractfile.Check(t, "daw-gap-places", json.RawMessage(raw))
+}
+
+// A read that fails is said, so the page does not take old places for where the audio is now.
+func TestLocateGapsSaysWhenTheTrackCouldNotBeRead(t *testing.T) {
+	failed := splitTrack(new([]dawport.TrackItem), nil, errors.New("no answer"))
+	got := dawLocateGapsIn(t.Context(), failed, nil, nil, "c-0001", []DawGap{{ItemID: splitItem, Start: 14.5, End: 16}})
+	if !got.Unread || got.Places[0] == nil {
+		t.Fatalf("%+v", got)
+	}
 }

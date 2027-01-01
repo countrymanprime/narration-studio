@@ -16,6 +16,8 @@ const breath = {
   review: { status: 'unreviewed' },
 } as unknown as Finding;
 
+const noClock = () => undefined;
+
 describe('useTrims', () => {
   it('drops a late answer for the chapter just left', async () => {
     let answerFirst: (found: Finding[]) => void = () => {};
@@ -24,7 +26,7 @@ describe('useTrims', () => {
       editingCandidates: (chapterId: string) => (chapterId === 'a' ? new Promise<Finding[]>((r) => (answerFirst = r)) : Promise.resolve([])),
     } as NarrationApi;
     const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
-    const { result, rerender } = renderHook(({ id }) => useTrims(id, { tokens: [], items: [] } as never, undefined, null), {
+    const { result, rerender } = renderHook(({ id }) => useTrims(id, { tokens: [], items: [] } as never, undefined, noClock), {
       wrapper,
       initialProps: { id: 'a' },
     });

@@ -1,4 +1,4 @@
-import { DAW_RESULT_MAX_UNDO_STEPS, type DawGap, type DawResult } from '../../../api/contracts/daw';
+import { DAW_RESULT_MAX_UNDO_STEPS, type DawGap, type DawGapPlaces, type DawResult } from '../../../api/contracts/daw';
 import { PROJECT_CHANGED, takeBackUnsaved, undoInDaw, type Command } from '../../../studio/journal/createJournal';
 import type { MarkApplied } from './appliedRows';
 import type { ClickRepairRequest, RangeGainRequest } from '../../../ports/daw';
@@ -51,7 +51,7 @@ export interface CleanupDeps {
   /** The DAW's repair of clicks in a take (Clicks). */
   repair?: (request: ClickRepairRequest) => Promise<DawResult>;
   /** Where listed audio is now, after earlier cuts moved or split it (#5176); without it the listed places are cut. */
-  locate?: (chapterId: string, gaps: DawGap[]) => Promise<(DawGap | null)[]>;
+  locate?: (chapterId: string, gaps: DawGap[]) => Promise<DawGapPlaces>;
   /** Whether the chapter's cuts already hold a trim of a gap, so the list shows it done and Apply leaves it. */
   trimmed?: TrimmedCheck;
 }
@@ -256,7 +256,7 @@ function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId
 async function follow(trim: RangeTrim, deps: CleanupDeps): Promise<DawResult | null> {
   const listed = { itemId: trim.itemGuid, start: trim.start, end: trim.end };
   const places = await deps.locate?.(trim.chapterId, [listed]).catch(() => undefined);
-  const now = places?.[0];
+  const now = places?.places[0];
   if (now === null) return { ok: false, changed: false, message: STALE_ROW, undoSteps: 0, code: 'stale' };
   if (now && (now.itemId !== listed.itemId || now.start !== listed.start)) {
     Object.assign(trim, { itemGuid: now.itemId, start: now.start, end: now.end, listed: { itemGuid: listed.itemId, start: listed.start } });

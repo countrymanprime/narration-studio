@@ -21,10 +21,18 @@ export interface Trims {
   deps: CleanupDeps | undefined;
 }
 
+/** The DAW was asked where the line plays now and did not say, so nothing may be cut by older places. */
+export class LineUnplaced extends Error {}
+
 const WHAT: Record<TrimStepId, string> = { 'trim-silence': 'pauses', 'trim-breaths': 'breaths' };
 
 /** The Editing page's pauses and breaths: the chapter's editing candidates, which Clean up reads too, placed in each line by its words. */
-export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null, deps: CleanupDeps | undefined, clock: WordClock | null): Trims {
+export function useTrims(
+  chapterId: string,
+  ws: WorkspaceAlignmentResult | null,
+  deps: CleanupDeps | undefined,
+  readClock: () => Promise<WordClock | null> | undefined,
+): Trims {
   const editing = usePort('editing');
   const [read, setRead] = useState<{ chapterId: string; found?: Finding[]; failed?: string }>({ chapterId });
   // The chapter the page is on, so a late answer for another one is dropped.
@@ -54,20 +62,24 @@ export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null,
   const stretches = useCallback(
     async (passage: LinePassage, step: TrimStepId) => {
       const now = await editing.editingCandidates(chapterId);
-      // After an earlier trim the audio is elsewhere, so the line and its stretches are judged where the DAW has them now (#5176).
-      const line = clock?.spanOf(passage.firstToken, passage.lastToken);
-      if (line && deps?.locate) {
+      // After an earlier trim the audio is elsewhere, so the line and its stretches are both read from the DAW now (#5176).
+      const reading = deps?.locate && readClock();
+      if (reading) {
+        const clock = await reading;
+        if (!clock) throw new LineUnplaced();
+        const line = clock.spanOf(passage.firstToken, passage.lastToken);
         const rows = chapterStretches(now, step, deps.trimmed);
-        if (rows.length === 0) return [];
-        const places = await deps.locate(
+        if (!line || rows.length === 0) return [];
+        const found = await deps.locate!(
           chapterId,
           rows.map((r) => ({ itemId: r.itemGuid!, start: r.sec, end: r.end })),
         );
-        return stretchesNow(rows, places, line);
+        if (found.unread) throw new LineUnplaced();
+        return stretchesNow(rows, found.places, line);
       }
       return ws ? trimStretches(now, step, ws, passage, deps?.trimmed) : [];
     },
-    [editing, chapterId, ws, deps, clock],
+    [editing, chapterId, ws, deps, readClock],
   );
   return useMemo(() => ({ hold, stretches, deps }), [hold, stretches, deps]);
 }

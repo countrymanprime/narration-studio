@@ -15,7 +15,7 @@ const run = async (places: (DawGap | null)[] | Error) => {
     record,
     locate: async () => {
       if (places instanceof Error) throw places;
-      return places;
+      return { places };
     },
   };
   const result = await applyCleanupCommand('gaps', [row], { limit: 1 }, 'c1', deps, 'REAPER').run();

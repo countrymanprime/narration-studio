@@ -322,7 +322,8 @@ export type DawCutMode = 'close' | 'gap';
 
 /** A stretch to shorten: an item's id and project seconds, as a finding listed it or as it is now. */
 export type DawGap = { itemId: string; start: number; end: number };
-export type DawGapPlaces = { places: (DawGap | null)[] };
+/** `unread`: the track should have been read and was not, so the places are only the ones asked about. */
+export type DawGapPlaces = { places: (DawGap | null)[]; unread?: boolean };
 
 /** DawDeleteRange (SND-6b; src/studio/desktop/bindings_daw_range.go): cut the words between the two tokens of the chapter's stored alignment, and the added
  * words `said` names by their index among its extras' words (`-1, -1` for those alone; a run of them beside the tokens, or one unbroken run),

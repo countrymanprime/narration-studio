@@ -341,4 +341,5 @@ export const dawBackupsFileSchema = z
 /** DawLocateGaps: where each gap asked about is now, or null. */
 export const dawGapPlacesSchema = z.object({
   places: z.array(z.object({ itemId: z.string(), start: z.number().nonnegative(), end: z.number().nonnegative() }).nullable()),
+  unread: z.boolean().optional(),
 }) satisfies z.ZodType<DawGapPlaces>;
