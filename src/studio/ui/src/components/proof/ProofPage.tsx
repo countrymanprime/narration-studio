@@ -1240,7 +1240,7 @@ export function ProofPage({
                 }}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
-                onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}
+                onOpenEditing={goToEditing}
                 typeControl={
                   <TypeSelect
                     finding={selected}

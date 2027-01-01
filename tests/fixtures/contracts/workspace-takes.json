@@ -41,6 +41,22 @@
       "sourceStart": 0,
       "takeGuid": "{44444444-0000-0000-0000-000000000004}",
       "usable": true
+    },
+    {
+      "action": "none",
+      "active": false,
+      "at": 20,
+      "detail": "Retake after the last audio · lane-b.wav",
+      "id": "after:f1",
+      "itemGuid": "{BBBBBBBB-0000-0000-0000-000000000002}",
+      "label": "Retake after the last audio",
+      "source": "after_audio",
+      "sourceFile": "lane-b.wav",
+      "sourceLength": 1,
+      "sourceStart": 0,
+      "takeGuid": "{33333333-0000-0000-0000-000000000003}",
+      "usable": true,
+      "useReason": "The app cannot put this retake in place of the old read yet."
     }
   ],
   "chapterId": "ch-1",

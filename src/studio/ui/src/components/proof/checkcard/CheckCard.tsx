@@ -411,9 +411,7 @@ export function CheckCard({
                   finding={finding}
                   resolved={resolved[finding.id]}
                   busy={busy}
-                  {...(finding.paragraphId && !finding.noEditing
-                    ? { editing: addressPath({ page: 'editing', chapter: chapterId, passage: finding.paragraphId }) }
-                    : {})}
+                  {...(finding.paragraphId ? { editing: addressPath({ page: 'editing', chapter: chapterId, passage: finding.paragraphId }) } : {})}
                   onAccept={(event) => {
                     ignoring.forget();
                     accepting.remove(event, () => accept(finding.id));

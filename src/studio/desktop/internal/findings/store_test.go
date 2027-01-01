@@ -849,3 +849,38 @@ func TestSnapshotWhenAskedReadsTheFindingsOnce(t *testing.T) {
 		t.Fatalf("the next pass = %d findings, %v; want 1", len(fresh), err)
 	}
 }
+
+// ListScope answers one analyzer's file for one scope: nothing of another's, and it refuses what List would.
+func TestListScopeReadsOneScopeAlone(t *testing.T) {
+	project := t.TempDir()
+	store := NewStore(project)
+	for _, scope := range []string{"c-0001", "c-0002"} {
+		if _, err := store.SaveAnalyzerFindings("transcript_compare", scope, []Finding{testFinding("f-"+scope, scope, "v1")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := store.ListScope("transcript_compare", "c-0001", Query{})
+	if err != nil || len(got) != 1 || got[0].ID != "f-c-0001" {
+		t.Fatalf("ListScope = %+v, %v", got, err)
+	}
+	if none, err := store.ListScope("transcript_compare", "c-0009", Query{}); err != nil || len(none) != 0 {
+		t.Fatalf("a scope with no file: %+v, %v", none, err)
+	}
+	if _, err := store.ListScope("transcript_compare", "c-0001", Query{Limit: -1}); err == nil {
+		t.Error("a bad query is refused")
+	}
+	if _, err := store.ListScope("../escape", "c-0001", Query{}); err == nil {
+		t.Error("a bad analyzer name is refused")
+	}
+	if _, err := store.ListScope("transcript_compare", "../escape", Query{}); err == nil {
+		t.Error("a bad scope name is refused")
+	}
+	// A folder where the file belongs cannot be read.
+	if err := os.MkdirAll(filepath.Join(project, brand.ProjectFolder, "findings", "transcript_compare", "c-0003.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ListScope("transcript_compare", "c-0003", Query{}); err == nil {
+		t.Error("an unreadable file is an error, not an empty list")
+	}
+}

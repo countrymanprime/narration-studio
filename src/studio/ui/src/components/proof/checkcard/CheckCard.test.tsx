@@ -245,15 +245,13 @@ describe('findings', () => {
     expect(screen.getByRole('button', { name: 'Hide the findings' }).getAttribute('aria-expanded')).toBe('true');
     return mounted;
   };
-  // Editing does not show a second read far from its paragraph yet (#5114), so that row offers no way there; any other said-twice row does.
-  it('offers no Open in Editing for a retake after the last audio', async () => {
+  // Editing lists a retake in the paragraph's takes (#5114), so its row leads there as any said-twice row does.
+  it('offers Open in Editing for a retake after the last audio', async () => {
     const retake = { ...gap('r', 'extra', 40), repeatOf: 'the end', afterLastAudio: true };
-    const beside = { ...gap('b', 'extra', 10), repeatOf: 'the start' };
-    await open({ result: result('current', [beside, retake]), routed: true });
-    const rows = (id: string) => card().querySelector<HTMLElement>(`[data-finding="${id}"]`)!;
-    expect(rows('r').textContent).toContain('Read again after the last audio');
-    expect(within(rows('r')).queryByRole('link')).toBeNull();
-    expect(within(rows('b')).getByRole('link', { name: /^Open in Editing/ })).toBeTruthy();
+    await open({ result: result('current', [retake]), routed: true });
+    const row = card().querySelector<HTMLElement>('[data-finding="r"]')!;
+    expect(row.textContent).toContain('Read again after the last audio');
+    expect(within(row).getByRole('link', { name: /^Open in Editing/ })).toBeTruthy();
   });
   it('Accept on a gap calls coverageGapAccept, shows Needs pickup and moves the row to Accepted', async () => {
     const { calls } = await open();

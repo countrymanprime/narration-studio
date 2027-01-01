@@ -49,7 +49,7 @@ export function heardText(tokens: readonly WorkspaceToken[], firstToken: number,
 
 const take = (candidate: PassageTake, n: number, at: number, heard: string | undefined): SpotTake => ({
   id: candidate.id,
-  label: `Take ${n}`,
+  label: candidate.useReason ? candidate.label : `Take ${n}`,
   n,
   start: at,
   len: candidate.sourceLength,

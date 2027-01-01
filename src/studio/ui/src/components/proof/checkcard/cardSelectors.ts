@@ -127,8 +127,6 @@ export type CardFinding = {
   finding?: Finding;
   /** For a gap that says the chapter text again (a second take, fixed on Editing): the line to open there. */
   paragraphId?: string;
-  /** Set where Editing cannot show the finding yet. */
-  noEditing?: boolean;
   /** The whole quotation, where `text` shows only its ends. */
   full?: string;
 };
@@ -166,8 +164,6 @@ export function cardFindings(result: CoverageResult | undefined, reviews: Covera
           type: 'Said twice',
           seconds,
           text: gap.afterLastAudio ? `Read again after the last audio: “${shortQuote(gap.repeatOf)}”` : `“${shortQuote(gap.repeatOf)}”`,
-          // Editing does not show a second read that far from its paragraph yet, so the row offers no way there.
-          ...(gap.afterLastAudio ? { noEditing: true } : {}),
           ...(shortQuote(gap.repeatOf) === gap.repeatOf ? {} : { full: gap.repeatOf }),
           suggested: 'Fix in edit' as const,
           status,

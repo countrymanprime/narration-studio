@@ -23,7 +23,7 @@ import { useKeepTakes } from './keepTake';
 import { useLineTakes } from './useLineTakes';
 import { useTakesGate } from './useTakesGate';
 import { registerTakesMenuSection } from './takesMenuSection';
-import { measuredPassage, partlyMeasuredPassage, singleTakePassage, unevenPassage } from './takeFixtures';
+import { measuredPassage, partlyMeasuredPassage, retakePassage, singleTakePassage, unevenPassage } from './takeFixtures';
 import { takeDiff } from './diff';
 import type { LinePassage } from './types';
 
@@ -424,6 +424,21 @@ describe('menu-section-offers-the-takes', () => {
     const keys = [doc.items[0].key];
     return { doc, keys, summary: summarize(doc, keys, [], (s) => s), play: () => {}, notify: () => {} };
   };
+  it('lists a retake’s Keep off with its reason, and no Keep for the one take in the line’s place', () => {
+    const passage = retakePassage();
+    const remove = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
+      passageOf: () => passage,
+      show: () => {},
+      keep: () => {},
+      gate: () => ({ ok: true }),
+    });
+    const keeps = buildWordMenu(selection())
+      .groups.flat()
+      .filter((i) => i.key.startsWith('keep-take'));
+    remove();
+    expect(keeps.map((i) => [i.key, i.unavailable])).toEqual([['keep-take-after:f1', 'Not yet.']]);
+  });
   it('offers Show takes of this line and one Keep per take with the active one marked, and runs them', () => {
     const passage = measuredPassage();
     const keep = vi.fn();

@@ -24,6 +24,14 @@ const take = (id: string, patch: Partial<LineTake> = {}): LineTake => ({
 });
 
 /** Three takes of one line at one level: measured, so the suggestion has a number. */
+/** A line with one take in its place and a retake after the last audio, which can be heard and not chosen. */
+export function retakePassage(): LinePassage {
+  const passage = measuredPassage();
+  const first = passage.takes[0]!;
+  const retake = { ...first, id: 'after:f1', label: 'Retake after the last audio', active: false, evidence: undefined, useReason: 'Not yet.' };
+  return { ...passage, takes: [first, retake] };
+}
+
 export function measuredPassage(): LinePassage {
   return {
     id: 'ps-9',

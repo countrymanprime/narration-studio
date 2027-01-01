@@ -173,3 +173,11 @@ describe('no selection, no band', () => {
     expect(document.querySelectorAll('#timeline [data-selband]')).toHaveLength(0);
   });
 });
+
+describe('a retake after the last audio', () => {
+  it('has no lane on the timeline', () => {
+    mount(passage(take('t-1', 'A', true), take('t-2', 'B'), { ...take('after:f1', 'Retake after the last audio'), useReason: 'Not yet.' }));
+    expect(screen.getAllByText('B').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Retake after the last audio')).toBeNull();
+  });
+});

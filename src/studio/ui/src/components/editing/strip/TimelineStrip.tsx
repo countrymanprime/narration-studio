@@ -6,7 +6,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useEditingPage } from '../script/EditingPageState';
 import { activePid } from '../ribbon/ribbonLayout';
-import type { LinePassage, LineTake } from '../takes/types';
+import { choosableTakes, type LinePassage, type LineTake } from '../takes/types';
 import { stripLayout } from './stripLayout';
 import { clock, clockRangeShown } from '../../../clock';
 
@@ -52,7 +52,7 @@ export function TimelineStrip({ passage, hidden, starts = {}, playingId, onPlay 
   // The cursor's own word is not a selection: no band until a run is selected.
   const selected = useMemo(() => (state.sel ? cursorOrSel : []), [state.sel, cursorOrSel]);
   const pid = activePid(doc, state);
-  const takes = useMemo(() => (passage?.takes ?? []).filter((t) => !hidden?.has(t.id)), [passage, hidden]);
+  const takes = useMemo(() => choosableTakes(passage?.takes ?? []).filter((t) => !hidden?.has(t.id)), [passage, hidden]);
   const layout = useMemo(() => (pid ? stripLayout(doc, pid, takes, starts, selected, state.playT) : null), [doc, pid, takes, starts, selected, state.playT]);
 
   const head = (

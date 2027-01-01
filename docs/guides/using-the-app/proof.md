@@ -102,7 +102,7 @@ A chapter shows its **Recording check** card and its recording:
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on
   [Editing](editing.md#a-line-said-twice), where you hear both reads, delete one, or split the line into two takes when
   it is one take the DAW can split. A paragraph you read again after the last audio is listed the same way, on that
-  paragraph, as **Read again after the last audio** with the first and last words; its note names the paragraph and the time, as in "¶ 12 was read again after the last audio, at 00:14:02.000." (a retake that stops half way also says the word it got to), so you can hear it from the note. It has no **Open in Editing** yet, unless what you read again is the very end of what you had read.
+  paragraph, as **Read again after the last audio** with the first and last words; its note names the paragraph and the time, as in "¶ 12 was read again after the last audio, at 00:14:02.000." (a retake that stops half way also says the word it got to), so you can hear it from the note. **Open in Editing** opens the paragraph's takes, where the retake is listed last as [**Retake after the last audio**](editing.md#takes).
   A retake of something further back is also listed as a **Said twice** note as soon as the check finishes, so it is not lost if
   you never open the card. **Accept** and **Ignore** on the card decide that note, and a later check that hears the same retake
   keeps your decision.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCount, nameList, plural, pluralOrBare, pluralWord } from './plural';
+import { formatCount, nameList, plural, pluralOrBare, pluralWord, shortNameList } from './plural';
 
 describe('plural', () => {
   it('says one for exactly one and the many form for everything else, zero included', () => {
@@ -52,4 +52,17 @@ describe('nameList', () => {
   it('keeps a right-to-left name from reordering its neighbours', () => {
     expect(nameList(['Alice', 'علي'])).not.toBe('Alice and علي');
   });
+});
+
+describe('shortNameList', () => {
+  it('names them while they are few, fit a line and read apart', () => {
+    expect(shortNameList(['Ch 1', 'Ch 2'], 'chapter', 2)).toBe('Ch 1 and Ch 2');
+    expect(shortNameList(['War and Peace'], 'chapter', 2)).toBe('War and Peace');
+  });
+  it.each([
+    ['too many', ['a', 'b', 'c']],
+    ['two that read the same', ['a', 'a']],
+    ['a joiner inside a name', ['War and Peace', 'b']],
+    ['too long for the line', ['x'.repeat(41)]],
+  ])('is null for %s', (_why, names) => expect(shortNameList(names, 'chapter', 2)).toBeNull());
 });
