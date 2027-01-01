@@ -474,7 +474,7 @@ Backups tab counts this chapter's backups. When the backups cannot be read, the 
 **Retry**, never that there are none.
 The kinds sit in three equal columns; under them, the chosen kind's heading says how many are left to fix, then its
 findings. Two items that share an item ID (a track copied in from another project) still get findings of their own, each on its own recording. The app tells the two apart by their order in the project, so if you delete or reorder one, check the decisions on the other. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
-the findings you selected. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**
+the findings you selected. After a gap apply the message has **Undo**, which takes the trims back in your DAW and in the chapter (your Undo key does the same); other clean-up changes are undone with the DAW's own Undo. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**
 on Proof), so a gap is never trimmed twice. A finding decided **Needs pickup** or **Fix in edit** on Proof is still to be fixed, so it stays in the list. A clean-up action
 the DAW cannot do is off, with the DAW's reason in **Apply**'s hint. If the findings cannot be read, a message says why
 and the tab says so with **Retry**, never an empty list.

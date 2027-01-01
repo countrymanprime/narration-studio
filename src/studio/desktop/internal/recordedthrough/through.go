@@ -236,3 +236,24 @@ func Merge(ranges []Range, add Range) []Range {
 	}
 	return merged
 }
+
+// Subtract is ranges without the words of cut: what is left of a chapter's stretches once a take is taken back. Both are
+// as Merge leaves them.
+func Subtract(ranges, cut []Range) []Range {
+	var left []Range
+	for _, r := range ranges {
+		for _, c := range cut {
+			if c.To <= r.From || c.From >= r.To {
+				continue
+			}
+			if c.From > r.From {
+				left = append(left, Range{From: r.From, To: c.From})
+			}
+			r.From = c.To
+		}
+		if r.To > r.From {
+			left = append(left, r)
+		}
+	}
+	return left
+}

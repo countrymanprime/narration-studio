@@ -31,6 +31,11 @@ export type Command<R> = {
    */
   dawAction?(result: R): DawAction | undefined;
   /**
+   * Answers true once the DAW half of the inverse is done and only the app's own records are left: a retried Undo then asks the DAW nothing,
+   * since its last action is no longer this change.
+   */
+  dawSettled?(): boolean;
+  /**
    * A command that writes a record, or asks the DAW again, after awaiting the DAW asks `stillOpen` first and answers `PROJECT_CHANGED` when it
    * says no (#4069).
    */
@@ -50,7 +55,7 @@ export type Command<R> = {
 };
 
 /** The change a DAW entry made, as the DAW's undo history knows it: a kind the DAW port names and the undo points it left. */
-type DawAction = { kind: string; steps: number };
+export type DawAction = { kind: string; steps: number };
 
 /** What the DAW says about the head of its own undo history: whether it is this action (`undefined` for an entry that named none), another, or cannot be told. */
 export type DawLastAction = (action: DawAction | undefined) => Promise<'this' | 'other' | 'unknown'>;
@@ -129,6 +134,7 @@ type Entry = {
   touches: readonly string[];
   /** What the DAW's undo history holds for it, when the command said. */
   dawAction: DawAction | undefined;
+  dawSettled: () => boolean;
   /** Runs the inverse with the value `run` returned; absent when the command has none. */
   inverse: ((stillOpen: StillOpen) => Promise<Result<unknown>>) | null;
   notUndoableReason: string;
@@ -157,6 +163,28 @@ export const GONE_FOR_GOOD = 'gone-for-good';
 /** How an inverse passes on the DAW's refusal of `undoLast`. */
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
   refusal(answer.code === 'unconfirmed' ? UNCONFIRMED : 'daw_refused', answer.refused ?? answer.message);
+
+/**
+ * What a command answers when the DAW made a change and the app could not then record it (#4573, #5053): the app takes the change back
+ * itself, by its own `undo_last`, and says so. The narrator is sent to the DAW only when it cannot: there was no undo point to ask for,
+ * or the DAW refused. An undo the DAW took and did not confirm may still land, so it is said as the journal says it, never as not done
+ * (#4417). With another project open nothing is asked for: the undo would reach that project (`stillOpen`).
+ */
+export async function takeBackUnsaved(
+  ask: (() => Promise<{ ok: boolean; code?: string }>) | undefined,
+  { what, why, dawName, stillOpen }: { what: string; why: string; dawName: string; stillOpen: StillOpen },
+): Promise<{ takenBack: boolean; result: Result<never> }> {
+  if (!(await stillOpen())) return { takenBack: false, result: PROJECT_CHANGED };
+  const back = ask ? await ask().catch(() => ({ ok: false, code: 'unconfirmed' })) : { ok: false, code: undefined };
+  // The result first and the host's reason last: a toast shows two lines.
+  const reason = `${why.replace(/[.\s]+$/, '')}.`;
+  const said = back.ok
+    ? `${what} was taken back: it could not be saved. ${reason}`
+    : back.code === 'unconfirmed'
+      ? `${what} could not be saved: look in ${dawName} if it is still there. ${reason}`
+      : `${what} could not be saved: undo it in ${dawName} (Edit > Undo). ${reason}`;
+  return { takenBack: back.ok, result: refusal('record_failed', said) };
+}
 
 /** Two keys overlap when one is the other or a whole-segment prefix of it, so `bookmarks` covers `bookmarks/12` and `bookmarks/1` does not. */
 const keysOverlap = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -202,7 +230,7 @@ export function createJournal(options: JournalOptions): Journal {
       const name = dawName();
       return { code: 'daw-unchecked', reason: `${name} cannot tell this change from the one removed from the history. Use Edit > Undo in ${name}.` };
     }
-    if (entry.daw && newest) return { code: 'daw-came-after', reason: `Undo '${newest.label}' first. It came after this.` };
+    if (entry.daw && !entry.dawSettled() && newest) return { code: 'daw-came-after', reason: `Undo '${newest.label}' first. It came after this.` };
     return null;
   }
 
@@ -213,7 +241,7 @@ export function createJournal(options: JournalOptions): Journal {
   };
 
   async function dawRefusal(entry: Entry): Promise<Refusal | null> {
-    if (!entry.daw) return null;
+    if (!entry.daw || entry.dawSettled()) return null;
     const answer = await dawLastAction(entry.dawAction).catch(() => 'unknown' as const);
     if (answer === 'this') return null;
     const name = dawName();
@@ -294,6 +322,7 @@ export function createJournal(options: JournalOptions): Journal {
       daw: command.daw === true,
       touches: [...command.touches],
       dawAction: command.dawAction?.(result.value),
+      dawSettled: () => command.dawSettled?.() === true,
       inverse: undo ? (still) => undo.call(command, result.value, still) : null,
       notUndoableReason: undo ? '' : notUndoableSentence(command),
     };

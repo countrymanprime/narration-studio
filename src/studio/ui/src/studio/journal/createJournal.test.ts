@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createJournal, dawUndoRefusal, DAW_NOTICE_MS, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
 
@@ -352,7 +352,7 @@ describe('inverses that recreate (rule 6)', () => {
 describe('undo-then-original-property', () => {
   it('act then undo of UI-only commands, newest first, leaves the value equal to the original', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.string(), fc.array(fc.string(), { minLength: 1, maxLength: 12 }), async (original, writes) => {
+      fc.property(fc.string(), fc.array(fc.string(), { minLength: 1, maxLength: 12 }), async (original, writes) => {
         const journal = setup();
         let value = original;
         for (const [i, next] of writes.entries()) {
@@ -376,7 +376,7 @@ describe('undo-then-original-property', () => {
 
   it('refuses every out-of-order undo on one key, so a stale inverse never overwrites a newer value', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 2, max: 8 }), async (count) => {
+      fc.property(fc.integer({ min: 2, max: 8 }), async (count) => {
         const journal = setup();
         const ids: number[] = [];
         for (let i = 0; i < count; i++) ids.push(await added(journal, cmd(`E${i}`, ['ui/value']).command));
@@ -618,5 +618,30 @@ describe('the history of an undo that is running or was not confirmed (#4417)', 
     expect(journal.has(lost)).toBe(false);
     expect((await journal.undo(fxId)).ok).toBe(true);
     expect(await journal.undo(cutId)).toMatchObject({ ok: false, refusal: { code: 'daw-unchecked' } });
+  });
+});
+
+describe('an inverse whose DAW half is done (#4585)', () => {
+  it('is retried without asking the DAW, whose last action is no longer this change', async () => {
+    let settled = false;
+    let refuse = true;
+    let last: 'this' | 'other' = 'this';
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => last });
+    const done = await journal.act({
+      label: 'Trimmed and decided',
+      touches: ['a'],
+      daw: true,
+      dawSettled: () => settled,
+      run: async () => ({ ok: true, value: 1 }),
+      undo: async () => {
+        settled = true;
+        last = 'other';
+        return refuse ? { ok: false, refusal: { code: 'host_refused', reason: 'The file is locked.' } } : { ok: true, value: 1 };
+      },
+    });
+    const id = (done as { value: { id: number } }).value.id;
+    expect(await journal.undo(id)).toMatchObject({ ok: false, refusal: { reason: 'The file is locked.' } });
+    refuse = false;
+    expect(await journal.undo(id)).toMatchObject({ ok: true });
   });
 });

@@ -255,7 +255,7 @@ describe('the Clean up tab', () => {
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(within(preview).getByText(/2 gaps · 3 s/)).toBeTruthy();
     expect(within(preview).getByText(/the muted Cuts track/)).toBeTruthy();
-    expect(within(preview).getByText(/Edit > Undo in REAPER/)).toBeTruthy();
+    expect(within(preview).getByText('Undo takes it back.')).toBeTruthy();
     expect(trim).not.toHaveBeenCalled();
   });
 
@@ -276,6 +276,8 @@ describe('the Clean up tab', () => {
     const setup = DAW_SETUPS.reaper;
     const daw = createMockDawClient(setup, { chapterIds: ['5'], candidateIds: [], findingIds: [], trimItems: { 'item-1': { start: 0, length: 60 } } });
     const trimSpy = vi.spyOn(daw, 'trimRange');
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const undoSpy = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 2.', undoSteps: 0 });
     const log = fakeCutLog();
     const onCuts = vi.fn();
     const base = createMockApi();
@@ -314,9 +316,16 @@ describe('the Clean up tab', () => {
       ['', [], 'close', 51.2, 53],
     ]);
     expect(onCuts).toHaveBeenLastCalledWith(log.cuts);
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(toast.mock.calls[0]?.[0]).toMatch(/^Hid 2 on the muted Cuts track\./);
-    expect((await journal.entries()).map((e) => e.label)).toEqual(['Shortened 2 gaps']);
+    await waitFor(() => expect(toastUndo).toHaveBeenCalled());
+    expect(toastUndo.mock.calls[0]?.[0]).toMatch(/^Shortened 2 gaps\./);
+    const [entry] = await journal.entries();
+    expect(entry?.label).toBe('Shortened 2 gaps');
+
+    // #4585: the trims are taken back from inside the app, by their Undo, and the records of the cuts go with them.
+    expect(await journal.undo(entry!.id)).toMatchObject({ ok: true });
+    expect(undoSpy.mock.calls).toEqual([['cut_range', 2]]);
+    expect(log.cuts).toEqual([]);
+    expect(onCuts).toHaveBeenLastCalledWith([]);
   });
 
   it('applies each operation as one DAW change with an undo', async () => {
@@ -433,7 +442,7 @@ describe('the Clean up tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 selected' }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(trim).toHaveBeenCalledTimes(2);
-    expect(toast.mock.calls[0]?.[0]).toMatch(/Hid 1 .* 2 no longer matched an item and were left alone/);
+    expect(toast.mock.calls[0]?.[0]).toMatch(/Shortened 1 .* 2 no longer matched an item and were left alone/);
     expect((await journal.entries()).length).toBe(1);
   });
 
@@ -445,10 +454,25 @@ describe('the Clean up tab', () => {
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(trim).toHaveBeenCalledTimes(1);
     expect(toast.mock.calls[0]?.[0]).toBe(
-      'Hid 1 on the muted Cuts track. that chapter is not in the manuscript REAPER made the change: undo it there (Edit > Undo).',
+      'Shortened 1 gap. The trim could not be saved: undo it in REAPER (Edit > Undo). that chapter is not in the manuscript.',
     );
     expect(toast.mock.calls[0]?.[1]).toEqual({ tone: 'error' });
     expect((await journal.entries()).length).toBe(1);
+  });
+
+  it.each([
+    ['the first', 0, 'The trim was taken back: it could not be saved. the disk is full.'],
+    ['a later', 1, 'Shortened 1 gap. 1 more gap was not trimmed: the disk is full.'],
+  ])('takes %s trim back when its record cannot be saved (#4573)', async (_name, saved, said) => {
+    for (let i = 0; i < saved; i++) record.mockResolvedValueOnce(undefined);
+    record.mockRejectedValueOnce(new Error('the disk is full'));
+    const undoLast = vi.fn(async () => ({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 }));
+    mount({ deps: { trim, record, takeBack: { undoLast, forget: vi.fn() } } });
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 2 selected' }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(toast.mock.calls[0]).toEqual([said, { tone: 'error' }]);
+    expect(undoLast.mock.calls).toEqual([[1]]);
   });
 
   it('a DAW refusal changes nothing and shows its sentence', async () => {

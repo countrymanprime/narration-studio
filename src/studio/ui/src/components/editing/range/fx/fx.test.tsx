@@ -664,7 +664,7 @@ describe('over the cap or on top of an effect', () => {
 
   it('the command refuses an over effect that was not confirmed, and the DAW is not asked', async () => {
     const { applyFxCommand } = await import('./fxCommand');
-    const dawStub = { applyFxToRange: vi.fn(), removeFxFromRange: vi.fn() };
+    const dawStub = { applyFxToRange: vi.fn(), undoLast: vi.fn(), removeFxFromRange: vi.fn() };
     const range = summarize(marksDoc(), ['p-1:0', 'p-1:1'], [], (t) => t).ranges[0];
     const command = applyFxCommand(
       { daw: dawStub, log, onEffects: () => {} },
@@ -681,7 +681,7 @@ describe('over the cap or on top of an effect', () => {
     const done = (undoSteps: number) => async () => ({ ok: true, changed: true, message: 'Done.', undoSteps });
     const range = summarize(marksDoc(), ['p-1:0', 'p-1:1'], [], (t) => t).ranges[0];
     const add = applyFxCommand(
-      { daw: { applyFxToRange: done(1), removeFxFromRange: done(1) }, log, onEffects: () => {} },
+      { daw: { applyFxToRange: done(1), undoLast: vi.fn(), removeFxFromRange: done(1) }, log, onEffects: () => {} },
       { kind: 'daw', dawName: 'REAPER' },
       { chapterId: 'chapter-1', range, chain: { id: 'x', name: 'x' }, source: SOURCE, locator, needsOver: false, confirmedOver: false },
     );
@@ -691,7 +691,7 @@ describe('over the cap or on top of an effect', () => {
     expect(add.dawAction?.({ id: '', message: '' })).toEqual({ kind: 'add_range_fx', steps: 1 });
     const fx = log.effects[0];
     const remove = removeFxCommand(
-      { daw: { applyFxToRange: done(1), removeFxFromRange: done(1) }, log, onEffects: () => {} },
+      { daw: { applyFxToRange: done(1), undoLast: vi.fn(), removeFxFromRange: done(1) }, log, onEffects: () => {} },
       { kind: 'daw', dawName: 'REAPER' },
       { chapterId: 'chapter-1', fx, locator },
     );
@@ -700,7 +700,7 @@ describe('over the cap or on top of an effect', () => {
     expect(remove.dawAction?.(fx)).toEqual({ kind: 'remove_range_fx', steps: 1 });
     // The recorder asks no DAW, so there is no last action to name.
     const own = removeFxCommand(
-      { daw: { applyFxToRange: done(1), removeFxFromRange: done(1) }, log, onEffects: () => {} },
+      { daw: { applyFxToRange: done(1), undoLast: vi.fn(), removeFxFromRange: done(1) }, log, onEffects: () => {} },
       { kind: 'recorder', dawName: 'REAPER' },
       { chapterId: 'chapter-1', fx, locator },
     );

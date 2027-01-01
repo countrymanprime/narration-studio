@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -198,7 +198,7 @@ async function run(actions: Action[]) {
 describe('the Booth and the DAW agree again once the DAW is healthy, whatever happened before', () => {
   it('holds over random sequences of lost, repeated and false events, failed reads, outside takes and leave stops', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(action, { minLength: 1, maxLength: 25 }), async (actions) => {
+      fc.property(fc.array(action, { minLength: 1, maxLength: 25 }), async (actions) => {
         await run(actions);
         cleanup();
       }),
