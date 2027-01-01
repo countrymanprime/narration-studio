@@ -163,9 +163,14 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 				}
 			}
 		}
+		// Two retakes of one paragraph follow the same last word: each is its own gap, and is answered on its own.
+		id := gapID(GapExtra, ids, *after+1)
+		for n := 2; slices.ContainsFunc(found, func(p placed) bool { return p.gap.ID == id }); n++ {
+			id = fmt.Sprintf("%s:%d", gapID(GapExtra, ids, *after+1), n)
+		}
 		words := strings.Fields(extra.Text)
 		line := GapLine{
-			ID: gapID(GapExtra, ids, *after+1), Kind: GapExtra, ParagraphIDs: ids, TokenCount: extra.Tokens,
+			ID: id, Kind: GapExtra, ParagraphIDs: ids, TokenCount: extra.Tokens,
 			Text: &extra.Text, Position: &extra.Start, Before: &extra.Start, After: &extra.End, ConfReason: ConfNoWordScores,
 		}
 		if len(words) > 0 {

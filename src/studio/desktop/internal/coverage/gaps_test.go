@@ -254,3 +254,25 @@ func TestARetakeAfterTheLastAudioIsAGapOnTheParagraphItRepeats(t *testing.T) {
 		}
 	}
 }
+
+// Several retakes of one paragraph in a row follow the same last word: each keeps its own id, so each is accepted or ignored alone.
+func TestSeveralRetakesOfOneParagraphAreEachTheirOwnGap(t *testing.T) {
+	id := "p-1"
+	report := Report{Paragraphs: []ParagraphLine{{ID: id, Tokens: 6, Present: 6}}}
+	for i := range 6 {
+		report.Tokens = append(report.Tokens, TokenLine{Index: i, ParagraphID: &id, Word: i, Status: "read"})
+	}
+	after := 5
+	again := ExtraLine{Text: "alpha bravo charlie delta echo foxtrot", Tokens: 6, AfterToken: &after, RepeatOf: &ExtraRepeat{Start: 0, End: 6, Text: "alpha bravo charlie delta echo foxtrot"}}
+	report.Extras = []ExtraLine{again, again, again}
+
+	gaps, _ := ClassifyGaps(report)
+
+	ids := []string{}
+	for _, gap := range gaps {
+		ids = append(ids, gap.ID)
+	}
+	if !slices.Equal(ids, []string{"extra:p-1:6", "extra:p-1:6:2", "extra:p-1:6:3"}) {
+		t.Fatalf("ids = %v", ids)
+	}
+}

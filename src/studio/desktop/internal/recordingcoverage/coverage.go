@@ -714,6 +714,63 @@ func retakeOf(run, doc []string, heard []bool) *Repeat {
 	return found
 }
 
+// retakesIn is the several retakes one run after the last audio holds, read one after another in any order (#5114): each is a
+// stretch of the chapter the run reads closely, and by itself passes what retakeOf asks. The stretches are in the order said,
+// and First and Last count from the start of run.
+func retakesIn(run, doc []string, heard []bool) []*Repeat {
+	var longest compare.Match
+	for _, block := range compare.NewSequenceMatcher(doc, run, false).MatchingBlocks() {
+		if block.Size > longest.Size {
+			longest = block
+		}
+	}
+	if longest.Size < 2 {
+		return nil
+	}
+	start, end, first, last := longest.A, longest.A+longest.Size, longest.B, longest.B+longest.Size
+	for {
+		docSkip, runSkip, ok := pastSkip(run, doc, end, last, 1)
+		if !ok {
+			break
+		}
+		end, last = end+docSkip+1, last+runSkip+1
+	}
+	for {
+		docSkip, runSkip, ok := pastSkip(run, doc, start-1, first-1, -1)
+		if !ok {
+			break
+		}
+		start, first = start-docSkip-1, first-runSkip-1
+	}
+	var found []*Repeat
+	if stretch := retakeOf(run[first:last], doc, heard); stretch != nil {
+		stretch.First, stretch.Last = stretch.First+first, stretch.Last+first
+		found = append(found, stretch)
+		first, last = stretch.First, stretch.Last
+	}
+	before := retakesIn(run[:first], doc, heard)
+	for _, later := range retakesIn(run[last:], doc, heard) {
+		later.First, later.Last = later.First+last, later.Last+last
+		found = append(found, later)
+	}
+	return append(before, found...)
+}
+
+// pastSkip is how many words of doc and of run a reading skips, going step's way from word i of doc and word j of run, to
+// carry on: a few at most, and past a skip two words in a row have to match, so a lone "the" does not join another passage.
+func pastSkip(run, doc []string, i, j, step int) (int, int, bool) {
+	same := func(x, y int) bool { return x >= 0 && x < len(doc) && y >= 0 && y < len(run) && doc[x] == run[y] }
+	for skipped := 0; skipped <= 2*maxFiller; skipped++ {
+		for docSkip := max(skipped-maxFiller, 0); docSkip <= min(skipped, maxFiller); docSkip++ {
+			x, y := i+step*docSkip, j+step*(skipped-docSkip)
+			if same(x, y) && (skipped == 0 || same(x+step, y+step)) {
+				return docSkip, skipped - docSkip, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
 // likeStretch is the stretch of doc the run reads, around their longest common block, or nil when none is near enough.
 func likeStretch(run, doc []string) *Repeat {
 	var longest compare.Match
@@ -755,9 +812,9 @@ func wholeLine(lineOf []int, start, end int) bool {
 	return (start == 0 || lineOf[start-1] != line) && (end == len(lineOf) || lineOf[end] != line)
 }
 
-// Repeats is repeats: for each extra run of AlignTokens, the Repeat it is, or
-// nil.
-func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) []*Repeat {
+// Repeats is repeats: for each extra run of AlignTokens, the Repeat it is, or nil. A run after the last audio that holds
+// several retakes comes back as one run for each, and one for each stretch of words between them.
+func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) ([][2]int, []*Repeat) {
 	type heardAt struct{ audio, doc int }
 	heard := []heardAt{}
 	for i, token := range tokens {
@@ -771,8 +828,8 @@ func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) []*Repe
 		}
 		return heard[x].doc < heard[y].doc
 	})
-	out := make([]*Repeat, len(extras))
-	for k, extra := range extras {
+	runs, out := [][2]int{}, []*Repeat{}
+	for _, extra := range extras {
 		var before, after *int
 		for _, h := range heard {
 			if h.audio < extra[0] {
@@ -787,19 +844,38 @@ func (a *AlignedChapter) Repeats(tokens []AlignedToken, extras [][2]int) []*Repe
 				break
 			}
 		}
-		out[k] = RepeatOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, a.TokenParagraph, before, after)
+		repeat := RepeatOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, a.TokenParagraph, before, after)
 		// After the last audio heard, what is read again may stand anywhere in the chapter.
 		if after == nil && before != nil {
 			said := make([]bool, len(a.DocTokens))
 			for _, h := range heard {
 				said[h.doc] = said[h.doc] || h.audio < extra[0]
 			}
-			if far := retakeOf(a.AudioTokens[extra[0]:extra[1]], a.DocTokens, said); far != nil && (out[k] == nil || far.End-far.Start > out[k].End-out[k].Start) {
-				out[k] = far
+			run := a.AudioTokens[extra[0]:extra[1]]
+			if far := retakeOf(run, a.DocTokens, said); far != nil {
+				if repeat == nil || far.End-far.Start > repeat.End-repeat.Start {
+					repeat = far
+				}
+			} else if several := retakesIn(run, a.DocTokens, said); len(several) > 1 || len(several) == 1 && repeat == nil {
+				at := 0
+				for _, one := range several {
+					if one.First > at {
+						runs, out = append(runs, [2]int{extra[0] + at, extra[0] + one.First}), append(out, nil)
+					}
+					at = one.Last
+					runs = append(runs, [2]int{extra[0] + one.First, extra[0] + one.Last})
+					one.First, one.Last = 0, one.Last-one.First
+					out = append(out, one)
+				}
+				if extra[0]+at < extra[1] {
+					runs, out = append(runs, [2]int{extra[0] + at, extra[1]}), append(out, nil)
+				}
+				continue
 			}
 		}
+		runs, out = append(runs, extra), append(out, repeat)
 	}
-	return out
+	return runs, out
 }
 
 // ComputeCoverage is compute_coverage: present, missing and extra tokens,

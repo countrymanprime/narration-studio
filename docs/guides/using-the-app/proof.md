@@ -104,7 +104,7 @@ A chapter shows its **Recording check** card and its recording:
   it is one take the DAW can split. A paragraph you read again after the last audio is listed the same way, on that
   paragraph, as **Read again after the last audio** with the first and last words; it has no **Open in Editing** yet, unless what you read again is the very end of what you had read.
   Nothing is listed for it when the same words stand twice in the book, when the paragraph was never read in its place,
-  or when several retakes run on together at the end. A chapter checked before this version needs checking again.
+  or for a retake too short to tell apart. Several retakes read one after another at the end are each listed on their own. A chapter checked before this version needs checking again.
 
   ![Proof - the recording check's findings: a line said twice listed as Said twice, suggesting Fix in edit, with Open in Editing](../../images/ui/proof-check-findings.webp)
 
