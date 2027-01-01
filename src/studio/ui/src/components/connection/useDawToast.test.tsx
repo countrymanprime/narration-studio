@@ -264,3 +264,42 @@ describe('the app tracker (#4060)', () => {
     expect(texts()).toEqual([OFF]);
   });
 });
+
+// #5053: a refusal that says to open REAPER carries the way to the dialog whose Start opens it from the app.
+describe('the DAW button on another error', () => {
+  const said = 'REAPER is not connected to this app. To select a track in REAPER, open REAPER; the app connects to it by itself.';
+  const actionOf = (service: ReturnType<typeof setup>['service'], text: string) =>
+    service.getSnapshot().toasts.find((toast) => toast.text === text)?.action?.label;
+
+  it('offers Show details while the page says REAPER is off, and not once it answers', () => {
+    const { service, view } = setup();
+    const page = render(view({ off: OFF, final: true }));
+    act(() => service.toast(said, { tone: 'error' }));
+    expect(actionOf(service, said)).toBe('Show details');
+    page.rerender(view({ off: null, final: false }));
+    const later = 'REAPER is not answering. Check that REAPER is open, then try again.';
+    act(() => service.toast(later, { tone: 'error' }));
+    expect(actionOf(service, later)).toBeUndefined();
+  });
+
+  it.each([
+    ['an error that does not name REAPER', 'The file is locked.', {}, undefined],
+    ['a message that is not an error', 'REAPER has 3 tracks.', { tone: 'info' as const }, undefined],
+    ['an error with a button of its own', 'REAPER did not answer.', { action: { label: 'Retry', onAction: () => {} } }, 'Retry'],
+  ])('leaves %s as it is', (_name, text, options, label) => {
+    const { service, view } = setup();
+    render(view({ off: OFF, final: true }));
+    act(() => service.toast(text, { tone: 'error', ...options }));
+    expect(actionOf(service, text)).toBe(label);
+  });
+
+  it.each([
+    ['its dialog is already up', { dialog: true }],
+    ['the page has no dialog', { details: false }],
+  ])('offers none while %s', (_name, props) => {
+    const { service, view } = setup();
+    render(view({ off: OFF, final: true, ...props }));
+    act(() => service.toast(said, { tone: 'error' }));
+    expect(actionOf(service, said)).toBeUndefined();
+  });
+});

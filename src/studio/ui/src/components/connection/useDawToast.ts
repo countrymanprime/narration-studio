@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
 import { connectSentence } from '../../studio/dawNames';
-import { TOAST_ACTION_MS } from '../primitives/Toast';
+import { TOAST_ACTION_MS, type ToastAction } from '../primitives/Toast';
 
 /**
  * The DAW's connection state is ONE toast on one topic (#4060): the connecting word, "REAPER is not connected." and "REAPER is connected." each replace the one before at once, in the same
@@ -32,7 +32,7 @@ let lastPageAt = 0;
  * The pages that say the DAW's state right now, the latest on top: the toast's button opens the dialog of the page that is up, not of the one that raised it. A page with no
  * dialog of its own (Settings, which shows the state in its Recording & DAW card) is one too, with `open` null: it says the state, with no Show details.
  */
-const owners: { open: (() => void) | null }[] = [];
+const owners: { open: (() => void) | null; off: boolean; dialogUp: boolean }[] = [];
 /** Whether a page with a not-connected dialog is mounted: only then does the toast carry Show details. */
 const dialogPageUp = (): boolean => owners.some((owner) => owner.open !== null);
 
@@ -114,6 +114,16 @@ function markSaid(off: string, final: boolean): void {
   connectedStanding = false;
 }
 
+/**
+ * Show details for any other error that names REAPER while the page says REAPER is off (a refusal that says to open it): the same dialog, whose Start
+ * opens REAPER from the app (#5053). None while that dialog is up.
+ */
+function detailsForError(text: string): ToastAction | undefined {
+  const page = [...owners].reverse().find((owner) => owner.open !== null);
+  if (!page?.off || page.dialogUp || !/\bREAPER\b/.test(text)) return undefined;
+  return { label: 'Show details', onAction: openDawDetails };
+}
+
 /** The toast's button: the dialog of the page that is up. A page with no DAW dialog takes the button away (below), so there is nothing to press there. */
 function openDawDetails(): void {
   [...owners]
@@ -132,17 +142,20 @@ function openDawDetails(): void {
  */
 export function useDawToast(off: string | null, final: boolean, details: (() => void) | null, dialogOpen = false): void {
   const overlay = useOverlay();
-  const owner = useRef({ open: details });
+  const owner = useRef({ open: details, off: off !== null, dialogUp: dialogOpen });
   const dialog = useRef(dialogOpen);
   const isFinal = useRef(final);
   useLayoutEffect(() => {
     owner.current.open = details;
+    owner.current.off = off !== null;
+    owner.current.dialogUp = dialogOpen;
     dialog.current = dialogOpen;
     isFinal.current = final;
   });
   useEffect(() => {
     const mine = owner.current;
     owners.push(mine);
+    overlay.offersOnError(detailsForError);
     return () => {
       const at = owners.indexOf(mine);
       if (at >= 0) owners.splice(at, 1);
