@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Finding } from '../../../../api/contracts/findings';
 import type { WorkspaceAlignmentResult } from '../../../../api/contracts/workspace';
 import { apiErrorMessage } from '../../../../api/errorMessage';
-import { useErrorToast } from '../../../../hooks/useErrorToast';
+import { useReadAgain } from '../../../layout/useReadAgain';
 import { usePort } from '../../../../ports/usePort';
 import type { CleanupDeps } from '../../cleanup/cleanupApply';
 import type { CleanupRow } from '../../cleanup/cleanupRows';
@@ -26,19 +26,20 @@ const WHAT: Record<TrimStepId, string> = { 'trim-silence': 'pauses', 'trim-breat
 export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null, deps: CleanupDeps | undefined): Trims {
   const editing = usePort('editing');
   const [read, setRead] = useState<{ chapterId: string; found?: Finding[]; failed?: string }>({ chapterId });
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    editing.editingCandidates(chapterId).then(
-      (found) => live && setRead({ chapterId, found }),
-      (e: unknown) => live && setRead({ chapterId, failed: apiErrorMessage(e) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [editing, chapterId, version]);
+  // The chapter the page is on, so a late answer for another one is dropped.
+  const current = useRef(chapterId);
+  current.current = chapterId;
+  const readCheck = useCallback(
+    () =>
+      editing.editingCandidates(chapterId).then(
+        (found) => void (current.current === chapterId && setRead({ chapterId, found })),
+        (e: unknown) => void (current.current === chapterId && setRead({ chapterId, failed: apiErrorMessage(e) })),
+      ),
+    [editing, chapterId],
+  );
+  useEffect(() => void readCheck(), [readCheck]);
   const { found, failed } = read.chapterId === chapterId ? read : { found: undefined, failed: undefined };
-  useErrorToast(failed && `The chapter’s last check could not be read: ${failed}`, () => setVersion((v) => v + 1));
+  useReadAgain(failed !== undefined, readCheck, { name: 'the chapter’s last check', why: failed });
 
   const hold = useCallback(
     (step: TrimStepId) => {

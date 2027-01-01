@@ -50,7 +50,8 @@ export interface PrepTakeBack {
 /** What a trim left: what Clean up's gap apply did, and the sentence when it stopped part way. */
 export type TrimOutcome = ApplyOutcome & { stopped?: string };
 
-const STALE_TRIM = 'The audio has changed since the chapter was checked, so nothing was trimmed. Run Editing check on it again, then try once more.';
+const STALE_TRIM =
+  'The audio has changed since the chapter was checked, so nothing was trimmed. Run Editing check on it again from Production, then try once more.';
 
 /**
  * A trim: Clean up's own gap apply (`applyCleanupCommand`) on this line's stretches, so each piece goes to the muted Cuts track, is recorded in the

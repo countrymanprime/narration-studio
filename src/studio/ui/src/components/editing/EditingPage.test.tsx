@@ -2278,7 +2278,8 @@ describe('the take trims on the page', () => {
     fireEvent.click(button);
     await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Trimmed white space.', expect.any(Function), expect.anything()));
     render(<>{confirm.mock.calls[0]![0].body}</>);
-    expect(screen.getByText(/in this passage \(1 cut\)/)).toBeTruthy();
+    expect(screen.getByText(/^Shorten the 1 long pause in this passage to 1\.2 s\./)).toBeTruthy();
+    expect(screen.getByText(/^One Undo takes it all back\./)).toBeTruthy();
     expect(trimRange).toHaveBeenCalledExactlyOnceWith({ chapterId: 'c1', itemId: '{ITEM-1}', start: expect.closeTo(2.6), end: 2.8, fadeMs: 6 });
 
     fireEvent.click(await trimButton());
@@ -2289,6 +2290,23 @@ describe('the take trims on the page', () => {
     expect(undoLast).toHaveBeenCalledWith('cut_range', expect.any(Number));
     fireEvent.click(await trimButton());
     await waitFor(() => expect(trimRange).toHaveBeenCalledTimes(2));
+  });
+
+  // #5046: the app reads it again by itself; no message carries a Retry.
+  it('reads a failed check again by itself, at once when the window comes back', async () => {
+    let fails = true;
+    const toast = vi.spyOn(overlay, 'toast');
+    const candidates = vi.fn(async () => {
+      if (fails) throw new Error('disk busy');
+      return [pause];
+    });
+    mount({ chapterId: 'c1', passageId: 'ps-1', api: { editingCandidates: candidates, workspaceTakeEvidence: async () => evidence } as never });
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(true));
+    expect(screen.getAllByRole('group', { name: 'The chapter’s last check could not be read.' }).length).toBeGreaterThan(0);
+    fails = false;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(false));
+    expect(toast.mock.calls.filter(([text]) => String(text).includes('last check'))).toEqual([]);
   });
 
   it('is off with what to run when the chapter lists no pauses', async () => {
