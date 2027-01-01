@@ -10,6 +10,6 @@
   - heading "Normalise?" [level=2]
   - button "Close"
   - paragraph: /^Bring \d+ items? on this chapter's linked track to/
-  - paragraph: /one undo step in REAPER/
+  - paragraph: /It is one undo step\. Undo takes it back/
   - button "Cancel"
   - button "Normalise"

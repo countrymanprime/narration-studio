@@ -1223,6 +1223,7 @@ function recordingUndo(
   | 'dawSplitTake'
   | 'dawReduceRangeGain'
   | 'dawRepairClick'
+  | 'levelMatchApply'
   | 'readAloudRecordStop'
   | 'readAloudRecordStopDawTake'
   | 'dawReplaceRange'
@@ -1246,6 +1247,11 @@ function recordingUndo(
     dawSplitTake: record(labels.split, api.dawSplitTake),
     dawReduceRangeGain: record(labels.reduceGain, api.dawReduceRangeGain),
     dawRepairClick: record(labels.repairClicks, api.dawRepairClick),
+    levelMatchApply: async (...args) => {
+      const result = await api.levelMatchApply(...args);
+      if (result.changed.length) history.push(labels.levelMatch, 1);
+      return result;
+    },
     // A replacement and a put-back each leave one point (narration_replace.lua), which replace_range and restore_replacement undo.
     dawReplaceRange: async (...args) => {
       const answer = await api.dawReplaceRange(...args);

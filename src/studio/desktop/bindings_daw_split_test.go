@@ -39,7 +39,7 @@ func (f *fakeSplitter) SplitTake(_ context.Context, itemGUID, takeGUID string, a
 
 // splitInREAPER is what dawport/reaper's takes role answers for a cut: one undo step.
 func splitInREAPER() dawport.Result {
-	return dawport.OK("Split the take into 2 takes in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	return dawport.OK("Split the take into 2 takes in REAPER.", true).WithUndoSteps(1)
 }
 
 // splitTrack is chapter c-0001's track now: the take that reads its line twice at 10 s for 10 s, and a later item.

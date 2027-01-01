@@ -210,19 +210,13 @@
       "REAPER's FX window is open for %s. Choose an effect there, then come back here."
     ],
     "src/studio/desktop/internal/dawport/reaper/reaper.go": [
-      "Lowered %s by %s dB in REAPER. Undo it there in one step.",
       "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
       "REAPER is not connected to this app. Open REAPER; the app connects to it by itself.",
-      "Repaired %s in REAPER. Undo it there in one step.",
-      "Split the take into 2 takes in REAPER. Undo it there in one step.",
       "The app's script in REAPER is older than this app and cannot lower a stretch, so nothing was changed. Import the script again from this app's REAPER folder.",
       "The app's script in REAPER is older than this app and cannot move every voice of a folder, so nothing was changed. Import the script again from this app's REAPER folder.",
       "The app's script in REAPER is older than this app and cannot pad a cut or fill it with room tone, so nothing was cut. Import the script again from this app's REAPER folder.",
       "The app's script in REAPER is older than this app and cannot read or change an effect on words, so nothing was changed. Import the script again from this app's REAPER folder.",
-      "The app's script in REAPER is older than this app and cannot repair a click, so nothing was changed. Import the script again from this app's REAPER folder.",
-      "bypassed in REAPER. Undo it there in one step.",
-      "in REAPER. Undo it there in one step.",
-      "turned back on in REAPER. Undo it there in one step."
+      "The app's script in REAPER is older than this app and cannot repair a click, so nothing was changed. Import the script again from this app's REAPER folder."
     ],
     "src/studio/desktop/internal/dawport/reaper/replace_range.go": [
       "Put your audio back for %d words in REAPER.",
@@ -491,7 +485,6 @@
       "Undo the trim in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/takes/prep/usePrepSteps.tsx": [
-      "Undo it in ${dawName}.",
       "Undo it in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/takes/split/SplitConfirm.tsx": [

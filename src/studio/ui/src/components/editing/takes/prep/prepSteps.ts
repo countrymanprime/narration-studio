@@ -1,8 +1,9 @@
 import { nothingChangedSentence } from '../../levelMatchWords';
 import type { DawResult } from '../../../../api/contracts/daw';
 import type { LevelMatchApplyResult, LevelMatchMetric, LevelMatchPreviewResult } from '../../../../api/contracts/cleanup';
+import { DAW_RESULT_MAX_UNDO_STEPS } from '../../../../api/contracts/daw';
 import type { DawClient } from '../../../../ports/daw';
-import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, undoInDaw, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { LEVEL_TOLERANCE_DB, TARGET_RMS_DB } from '../../model/estimates';
 import type { LinePassage } from '../types';
 
@@ -49,11 +50,24 @@ export const isTrim = (step: PrepStepId): step is TrimStepId => step !== 'normal
 
 const refuse = (reason: string, code = 'daw_refused'): Result<never> => ({ ok: false, refusal: { code, reason } });
 
+/** How a prep step is taken back, where the DAW can (`undo_last`): the DAW's own undo, then the page's figures are read again. */
+export interface PrepTakeBack {
+  undoLast: (kind: 'cut_range' | 'level_match', steps: number) => Promise<DawResult>;
+  onUndone: () => void;
+}
+
 /**
  * A trim: one range cut to the muted Cuts track per stretch, `close` so the take is shorter, stopping at the first refusal. The history has one entry
- * for the step. The DAW holds the undo (one step per cut), so the entry has no inverse of its own and says where to undo it.
+ * for the step. Its Undo takes back the DAW's steps, one per cut; where the DAW cannot, the entry says where to undo it.
  */
-export function trimCommand(daw: DawClient, passage: LinePassage, step: TrimStepId, ranges: readonly PrepRange[], dawName: string): Command<DawResult> {
+export function trimCommand(
+  daw: DawClient,
+  passage: LinePassage,
+  step: TrimStepId,
+  ranges: readonly PrepRange[],
+  dawName: string,
+  takeBack?: PrepTakeBack,
+): Command<DawResult> {
   return {
     label: STEP_TEXT[step].entry,
     touches: [`takes/${passage.id}`],
@@ -61,6 +75,8 @@ export function trimCommand(daw: DawClient, passage: LinePassage, step: TrimStep
     async run(stillOpen = () => true) {
       let last: DawResult | null = null;
       let changed = false;
+      // One undo point for each cut the DAW made.
+      let points = 0;
       for (const r of ranges) {
         const result = await daw.deleteRange({
           chapterId: passage.chapterId,
@@ -72,17 +88,26 @@ export function trimCommand(daw: DawClient, passage: LinePassage, step: TrimStep
         if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!result.ok) return refuse(result.refused ?? result.message, result.code ?? 'daw_refused');
         changed ||= result.changed;
+        points += result.undoSteps;
         last = result;
       }
       if (!last || !changed) return refuse('Nothing to trim: those stretches are already cut.');
-      return { ok: true, value: last };
+      return { ok: true, value: { ...last, undoSteps: points } };
     },
-    notUndoableReason: `Undo the trim in ${dawName}.`,
+    ...(takeBack
+      ? undoInDaw<DawResult, 'cut_range'>({
+          kind: 'cut_range',
+          steps: (result) => result.undoSteps,
+          limit: DAW_RESULT_MAX_UNDO_STEPS,
+          undoLast: takeBack.undoLast,
+          after: takeBack.onUndone,
+        })
+      : { notUndoableReason: `Undo the trim in ${dawName}.` }),
   };
 }
 
 /** Normalise through the item-gain path. `levelMatchApply` measures again itself, so the preview's numbers are never what is applied. */
-export function normaliseCommand(matcher: LevelMatcher, passage: LinePassage, dawName: string): Command<LevelMatchApplyResult> {
+export function normaliseCommand(matcher: LevelMatcher, passage: LinePassage, dawName: string, takeBack?: PrepTakeBack): Command<LevelMatchApplyResult> {
   return {
     label: STEP_TEXT.normalise.entry,
     touches: [`takes/${passage.id}`],
@@ -100,6 +125,15 @@ export function normaliseCommand(matcher: LevelMatcher, passage: LinePassage, da
       }
       return { ok: true, value: result };
     },
-    notUndoableReason: `Undo the level change in ${dawName}.`,
+    ...(takeBack
+      ? undoInDaw<LevelMatchApplyResult, 'level_match'>({
+          kind: 'level_match',
+          // One undo block for every item the level match changed.
+          steps: () => 1,
+          limit: DAW_RESULT_MAX_UNDO_STEPS,
+          undoLast: takeBack.undoLast,
+          after: takeBack.onUndone,
+        })
+      : { notUndoableReason: `Undo the level change in ${dawName}.` }),
   };
 }

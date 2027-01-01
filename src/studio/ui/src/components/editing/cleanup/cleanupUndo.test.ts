@@ -6,7 +6,7 @@ import { applyCleanupCommand, type ApplyOutcome, type CleanupDeps } from './clea
 const done: DawResult = { ok: true, changed: true, message: 'Done.', undoSteps: 0 };
 const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 15, cuts: ['cut1', 'cut2'] };
 
-function setup(undoLast: (steps: number) => Promise<DawResult>) {
+function setup(undoLast: (kind: string, steps: number) => Promise<DawResult>) {
   const forget = vi.fn(async () => undefined);
   const command = applyCleanupCommand('gaps', [], { limit: 1.2 } as never, 'chapter-1', { takeBack: { undoLast, forget } } as unknown as CleanupDeps, 'REAPER');
   return { command, forget, undo: (stillOpen?: () => boolean) => command.undo!.call(command, outcome, stillOpen) };
@@ -15,14 +15,18 @@ function setup(undoLast: (steps: number) => Promise<DawResult>) {
 describe('the undo of a gap apply', () => {
   it('asks in twelves, and a retry asks only for what is left', async () => {
     const undoLast = vi
-      .fn(async (_steps: number) => done)
+      .fn(async (_kind: string, _steps: number) => done)
       .mockResolvedValueOnce(done)
       .mockResolvedValueOnce({ ...done, ok: false, message: 'No.' });
     const { undo, forget } = setup(undoLast);
     expect(await undo()).toMatchObject({ ok: false, refusal: { reason: 'No.' } });
     expect(forget).not.toHaveBeenCalled();
     expect(await undo()).toMatchObject({ ok: true });
-    expect(undoLast.mock.calls).toEqual([[12], [3], [3]]);
+    expect(undoLast.mock.calls).toEqual([
+      ['cut_range', 12],
+      ['cut_range', 3],
+      ['cut_range', 3],
+    ]);
     expect(forget.mock.calls).toEqual([
       ['chapter-1', 'cut2'],
       ['chapter-1', 'cut1'],
@@ -45,5 +49,24 @@ describe('the undo of a gap apply', () => {
     expect(command.dawSettled?.()).toBe(false);
     await command.undo!.call(command, outcome);
     expect(command.dawSettled?.()).toBe(true);
+  });
+});
+
+describe('the undo of a lowered stretch or a repaired click', () => {
+  const command = (kind: 'breaths' | 'clicks', canUndo: boolean) =>
+    applyCleanupCommand(
+      kind,
+      [],
+      {} as never,
+      'chapter-1',
+      { takeBack: { undoLast: vi.fn(async () => done), forget: vi.fn(), canUndo } } as unknown as CleanupDeps,
+      'REAPER',
+    );
+
+  it('asks the DAW by its own kind where it can, and otherwise says where to undo', () => {
+    expect(command('breaths', true).dawAction?.(outcome)).toEqual({ kind: 'range_gain', steps: 12 });
+    expect(command('clicks', true).dawAction?.(outcome)).toEqual({ kind: 'click_repair', steps: 12 });
+    expect(command('clicks', false).undo).toBeUndefined();
+    expect(command('clicks', false).notUndoableReason).toBe('Use Edit > Undo in REAPER.');
   });
 });

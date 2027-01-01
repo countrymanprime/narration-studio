@@ -472,7 +472,7 @@ describe('the Clean up tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply to 2 selected' }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(toast.mock.calls[0]).toEqual([said, { tone: 'error' }]);
-    expect(undoLast.mock.calls).toEqual([[1]]);
+    expect(undoLast.mock.calls).toEqual([['cut_range', 1]]);
   });
 
   it('a DAW refusal changes nothing and shows its sentence', async () => {

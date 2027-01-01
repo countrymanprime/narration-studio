@@ -977,10 +977,18 @@ const (
 	ActionEnableFX      ActionKind = "enable_fx"
 )
 
+// Level matching, and Clean up's lowered stretches and repaired clicks, each one undo point.
+const (
+	ActionLevelMatch  ActionKind = "level_match"
+	ActionRangeGain   ActionKind = "range_gain"
+	ActionClickRepair ActionKind = "click_repair"
+)
+
 // Valid is whether k is a kind this build knows.
 func (k ActionKind) Valid() bool {
 	return k == ActionCutRange || k == ActionRecordTake || k == ActionReplaceRange || k == ActionRestoreReplacement || k == ActionUseTake || k == ActionHideTakes || k == ActionStackTakes || k == ActionUnstackTakes || k == ActionSplitTake ||
-		k == ActionAddRangeFX || k == ActionRemoveRangeFX || k == ActionSetFXParam || k == ActionBypassFX || k == ActionEnableFX
+		k == ActionAddRangeFX || k == ActionRemoveRangeFX || k == ActionSetFXParam || k == ActionBypassFX || k == ActionEnableFX ||
+		k == ActionLevelMatch || k == ActionRangeGain || k == ActionClickRepair
 }
 
 // ErrActionKind is an ActionKind this build does not know: nothing is read or undone.

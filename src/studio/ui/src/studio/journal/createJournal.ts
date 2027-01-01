@@ -165,6 +165,52 @@ export const dawUndoRefusal = (answer: { refused?: string; message: string; code
   refusal(answer.code === 'unconfirmed' ? UNCONFIRMED : 'daw_refused', answer.refused ?? answer.message);
 
 /**
+ * The Undo of `steps` undo points of one kind the command left on the DAW's history: its `dawAction`, `dawSettled` and `undo`, for a command
+ * to spread in. `limit` is the most one `undo_last` call takes; a retried Undo asks only for what an earlier one did not take back. `after`
+ * is the app's own part, run once the DAW's is done.
+ */
+export function undoInDaw<V, K extends string>({
+  kind,
+  steps,
+  limit,
+  undoLast,
+  after,
+}: {
+  kind: K;
+  steps: (value: V) => number;
+  limit: number;
+  undoLast: (kind: K, steps: number) => Promise<{ ok: boolean; refused?: string; message: string; code?: string }>;
+  after?: (value: V) => void | Promise<void>;
+}) {
+  let left: number | undefined;
+  return {
+    dawAction: (value: V) => (steps(value) >= 1 ? { kind, steps: Math.min(steps(value), limit) } : undefined),
+    dawSettled: () => left === 0,
+    async undo(value: V, stillOpen: StillOpen = () => true): Promise<Result<V>> {
+      for (left ??= steps(value); left > 0;) {
+        const now = Math.min(left, limit);
+        // A call that fails here may still have run in the DAW, so it is not sent again (#4417).
+        const res = await undoLast(kind, now).catch((e: unknown) => ({
+          ok: false,
+          refused: undefined,
+          message: e instanceof Error ? e.message : String(e),
+          code: 'unconfirmed',
+        }));
+        if (!res.ok) return dawUndoRefusal(res);
+        left -= now;
+      }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
+      try {
+        await after?.(value);
+      } catch (e) {
+        return refusal('host_refused', e instanceof Error ? e.message : String(e));
+      }
+      return { ok: true, value };
+    },
+  };
+}
+
+/**
  * What a command answers when the DAW made a change and the app could not then record it (#4573, #5053): the app takes the change back
  * itself, by its own `undo_last`, and says so. The narrator is sent to the DAW only when it cannot: there was no undo point to ask for,
  * or the DAW refused. An undo the DAW took and did not confirm may still land, so it is said as the journal says it, never as not done

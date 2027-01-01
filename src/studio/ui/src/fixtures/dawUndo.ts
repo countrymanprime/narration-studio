@@ -15,6 +15,8 @@ export const MOCK_DAW_UNDO_LABELS = {
   setParam: `${brand.name}: change effect setting`,
   bypass: `${brand.name}: bypass effect`,
   enable: `${brand.name}: turn effect back on`,
+  /** narration_level_normalize.lua */
+  levelMatch: `${brand.name}: apply level-match gain`,
   reduceGain: `${brand.name}: lower stretches`,
   repairClicks: `${brand.name}: repair clicks`,
   /** narration_takes.lua */
@@ -53,6 +55,9 @@ const KIND_LABELS: Readonly<Record<DawActionKind, string>> = {
   set_fx_param: MOCK_DAW_UNDO_LABELS.setParam,
   bypass_fx: MOCK_DAW_UNDO_LABELS.bypass,
   enable_fx: MOCK_DAW_UNDO_LABELS.enable,
+  level_match: MOCK_DAW_UNDO_LABELS.levelMatch,
+  range_gain: MOCK_DAW_UNDO_LABELS.reduceGain,
+  click_repair: MOCK_DAW_UNDO_LABELS.repairClicks,
 };
 
 /** Each kind worded for the answers, one and several (dawport/reaper's actionNouns). */
@@ -71,6 +76,9 @@ const KIND_NOUNS: Readonly<Record<DawActionKind, readonly [string, string]>> = {
   set_fx_param: ['change of an effect setting', 'changes of an effect setting'],
   bypass_fx: ['bypass', 'bypasses'],
   enable_fx: ['turning an effect back on', 'times an effect was turned back on'],
+  level_match: ['level change', 'level changes'],
+  range_gain: ['lowering of stretches', 'lowerings of stretches'],
+  click_repair: ['click repair', 'click repairs'],
 };
 
 /** dawport/reaper's answer when the DAW's next undo point is not the kind's: nothing was undone. */

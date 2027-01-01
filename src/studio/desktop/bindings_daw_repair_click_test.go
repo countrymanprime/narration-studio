@@ -33,7 +33,7 @@ func (f *fakeClickRepairer) RepairClick(_ context.Context, request dawport.Click
 
 // clicksInREAPER is what dawport/reaper's click_repair role answers for two clicks repaired: one undo step.
 func clicksInREAPER() dawport.Result {
-	return dawport.OK("Repaired 2 clicks in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	return dawport.OK("Repaired 2 clicks in REAPER.", true).WithUndoSteps(1)
 }
 
 var testDawClicks = []DawClick{{Start: 4, End: 4.003}, {Start: 8.5, End: 8.502}}
