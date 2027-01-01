@@ -70,6 +70,8 @@ if (typeof window !== 'undefined') {
  * (from the browser's own edge), so the Tab that took focus out, the last thing the page heard, counts however long ago it was.
  */
 export const tabIsMovingFocus = (fromNowhere: boolean): boolean => handling?.tab === true && (fromNowhere || tabMoving);
+/** How long ago, in ms, Tab was the last thing pressed here; Infinity when something else was pressed since. For focus that arrives after the Tab's own task (a frame in its own process). */
+export const msSinceTab = (): number => (handling?.tab ? performance.now() - handling.seen : Infinity);
 /** Whether the Tab moving focus now is Shift+Tab. Meaningful only while `tabIsMovingFocus` holds. */
 export const tabGoesBack = (): boolean => handling?.shift === true;
 /** The longest a press can have waited to be handled and still be believed: a page frozen for longer than this is not a page a narrator is working in. */

@@ -3,6 +3,8 @@ import type { ProductionReportExport, ProductionReportInclude, ProductionReportP
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
+import { askFocus } from '../../../hooks/focusIsLost';
+import { msSinceTab } from '../../primitives/echoGuard';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -40,28 +42,24 @@ function useKeysBackFromFrame() {
   const [inside, setInside] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let tabbed = -Infinity;
-    const key = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Tab') tabbed = event.timeStamp;
-    };
     // The window loses the keyboard when a frame takes it: by a click, unless a Tab was just pressed. The pointer cannot say which, as the frame is a
     // process of its own and the app need not hear the pointer on it; nor can `tabIsMovingFocus`, as its focus arrives after the Tab's task.
-    const taken = (event: FocusEvent) => {
-      const byTab = event.timeStamp - tabbed < TAB_LANDS_MS;
+    const taken = () => {
+      const byTab = msSinceTab() < TAB_LANDS_MS;
       // A task later, as the frame is not yet the active element.
       timer = setTimeout(() => {
         if (document.activeElement !== frame.current) return;
-        if (byTab) setInside(true);
-        else box.current?.focus({ preventScroll: true });
+        if (byTab) return setInside(true);
+        const asked = askFocus();
+        asked.give(() => box.current, { quiet: true });
+        asked.cancel();
       });
     };
     const back = () => setInside(false);
-    document.addEventListener('keydown', key, true);
     window.addEventListener('blur', taken);
     window.addEventListener('focus', back);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener('keydown', key, true);
       window.removeEventListener('blur', taken);
       window.removeEventListener('focus', back);
     };
@@ -71,9 +69,10 @@ function useKeysBackFromFrame() {
     const held = frame.current;
     if (event.key !== 'Tab' || event.shiftKey || event.target !== box.current || !held) return;
     held.tabIndex = -1;
-    setTimeout(() => held.removeAttribute('tabindex'));
   };
-  return { box, frame, passFrame, inside };
+  // Back as a stop once the keyboard has left the box, not on a timer: a key a few ms later would be handled first.
+  const restoreFrame = () => frame.current?.removeAttribute('tabindex');
+  return { box, frame, passFrame, restoreFrame, inside };
 }
 
 /**
@@ -218,6 +217,7 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
                 role: 'group',
                 'aria-label': 'Preview of the report',
                 onKeyDown: keys.passFrame,
+                onBlur: keys.restoreFrame,
               })}
               className={`h-[min(34rem,58dvh)] overflow-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg)] ${format !== 'html' ? '' : keys.inside ? 'outline-2 outline-offset-2 outline-[var(--focus)]' : 'outline-none'}`}
             >
