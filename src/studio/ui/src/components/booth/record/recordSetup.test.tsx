@@ -841,3 +841,77 @@ describe("RecordSetup's Open this book's project keeps the keyboard on the main 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
   });
 });
+
+describe("RecordSetup's Open this book's project: the ways on from an answer (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const refusal = (reason: string, code?: 'file_missing') => ({
+    ok: false,
+    changed: false,
+    message: reason,
+    refused: reason,
+    undoSteps: 0,
+    ...(code ? { code } : {}),
+  });
+  const missing = async () => refusal('Gone.', 'file_missing');
+  const linked = { selected: true, linked: true, path: 'D:/Books/Alice.rpp', insideProject: false };
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+  const view = (overrides: Partial<NarrationApi>, more: Partial<Parameters<typeof RecordSetup>[0]> = {}) => {
+    const api = createMockApi(overrides);
+    const onChanged = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <button type="button" id="brec">
+          Record
+        </button>
+        <RecordSetup capabilities={DAW_SETUPS.reaper} facts={different} say={vi.fn()} onSettings={vi.fn()} onChanged={onChanged} {...more} />
+      </ApiProvider>,
+    );
+    return { onChanged };
+  };
+
+  it('Find the file… opens the picker, and the dialog opened again offers to open the project found', async () => {
+    const linkDawFile = vi.fn(async () => linked);
+    view({ dawOpenProject: missing, linkDawFile });
+    await userEvent.click(await open());
+    await userEvent.click(await screen.findByRole('button', { name: 'Find the file…' }));
+    expect(linkDawFile).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'REAPER has another project open. Show details' }));
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('Gone.')).toBeNull();
+  });
+
+  it('Check again forgets a missing file, so it can be opened once it is back', async () => {
+    const onCheckAgain = vi.fn();
+    view({ dawOpenProject: missing }, { onCheckAgain });
+    await userEvent.click(await open());
+    await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('Gone.')).toBeNull();
+  });
+
+  it('a call that throws says why, with Retry', async () => {
+    view({ dawOpenProject: async () => Promise.reject(new Error('the host went away')) });
+    await userEvent.click(await open());
+    expect((await screen.findByRole('alert')).textContent).toBe('The project could not be opened: the host went away');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('once open, reads again and gives the keyboard to Record', async () => {
+    const onCheckAgain = vi.fn();
+    const { onChanged } = view({}, { onCheckAgain });
+    await userEvent.click(await open());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Record' })));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Check again in the dialog when a read failed', async () => {
+    const onCheckAgain = vi.fn();
+    view({}, { onCheckAgain, readFailed: true });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+  });
+});

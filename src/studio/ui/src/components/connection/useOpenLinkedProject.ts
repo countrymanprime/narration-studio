@@ -32,6 +32,9 @@ export type OpenLinkedProject = {
   clear: () => void;
 };
 
+/** Where a dialog puts a keyboard whose button went busy: its frame or its scrolling body, neither a control the narrator chose. */
+const isDialogFrame = (at: Element): boolean => at.getAttribute('tabindex') === '-1' && at.closest('[role="dialog"]') !== null;
+
 const NEXT = { file_missing: 'find-file', no_answer: 'retry', unconfirmed: 'wait' } as const;
 
 /**
@@ -52,7 +55,7 @@ export function useOpenLinkedProject(mainButton: string): OpenLinkedProject {
   useEffect(() => {
     if (!failed) return undefined;
     const timer = window.setTimeout(() => {
-      ask.current?.give(() => document.querySelector<HTMLElement>(mainButton), { also: (at) => at.getAttribute('role') === 'dialog' });
+      ask.current?.give(() => document.querySelector<HTMLElement>(mainButton), { also: isDialogFrame });
       ask.current?.cancel();
     }, 0);
     return () => window.clearTimeout(timer);

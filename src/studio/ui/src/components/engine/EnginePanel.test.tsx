@@ -829,3 +829,41 @@ describe("EnginePanel's Open this book's project keeps the keyboard on the main 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
   });
 });
+
+describe("EnginePanel's Open this book's project: the ways on from an answer (#5053)", () => {
+  const refusal = (code: 'file_missing' | 'no_answer') => async () => ({ ok: false, changed: false, message: 'No.', refused: 'No.', undoSteps: 0, code });
+  const mismatch = { dawReachable: true, dawProjectMatches: false };
+  const open = () => screen.findByRole('button', { name: "Open this book's project" });
+
+  it.each([['Find the file…'], ['Check again']])("%s forgets a missing file, so Open this book's project comes back", async (name) => {
+    const onLinkDawFile = vi.fn();
+    renderPanel({ dawOpenProject: refusal('file_missing') }, {}, { ...mismatch, onLinkDawFile });
+    await userEvent.click(await open());
+    const said = await screen.findByText('No.');
+    await userEvent.click(within(said.closest('[role="status"]')!.parentElement!).getByRole('button', { name }));
+    expect(await open()).toBeTruthy();
+    expect(screen.queryByText('No.')).toBeNull();
+    expect(onLinkDawFile).toHaveBeenCalledTimes(name === 'Check again' ? 0 : 1);
+  });
+
+  it('says why in its box and offers Retry, which sends it again', async () => {
+    const dawOpenProject = vi.fn(refusal('no_answer'));
+    renderPanel({ dawOpenProject }, {}, mismatch);
+    await userEvent.click(await open());
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(screen.getByText('No.')).toBeTruthy();
+    expect(dawOpenProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('says it has not opened yet after ten seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPanel({ dawOpenProject: () => new Promise<never>(() => {}) }, {}, mismatch);
+      await userEvent.click(await open());
+      await act(async () => vi.advanceTimersByTime(11_000));
+      expect(screen.getByText(/REAPER has not opened it yet\./)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

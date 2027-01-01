@@ -34,7 +34,15 @@ export function OtherProjectCard({ link, book }: { link: EngineLinkState; book: 
       <CheckLine waiting="Waiting for REAPER to open the linked project" unknown="REAPER has the linked project open" checkedAt={link.checkedAt} />
       <div className="flex flex-wrap gap-2">
         {findFile ? (
-          <Button pending={link.linkingDawFile} onClick={link.onLinkDawFile} data-open-book-main="">
+          // Picking or looking again forgets the old answer, so Open this book's project is offered for the file found.
+          <Button
+            pending={link.linkingDawFile}
+            onClick={() => {
+              book.clear();
+              link.onLinkDawFile();
+            }}
+            data-open-book-main=""
+          >
             Find the file…
           </Button>
         ) : (
@@ -53,7 +61,13 @@ export function OtherProjectCard({ link, book }: { link: EngineLinkState; book: 
             <IconButton action="linkFile" label="Link the open project" pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
           </>
         )}
-        <IconButton action="checkAgain" onClick={link.onCheckAgain} />
+        <IconButton
+          action="checkAgain"
+          onClick={() => {
+            book.clear();
+            link.onCheckAgain();
+          }}
+        />
       </div>
     </InsetCard>
   );

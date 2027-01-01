@@ -208,7 +208,14 @@ function OtherProject({
             },
         // With the file gone the main button is the link picker already, so the other one looks again.
         secondary: findFile
-          ? { label: 'Check again', onPress: () => check.onCheckAgain?.() }
+          ? {
+              label: 'Check again',
+              // The file may be back: the old answer goes, and Open this book's project is offered again.
+              onPress: () => {
+                book.clear();
+                check.onCheckAgain?.();
+              },
+            }
           : { label: linkLabel, onPress: () => void linkOpen(), pending: busy },
       }
     : {
