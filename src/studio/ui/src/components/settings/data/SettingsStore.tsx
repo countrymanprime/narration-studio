@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { saveOrAsk } from '../../layout/saveOrAsk';
 import { overlay } from '../../../overlay/overlayService';
 import { rowOf } from '../registry/rows';
 import { usePort } from '../../../ports/usePort';
@@ -54,39 +55,63 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
     await Promise.all([load('global'), load('project')]);
   }, [load]);
 
-  const setRowError = useCallback((rowId: string, message: string | undefined) => {
-    // Told here, once for every refusal, and not by the row: the row may not be drawn (the microphone's second setting has none).
-    const topic = `setting:${rowId}`;
-    if (message === undefined) overlay.dismissTopic(topic);
-    else overlay.toast(`${rowOf(rowId)?.label ?? 'The change'} was not saved. ${message}`, { tone: 'error', topic });
+  // The row's own mark of why it holds no new value.
+  const markRow = useCallback((rowId: string, message: string | undefined) => {
     setRowErrors((current) => {
       if (current[rowId] === message || (message === undefined && !(rowId in current))) return current;
       const rest = without(current, rowId);
       return message === undefined ? rest : { ...rest, [rowId]: message };
     });
   }, []);
+  // A value the row refuses itself, before anything is saved. Told here, once for every refusal, and not by the row: the row may not be drawn (the
+  // microphone's second setting has none).
+  const setRowError = useCallback(
+    (rowId: string, message: string | undefined) => {
+      const topic = `setting:${rowId}`;
+      if (message === undefined) overlay.dismissTopic(topic);
+      else overlay.toast(`${rowOf(rowId)?.label ?? 'The change'} was not saved. ${message}`, { tone: 'error', topic });
+      markRow(rowId, message);
+    },
+    [markRow],
+  );
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
 
   const announce = useCallback((message: string) => setAnnouncement(message), []);
 
   const write = useCallback(
     async (row: SettingMeta, scope: Scope, value: string | null) => {
-      if (!row.field) return false;
-      try {
-        await system.saveSettings(row.field.tool, scope, { [row.field.key]: value });
-        setRowError(row.id, undefined);
-        counter.current += 1;
-        setSaved({ row: row.id, n: counter.current });
-        announce(`${row.label} saved.`);
-        await load(scope);
-        return true;
-      } catch (failure) {
-        // The error toast is announced, so the live region says nothing more.
+      const field = row.field;
+      if (!field) return false;
+      let why = '';
+      const saved = await saveOrAsk(overlay, {
+        of: `row:${row.id}:${scope}`,
+        failed: `${row.label} was not saved`,
+        save: () =>
+          system.saveSettings(field.tool, scope, { [field.key]: value }).catch((failure: unknown) => {
+            why = apiErrorMessage(failure);
+            throw failure;
+          }),
+        wanted: () => mounted.current,
+      });
+      if (!saved) {
+        // The question (or, with the page gone, the message) has said it; the row keeps the reason.
         announce('');
-        setRowError(row.id, apiErrorMessage(failure));
+        markRow(row.id, why);
         return false;
       }
+      setRowError(row.id, undefined);
+      counter.current += 1;
+      setSaved({ row: row.id, n: counter.current });
+      announce(`${row.label} saved.`);
+      await load(scope);
+      return true;
     },
-    [system, load, setRowError, announce],
+    [system, load, markRow, setRowError, announce],
   );
 
   const fieldsOf = useCallback((row: SettingMeta) => ({ global: fieldOf(settings, 'global', row), project: fieldOf(settings, 'project', row) }), [settings]);

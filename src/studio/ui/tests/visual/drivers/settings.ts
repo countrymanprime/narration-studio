@@ -854,7 +854,8 @@ export const settingsDrivers: Record<string, Driver> = {
   'save-failed': async (page) => {
     await openSettings(page, 'App & updates', '?mockSettings=save-fails');
     await page.getByRole('switch', { name: /Tell me when a long task finishes/ }).click();
-    await alerts(page).filter({ hasText: 'The settings file is read-only.' }).waitFor();
+    // Tried twice, then asked about (#5046).
+    await page.getByRole('alertdialog', { name: 'Tell me when a long task finishes was not saved' }).waitFor();
   },
   override: async (page) => {
     await openSettings(page, 'Project');

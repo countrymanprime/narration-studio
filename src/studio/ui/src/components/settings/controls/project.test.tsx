@@ -413,7 +413,6 @@ describe('Settings: Appearance & keys', () => {
     await waitFor(() => expect(set).toHaveBeenLastCalledWith(1));
   });
 
-  // Issue #2919: the select has moved on by the time the save fails, so the error toast offers Retry, which sets and saves the same level again.
   it('a zoom save that fails after the narrator left asks nothing: it is only reported (#5046)', async () => {
     const api = createMockApi();
     let refuse: (reason: Error) => void = () => undefined;
@@ -443,6 +442,7 @@ describe('Settings: Appearance & keys', () => {
     expect(save).toHaveBeenLastCalledWith(1.5);
   });
 
+  // Issue #2919: the select has moved on by the time the save fails, so the error toast offers Retry, which sets and saves the same level again.
   it('a zoom save that fails once is sent again by itself, with no question and no message', async () => {
     const api = createMockApi();
     const set = vi.spyOn(api, 'windowSetZoom');

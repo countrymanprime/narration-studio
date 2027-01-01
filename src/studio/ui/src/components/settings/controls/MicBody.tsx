@@ -126,7 +126,8 @@ function DawMic() {
   );
   const checkAgain = (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button variant="secondary" size="sm" pending={asking} onClick={ask}>
+      {/* Where the keyboard goes when a read swaps the row: asking again changes no setting. */}
+      <Button data-focus-fallback variant="secondary" size="sm" pending={asking} onClick={ask}>
         {`Ask ${dawName} again`}
       </Button>
       <CheckedStamp at={checkedAt} reads={reads} />

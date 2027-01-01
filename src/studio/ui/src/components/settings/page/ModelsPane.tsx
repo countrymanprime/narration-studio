@@ -128,7 +128,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
         const { row, scope } = move.use;
         // A computer value equal to the default is cleared, as the setting's own row does.
         const sent = scope === 'global' && move.to === row.def ? null : move.to;
-        if (await settings.write(row, scope, sent)) moved.push(`${settingLabel(move.use)} now uses ${move.toLabel}`);
+        // Once the narrator has given up on one save, the rest are not tried: each would ask the same question.
+        if (failed.length === 0 && (await settings.write(row, scope, sent))) moved.push(`${settingLabel(move.use)} now uses ${move.toLabel}`);
         else failed.push(settingLabel(move.use));
       }
       const text = [

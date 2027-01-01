@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore, findQuestion, clearQuestions } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { ROWS } from '../registry/rows';
 import { brand } from '../../../brand.gen';
 import { projectStorageKey } from '../../../projectFolder';
 
+afterEach(() => act(() => clearQuestions()));
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -638,7 +639,7 @@ describe('Settings: editing', () => {
     await waitFor(() => expect(row('project.build').textContent).toContain('This project uses the computer setting.'));
   });
 
-  it('tells a second refusal of the same row again, after the first message is gone', async () => {
+  it('asks again about a second refusal of the same row', async () => {
     const api = createMockApi();
     api.saveSettings = async () => {
       throw new Error('the settings file is read-only');
@@ -646,11 +647,11 @@ describe('Settings: editing', () => {
     await renderPage({ api });
     pick('App & updates');
     const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
-    fireEvent.change(channel, { target: { value: 'stable' } });
-    await findToast('Update channel was not saved.');
-    clearToasts();
-    fireEvent.change(channel, { target: { value: 'stable' } });
-    await findToast('Update channel was not saved.');
+    for (let press = 0; press < 2; press++) {
+      fireEvent.change(channel, { target: { value: 'stable' } });
+      const question = await findQuestion('Update channel was not saved');
+      await act(async () => question.answer(false));
+    }
   });
 
   it('marks a heavy value with a badge beside its control, and says why with the control', async () => {
@@ -691,7 +692,9 @@ describe('Settings: editing', () => {
     pick('App & updates');
     const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
     fireEvent.change(channel, { target: { value: 'stable' } });
-    await findToast('Update channel was not saved. the settings file is read-only');
+    const question = await findQuestion('Update channel was not saved');
+    expect(question.spec.body).toBe('the settings file is read-only');
+    await act(async () => question.answer(false));
     // The control's description still carries why, and nothing is drawn in the row.
     expect(channel.getAttribute('aria-describedby')).toContain(within(row('app.channel')).getByText('the settings file is read-only').id);
     expect(within(row('app.channel')).getByText('the settings file is read-only').className).toContain('sr-only');
@@ -839,10 +842,13 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     const button = await screen.findByRole('button', { name: 'Reset to defaults' });
     fireEvent.click(button);
     fireEvent.click(button);
+    // Tried twice, then asked about (#5046); Cancel leaves that row and the reset goes on.
+    const question = await findQuestion('Tell me when a long task finishes was not saved');
+    await act(async () => question.answer(false));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Could not reset .*Tell me when a long task finishes/), 'error'));
     expect(notify).toHaveBeenCalledTimes(1);
     expect(calls.filter((call) => call.includes('debug_logging'))).toHaveLength(1);
-    expect(calls.filter((call) => call.includes('notifications'))).toHaveLength(1);
+    expect(calls.filter((call) => call.includes('notifications'))).toHaveLength(2);
   });
 
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {

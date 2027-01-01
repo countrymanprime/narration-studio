@@ -147,7 +147,7 @@ export const ERROR_STATES: ErrorState[] = [
     slot: 'section[aria-label="Entries"] div:has(> span > button[aria-label="Filter"])',
   },
   {
-    // A refused save is a toast: the row draws no line and the page no card, so the page is as it was before the press. The same switch, pane and row
+    // A refused save asks in a dialog over the page: the row draws no line and the page no card, so the page under it is as it was before the press. The same switch, pane and row
     // as the catalog's settings 'save-failed' (drivers/settings.ts).
     name: 'settings / a save is refused',
     failQuery: '?mockSettings=save-fails',
@@ -161,11 +161,7 @@ export const ERROR_STATES: ErrorState[] = [
     },
     provokeOnlyFailing: true,
     ready: async (page, failing) => {
-      if (failing)
-        await page
-          .locator('[data-toast-stack]')
-          .getByText(/The settings file is read-only\./)
-          .waitFor();
+      if (failing) await page.getByRole('alertdialog', { name: 'Tell me when a long task finishes was not saved' }).waitFor();
       else await page.locator('[data-row="app.notify"]').waitFor();
     },
   },

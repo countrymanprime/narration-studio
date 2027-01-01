@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useHeldWhileTyping } from './useHeldWhileTyping';
@@ -24,7 +24,7 @@ function Row() {
 }
 
 describe('useHeldWhileTyping', () => {
-  it('holds an answer while a name is typed, also when the keyboard goes on to a control of the row, and shows it once the row is left', () => {
+  it('holds an answer while a name is typed, also when the keyboard goes on to a control of the row, and shows it once the row is left', async () => {
     render(<Row />);
     const name = screen.getByRole('textbox', { name: 'Name' });
     const refresh = screen.getByRole('button', { name: 'Refresh' });
@@ -35,7 +35,7 @@ describe('useHeldWhileTyping', () => {
     fireEvent.blur(name, { relatedTarget: refresh });
     expect(screen.getByRole('status').textContent).toBe('first');
     fireEvent.blur(refresh, { relatedTarget: null });
-    expect(screen.getByRole('status').textContent).toBe('second');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('second'));
   });
 
   it('shows an answer at once when nothing is being typed', () => {
