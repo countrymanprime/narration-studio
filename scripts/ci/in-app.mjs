@@ -14,25 +14,34 @@ import { fileURLToPath } from 'node:url';
 
 import { readTrackedText, trackedFiles } from './layout.mjs';
 
-export const BASELINE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'in-app-baseline.json');
+const BASELINE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'in-app-baseline.json');
 
 // What ships and can speak to the narrator. Tests, stories, mocks and fixtures write the host's sentences again, so they are left out.
-const PRODUCT = /^src\/studio\/(desktop|integrations|sidecars|libs\/python|ui\/src)\/.*\.(go|lua|py|tsx?)$/;
-// ui/src/ports describes each port call for its tests, and icons.catalog.ts says where an icon is used: neither is shown to the narrator.
-const NOT_PRODUCT = /(\/ui\/src\/ports\/|\/icons\.catalog\.ts|_test\.go|\.(test|stories)\.tsx?|[Mm]ock\w*\.tsx?|Fixtures?\.ts|\/(test_[^/]*|[^/]*_test\.py)|\/(tests?|testdata|fixtures|mocks?|__tests__|bindings|testkit)\/)/;
+const ROOTS = ['src/studio/desktop', 'src/studio/integrations', 'src/studio/sidecars', 'src/studio/libs/python', 'src/studio/ui/src'];
+const PRODUCT = new RegExp(`^(?:${ROOTS.join('|')})/.*\\.(?:go|lua|py|tsx?)$`);
+// ui/src/ports describes each port call for its tests, icons.catalog.ts says where an icon is used and ui/src/interactionFeedback is a
+// developer register: none is shown to the narrator.
+const NOT_PRODUCT = /(\/ui\/src\/(ports|interactionFeedback)\/|\/icons\.catalog\.ts|_test\.go|\.(test|stories)\.tsx?|[Mm]ock\w*\.tsx?|Fixtures?\.ts|\/(test_[^/]*|[^/]*_test\.py)|\/(tests?|testdata|fixtures|mocks?|__tests__|bindings|testkit)\/)/;
 export const isProduct = (file) => PRODUCT.test(file) && !NOT_PRODUCT.test(file);
 
-const PLACE = String.raw`(?:REAPER|Audacity|(?:the|your) DAW|\$\{[\w.]*(?:daw|Daw)[\w.]*\}|%s|%\[1\]s)`;
-const VERB = String.raw`(?:add|arm|change|check|choose|close|delete|import|install|leave|look|move|name|open|press|put|render|restart|save|select|set|shorten|start|stop|turn|undo|use)`;
-// A verb counts where it starts an instruction: at the start of the sentence or after a stop, a comma, "then", "and" or "or".
-const INSTRUCTION = String.raw`(?:^|[.:;,!?)] +|\b(?:then|and|or) +)`;
+// The DAW by name, or by whatever stands for its name: a template or printf placeholder, or DAWNAME for a `{dawName}` in JSX text.
+const NAMED = String.raw`(?:REAPER|Audacity|(?:the|your) DAW|\$\{[\w.]*[Dd]aw[\w.]*\}|DAWNAME)`;
+const PLACE = String.raw`(?:${NAMED}|%s|%\[\d+\]s)`;
+const VERB = String.raw`(?:add|arm|change|check|choose|close|delete|do|import|install|leave|look|move|name|open|press|put|render|restart|save|select|set|shorten|start|stop|switch|turn|undo|use)`;
+// A verb counts where it starts an instruction: at the start of the sentence, after a stop, a comma or a "·", or after "then", "and", "or" or "you".
+const INSTRUCTION = String.raw`(?:^|[.:;,!?)·] +|\b(?:then|and|or|you) +)`;
 const SENDS = [
   /Edit > Undo/,
-  /\b(?:restart|start|open) (?:REAPER|Audacity|the DAW)\b/i,
+  /\bUndo there\b/,
+  new RegExp(String.raw`\b(?:restart|start|open|close|install) ${NAMED}`, 'i'),
+  // A bare %s after "open" or "close" is a file or a finding as often as the DAW: "open %s" counts where the sentence stops there.
+  /(?<!not )\b(?:restart|start) (?:%s|%\[\d+\]s)|\bopen (?:%s|%\[\d+\]s)[;,.]/i,
+  new RegExp(String.raw`${INSTRUCTION}switch ${PLACE}`, 'i'),
+  new RegExp(String.raw`${INSTRUCTION}save (?:the |your )?${PLACE} project\b`, 'i'),
   new RegExp(String.raw`${INSTRUCTION}${VERB}\b[^.:;!?]{0,70}?\b(?:in|from) ${PLACE}`, 'i'),
   new RegExp(String.raw`${INSTRUCTION}(?:undo|change|delete|restore|arm|turn|choose|save)\b[^.:;!?]{0,40}\bthere\b`, 'i'),
   /\bin (?:the|your) DAW (?:itself|yourself)\b/i,
-  /\bfrom this app[’']s (?:REAPER|DAW) folder\b/i,
+  new RegExp(String.raw`\bfrom this app[’']s (?:${PLACE}|DAW) folder\b`, 'i'),
   /\b(?:File Explorer|Windows Settings|Load ReaScript|Actions list)\b/,
 ];
 
@@ -48,8 +57,13 @@ export function findSends(file, text) {
     const sentences = [...code.matchAll(LITERAL)].map((match) => match[0].slice(1, -1));
     // JSX text: the words between two tags, or a line of a .tsx file that is nothing but prose.
     if (file.endsWith('.tsx')) {
-      sentences.push(...[...code.replace(LITERAL, '""').matchAll(/>([^<>{}]{8,})</g)].map((match) => match[1]));
-      if (!/[=({};<>"'`]/.test(code)) sentences.push(code);
+      // `{dawName}` reads as the DAW's name; any other expression is left out of the words.
+      const prose = code
+        .replace(/&apos;/g, '’')
+        .replace(/(?<!\$)\{[\w.]*[Dd]aw[\w.]*\}/g, 'DAWNAME')
+        .replace(/(?<!\$)\{[^{}]*\}/g, '…');
+      sentences.push(...[...prose.replace(LITERAL, '""').matchAll(/>([^<>{}]{8,})</g)].map((match) => match[1]));
+      if (!/[=({};<>"`]|(?<!\w)'/.test(prose)) sentences.push(prose);
     }
     for (const sentence of sentences) {
       const words = sentence.trim();
