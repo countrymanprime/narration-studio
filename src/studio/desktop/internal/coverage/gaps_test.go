@@ -255,6 +255,24 @@ func TestARetakeAfterTheLastAudioIsAGapOnTheParagraphItRepeats(t *testing.T) {
 	}
 }
 
+// A retake that stops before its paragraph ends names the word it got to; a whole one names none.
+func TestARetakeThatStopsHalfWayNamesTheWordItGotTo(t *testing.T) {
+	id := "p-1"
+	report := Report{Paragraphs: []ParagraphLine{{ID: id, Tokens: 6, Present: 6}, {ID: "p-2", Tokens: 6, Present: 6}}}
+	for i := range 12 {
+		paragraph := []string{id, "p-2"}[i/6]
+		report.Tokens = append(report.Tokens, TokenLine{Index: i, ParagraphID: &paragraph, Word: i % 6, Status: "read"})
+	}
+	after := 11
+	for end, want := range map[int]string{4: "rabbit-hole", 6: ""} {
+		report.Extras = []ExtraLine{{Text: "x", Tokens: end, AfterToken: &after, RepeatOf: &ExtraRepeat{Start: 0, End: end, Text: "down the “rabbit-hole,”"}}}
+		gaps, _ := ClassifyGaps(report)
+		if len(gaps) != 1 || gaps[0].StopsAt != want {
+			t.Fatalf("end %d: gaps = %+v", end, gaps)
+		}
+	}
+}
+
 // Several retakes of one paragraph in a row follow the same last word: each keeps its own id, so each is accepted or ignored alone.
 func TestSeveralRetakesOfOneParagraphAreEachTheirOwnGap(t *testing.T) {
 	id := "p-1"
