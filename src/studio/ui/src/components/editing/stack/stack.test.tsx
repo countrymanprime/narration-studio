@@ -88,6 +88,10 @@ function mount(lines: StackLine[] = chapterLines(), setup: DawSetupId | DawCapab
       dawCalls.push(`unstack ${r.groups.map((g) => g.passageId).join(',')} shift=${r.shift}`),
       refuse ? Promise.resolve(refused(refuse)) : base.unstackTakes(r)
     ),
+    undoLast: (action, steps) => (
+      dawCalls.push(`undo ${action} ${steps}`),
+      Promise.resolve({ ok: true, changed: true, message: 'Undone in REAPER.', undoSteps: 1 })
+    ),
   };
   const api = Object.assign(createMockApi(), log);
   const view = (l: StackLine[]) => (
@@ -146,6 +150,20 @@ describe('un-stack', () => {
     expect(dawCalls).toEqual(['unstack p-1 shift=10']);
     expect(log.calls.filter((c) => c.startsWith('remove'))).toEqual(['remove p-1 t-2']);
     expect(toastUndo).toHaveBeenCalledTimes(1);
+  });
+
+  // The page's own Undo, pressed on the message: the DAW takes its step back and the record is written again.
+  it('the Undo on the message stacks the takes again', async () => {
+    journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
+    mount();
+    await flush();
+    await ask();
+    await go();
+    const undo = toastUndo.mock.calls[0]![1] as () => Promise<unknown>;
+    log.calls.length = 0;
+    await act(async () => void (await undo()));
+    expect(dawCalls).toEqual(['unstack p-1 shift=10', 'undo unstack_takes 1']);
+    expect(log.calls.filter((c) => c.startsWith('record'))).toEqual(['record p-1 t-2@10 native undo=1']);
   });
 
   it('names each take as the takes list does, not by its id', async () => {
