@@ -39,6 +39,10 @@
     },
     "src/studio/ui/src/components/proof/checkcard/cardSelectors.ts": {
       "Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in your DAW.": "Said only where the DAW offers no save to the app (no save_project capability); the Save button stands beside the sentence everywhere else."
+    },
+    "src/studio/ui/src/components/connection/SaveInDawButton.tsx": {
+      "Save in ${caps.daw} ${then}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
+      "Save in ${caps.daw}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
     }
   },
   "todo": {
