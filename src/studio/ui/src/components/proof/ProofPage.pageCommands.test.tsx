@@ -24,7 +24,19 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { ProofPage } from './ProofPage';
 
+// A question about typed text holds a move up until it is answered. With `held` set, the move is kept here for the test to let go.
+const question = vi.hoisted(() => {
+  const state = { held: false, run: undefined as (() => void) | undefined };
+  const ask = (run: () => void) => (state.held ? void (state.run = run) : run());
+  return { state, ask };
+});
+vi.mock('../../studio/drafts/unsavedDrafts', async (original) => ({
+  ...(await original<typeof import('../../studio/drafts/unsavedDrafts')>()),
+  useGuardedAction: () => question.ask,
+}));
+
 beforeEach(() => {
+  question.state.held = false;
   Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
@@ -85,6 +97,24 @@ describe('proof-page-commands', () => {
     const asked = vi.spyOn(document, 'querySelector');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(asked).not.toHaveBeenCalledWith('section[aria-label="Notes"] tr[aria-current="true"]');
+  });
+
+  // The answered question has closed and the keyboard is on nothing yet, as it sometimes is when the new chapter draws.
+  it('gives the keyboard back to Next chapter after a held step, when the chapter draws before it has it (#5173)', async () => {
+    renderPage({ at: '/proof?chapter=chapter-1' });
+    await ready();
+    await notesLoaded();
+    const user = userEvent.setup();
+    const next = screen.getByRole('button', { name: 'Next chapter' });
+    next.focus();
+    question.state.held = true;
+    await user.keyboard('{Enter}');
+    question.state.held = false;
+    next.blur();
+    act(() => question.state.run!());
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Next chapter');
   });
 
   it('registers-as-Proof-replacing-the-global-chapter-rows-and-goes-when-the-page-unmounts', async () => {
