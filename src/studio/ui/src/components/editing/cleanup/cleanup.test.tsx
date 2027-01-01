@@ -317,7 +317,7 @@ describe('the Clean up tab', () => {
     ]);
     expect(onCuts).toHaveBeenLastCalledWith(log.cuts);
     await waitFor(() => expect(toastUndo).toHaveBeenCalled());
-    expect(toastUndo.mock.calls[0]?.[0]).toMatch(/^Hid 2 on the muted Cuts track\./);
+    expect(toastUndo.mock.calls[0]?.[0]).toMatch(/^Shortened 2 gaps\./);
     const [entry] = await journal.entries();
     expect(entry?.label).toBe('Shortened 2 gaps');
 
@@ -442,7 +442,7 @@ describe('the Clean up tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 selected' }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(trim).toHaveBeenCalledTimes(2);
-    expect(toast.mock.calls[0]?.[0]).toMatch(/Hid 1 .* 2 no longer matched an item and were left alone/);
+    expect(toast.mock.calls[0]?.[0]).toMatch(/Shortened 1 .* 2 no longer matched an item and were left alone/);
     expect((await journal.entries()).length).toBe(1);
   });
 
@@ -454,15 +454,15 @@ describe('the Clean up tab', () => {
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(trim).toHaveBeenCalledTimes(1);
     expect(toast.mock.calls[0]?.[0]).toBe(
-      'Hid 1 on the muted Cuts track. The trim could not be saved: that chapter is not in the manuscript. It is still in REAPER: undo it there (Edit > Undo).',
+      'Shortened 1 gap. The trim could not be saved: undo it in REAPER (Edit > Undo). that chapter is not in the manuscript.',
     );
     expect(toast.mock.calls[0]?.[1]).toEqual({ tone: 'error' });
     expect((await journal.entries()).length).toBe(1);
   });
 
   it.each([
-    ['the first', 0, 'The trim could not be saved: the disk is full. It was taken back, so nothing changed.'],
-    ['a later', 1, 'Hid 1 on the muted Cuts track. 1 more gap was not trimmed: the disk is full.'],
+    ['the first', 0, 'The trim was taken back: it could not be saved. the disk is full.'],
+    ['a later', 1, 'Shortened 1 gap. 1 more gap was not trimmed: the disk is full.'],
   ])('takes %s trim back when its record cannot be saved (#4573)', async (_name, saved, said) => {
     for (let i = 0; i < saved; i++) record.mockResolvedValueOnce(undefined);
     record.mockRejectedValueOnce(new Error('the disk is full'));

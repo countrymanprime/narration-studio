@@ -72,10 +72,10 @@ describe('trim-the-gap-on-proof', () => {
     await waitFor(() => expect(t.trimRange).toHaveBeenCalledOnce());
     expect(t.trimRange).toHaveBeenCalledWith(expect.objectContaining({ chapterId: 'chapter-1', itemId: 'g1', start: 21.2, end: 23 }));
     await waitFor(() => expect(t.onTrimmed).toHaveBeenCalledOnce());
-    expect(screen.getByRole('status').textContent).toBe('Hid 1 on the muted Cuts track.');
+    expect(screen.getByRole('status').textContent).toBe('Shortened 1 gap.');
     // #4585: the message carries the app's own Undo, which takes the trim back in the DAW.
     const [said, undo] = t.toastUndo.mock.calls[0]!;
-    expect(said).toBe('Hid 1 on the muted Cuts track.');
+    expect(said).toBe('Shortened 1 gap.');
     await act(async () => void (await undo()));
     expect(t.undoLast.mock.calls).toEqual([['cut_range', 1]]);
   });

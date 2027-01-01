@@ -130,18 +130,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     const said = outcomeSentence(op, outcome, params[op]);
     const { id } = result.value;
     if (op === 'gaps' && deps.takeBack && outcome.applied.length && !outcome.refused) {
-      overlay.toastUndo(
-        said,
-        async () => {
-          const undone = await journal.undo(id);
-          if (undone.ok) {
-            setVersion((v) => v + 1);
-            notifyCleanupChanged();
-          }
-          return undone;
-        },
-        { entry: id },
-      );
+      overlay.toastUndo(said, () => journal.undo(id), { entry: id });
     } else overlay.toast(said, outcome.refused ? { tone: 'error' } : undefined);
     setVersion((v) => v + 1);
     notifyCleanupChanged();

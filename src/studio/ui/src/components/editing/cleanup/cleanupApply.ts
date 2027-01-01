@@ -3,6 +3,7 @@ import { dawUndoRefusal, PROJECT_CHANGED, takeBackUnsaved, type Command } from '
 import type { ClickRepairRequest, RangeGainRequest } from '../../../ports/daw';
 import { actionText, appliedLabel, measureText, type CleanupKind, type CleanupParams } from './cleanupOps';
 import { trimRange, type CleanupRow, type TrimmedCheck } from './cleanupRows';
+import { plural } from '../../../plural';
 
 // Preview and Apply. Nothing is called until Apply: the preview is a pure function of the selected rows. An apply is one journal
 // entry. Each trim hides its piece on the muted Cuts track through the DAW, resolved by the item's GUID and never by position, and
@@ -94,7 +95,7 @@ const reducing = (kind: CleanupKind): boolean => kind === 'breaths' || kind === 
 
 /** The history label and the toast of an apply, in the words of what it did: a trim hides, a reduction lowers, a repair smooths. */
 export function outcomeSentence(kind: CleanupKind, outcome: ApplyOutcome, params: CleanupParams): string {
-  const parts = [kind === 'gaps' ? `Hid ${outcome.applied.length} on the muted Cuts track.` : `${appliedLabel(kind, outcome.applied.length, params)}.`];
+  const parts = [kind === 'gaps' ? `Shortened ${plural(outcome.applied.length, 'gap')}.` : `${appliedLabel(kind, outcome.applied.length, params)}.`];
   const { stale, refused } = outcome;
   if (stale.length) parts.push(`${stale.length} no longer matched an item and ${stale.length === 1 ? 'was' : 'were'} left alone.`);
   if (refused) parts.push(refused);

@@ -280,7 +280,7 @@ and stay with the note when a check runs again. A note typed and not yet added, 
 
 A note about a long pause (a gap) that is not decided yet has **Trim the gap to 1.2 s** (on or off as the DAW starts or stops, without reopening the page) in the Inspector and in its
 right-click menu. It shortens that one gap the way [Editing](editing.md)'s Clean up does: the extra silence goes to the
-muted Cuts track in your DAW as one change, and the note is then decided **Fix in edit**. The message has **Undo**, which takes the trim back (your Undo key does the same); the note keeps its **Fix in edit** decision. It is
+muted Cuts track in your DAW as one change, and the note is then decided **Fix in edit**. One message says both, and its **Undo** (your Undo key does the same) takes back the trim and the decision together. It is
 off, with the reason, when the DAW cannot cut a range or the gap is already 1.2 s or shorter.
 
 ## Hearing a note

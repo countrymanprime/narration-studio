@@ -1,6 +1,6 @@
 import type { Finding, FindingReviewStatus, FindingsApi } from '../../api/contracts/findings';
 import { apiErrorMessage } from '../../api/errorMessage';
-import type { Command, Journal, Result } from '../journal/createJournal';
+import type { Command, Journal, Result, DawAction, StillOpen } from '../journal/createJournal';
 import { fixKindOf, type FixKind } from '../fixKind';
 
 export type ReviewPort = Pick<FindingsApi, 'findingsReview'>;
@@ -18,6 +18,8 @@ export type ReviewOptions = {
   /** The sentence a refusal carries; the host's own message when left out. */
   describe?: (error: unknown) => string;
   onFailure?: (error: unknown) => void;
+  /** A DAW change made by the same press: it goes into the decision's entry, and Undo takes it back first (#4585). */
+  also?: { touches: readonly string[]; dawAction: DawAction | undefined; undo: (stillOpen?: StillOpen) => Promise<Result<unknown>> };
 };
 
 /** The fix a finding held, to send back with its earlier decision; nothing when it held none. */
@@ -29,13 +31,17 @@ const chosenFix = ({ review }: Finding) => (review.fix ? { fix: review.fix } : {
  * evidence version the decision returned. A refusal journals nothing and carries the host's sentence.
  */
 function reviewFindingCommand(port: ReviewPort, before: Finding, request: ReviewRequest, options: ReviewOptions): Command<Finding> {
+  const also = options.also;
+  // The DAW half of the press has been taken back: a retry of a refused decision does not ask for it again.
+  let alsoUndone = false;
   const refuse = (error: unknown): Result<Finding> => {
     options.onFailure?.(error);
     return { ok: false, refusal: { code: 'host_refused', reason: (options.describe ?? apiErrorMessage)(error) } };
   };
   return {
     label: options.label,
-    touches: [`proof/finding/${request.id}`, ...(options.touches ?? [])],
+    touches: [`proof/finding/${request.id}`, ...(options.touches ?? []), ...(also?.touches ?? [])],
+    ...(also ? { daw: true, dawAction: () => also.dawAction } : {}),
     run: async () => {
       try {
         return { ok: true, value: await port.findingsReview(request) };
@@ -43,7 +49,13 @@ function reviewFindingCommand(port: ReviewPort, before: Finding, request: Review
         return refuse(error);
       }
     },
-    undo: async (decided) => {
+    undo: async (decided, stillOpen) => {
+      // The DAW goes first: when it refuses, neither half is taken back.
+      if (also && !alsoUndone) {
+        const undone = await also.undo(stillOpen);
+        if (!undone.ok) return undone;
+        alsoUndone = true;
+      }
       try {
         const back = await port.findingsReview({
           id: request.id,
