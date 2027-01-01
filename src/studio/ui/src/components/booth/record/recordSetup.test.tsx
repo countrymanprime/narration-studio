@@ -764,3 +764,52 @@ describe("RecordSetup's Open this book's project (#5053)", () => {
     expect(dialog().textContent).toContain('REAPER is recording in the other project. Stop that take first.');
   });
 });
+
+// A REAPER asking a question of its own, or loading a big project, stops answering: the Booth then reads it as not running.
+describe("RecordSetup while REAPER is silent during Open this book's project (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const silent = { ...LINKED, openProject: 'unknown' as const };
+
+  it('keeps the dialog, says so after ten seconds, and shows the refusal when it comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let answer!: (reason: string) => void;
+      const api = createMockApi({
+        dawOpenProject: () =>
+          new Promise((resolve) => {
+            answer = (reason) => resolve({ ok: false, changed: false, message: reason, refused: reason, undoSteps: 0, code: 'unconfirmed' });
+          }),
+      });
+      const ui = (capabilities: DawCapabilities, facts: RecordSetupFacts) => (
+        <ApiProvider api={api}>
+          <RecordSetup capabilities={capabilities} facts={facts} say={vi.fn()} onSettings={vi.fn()} onChanged={vi.fn()} graceMs={0} />
+        </ApiProvider>
+      );
+      const view = render(ui(DAW_SETUPS.reaper, different));
+      await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+      view.rerender(ui(recordRefused('not_running'), silent));
+      await act(async () => vi.advanceTimersByTime(11_000));
+      const dialog = screen.getByRole('dialog', { name: 'REAPER has a different project open' });
+      expect(dialog.textContent).toContain('REAPER has not opened it yet.');
+      await act(async () => answer('REAPER has not said the project is open yet.'));
+      expect(within(dialog).getByRole('alert').textContent).toBe('REAPER has not said the project is open yet.');
+      // Taken and not confirmed: it is not offered again.
+      expect(within(dialog).getByRole('button', { name: "Open this book's project" }).getAttribute('aria-disabled')).toBe('true');
+      // The project is heard open: the dialog goes by itself.
+      view.rerender(ui(DAW_SETUPS.reaper, { ...LINKED, openProject: 'same' }));
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('puts focus on Find the file… when the linked file is gone', async () => {
+    const reason = 'Alice.rpp is not where it was: D:/Books/Alice.';
+    mount(DAW_SETUPS.reaper, different, {
+      dawOpenProject: async () => ({ ok: false, changed: false, message: reason, refused: reason, undoSteps: 0, code: 'file_missing' }),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: "Open this book's project" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find the file…' })));
+  });
+});

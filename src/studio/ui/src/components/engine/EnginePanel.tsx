@@ -11,6 +11,7 @@ import { Panel } from '../primitives/Panel';
 import { SlideOver } from '../primitives/SlideOver';
 import type { Notify } from '../primitives/Toast';
 import { OtherProjectCard } from './OtherProjectCard';
+import { useOpenLinkedProject } from '../connection/useOpenLinkedProject';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { useStageRecommendations } from '../stages/useStageRecommendations';
@@ -317,7 +318,13 @@ function ProjectSection({
   link: EngineLinkState;
   onSelectRpp: (path: string) => void;
 }) {
-  const mismatch = link.dawFileLinked && link.dawReachable && !link.dawProjectMatches;
+  // A press on Open this book's project keeps the callout up while REAPER does not answer, as a question on its screen makes it.
+  const book = useOpenLinkedProject();
+  const { clear } = book;
+  useEffect(() => {
+    if (link.dawProjectMatches) clear();
+  }, [link.dawProjectMatches, clear]);
+  const mismatch = link.dawFileLinked && !link.dawProjectMatches && (link.dawReachable || book.held);
   const notRunning = link.dawFileLinked && !link.dawReachable;
   const starting = useDawStarting();
   // While the picker asks which of several files to read, the list is the choice: a second "link a file" route above it is left out (R3EN2-5).
@@ -357,7 +364,7 @@ function ProjectSection({
             </div>
           </InsetCard>
         )}
-        {mismatch && <OtherProjectCard link={link} />}
+        {mismatch && <OtherProjectCard link={link} book={book} />}
         {!discovery && <p role="status">{unread ? 'The project file was not read.' : 'Looking for the REAPER project file…'}</p>}
         {discovery && discovery.candidates.length === 0 && (
           <p style={{ color: 'var(--text-muted)' }}>

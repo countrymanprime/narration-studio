@@ -1,24 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawResult } from '../../api/contracts/daw';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
 import { usePort } from '../../ports/usePort';
 
 export const OPEN_BOOK_LABEL = "Open this book's project";
-/** How long a press waits before the wait is put down to a question on the DAW's own screen. */
+/** How long a press waits before it says the project is not open yet. */
 const OPEN_ASKING_MS = 10_000;
 
+/** What a long wait says: the DAW may be asking something on its own screen, which the app cannot see. */
+export const stillOpening = (name: string): string =>
+  `${name} has not opened it yet. If it asks something on its own screen, answer it there; this closes by itself when the project is open.`;
+
 export type OpenLinkedProject = {
-  /** The DAW can do it; where it cannot, no button is drawn for it. */
+  /** The DAW can do it; where it cannot, no button is drawn for it. It stays true while a press is out or its answer is shown. */
   available: boolean;
   busy: boolean;
-  /** The press has waited long enough that the DAW is likely asking something on its own screen. */
+  /**
+   * A press is out or opened nothing. The notice that holds the button stays up meanwhile: a DAW asking a question, or loading a big project,
+   * stops answering, which would otherwise take the notice, and this answer, away.
+   */
+  held: boolean;
+  /** The press has waited long enough to say so. */
   asking: boolean;
-  /** Why the last press opened nothing, and the next step it has of its own. */
-  failed: { reason: string; next?: 'find-file' | 'retry' } | null;
+  /** Why the last press opened nothing, and the next step it has of its own: `wait` while the DAW may still open it, so it is not sent again. */
+  failed: { reason: string; next?: 'find-file' | 'retry' | 'wait' } | null;
   /** Opens it once; answers the result when it opened, and null when it did not (`failed` says why) or a press is still out. */
   open: () => Promise<DawResult | null>;
+  /** Forgets the last answer: the project is open, or the narrator closed the notice. */
+  clear: () => void;
 };
+
+const NEXT = { file_missing: 'find-file', no_answer: 'retry', unconfirmed: 'wait' } as const;
 
 /** "Open this book's project" (#5053), one copy for the Booth's dialog and the audio engine panel: the DAW brings the linked project in front. */
 export function useOpenLinkedProject(): OpenLinkedProject {
@@ -41,7 +54,7 @@ export function useOpenLinkedProject(): OpenLinkedProject {
     try {
       const result = await daw.openProject();
       if (result.ok) return result;
-      const next = result.code === 'file_missing' ? 'find-file' : result.code === 'no_answer' ? 'retry' : undefined;
+      const next = result.code && result.code in NEXT ? NEXT[result.code as keyof typeof NEXT] : undefined;
       setFailed({ reason: result.refused ?? result.message, ...(next ? { next } : {}) });
     } catch (error) {
       setFailed({ reason: `The project could not be opened: ${apiErrorMessage(error)}`, next: 'retry' });
@@ -51,5 +64,7 @@ export function useOpenLinkedProject(): OpenLinkedProject {
     }
     return null;
   };
-  return { available: caps?.capabilities.open_project?.available === true, busy, asking, failed, open };
+  const clear = useCallback(() => setFailed(null), []);
+  const held = busy || failed !== null;
+  return { available: held || caps?.capabilities.open_project?.available === true, busy, held, asking, failed, open, clear };
 }

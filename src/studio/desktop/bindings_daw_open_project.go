@@ -23,7 +23,7 @@ const (
 
 // DawOpenProject has the DAW bring the project this app is linked to in front, on the narrator's click (#5053): with another project in
 // front the narrator need not go to the DAW. It saves, closes and changes no project. It answers a DawResult: a link whose file is gone
-// is refused with code file_missing and where it was, no answer with code no_answer, and everything else in the DAW's own sentence. The
+// is refused with code file_missing and where it was, no answer with code no_answer (unconfirmed when the DAW took the command and may still do it), and everything else in the DAW's own sentence. The
 // host sends the file it is linked to, never one the page names, and nothing else in the host calls it.
 func (h *Host) DawOpenProject() (string, error) {
 	svc := h.services()
@@ -80,22 +80,25 @@ func dawOpenProjectIn(ctx context.Context, name string, support dawport.Support,
 	return result, nil
 }
 
+// coded is a refusal the page has its own next step for.
+func coded(r dawport.Result, code string) dawport.Result {
+	r.Code = code
+	return r
+}
+
 // openProjectRefusal words an error the role returned rather than answered.
 func openProjectRefusal(name string, err error) dawport.Result {
 	if refused, ok := dawport.RefusedFrom(err); ok {
 		return refused
 	}
-	var result dawport.Result
 	switch {
 	case errors.Is(err, bridge.ErrAnswerLate), errors.Is(err, context.DeadlineExceeded):
-		result = dawport.Refused(fmt.Sprintf(openProjectLateSentence, name))
+		// The DAW took the command and may still open the project: the next read settles it, not a second command.
+		return coded(dawport.Refused(fmt.Sprintf(openProjectLateSentence, name)), dawport.CodeUnconfirmed)
 	case errors.Is(err, bridge.ErrNoAnswer):
-		result = dawport.Refused(fmt.Sprintf(openProjectNoAnswerSentence, name))
+		return coded(dawport.Refused(fmt.Sprintf(openProjectNoAnswerSentence, name)), dawport.CodeNoAnswer)
 	case errors.Is(err, bridge.ErrUnavailable):
 		return dawport.Refused(fmt.Sprintf(openProjectNoAdapterSentence, name))
-	default:
-		return dawport.Refused(fmt.Sprintf(openProjectNotDoneSentence, name, err.Error()))
 	}
-	result.Code = dawport.CodeNoAnswer
-	return result
+	return dawport.Refused(fmt.Sprintf(openProjectNotDoneSentence, name, err.Error()))
 }

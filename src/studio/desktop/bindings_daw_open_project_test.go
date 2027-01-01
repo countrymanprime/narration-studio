@@ -59,7 +59,7 @@ func TestDawOpenProjectIn(t *testing.T) {
 		says string
 	}{
 		"no answer":   {bridge.ErrNoAnswer, dawport.CodeNoAnswer, "nothing was opened"},
-		"late answer": {bridge.ErrAnswerLate, dawport.CodeNoAnswer, "has not said"},
+		"late answer": {bridge.ErrAnswerLate, dawport.CodeUnconfirmed, "has not said"},
 		"unavailable": {bridge.ErrUnavailable, "", "not connected"},
 		"other":       {errors.New("disk full"), "", "disk full"},
 	} {
@@ -82,6 +82,8 @@ func TestDawOpenProjectGoldens(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The folder is the host's own path spelling (backslashes on Windows); the golden is written with slashes.
+			got.Message, got.Refused = strings.ReplaceAll(got.Message, `\`, "/"), strings.ReplaceAll(got.Refused, `\`, "/")
 			contractfile.Check(t, name, got)
 		})
 	}

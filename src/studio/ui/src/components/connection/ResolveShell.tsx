@@ -38,6 +38,8 @@ export function ResolveShell({
   const button = (action: ResolveAction, variant: 'primary' | 'secondary') => (
     <Button
       variant={variant}
+      // Where a caller puts focus when the primary action changes under it.
+      {...(variant === 'primary' ? { 'data-resolve-primary': '' } : {})}
       // Below: above, a footer button's reason covers the dialog's last line (#3732).
       disabledReasonSide="bottom"
       pending={action.pending}
