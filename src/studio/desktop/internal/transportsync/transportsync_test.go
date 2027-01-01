@@ -166,18 +166,33 @@ func TestTransportSyncWordsEachFailureAsASentence(t *testing.T) {
 			}
 		}
 	}
-	// No other refusal carries a code: a late answer, a missing answer, a generic failure and a capability refusal.
+	// No other refusal carries a code: a late answer, a generic failure and a capability the DAW does not have. A DAW that is off carries daw_off (#5053).
 	for name, c := range map[string]struct {
 		syncer  dawport.TransportSyncer
 		support dawport.Support
 	}{
 		"answer late":   {&fakeSyncer{err: fmt.Errorf("%w: %w", bridge.ErrAnswerLate, context.DeadlineExceeded)}, available()},
-		"no answer":     {&fakeSyncer{err: bridge.ErrNoAnswer}, available()},
 		"generic":       {&fakeSyncer{err: errors.New("boom")}, available()},
 		"not supported": {&fakeSyncer{}, dawport.Support{Available: false, Message: "REAPER cannot do that."}},
 	} {
 		if got := run(t, c.syncer, c.support, true, "play", 3); got.OK || got.Code != "" {
 			t.Errorf("%s: carries code %q (ok %v), want a refusal with no code", name, got.Code, got.OK)
+		}
+	}
+}
+
+func TestADawThatIsOffRefusesTransportSyncWithItsCode(t *testing.T) {
+	for name, c := range map[string]struct {
+		syncer  dawport.TransportSyncer
+		support dawport.Support
+	}{
+		"no answer":     {&fakeSyncer{err: bridge.ErrNoAnswer}, available()},
+		"unavailable":   {&fakeSyncer{err: bridge.ErrUnavailable}, available()},
+		"standalone":    {&fakeSyncer{}, dawport.Support{Reason: dawport.ReasonStandalone, Message: "REAPER is not connected to this app."}},
+		"not answering": {&fakeSyncer{}, dawport.Support{Reason: dawport.ReasonNotRunning, Message: "REAPER is not answering."}},
+	} {
+		if got := run(t, c.syncer, c.support, true, "play", 3); got.OK || got.Code != dawport.CodeDawOff {
+			t.Errorf("%s: code %q (ok %v), want %q", name, got.Code, got.OK, dawport.CodeDawOff)
 		}
 	}
 }

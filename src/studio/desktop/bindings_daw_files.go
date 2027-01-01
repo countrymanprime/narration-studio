@@ -52,7 +52,7 @@ func (h *Host) pickedFile(path string) (string, bool) {
 
 func dawPreviewFileIn(ctx context.Context, svc hostServices, support dawport.Support, previewer dawport.FilePreviewer, path string, picked bool, start, length float64) dawport.Result {
 	if !support.Available {
-		return dawport.Refused(support.Message)
+		return dawport.RefusedSupport(support)
 	}
 	if !finiteSeconds(start) || !finiteSeconds(length) || start < 0 || length <= 0 || length > bridge.MaxPreviewSeconds {
 		return dawport.Refused(fileBadStretchSentence)
@@ -62,7 +62,7 @@ func dawPreviewFileIn(ctx context.Context, svc hostServices, support dawport.Sup
 	}
 	name := readAloudAdapterName(svc)
 	if previewer == nil {
-		return dawport.Refused(fileStandaloneSentence(name))
+		return dawport.RefusedOff(fileStandaloneSentence(name))
 	}
 	started, err := previewer.PreviewFileRange(ctx, dawport.FilePreview{Path: path, Start: start, Length: length})
 	if err != nil {
@@ -73,11 +73,11 @@ func dawPreviewFileIn(ctx context.Context, svc hostServices, support dawport.Sup
 
 func dawStopFilePreviewIn(ctx context.Context, svc hostServices, support dawport.Support, previewer dawport.FilePreviewer) dawport.Result {
 	if !support.Available {
-		return dawport.Refused(support.Message)
+		return dawport.RefusedSupport(support)
 	}
 	name := readAloudAdapterName(svc)
 	if previewer == nil {
-		return dawport.Refused(fileStandaloneSentence(name))
+		return dawport.RefusedOff(fileStandaloneSentence(name))
 	}
 	stopped, err := previewer.StopFilePreview(ctx)
 	if err != nil {
@@ -91,14 +91,14 @@ func dawStopFilePreviewIn(ctx context.Context, svc hostServices, support dawport
 
 func dawRevealFileIn(ctx context.Context, svc hostServices, support dawport.Support, revealer dawport.FileRevealer, path string, picked bool) dawport.Result {
 	if !support.Available {
-		return dawport.Refused(support.Message)
+		return dawport.RefusedSupport(support)
 	}
 	if refused, ok := filePathRefusal(path, picked); !ok {
 		return refused
 	}
 	name := readAloudAdapterName(svc)
 	if revealer == nil {
-		return dawport.Refused(fileStandaloneSentence(name))
+		return dawport.RefusedOff(fileStandaloneSentence(name))
 	}
 	if _, err := revealer.RevealFile(ctx, path); err != nil {
 		return fileRefusal(name, err)
@@ -133,9 +133,9 @@ func fileRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(name))
 	case errors.Is(err, bridge.ErrNoAnswer), errors.Is(err, context.DeadlineExceeded):
-		return dawport.Refused(fmt.Sprintf("%s is not answering. Check that %s is open, then try again; the app reconnects by itself.", name, name))
+		return dawport.RefusedOff(fmt.Sprintf("%s is not answering. Check that %s is open, then try again; the app reconnects by itself.", name, name))
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(fileStandaloneSentence(name))
+		return dawport.RefusedOff(fileStandaloneSentence(name))
 	case errors.Is(err, bridge.ErrScriptOutdated):
 		return dawport.Refused(fmt.Sprintf("The app's script in %s is older than this app. Restart %s so it loads the bridge this app installed.", name, name))
 	case errors.Is(err, bridge.ErrRecording):

@@ -41,9 +41,13 @@ export const DAW_RESULT_MAX_UNDO_STEPS = 12;
 
 /** The refusal codes a page branches on (dawport.CodeStale and CodeRecording in Go). `stale`: the call named an item, track or finding
  * the DAW no longer has where the app read it, so read the project again. `recording`: the DAW is recording, so a play is final and the
- * app stays quiet too. `file_missing` and `no_answer`: Open this book's project opened nothing, and the page offers the file picker or a retry. */
-export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed', 'file_missing', 'no_answer'] as const;
+ * app stays quiet too. `file_missing` and `no_answer`: Open this book's project opened nothing, and the page offers the file picker or a retry.
+ * `daw_off`: the DAW is not connected or not answering, so a press refused with it opens the DAW dialog (#5053). */
+export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed', 'file_missing', 'no_answer', 'daw_off'] as const;
 export type DawRefusalCode = (typeof DAW_REFUSAL_CODES)[number];
+
+/** `daw_off` for a capability or an outcome whose reason says the DAW is not connected or not answering, else nothing. */
+export const dawOffCode = (reason: string | undefined): 'daw_off' | undefined => (reason === 'standalone' || reason === 'not_running' ? 'daw_off' : undefined);
 
 /** What one call to the DAW answered (dawport.Result in Go). A refused call changed nothing, except one with code
  * `unconfirmed`, which may still land: `refused` holds the reason and `message` repeats it. `undoSteps` is 0 for a cursor move and 1 for one command; `steps` lists, in order, the

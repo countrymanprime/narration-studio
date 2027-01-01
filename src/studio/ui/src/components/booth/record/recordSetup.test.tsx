@@ -239,7 +239,7 @@ describe('RecordSetup', () => {
     const { say } = mount(recordRefused('not_running'), LINKED, { saveSettings, launchDaw } as Partial<NarrationApi>);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('REAPER is not connected')).toBeTruthy();
-    expect(dialog.textContent).toContain('refused: not_running');
+    expect(dialog.textContent).toContain('REAPER is not running or not connected. Start it here; the app connects by itself.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Open in REAPER and connect' }));
     await waitFor(() => expect(order).toContain('launch'));
     expect(order).toEqual([`save ${JSON.stringify(['DAW', 'global', { auto_start_launcher: 'true' }])}`, 'launch']);

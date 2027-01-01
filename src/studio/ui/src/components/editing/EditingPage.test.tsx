@@ -920,8 +920,8 @@ describe('EditingPage', () => {
       mount({ setup: 'reaper-off', dawConnectGraceMs: 0 });
       await script();
       const open = await dawDialog();
-      const sentence = DAW_SETUPS['reaper-off'].capabilities['record'].message!;
-      expect(open.textContent).toContain(sentence);
+      // With Start there, the dialog does not send the narrator to open the DAW by hand (#5053).
+      expect(open.textContent).toContain('REAPER is not running or not connected. Start it here; the app connects by itself.');
       expect(within(open).getByRole('button', { name: 'Check again' })).toBeTruthy();
       expect(within(open).getByRole('button', { name: 'Start REAPER' })).toBeTruthy();
       expect(within(open).getByText(/You can look at takes, findings and effects/)).toBeTruthy();

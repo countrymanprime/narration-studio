@@ -3,7 +3,7 @@ import { menuKey, useKeymapInView } from '../../../../input/commandKey';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawResult } from '../../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../../api/errorMessage';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { DawClient } from '../../../../ports/daw';
 import { dawUndoRefusal, type Command, type Journal, type Result } from '../../../../studio/journal/createJournal';
@@ -150,7 +150,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, canUndo, showAgain));
       if (!result.ok) {
         ask.cancel();
-        return void overlay.toast(result.refusal.reason, { tone: 'error' });
+        return void overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       }
       focusAfter.current = { ask, from, button: `${passage.id}-look` };
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));

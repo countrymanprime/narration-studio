@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
+import { modalLayerOpen, takesTypedText } from '../../input/targets';
 import { connectSentence } from '../../studio/dawNames';
-import { TOAST_ACTION_MS, type ToastAction } from '../primitives/Toast';
+import { leaveQuestionOpen } from '../../studio/drafts/unsavedDrafts';
+import { TOAST_ACTION_MS } from '../primitives/Toast';
 
 /**
  * The DAW's connection state is ONE toast on one topic (#4060): the connecting word, "REAPER is not connected." and "REAPER is connected." each replace the one before at once, in the same
@@ -33,6 +35,11 @@ let lastPageAt = 0;
  * dialog of its own (Settings, which shows the state in its Recording & DAW card) is one too, with `open` null: it says the state, with no Show details.
  */
 const owners: { open: (() => void) | null; off: boolean; dialogUp: boolean }[] = [];
+/** How many readers of the text (a Booth take or cold read) hold the dialog back. */
+let holds = 0;
+/** Where the keyboard was at the press that opened the dialog, and whether that press is still to be drawn. */
+let pressedFrom: HTMLElement | null = null;
+let openingForPress = false;
 /** Whether a page with a not-connected dialog is mounted: only then does the toast carry Show details. */
 const dialogPageUp = (): boolean => owners.some((owner) => owner.open !== null);
 
@@ -49,6 +56,9 @@ export function resetDawToast(): void {
   if (stripTimer) clearTimeout(stripTimer);
   stripTimer = null;
   owners.length = 0;
+  holds = 0;
+  pressedFrom = null;
+  openingForPress = false;
 }
 
 function cancelPending(): void {
@@ -114,14 +124,33 @@ function markSaid(off: string, final: boolean): void {
   connectedStanding = false;
 }
 
+/** No dialog over a take or a cold read: while `reading`, a refused press is only said. */
+export function useHoldDawDialog(reading: boolean): void {
+  useEffect(() => {
+    if (!reading) return;
+    holds += 1;
+    return () => void (holds -= 1);
+  }, [reading]);
+}
+
+/** Where the dialog hands the keyboard back when a press opened it; null when something else did. */
+export const dawPressOrigin = (): HTMLElement | null => (pressedFrom?.isConnected ? pressedFrom : null);
+
 /**
- * Show details for any other error that names REAPER while the page says REAPER is off (a refusal that says to open it): the same dialog, whose Start
- * opens REAPER from the app (#5053). None while that dialog is up.
+ * A press refused because the DAW is off opens the dialog with Start in place of its message (#5046, #5053). Not taken, and so only said,
+ * on a page with no such dialog, and never over a take, a cold read, another question or typing.
  */
-function detailsForError(text: string): ToastAction | undefined {
+function openForPress(code: string): boolean {
+  if (code !== 'daw_off' || holds > 0) return false;
   const page = [...owners].reverse().find((owner) => owner.open !== null);
-  if (!page?.off || page.dialogUp || !/\bREAPER\b/.test(text)) return undefined;
-  return { label: 'Show details', onAction: openDawDetails };
+  if (!page?.off) return false;
+  if (page.dialogUp) return true;
+  const from = document.activeElement;
+  if (takesTypedText(from) || modalLayerOpen() || leaveQuestionOpen()) return false;
+  pressedFrom = from instanceof HTMLElement ? from : null;
+  openingForPress = true;
+  page.open?.();
+  return true;
 }
 
 /** The toast's button: the dialog of the page that is up. A page with no DAW dialog takes the button away (below), so there is nothing to press there. */
@@ -155,7 +184,7 @@ export function useDawToast(off: string | null, final: boolean, details: (() => 
   useEffect(() => {
     const mine = owner.current;
     owners.push(mine);
-    overlay.offersOnError(detailsForError);
+    overlay.takesRefusals(openForPress);
     return () => {
       const at = owners.indexOf(mine);
       if (at >= 0) owners.splice(at, 1);
@@ -226,8 +255,18 @@ export function useDawToast(off: string | null, final: boolean, details: (() => 
   useEffect(() => {
     const closed = wasOpen.current && !dialogOpen;
     wasOpen.current = dialogOpen;
+    const byPress = dialogOpen && openingForPress;
+    if (dialogOpen) {
+      openingForPress = false;
+      if (!byPress) pressedFrom = null;
+    }
     if (off === null) return;
-    if (dialogOpen && offered.current) {
+    if (byPress) {
+      // One press, one dialog: the state's own message does not stand beside it.
+      offered.current = false;
+      markSaid(off, isFinal.current);
+      overlay.dismissTopic(DAW_TOPIC);
+    } else if (dialogOpen && offered.current) {
       offered.current = false;
       markSaid(off, isFinal.current);
       overlay.toast(off, { topic: DAW_TOPIC });

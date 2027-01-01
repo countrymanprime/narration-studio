@@ -8,7 +8,7 @@ import { DawSessionContext } from '../../daw/useDawSession';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService } from '../../overlay/overlayService';
 import { useDawAwayTracker } from './useDawAwayTracker';
-import { noteAnswered, useDawToast } from './useDawToast';
+import { dawPressOrigin, noteAnswered, useDawToast, useHoldDawDialog } from './useDawToast';
 
 afterEach(() => {
   cleanup();
@@ -265,41 +265,89 @@ describe('the app tracker (#4060)', () => {
   });
 });
 
-// #5053: a refusal that says to open REAPER carries the way to the dialog whose Start opens it from the app.
-describe('the DAW button on another error', () => {
-  const said = 'REAPER is not connected to this app. To select a track in REAPER, open REAPER; the app connects to it by itself.';
-  const actionOf = (service: ReturnType<typeof setup>['service'], text: string) =>
-    service.getSnapshot().toasts.find((toast) => toast.text === text)?.action?.label;
+describe('a press refused because the DAW is off (#5046, #5053)', () => {
+  const REFUSED = 'REAPER is not connected to this app.';
+  const off = { tone: 'error' as const, code: 'daw_off' };
 
-  it('offers Show details while the page says REAPER is off, and not once it answers', () => {
-    const { service, view } = setup();
-    const page = render(view({ off: OFF, final: true }));
-    act(() => service.toast(said, { tone: 'error' }));
-    expect(actionOf(service, said)).toBe('Show details');
-    page.rerender(view({ off: null, final: false }));
-    const later = 'REAPER is not answering. Check that REAPER is open, then try again.';
-    act(() => service.toast(later, { tone: 'error' }));
-    expect(actionOf(service, later)).toBeUndefined();
+  function Page({ open, dialog = false, reading = false }: { open: () => void; dialog?: boolean; reading?: boolean }) {
+    useHoldDawDialog(reading);
+    useDawToast(OFF, true, open, dialog);
+    return null;
+  }
+
+  function page(props: { dialog?: boolean; reading?: boolean } = {}) {
+    const service = createOverlayService();
+    const open = vi.fn();
+    const view = render(
+      <OverlayProvider service={service}>
+        <Page open={open} {...props} />
+      </OverlayProvider>,
+    );
+    const errors = () => service.getSnapshot().toasts.filter((toast) => toast.tone === 'error');
+    return { service, open, view, errors };
+  }
+
+  it('opens the dialog in place of the message, and remembers where the keyboard was', () => {
+    const { service, open, errors } = page();
+    const from = document.body.appendChild(document.createElement('button'));
+    from.focus();
+    act(() => service.toast(REFUSED, off));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(errors()).toEqual([]);
+    expect(dawPressOrigin()).toBe(from);
+    from.remove();
   });
 
   it.each([
-    ['an error that does not name REAPER', 'The file is locked.', {}, undefined],
-    ['a message that is not an error', 'REAPER has 3 tracks.', { tone: 'info' as const }, undefined],
-    ['an error with a button of its own', 'REAPER did not answer.', { action: { label: 'Retry', onAction: () => {} } }, 'Retry'],
-  ])('leaves %s as it is', (_name, text, options, label) => {
-    const { service, view } = setup();
-    render(view({ off: OFF, final: true }));
-    act(() => service.toast(text, { tone: 'error', ...options }));
-    expect(actionOf(service, text)).toBe(label);
+    ['a failure that carries no code', { tone: 'error' as const }],
+    ['another refusal', { tone: 'error' as const, code: 'recording' }],
+  ])('only says %s', (_name, options) => {
+    const { service, open, errors } = page();
+    act(() => service.toast(REFUSED, options));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors().map((toast) => [toast.text, toast.action])).toEqual([[REFUSED, undefined]]);
   });
 
   it.each([
-    ['its dialog is already up', { dialog: true }],
-    ['the page has no dialog', { details: false }],
-  ])('offers none while %s', (_name, props) => {
-    const { service, view } = setup();
-    render(view({ off: OFF, final: true, ...props }));
-    act(() => service.toast(said, { tone: 'error' }));
-    expect(actionOf(service, said)).toBeUndefined();
+    ['typing', () => document.body.appendChild(document.createElement('textarea'))],
+    [
+      'another question',
+      () => {
+        const question = document.body.appendChild(document.createElement('div'));
+        question.setAttribute('role', 'alertdialog');
+        question.tabIndex = -1;
+        return question;
+      },
+    ],
+  ])('only says it, with no button, over %s', (_name, make) => {
+    const { service, open, errors } = page();
+    const over = make();
+    over.focus();
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors().map((toast) => toast.action)).toEqual([undefined]);
+    over.remove();
+  });
+
+  it('only says it while the text is being read (a take or a cold read)', () => {
+    const { service, open, errors } = page({ reading: true });
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors()).toHaveLength(1);
+  });
+
+  it('says nothing beside a dialog that is already up', () => {
+    const { service, open, errors } = page({ dialog: true });
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors()).toEqual([]);
+  });
+
+  it('is only said once no page has the dialog', () => {
+    const { service, open, view, errors } = page();
+    view.unmount();
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors()).toHaveLength(1);
   });
 });

@@ -132,7 +132,7 @@ func planRetake(deps retakeDeps, chapterID, findingID string) (retakePlanned, er
 		return retakePlanned{view: RetakePlanView{Result: result}}, nil
 	}
 	if !deps.support.Available {
-		return refuse(dawport.Refused(deps.support.Message))
+		return refuse(dawport.RefusedSupport(deps.support))
 	}
 	finding, found, err := findRetake(deps, chapterID, findingID, false)
 	if err != nil {
@@ -248,7 +248,7 @@ func dawUseRetakeIn(ctx context.Context, deps retakeDeps, chapterID, findingID s
 		return answer(planned.view.Result)
 	}
 	if deps.mover == nil {
-		return answer(dawport.Refused(replaceNotConnected(deps.daw)))
+		return answer(dawport.RefusedOff(replaceNotConnected(deps.daw)))
 	}
 	ranges := []dawport.RangeRequest{planned.old.Request, planned.retake[0], planned.retake[1]}
 	for i := range ranges {
@@ -324,7 +324,7 @@ func dawRestoreRetakeIn(ctx context.Context, deps retakeDeps, chapterID, finding
 		return RetakeAnswer{Result: result, FindingID: findingID}, nil
 	}
 	if !deps.support.Available {
-		return answer(dawport.Refused(deps.support.Message))
+		return answer(dawport.RefusedSupport(deps.support))
 	}
 	finding, found, err := findRetake(deps, chapterID, findingID, true)
 	if err != nil {
@@ -340,7 +340,7 @@ func dawRestoreRetakeIn(ctx context.Context, deps retakeDeps, chapterID, finding
 		return answer(dawport.Refused(retakeFolderSentence))
 	}
 	if deps.mover == nil {
-		return answer(dawport.Refused(replaceNotConnected(deps.daw)))
+		return answer(dawport.RefusedOff(replaceNotConnected(deps.daw)))
 	}
 	got, err := deps.mover.RestoreRetake(ctx, findingID)
 	if err != nil {

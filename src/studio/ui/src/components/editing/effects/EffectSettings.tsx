@@ -2,7 +2,7 @@ import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawActionKind, type DawFxRangeCompare, type DawFxSetting, type DawResult } from '../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx } from '../../../api/contracts/wordFx';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import type { FxRangeTarget } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
 import { PROJECT_CHANGED, takeBackUnsaved, type StillOpen, type Command, type Journal, type Result } from '../../../studio/journal/createJournal';
@@ -308,7 +308,7 @@ export function EffectSettings({
     async (command: Command<DawResult>) => {
       const result = await journal.act(command);
       reload();
-      if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
     },
     [journal, reload],
@@ -355,12 +355,12 @@ export function EffectSettings({
       send: async () => {
         const result = await journal.act(compareCommand(daw, log, onEffects, target, fx, was));
         if (result.ok) return result.value.value.pass;
-        overlay.toast(result.refusal.reason, { tone: 'error' });
+        overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         return null;
       },
       stop: async () => {
         const res = await daw.stopFxCompare().catch(failed);
-        if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
+        if (!res.ok) overlay.toast(res.refused ?? res.message, pressError(res.code));
       },
     });
   };

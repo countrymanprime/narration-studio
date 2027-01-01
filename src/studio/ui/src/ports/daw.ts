@@ -14,7 +14,7 @@ import type {
   DawResult,
   DawTransport,
 } from '../api/contracts/daw';
-import { DAW_CHOSEN_CHAIN } from '../api/contracts/daw';
+import { DAW_CHOSEN_CHAIN, dawOffCode } from '../api/contracts/daw';
 import type { PickupMarker, PickupMarkerState, PickupsState } from '../api/contracts/pickups';
 import {
   backupLabelOk,
@@ -435,11 +435,18 @@ const done = (changed: boolean, undoSteps: number, message = ''): DawResult => (
 /** The three pickup marker calls over the host's pickups bindings, each refused first with the `pickups` capability's own sentence. */
 function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' | 'setPickupMarkerDone' | 'readPickupMarkers'> {
   const refs = new PickupRefs();
-  const unavailableNow = async (call: string) => unavailable(await api.dawCapabilities(), 'pickups', call);
+  /** The pickups capability's refusal when it cannot be used now, coded as the host codes a DAW that is off. */
+  const unavailableNow = async (call: string): Promise<DawResult | null> => {
+    const capabilities = await api.dawCapabilities();
+    const sentence = unavailable(capabilities, 'pickups', call);
+    if (!sentence) return null;
+    const code = dawOffCode(capabilities.capabilities.pickups?.reason);
+    return code ? { ...refused(sentence, call), code } : refused(sentence, call);
+  };
   return {
     async addPickupMarkers(items) {
-      const sentence = await unavailableNow('addPickupMarkers');
-      if (sentence) return refused(sentence, 'addPickupMarkers');
+      const off = await unavailableNow('addPickupMarkers');
+      if (off) return off;
       if (items.length === 0) return done(false, 0);
       const state = await settledPickupsRun(api, () => api.pickupsImport(pickupsCsv(items)));
       if (state.phase === 'error') return refused(state.message, 'addPickupMarkers');
@@ -448,8 +455,8 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
       return done(added > 0, added > 0 ? 1 : 0, state.message);
     },
     async setPickupMarkerDone(ref, isDone) {
-      const sentence = await unavailableNow('setPickupMarkerDone');
-      if (sentence) return refused(sentence, 'setPickupMarkerDone');
+      const off = await unavailableNow('setPickupMarkerDone');
+      if (off) return off;
       const known = refs.get(ref);
       const want: PickupMarkerState = isDone ? 'done' : 'open';
       if (!known || known.state === want) return done(false, 0, NOTHING_TO_CHANGE);
@@ -459,8 +466,8 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
       return done(true, 1, state.message);
     },
     async readPickupMarkers() {
-      const sentence = await unavailableNow('readPickupMarkers');
-      if (sentence) return { ...refused(sentence, 'readPickupMarkers'), markers: [] };
+      const off = await unavailableNow('readPickupMarkers');
+      if (off) return { ...off, markers: [] };
       const state = await settledPickupsRun(api, () => api.pickupsListMarkers());
       if (state.phase === 'error') return { ...refused(state.message, 'readPickupMarkers'), markers: [] };
       return { ...done(false, 0, state.message), markers: refs.read(state.markers ?? []) };
@@ -513,7 +520,11 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     },
     async useTake(chapterId, firstToken, lastToken, candidateId) {
       const result = await api.workspaceUseTake(chapterId, firstToken, lastToken, candidateId);
-      if (result.outcome === 'refused') return refused(result.message, 'useTake', result.reason === 'stale');
+      if (result.outcome === 'refused') {
+        const answer = refused(result.message, 'useTake', result.reason === 'stale');
+        const off = dawOffCode(result.reason);
+        return off ? { ...answer, code: off } : answer;
+      }
       return done(result.changed, result.changed ? 1 : 0, result.message);
     },
     /** The binding answers a DawResult already, with code `stale` for a kept take it no longer offers (the #1164 mapping). */
@@ -629,7 +640,26 @@ export function createMockDawClient(
 ): DawClient {
   const history = new MockUndoHistory();
   const client = mockDawCalls(setup, project, projectState);
-  return { ...client, ...recordingUndo(client, history), ...mockUndoLast(setup, history) };
+  return codedOff(setup, { ...client, ...recordingUndo(client, history), ...mockUndoLast(setup, history) });
+}
+
+/** As the host does (`dawport.RefusedSupport`): a refusal in the sentence of a capability that is off because the DAW is carries `daw_off`. */
+function codedOff(setup: DawCapabilities, client: DawClient): DawClient {
+  const off = new Set(Object.values(setup.capabilities).flatMap((support) => (dawOffCode(support.reason) ? [support.message] : [])));
+  if (off.size === 0) return client;
+  const coded = (answer: unknown): unknown => {
+    const held = answer as (Partial<DawResult> & { result?: unknown }) | null;
+    if (held?.result) return { ...held, result: coded(held.result) };
+    return held?.refused && off.has(held.refused) ? { ...held, code: 'daw_off' } : answer;
+  };
+  const wrapped = Object.entries(client).map(([name, call]) => [
+    name,
+    (...args: never[]) => {
+      const answer: unknown = (call as (...a: never[]) => unknown)(...args);
+      return answer instanceof Promise ? answer.then(coded) : answer;
+    },
+  ]);
+  return Object.fromEntries(wrapped) as DawClient;
 }
 
 /** The mock's calls, each answering as the host does; createMockDawClient adds the undo history over them. */

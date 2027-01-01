@@ -5,10 +5,12 @@ import type { DawCapabilities, DawChoice, DawKind } from '../../api/contracts/da
 import { useDawState } from '../../daw/useDawSession';
 import { OPEN_LAYER_SELECTOR } from '../../overlay/overlayService';
 import { useProjectDawChoiceState } from '../settings/data/useProjectDaw';
-import { connectSentence, recorderName } from '../../studio/dawNames';
+import { capitalised, connectSentence, recorderName } from '../../studio/dawNames';
+import { isolatedIfRtl } from '../../visibleText';
 import { useSecondsSince } from '../layout/CheckLine';
 import { ResolveShell } from './ResolveShell';
 import { useLinkDawFile } from './linkDawFile';
+import { dawPressOrigin } from './useDawToast';
 import { useReaperLaunch } from './useReaperLaunch';
 
 /** What the host knows about the project's DAW beyond "not answering": closed, open with no bridge, or answered once and went quiet. */
@@ -31,11 +33,13 @@ function choiceSentence(choice: DawChoice | undefined, name: string): string | n
 }
 
 /**
- * Where the dialog hands focus back when its opener (often the toast's Show details) is gone. Into a layer still open under it first (the Audio engine panel the narrator
+ * Where the dialog hands focus back: where the keyboard was at the press that opened it, else, when its opener (often the toast's Show details) is gone. Into a layer still open under it first (the Audio engine panel the narrator
  * pressed Show details over: qa-breaker B3 on #4186, focus went behind the panel's scrim and Escape no longer closed it), its first control; else the header's engine chip;
  * the Booth has no app header, so there it is the page: the narrator never went to Record (#4339).
  */
 function dawDialogReturn(): HTMLElement | null {
+  const pressed = dawPressOrigin();
+  if (pressed) return pressed;
   const active = document.activeElement;
   const under = [...document.querySelectorAll<HTMLElement>(OPEN_LAYER_SELECTOR)].filter(
     (layer) => !layer.contains(active) && !layer.matches('[data-ending-style], [data-closed]') && layer.getClientRects().length > 0,
@@ -48,8 +52,10 @@ function dawDialogReturn(): HTMLElement | null {
 
 export type ReaperOffDialogProps = {
   daw: DawKind;
-  /** The host's own sentence for why the DAW is off (the record capability's message, or "<DAW> is not running."). */
+  /** The host's own sentence for why the DAW is off (the record capability's message, or "<DAW> is not running."). Shown only where Start cannot answer it. */
   sentence: string;
+  /** `sentence` says something Start does not (the DAW turned the project away), so it stays. */
+  keepSentence?: boolean;
   /** What still works while it is off, said once. */
   stillWorks: string;
   /** When the DAW was last asked (ms since the epoch); null before the first read. */
@@ -89,6 +95,7 @@ export type ReaperOffDialogProps = {
 export function ReaperOffDialog({
   daw,
   sentence,
+  keepSentence,
   stillWorks,
   checkedAt,
   heardAt,
@@ -134,6 +141,11 @@ export function ReaperOffDialog({
   const unlinked = linked === undefined ? gate?.state === 'not_linked' : !linked;
   const detail = choiceSentence(choice, name);
   const starting = choice?.state === 'starting';
+  // With Start REAPER below, the narrator is not sent to open it by hand (#5053). Audacity keeps its sentence, which holds setup steps Start does not do.
+  const why =
+    unlinked || keepSentence || daw !== 'REAPER'
+      ? sentence
+      : `${isolatedIfRtl(capitalised(name))} is not running or not connected. Start it here; the app connects by itself.`;
 
   const check = () => {
     setChecking(true);
@@ -168,7 +180,7 @@ export function ReaperOffDialog({
     <ResolveShell
       // While the host is starting the DAW the dialog says so and does not tell the narrator to open it: that is what the app is doing (#3668).
       title={starting ? startingTitle(name) : (connectingTitle ?? connectSentence(name, 'title'))}
-      description={starting ? (detail ?? sentence) : sentence}
+      description={starting ? (detail ?? sentence) : why}
       onClose={onClose}
       // What opened it is often a toast, gone by the time it closes: focus goes to the header's engine chip, the one place that always says the DAW's state.
       returnFocus={dawDialogReturn}

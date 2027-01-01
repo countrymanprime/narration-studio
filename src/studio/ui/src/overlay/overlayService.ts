@@ -71,8 +71,13 @@ type ToastOptions = {
   answer?: boolean;
   /** The journal entry the message reports, where it has no Undo of its own: the message goes when that entry is undone (#4694). */
   entry?: number;
+  /** The refusal code of the press this error answers (`takesRefusals`). Only a press passes one: what failed by itself is only said. */
+  code?: string;
   /** How long the message stays when it needs a different time than its tone's (an error is never shorter than its default; no toast outlasts `TOAST_MAX_MS`). */ durationMs?: number;
 };
+
+/** The options of the error that answers a refused press: its code goes along only where the app acts on it (`takesRefusals`). */
+export const pressError = (code: string | undefined): { tone: 'error'; code?: 'daw_off' } => (code === 'daw_off' ? { tone: 'error', code } : { tone: 'error' });
 
 /** An open layer. The primitive that draws it owns focus, stacking and Escape; this is only what to draw and who to tell. */
 export type DialogEntry =
@@ -167,13 +172,13 @@ export type OverlayService = {
    */
   sayUndone: (what: string, entry?: number, pressed?: boolean) => void;
   /** Gives the name of a change by its journal entry, for the answer to a message's own Undo; returns the way to take it back. */
+  /** Lets the app act on a refused press in place of its message (the DAW dialog for a press refused because the DAW is off). One taker. */
+  takesRefusals: (take: (code: string) => boolean) => void;
   namesUndone: (nameOf: (entry: number) => string | undefined) => () => void;
   /** What `sayUndone` does for this entry instead of saying a sentence: for a change that leaves part of its toast's news standing (#4455). Set after the entry's `toastUndo`. */
   undoSays: (entry: number, say: () => void) => void;
   /** Says why an undo was refused, the same from the toast's Undo, the keys and History: an error, gone once anything is undone (TypeScript review of ebc0c6ecb). */
   sayUndoRefused: (reason: string) => void;
-  /** The button an error message gets when it brings none of its own: the way to fix what it reports, from where the narrator is (#5053). */
-  offersOnError: (offer: (text: string) => ToastAction | undefined) => void;
   open: (spec: DialogSpec) => () => void;
   dismissToast: (id: number) => void;
   /** The toast region says which toasts are on screen after each draw: those are never taken away to make room (#4246). */
@@ -241,8 +246,7 @@ export function createOverlayService(): OverlayService {
   // toast, though the region has not drawn its id yet.
   let shown = new Set<number>();
   const onScreenNow = (m: ToastMessage) => shown.has(m.id) || (m.replaces !== undefined && shown.has(m.replaces));
-  let offerOnError: ((text: string) => ToastAction | undefined) | undefined;
-
+  let takeRefusal: ((code: string) => boolean) | undefined;
   const toast = (
     raw: string,
     options: ToastOptions = {},
@@ -254,13 +258,17 @@ export function createOverlayService(): OverlayService {
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
     const text = withBalancedIsolates(raw);
     if (!hasVisibleText(text)) return;
+    if (options.code !== undefined && takeRefusal?.(options.code)) {
+      // The app answers the press itself; an older message on the topic would now be out of date.
+      if (options.topic !== undefined) dismissTopics([options.topic]);
+      return;
+    }
     const tone = options.tone ?? 'info';
-    const action = options.action ?? (tone === 'error' && !undo ? offerOnError?.(text) : undefined);
     const message: ToastMessage = {
       id: ++lastId,
       text,
       tone,
-      action,
+      action: options.action,
       icon: options.icon,
       topic: options.topic,
       durationMs: options.durationMs,
@@ -281,14 +289,14 @@ export function createOverlayService(): OverlayService {
       answered(old) ||
       (answer && old.answer === true) ||
       (options.topic !== undefined && old.topic === options.topic) ||
-      (old.action?.label === action?.label && old.text === text && old.tone === tone);
+      (old.action?.label === options.action?.label && old.text === text && old.tone === tone);
     // The same message again takes the place of the old one in the queue (its time starts again when it shows), so a repeated press never stacks the same sentence and the toast on screen is the one replaced, not skipped.
     // The answer's place first, where there is one: the new message then stands where it stood, with the keyboard if it had it.
     const answerAt = snapshot.toasts.findIndex(answered);
     const place = answerAt < 0 ? snapshot.toasts.findIndex(again) : answerAt;
     const replaced = place < 0 ? undefined : snapshot.toasts[place];
     // The very same message keeps the toast on screen, its button with it, so a press that began before it was said again still lands (#4295).
-    const same = replaced?.text === text && replaced.tone === tone && replaced.action?.label === action?.label && Boolean(replaced.answer) === answer;
+    const same = replaced?.text === text && replaced.tone === tone && replaced.action?.label === options.action?.label && Boolean(replaced.answer) === answer;
     const newest = replaced ? { ...message, replaces: replaced.id, ...(same ? { sameAs: replaced.sameAs ?? replaced.id } : {}) } : message;
     const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? newest : old));
     if (place < 0) queue.push(newest);
@@ -415,8 +423,8 @@ export function createOverlayService(): OverlayService {
       // What was taken back is often out of view: it is shown under the name History uses, unless the change has a sentence of its own.
       sayDone(kept?.own ?? undoneName(what), UNDO_ANSWER_TOPIC, pressed);
     },
-    offersOnError: (offer) => {
-      offerOnError = offer;
+    takesRefusals: (take) => {
+      takeRefusal = take;
     },
     namesUndone: (nameOf) => {
       nameOfEntry = nameOf;

@@ -4,7 +4,8 @@
     "changed": false,
     "message": "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
     "undoSteps": 0,
-    "refused": "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself."
+    "refused": "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
+    "code": "daw_off"
   },
   "fx": [],
   "label": "",

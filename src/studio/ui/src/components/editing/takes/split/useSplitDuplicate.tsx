@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { registerFlagAction } from '../../flags/flagActions';
@@ -57,7 +57,7 @@ export function useSplitDuplicate({ journal, splitter, resolve }: SplitOptions):
       });
       if (!yes) return;
       const result = await journal.act(splitCommand(splitter, plan, target, canUndo && plan.kind === 'daw' ? daw.undoLast : undefined));
-      if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       const done = `Split ${isolatedIfRtl(target.label)} at ${clock(target.at, { full: true })}. The line has two takes now.`;
       if (plan.kind === 'recorder' || (plan.kind === 'daw' && canUndo))
         overlay.toastUndo(done, () => journal.undo(result.value.id), { entry: result.value.id });
