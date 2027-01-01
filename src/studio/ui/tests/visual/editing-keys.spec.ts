@@ -119,3 +119,25 @@ test('at 960 wide the chapter keys cover no button of the header, and with the d
   await page.keyboard.press('Control+Shift+C');
   await expect(page.getByRole('button', { name: 'Keys', exact: true })).toHaveAttribute('aria-disabled', 'true');
 });
+
+test('with the cursor on the lowest line in view the five keys are still on the bottom bar', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page, { selected: false });
+  await page.keyboard.press('Escape');
+  await page.locator('[data-script] [data-cursor]').evaluate((word) => word.scrollIntoView({ block: 'end' }));
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  for (const word of ACTIONS)
+    await expect.poll(async () => (await chips(page)).filter((chip) => chip.word === word && chip.onBar).length, { message: word }).toBe(1);
+});
+
+test('at 150 % text every label keeps its words inside its box', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page, { selected: false, zoom: 5 });
+  const spilling = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-keys-layer] [data-key-label]')]
+      .filter((label) => getComputedStyle(label).visibility !== 'hidden')
+      .filter((label) => label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1)
+      .map((label) => label.textContent),
+  );
+  expect(spilling).toEqual([]);
+});

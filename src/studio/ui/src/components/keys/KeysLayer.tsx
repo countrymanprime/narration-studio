@@ -15,7 +15,7 @@ const OVER_THE_PAGE = '[role="menu"], [role="listbox"], [role="dialog"], [role="
 const LEAVING = '[hidden], [data-ending-style], [data-closed]';
 const ANNOUNCE_HELD_MS = 600;
 const CARD =
-  'inline-flex h-8 items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-[0.8125rem] leading-none shadow-[var(--shadow-lg)]';
+  'inline-flex h-8 items-center whitespace-nowrap rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-[0.8125rem] leading-none shadow-[var(--shadow-lg)]';
 const STACKED =
   'inline-flex flex-col items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-1 py-0.5 text-[0.75rem] leading-none whitespace-nowrap text-[var(--text)] shadow-[var(--shadow-lg)]';
 const ROW = 'absolute inset-x-2 flex items-center justify-center gap-2';
@@ -93,8 +93,9 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const at = word?.getBoundingClientRect();
   const line = word?.closest(places.line);
   const height = (line && Number.parseFloat(getComputedStyle(line).lineHeight)) || at?.height || 0;
-  // The band of the two lines, across the text: the line being read and the next.
-  const band = at ? { left: area.left, right: area.right, top: at.top - 4, bottom: at.top + 2 * height, width: area.width, height: 2 * height } : null;
+  // The band of the two lines, across the text: the line being read and the next, as far as the text shows. Below it is not text.
+  const until = at ? Math.min(area.bottom, at.top + 2 * height) : 0;
+  const band = at ? { left: area.left, right: area.right, top: at.top - 4, bottom: until, width: area.width, height: until - at.top + 4 } : null;
   const within = (y: number) => clamp(y, area.top, area.bottom);
   const span = (element: HTMLElement | null, top: number, bottom: number) => {
     if (!element) return;
