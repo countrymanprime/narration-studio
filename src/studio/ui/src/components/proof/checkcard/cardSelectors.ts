@@ -62,7 +62,10 @@ export const noRecordingWhy = (reason: RecordedUnavailable, layout: ShownLayout)
   reason === 'no_project' ? { text: 'No saved project could be read.', engine: false } : { text: destinationFor(layout).noRecordingWhy[reason], engine: true };
 
 /** A link to a track REAPER has and the saved project does not yet: saving is what fixes it, not another link. */
-export const notSavedWhy = (layout: ShownLayout): string => `Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER.`;
+export const notSavedWhy = (layout: ShownLayout, canSave: boolean | undefined): string =>
+  canSave === false
+    ? `Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in your DAW.`
+    : `Its ${destinationFor(layout).noun} is not in the saved project yet.`;
 
 /** The recorded length from the chapter's measured seconds, "—" when none. */
 export const recordedLabel = (seconds: number | undefined): string => (seconds !== undefined && hasAudio(seconds) ? clock(seconds) : '—');

@@ -39,6 +39,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/connection/ChapterLinkDialog.tsx`
 - `src/components/connection/ResolveShell.tsx`
+- `src/components/connection/SaveInDawButton.tsx`
 - `src/components/connection/useLinkTrack.tsx`
 - `src/components/credits/CreditsSetupBanner.tsx`
 - `src/components/credits/CreditsSetupDialog.tsx`
@@ -137,7 +138,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
 - `src/components/recordingcheck/CheckRecordingsDialog.tsx`
-- `src/components/recordingcheck/CheckResult.tsx`
 - `src/components/recordingcheck/RunningView.tsx`
 - `src/components/recordingcheck/background/BackgroundCheckStatus.tsx`
 - `src/components/recordingcheck/background/BackgroundChecksNotice.tsx`

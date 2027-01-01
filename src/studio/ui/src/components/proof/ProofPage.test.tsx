@@ -1729,8 +1729,12 @@ describe('linking a track from the check card', () => {
     vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
       chaptersOf(chapters.map((c) => (c.id === mapping.chapterId ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c))),
     );
+    const save = vi.spyOn(api, 'dawSaveProject');
     renderPage({ api, at: `/proof?chapter=${mapping.chapterId}`, trackState: true });
-    expect(await screen.findByText('Its track is not in the saved project yet. Save the project in REAPER.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText('Its track is not in the saved project yet.', {}, { timeout: 5000 })).toBeTruthy();
+    // #5053: the app saves the project from here, so the narrator is not sent to the DAW for it.
+    await userEvent.setup().click(await within(card()).findByRole('button', { name: 'Save in REAPER' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(within(card()).queryByRole('button', { name: 'Link track' })).toBeNull();
   });
 
