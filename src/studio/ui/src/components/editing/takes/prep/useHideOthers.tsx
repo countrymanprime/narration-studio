@@ -103,12 +103,13 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
   const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
   // The focus a hide or its Undo asked for, until the page has drawn the button that takes the removed one's place.
-  const focusAfter = useRef<{ ask: AskedFocus; button: string } | null>(null);
+  const focusAfter = useRef<{ ask: AskedFocus; from: Element | null; button: string } | null>(null);
   useLayoutEffect(() => {
     const asked = focusAfter.current;
     if (!asked) return;
     focusAfter.current = null;
-    asked.ask.give(() => takeButton(asked.button));
+    // Judged on the page as now drawn: a keyboard whose control is still there and on stays, or goes back there when the question closes.
+    if (hasNoPlace(asked.from)) asked.ask.give(() => takeButton(asked.button));
     asked.ask.cancel();
   }, [hidden]);
 
@@ -143,7 +144,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       const showAgain = () => {
         // The look-at button goes with the hide; Hide the other takes stands in its place.
         const look = takeButton(`${passage.id}-look`);
-        if (look && document.activeElement === look) focusAfter.current = { ask: askFocus(), button: passage.id };
+        if (look && document.activeElement === look) focusAfter.current = { ask: askFocus(), from: look, button: passage.id };
         setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
       };
       const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, canUndo, showAgain));
@@ -151,14 +152,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
         ask.cancel();
         return void overlay.toast(result.refusal.reason, { tone: 'error' });
       }
-      // Only a keyboard whose place has gone (the pressed button, a menu item) or that was nowhere moves to the button.
-      // The keyboard moves to the button only where its place goes (the pressed button, a menu item, a hidden take's row) or it was nowhere.
-      // Read from what is going, not from the page: the row is still drawn here.
-      const row = from?.closest(`[data-takes="${passage.id}"] [data-take]`);
-      const placeGoes = !from || !from.isConnected || from === document.body || from.matches(`main, [data-thide="${passage.id}"]`);
-      if (placeGoes || from.closest('[role="menu"]') || (row && others.includes(row.getAttribute('data-take')!)))
-        focusAfter.current = { ask, button: `${passage.id}-look` };
-      else ask.cancel();
+      focusAfter.current = { ask, from, button: `${passage.id}-look` };
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
       const { id, value } = result.value;
@@ -268,6 +262,10 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
 
   return { hiddenIds, shown, hideOthers, toggle, handlers: { hideOthers: hideKey } };
 }
+
+/** Whether the keyboard asked from `from` has no place to stay: it was nowhere or in a menu, or its control has gone or is off. */
+const hasNoPlace = (from: Element | null): boolean =>
+  !from || from === document.body || !from.isConnected || from.matches('main, :disabled') || from.closest('[role="menu"], [hidden], [inert]') !== null;
 
 const takeButton = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-thide="${id}"]`);
 

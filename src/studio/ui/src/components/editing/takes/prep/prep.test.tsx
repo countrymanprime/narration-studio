@@ -302,6 +302,15 @@ describe('hide-others-needs-a-kept-take-first', () => {
     }
   });
 
+  it('takes the keyboard to Look at hidden takes when a control under the takes goes with the hide (Normalise)', async () => {
+    mount(unevenPassage());
+    await flush();
+    await keepT8();
+    button('Normalise').focus();
+    await pressH();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
   it('gives the keyboard back to Hide the other takes when Undo removes the look-at button under it (#5150)', async () => {
     journal = onlyAHide();
     mount();
