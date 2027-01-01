@@ -173,6 +173,10 @@ describe('findingFormat', () => {
 });
 
 describe('retakeSentence', () => {
+  it('names the recording check as where a retake came from', () => {
+    expect(analyzerLabel('recording-retake')).toBe('Recording check');
+  });
+
   const retake = (evidence: Record<string, unknown>, start?: number) => ({
     evidence: { after_last_audio: true, ...evidence },
     ...(start === undefined ? {} : { time_range: { start, end: start + 7 } }),
@@ -180,7 +184,7 @@ describe('retakeSentence', () => {
 
   it('names the paragraph, the time and where a retake that stops half way got to', () => {
     expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 12 }, 842))).toBe('¶ 12 was read again after the last audio, at 14:02.');
-    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 14 }, 842))).toBe('¶ 12 to 14 was read again after the last audio, at 14:02.');
+    expect(retakeSentence(retake({ paragraph: 12, last_paragraph: 14 }, 842))).toBe('¶ 12 to 14 were read again after the last audio, at 14:02.');
     expect(retakeSentence(retake({ paragraph: 3, last_paragraph: 3, stops_at: 'rabbit-hole' }))).toBe(
       '¶ 3 was read again after the last audio, up to ‘rabbit-hole’.',
     );
