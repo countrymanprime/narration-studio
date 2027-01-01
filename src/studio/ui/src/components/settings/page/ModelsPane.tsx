@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { useErrorToast } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import { formatSize } from '../../assets/AssetFacts';
@@ -72,7 +72,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const shown = rows.filter((view) => filter === 'all' || GROUP_OF_KIND[view.item.kind] === filter);
   const installed = assets.views.filter((view) => view.status === 'installed').length;
   const usesFor = (view: AssetView) => usesOf(view.item, fieldsOf);
-  const sayUnread = useErrorToast(!catalog && loadError ? `The list of models could not be read: ${loadError}` : '', () => void assets.refresh());
+  useReadAgain(Boolean(!catalog && loadError), () => assets.refresh(), { name: 'the list of models', why: loadError });
 
   if (!catalog && !loadError) {
     return (
@@ -90,7 +90,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
       <div className="flex flex-col gap-3">
         <Heading category={category} />
         <div className="flex flex-wrap items-center gap-2">
-          <UnreadLine failed reading="Reading the models…" unread="No models to show." retry={() => assets.refresh().then(sayUnread)} />
+          <UnreadLine failed reading="Reading the models…" unread="No models to show." retry={() => assets.refresh()} />
           <IconButton action="openFolder" size="sm" onClick={openFolder} />
         </div>
       </div>

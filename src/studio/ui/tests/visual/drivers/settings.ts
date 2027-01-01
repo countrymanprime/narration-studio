@@ -424,7 +424,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-error': async (page) => {
     await openSettings(page, 'Models & downloads', '?mockAssetsList=fails');
-    await alerts(page).filter({ hasText: 'The list of models could not be read:' }).waitFor();
+    await alerts(page).filter({ hasText: 'The list of models could not be read.' }).waitFor();
   },
 
   // ---- Delivery

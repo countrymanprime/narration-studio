@@ -265,7 +265,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (!live) return;
         const s = sessionRef.current;
         const place: RecordPlace | null =
-          target.outcome === 'found' && target.start !== undefined
+          target.outcome === 'found' && target.start !== undefined && !target.notKept
             ? // With no recording check the host answers the chapter's first word with the start of its audio, not with where the passage was (#5039).
               target.reason === 'chapter_start'
               ? { kind: 'top' }
@@ -446,7 +446,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
           newTake();
           return await actionsRef.current.beginTake('end');
         }
-        if (target.outcome !== 'found' || target.start === undefined) {
+        if (target.outcome !== 'found' || target.start === undefined || target.notKept) {
+          // A place the DAW would not keep the audio of (#5078) goes the same way, before any voice is switched for it.
           // Where the passage was recorded cannot be told (no check, an old one, the words not in it, no answer). The narrator can always start a
           // take (#5045): it goes after the last audio, which records over nothing, and the mark is let go so no press asks the same again. A DAW
           // that cannot record refuses the start itself, with its own sentence; with the DAW not read the mark is kept, so the press after it is

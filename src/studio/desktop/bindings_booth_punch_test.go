@@ -108,7 +108,32 @@ func TestContractBoothPunch(t *testing.T) {
 		"no_daw":         boothPunchRefused(boothPunchNoDAW),
 		"not_in_project": boothPunchRefused(wordtimes.PunchNotInProject),
 		"chapter_start":  boothPunchTop(punchProject(), punchState(), punchNarrator, nil, nil),
+		"not_kept":       boothPunchKept(boothPunchFor(punchView(), punchProject(), punchState(), punchFolder, "p1", 0, 1), punchNotKept()),
 	})
+}
+
+// punchNotKept is punchState with REAPER keeping no old audio on any track of the folder.
+func punchNotKept() bridge.TrackState {
+	state := punchState()
+	state.NotKeptGUIDs = []string{punchNarrator, punchHero, punchFolder}
+	return state
+}
+
+// #5078: a found place says when REAPER would not keep the audio there; another track's setting is not this place's.
+func TestBoothPunchSaysWhereTheOldAudioWouldNotBeKept(t *testing.T) {
+	found := boothPunchFor(punchView(), punchProject(), punchState(), punchFolder, "p1", 0, 1)
+	state := punchState()
+	state.NotKeptGUIDs = []string{strings.ToLower(found.TrackGUID)}
+	if got := boothPunchKept(found, state); !got.NotKept {
+		t.Fatalf("on its track: %+v", got)
+	}
+	state.NotKeptGUIDs = []string{"{SOME-OTHER-TRACK}"}
+	if got := boothPunchKept(found, state); got.NotKept {
+		t.Fatalf("another track: %+v", got)
+	}
+	if got := boothPunchKept(boothPunchRefused(boothPunchNoDAW), punchNotKept()); got.NotKept {
+		t.Fatalf("no place: %+v", got)
+	}
 }
 
 // #5039: the chapter's first word of a chapter with no usable check is the start of its first audio, muted items left out.
