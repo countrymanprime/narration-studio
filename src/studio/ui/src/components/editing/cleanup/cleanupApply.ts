@@ -128,6 +128,7 @@ export function applyCleanupCommand(
   const takeBack = kind === 'gaps' || deps.takeBack?.canUndo ? deps.takeBack : undefined;
   const undoKind = kind === 'gaps' ? ('cut_range' as const) : kind === 'clicks' ? ('click_repair' as const) : ('range_gain' as const);
   const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 0 };
+  const soundsOf = (keys: readonly string[]) => todo.filter((r) => keys.includes(r.key)).map((r) => r.sound);
   return {
     waiting: 'Cleaning up',
     same: JSON.stringify(['clean-up', kind, chapterId, params, todo]),
@@ -144,7 +145,7 @@ export function applyCleanupCommand(
           limit: DAW_RESULT_MAX_UNDO_STEPS,
           undoLast: takeBack.undoLast,
           after: async ({ applied, cuts = [] }) => {
-            mark?.(applied, false);
+            mark?.(soundsOf(applied), false);
             for (const id of [...cuts].reverse()) await takeBack.forget(chapterId, id);
           },
         })
@@ -154,7 +155,7 @@ export function applyCleanupCommand(
       const calls = kind === 'gaps' ? trimCalls(todo, params, chapterId, deps, outcome) : takeCalls(kind, todo, params, chapterId, deps, outcome);
       // A trim is known from the cuts it recorded; a lowered or repaired sound only from here.
       const done = (value: ApplyOutcome): { ok: true; value: ApplyOutcome } => {
-        if (kind !== 'gaps') mark?.(value.applied, true);
+        if (kind !== 'gaps') mark?.(soundsOf(value.applied), true);
         return { ok: true, value };
       };
       if (!calls) return { ok: false, refusal: { code: 'no_daw_command', reason: 'No DAW command for this yet.' } };

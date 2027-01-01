@@ -83,9 +83,9 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
       : null;
 
   const trimmed = deps?.trimmed;
-  const { applied: appliedKeys, mark } = useAppliedRows(journal);
-  const rows = useMemo(() => proposals(findings, op, params[op], trimmed, appliedKeys), [findings, op, params, trimmed, appliedKeys]);
-  const counts = useMemo(() => countsOf(findings, params, trimmed, appliedKeys), [findings, params, trimmed, appliedKeys]);
+  const { fixed: isFixed, mark, choose: chooseSound } = useAppliedRows(journal);
+  const rows = useMemo(() => proposals(findings, op, params[op], trimmed, isFixed), [findings, op, params, trimmed, isFixed]);
+  const counts = useMemo(() => countsOf(findings, params, trimmed, isFixed), [findings, params, trimmed, isFixed]);
   const on = selectedRows(rows, skip);
   const fixed = rows.filter((r) => r.done).length;
 
@@ -169,8 +169,9 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
             params={params[op]}
             skip={skip}
             onToggle={(k, c) => {
-              // Ticking a Fixed sound opens it again, as after an undo in the DAW itself, which the app cannot see.
-              if (c && appliedKeys.has(k)) mark([k], false);
+              // Ticking a Fixed sound opens it again; unticking it before an Apply leaves it Fixed.
+              const row = rows.find((r) => r.key === k);
+              if (row) chooseSound(row.sound, c);
               toggle([k], c);
             }}
             onToggleAll={toggle}
