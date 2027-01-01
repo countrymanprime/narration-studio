@@ -6,6 +6,7 @@ import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { CoverageReason, CoverageResult } from '../../api/contracts/coverage';
+import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import { UnreadLine } from '../layout/UnreadLine';
 import { ChapterTrackLinkFix } from '../mapping/ChapterTrackLinkFix';
 import { InsetCard } from '../primitives/InsetCard';
@@ -115,6 +116,8 @@ function StaleSave({ retry, recheck }: { retry: () => Promise<void>; recheck?: (
     <div className="flex flex-wrap items-center gap-2">
       <p className="text-[var(--text-muted)]">{older}.</p>
       <Button
+        // The button goes with the old basis, so the keyboard stays in the dialog.
+        ref={keepFocusOnRemoval}
         variant="secondary"
         size="sm"
         pending={save.saving}

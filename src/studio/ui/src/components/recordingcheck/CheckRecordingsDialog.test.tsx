@@ -767,5 +767,8 @@ describe('a check made from an older saved project', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Save in REAPER and check again' }));
     await waitFor(() => expect(starts).toEqual([{ id: 'a', model: 'small' }]));
     expect(save).toHaveBeenCalledOnce();
+    const dialog = screen.getByRole('dialog', { name: 'Check recordings' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Save in REAPER/ })).toBeNull());
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 });
