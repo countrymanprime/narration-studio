@@ -77,23 +77,23 @@ H.test('use_retake moves the retake into the old read place, parks the old read 
 end)
 
 H.test('restore_retake puts both reads back where they were', function()
-  local s, p = project()
-  local before = layout(p.track)
-  use(s, p)
-  s:events()
+  local s = H.session()
+  local track = s.fake:add_track('Chapter 1')
+  local item = s.fake:add_item(track, { position = 0, length = 20, source = 'ch1.wav' })
+  s.fake:add_item(track, { position = 22, length = 2, source = 'aside.wav' })
+  local retake = s.fake:add_item(track, { position = 30, length = 4, source = 'retake.wav' })
+  s:send('use_retake', 'r1', item.guid, '5', '8', retake.guid, '30|' .. retake.guid .. '|34|10|' .. ID)
+  H.eq(s:events()[1][1], 'RETAKE_USED')
   s:send('restore_retake', 'r2', ID)
   H.eq(s:events()[1][1], 'RETAKE_RESTORED')
-  local now = layout(p.track)
-  -- The splits stay: the pieces play what the whole items played.
-  H.eq(now[1], { 'ch1.wav', 0, 5 })
-  H.eq(now[2], { 'ch1.wav', 5, 3 })
-  H.eq(now[3], { 'ch1.wav', 8, 12 })
-  H.eq(now[4], before[2])
-  H.eq(now[5], { 'retake-a.wav', 30, 1 })
-  H.eq(now[6], { 'retake-a.wav', 31, 3 })
-  H.eq(now[7], { 'retake-b.wav', 34, 1 })
-  H.eq(now[8], { 'retake-b.wav', 35, 1 })
-  H.eq(now[9], before[5])
+  -- The splits stay: the pieces play what the whole item played.
+  H.eq(layout(track), {
+    { 'ch1.wav', 0, 5 },
+    { 'ch1.wav', 5, 3 },
+    { 'ch1.wav', 8, 12 },
+    { 'aside.wav', 22, 2 },
+    { 'retake.wav', 30, 4 },
+  })
   H.eq(layout(cuts(s)), {})
   H.eq(s.fake.undo[2].label, RETURN_LABEL)
 end)
@@ -189,62 +189,83 @@ local function two_retakes()
   return s, { track = track, p1 = p1, p2 = p2, r1 = r1, r2 = r2 }
 end
 
-H.test('the first of two used retakes goes back after the audio it followed, as that stands now', function()
-  local s, p = two_retakes()
-  -- p2 moved 1 s later with the first; the second's words are 10-13 of it.
-  s:send('use_retake', 'r2', p.p2.guid, '10', '13', p.r2.guid, '25|' .. p.r2.guid .. '|33|10|b')
-  H.eq(s:events()[1][1], 'RETAKE_USED')
-  s:send('restore_retake', 'r3', 'a')
+-- A chapter item 0-40 and three retakes after it: r1 42-45, r2 48-55 and r3 58-64, or back to back from 42.
+local function three_retakes(close)
+  local s = H.session()
+  local track = s.fake:add_track('Chapter 1')
+  local chapter = s.fake:add_item(track, { position = 0, length = 40, source = 'ch.wav' })
+  local spans = close and { { 42, 4 }, { 46, 3 }, { 49, 3 } } or { { 42, 3 }, { 48, 7 }, { 58, 6 } }
+  local retakes = {}
+  for index, span in ipairs(spans) do
+    retakes[index] = s.fake:add_item(track, { position = span[1], length = span[2], source = 'r' .. index .. '.wav' })
+  end
+  return s, track, chapter, retakes
+end
+
+-- The chapter item now holding the source second, and the project second it is at.
+local function where(track, second)
+  for _, item in ipairs(track.items) do
+    local from = item.takes[1].startoffs
+    if item.takes[1].source.file == 'ch.wav' and second >= from and second < from + item.length then
+      return item, item.position + second - from
+    end
+  end
+end
+
+local ORDERS = { { 1, 2, 3 }, { 1, 3, 2 }, { 2, 1, 3 }, { 2, 3, 1 }, { 3, 1, 2 }, { 3, 2, 1 } }
+
+H.test('any order of using and putting back three retakes succeeds, overlaps nothing and leaves none inside the chapter', function()
+  -- The chapter's words each retake reads again, as source seconds.
+  local words = { { 2, 5 }, { 12, 18 }, { 25, 29 } }
+  for _, close in ipairs({ false, true }) do
+    for _, using in ipairs(ORDERS) do
+      for _, returning in ipairs(ORDERS) do
+        local s, track, _, retakes = three_retakes(close)
+        for _, n in ipairs(using) do
+          local item, at = where(track, words[n][1])
+          local r = retakes[n]
+          local tail = r.position .. '|' .. r.guid .. '|' .. (r.position + r.length) .. '|10|t' .. n
+          s:send('use_retake', 'u', item.guid, tostring(at), tostring(at + words[n][2] - words[n][1]), r.guid, tail)
+          H.eq(s:events()[1][1], 'RETAKE_USED')
+          no_overlap(track)
+        end
+        for _, n in ipairs(returning) do
+          s:send('restore_retake', 'p', 't' .. n)
+          H.eq(s:events()[1][1], 'RETAKE_RESTORED')
+          no_overlap(track)
+        end
+        local chapter_end, first_retake = 0, math.huge
+        for _, item in ipairs(track.items) do
+          if item.takes[1].source.file == 'ch.wav' then
+            chapter_end = math.max(chapter_end, item.position + item.length)
+          else
+            first_retake = math.min(first_retake, item.position)
+          end
+        end
+        H.truthy(math.abs(chapter_end - 40) < 0.001, 'the chapter is as long as it was: ' .. chapter_end)
+        H.truthy(first_retake >= chapter_end - 0.001, 'a retake stands inside the chapter at ' .. first_retake)
+      end
+    end
+  end
+end)
+
+H.test('a recording made in the old pause stays, and the retake goes after it with that pause', function()
+  local s, p = project()
+  use(s, p)
+  s:events()
+  local take = s.fake:add_item(p.track, { position = 40, length = 10, source = 'new.wav' })
+  s:send('restore_retake', 'r2', ID)
   H.eq(s:events()[1][1], 'RETAKE_RESTORED')
   no_overlap(p.track)
   local rows = layout(p.track)
-  H.eq(rows[#rows][1], 'r1.wav')
-  H.eq(rows[#rows][2] - (rows[#rows - 1][2] + rows[#rows - 1][3]), 2, 'after the same pause')
-end)
-
-H.test('restore_retake keeps the order after a cut between the reads', function()
-  local s, p = two_retakes()
-  -- The aside between is cut short and closed up: everything after moves 6 s earlier.
-  local rest
-  for _, item in ipairs(p.track.items) do
-    if item.takes[1].source.file == 'p2.wav' then
-      rest = item
+  local first_back
+  for _, row in ipairs(rows) do
+    if row[1] == 'retake-a.wav' and row[3] == 3 then
+      first_back = row[2]
     end
   end
-  rest.length = rest.length - 6
-  for _, item in ipairs(p.track.items) do
-    if item.position > rest.position then
-      item.position = item.position - 6
-    end
-  end
-  s:send('restore_retake', 'r2', 'a')
-  H.eq(s:events()[1][1], 'RETAKE_RESTORED')
-  no_overlap(p.track)
-  local names = {}
-  for _, row in ipairs(layout(p.track)) do
-    names[#names + 1] = row[1]
-  end
-  H.eq({ names[#names - 2], names[#names - 1], names[#names] }, { 'p2.wav', 'r1.wav', 'r2.wav' })
-end)
-
-H.test('restore_retake refuses when something was recorded where the retake goes back', function()
-  local s, p = two_retakes()
-  -- A new take where the pause before the retake was.
-  local rest
-  for _, item in ipairs(p.track.items) do
-    if item.takes[1].source.file == 'p2.wav' then
-      rest = item
-    end
-  end
-  for _, item in ipairs(p.track.items) do
-    if item.takes[1].source.file == 'r2.wav' then
-      item.position, item.length = rest.position + rest.length + 0.5, 10
-    end
-  end
-  local before = layout(p.track)
-  s:send('restore_retake', 'r2', 'a')
-  H.eq(s:events(), { { 'ITEM_STALE', 'r2', 'a', 'place' } })
-  H.eq(layout(p.track), before)
+  -- The retake was cut out of a longer recording, so there was no pause before it.
+  H.eq(first_back, take.position + take.length)
 end)
 
 H.test('a retake of several items keeps their pause and overlap, their fades, and goes back', function()
@@ -305,4 +326,17 @@ H.test('use_retake leaves the narrator last action alone when no undo point was 
   use(s, p)
   H.eq(s:events(), { { 'ERROR', 'r1', 'REAPER could not finish. Check the project.' } })
   H.eq(calls(s, 'Undo_DoUndo2'), 0)
+end)
+
+H.test('a neighbour that was its own item keeps its own fade after a put-back', function()
+  local s = H.session()
+  local track = s.fake:add_track('Chapter 1')
+  local before = s.fake:add_item(track, { position = 0, length = 5, source = 'a.wav', fadeout = 0.4 })
+  local item = s.fake:add_item(track, { position = 5, length = 10, source = 'b.wav' })
+  local retake = s.fake:add_item(track, { position = 20, length = 4, source = 'r.wav' })
+  s:send('use_retake', 'r1', item.guid, '5', '8', retake.guid, '20|' .. retake.guid .. '|24|10|f')
+  H.eq(s:events()[1][1], 'RETAKE_USED')
+  s:send('restore_retake', 'r2', 'f')
+  H.eq(s:events()[1][1], 'RETAKE_RESTORED')
+  H.eq(before.fadeout, 0.4)
 end)

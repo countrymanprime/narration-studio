@@ -4780,10 +4780,10 @@
     "replace": "      if false then"
   },
   {
-    "name": "restore_retake puts the retake over what stands there",
+    "name": "restore_retake puts the retake back inside the chapter",
     "file": "narration_replace.lua",
-    "find": "    if start_of(other) + old_length < home + length - 0.001 then",
-    "replace": "    if false then"
+    "find": "  local home = finish + math.max(pause, 0)",
+    "replace": "  local home = at + old_length + math.max(pause, 0)"
   },
   {
     "name": "use_retake keeps a half-made change",

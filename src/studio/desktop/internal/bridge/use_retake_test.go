@@ -64,3 +64,44 @@ func TestUseRetakeRefusesABadRequestAndTheOffSettingWithoutSendingIt(t *testing.
 		t.Fatalf("commands were written: %v", fake.commands())
 	}
 }
+
+func TestUseRetakeAnswersStaleItemsAndRefusals(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer []string
+		check  func(error) bool
+	}{
+		"a gone retake": {[]string{"ITEM_STALE", "", replaceSource, "source"}, func(err error) bool {
+			var stale *StaleError
+			return errors.As(err, &stale) && stale.Reason == "source"
+		}},
+		"recording": {[]string{"ERROR", "", "REAPER is recording. Stop recording first."}, func(err error) bool { return errors.Is(err, ErrRecording) }},
+	} {
+		actions, client, dir := newActionsSession(t, true)
+		startFakeReaper(t, client, dir, func(command []string) [][]string {
+			answer := slices.Clone(c.answer)
+			answer[1] = run(command)
+			return [][]string{answer}
+		})
+		if _, err := actions.UseRetake(context.Background(), retakeRequest()); !c.check(err) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestRestoreRetakeReadsRETAKE_RESTOREDAndRefusesABadID(t *testing.T) {
+	actions, client, dir := newActionsSession(t, true)
+	startFakeReaper(t, client, dir, func(command []string) [][]string {
+		return [][]string{{"RETAKE_RESTORED", run(command), replaceItem, "-1.000000", "1"}}
+	})
+	if _, err := actions.RestoreRetake(context.Background(), "a|b"); !errors.Is(err, ErrBadReplacement) {
+		t.Fatalf("a bad id: %v", err)
+	}
+	got, err := actions.RestoreRetake(context.Background(), "t-0001")
+	if want := (RetakeMoved{ItemGUID: replaceItem, Shift: -1, UndoPoints: 1}); err != nil || got != want {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	off, _, _ := newActionsSession(t, false)
+	if _, err := off.RestoreRetake(context.Background(), "t-0001"); !errors.Is(err, errGateRefused) {
+		t.Fatalf("setting off: %v", err)
+	}
+}

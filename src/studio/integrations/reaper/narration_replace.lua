@@ -576,16 +576,15 @@ end
 -- ITEM_STALE|run|guid|item, source or end. Answers RETAKE_USED|run|newItemGuid|cutItemGuid|shift|undoPoints: shift is the
 -- seconds the audio between the two moved.
 --
--- restore_retake(run, id) puts both back, after a save and reopen too. The retake goes back after the audio it followed,
--- found as it stands now, with the pause it had. The old read must still be on the Cuts track, every piece of the new read
--- still in its place, and the retake's own place free; else nothing changes and it says which (ITEM_STALE|run|id|cut, item
--- or place). Answers RETAKE_RESTORED|run|restoredItemGuid|shift|undoPoints.
+-- restore_retake(run, id) puts both back, after a save and reopen too. The old read returns to its place and the retake goes
+-- after the last audio on the track, with the pause it had before it: that place is always free and never inside the
+-- chapter, however the track has changed since. The old read must still be on the Cuts track and every piece of the new read
+-- still in its place; else nothing changes and it says which (ITEM_STALE|run|id|cut or item). Answers
+-- RETAKE_RESTORED|run|restoredItemGuid|shift|undoPoints.
 local UNDO_USE = core.undo_label('use_retake')
 local UNDO_RETURN = core.undo_label('restore_retake')
 local NEW_KEY = 'P_EXT:' .. PREFIX .. 'retake_new'
 local OLD_KEY = 'P_EXT:' .. PREFIX .. 'retake_old'
--- Marks the audio a retake followed, by the change's id. A split copies it, so the latest marked piece is where it ends now.
-local PREV_KEY = 'P_EXT:' .. PREFIX .. 'retake_prev_'
 
 local function set_ext(item, key, value)
   reaper.GetSetMediaItemInfo_String(item, key, value, true)
@@ -639,15 +638,24 @@ local function in_undo_block(session_dir, run_id, label, fn)
   return ok
 end
 
--- The fades of the audio meeting a stretch first..last: what ends where it starts, and what starts where it ends.
-local function set_seams(track, first, last, fade)
+-- Fades what meets the stretch first..last: the fade-out of what ends where it starts and the fade-in of what starts where it
+-- ends, each set to fade_out or fade_in (nil: left alone). Answers the fades that stood there, -1 for none there.
+local function set_seams(track, first, last, fade_out, fade_in)
+  local was_out, was_in = -1, -1
   for _, item in ipairs(track_items(track)) do
     if math.abs(end_of(item) - first) <= EDGE_TOLERANCE * 1000 then
-      reaper.SetMediaItemInfo_Value(item, 'D_FADEOUTLEN', fade)
+      was_out = reaper.GetMediaItemInfo_Value(item, 'D_FADEOUTLEN')
+      if fade_out and fade_out >= 0 then
+        reaper.SetMediaItemInfo_Value(item, 'D_FADEOUTLEN', fade_out)
+      end
     elseif math.abs(start_of(item) - last) <= EDGE_TOLERANCE * 1000 then
-      reaper.SetMediaItemInfo_Value(item, 'D_FADEINLEN', fade)
+      was_in = reaper.GetMediaItemInfo_Value(item, 'D_FADEINLEN')
+      if fade_in and fade_in >= 0 then
+        reaper.SetMediaItemInfo_Value(item, 'D_FADEINLEN', fade_in)
+      end
     end
   end
+  return was_out, was_in
 end
 
 local function use_retake(session_dir, run_id, guid_text, start_text, end_text, retake_text, tail)
@@ -736,13 +744,11 @@ local function use_retake(session_dir, run_id, guid_text, start_text, end_text, 
       end
     end
     local pause = retake_first - (previous and end_of(previous) or last_cut)
-    if previous then
-      set_ext(previous, PREV_KEY .. id, '1')
-    end
     reaper.MoveMediaItemToTrack(old, ensure_cuts(cuts, keyed))
     shift_items(between, moved_by)
     shift_items(after, -old_length)
     local fade = math.min(fade_ms / 1000, length / 2)
+    local was_out, was_in = -1, -1
     for index, piece in ipairs(new) do
       local offset = start_of(piece) - retake_first
       local fade_in = reaper.GetMediaItemInfo_Value(piece, 'D_FADEINLEN')
@@ -754,10 +760,10 @@ local function use_retake(session_dir, run_id, guid_text, start_text, end_text, 
     if fade > 0 then
       reaper.SetMediaItemInfo_Value(new[1], 'D_FADEINLEN', fade)
       reaper.SetMediaItemInfo_Value(new[#new], 'D_FADEOUTLEN', fade)
-      set_seams(track, first_cut, first_cut + length, fade)
+      was_out, was_in = set_seams(track, first_cut, first_cut + length, fade, fade)
     end
-    -- The old read keeps what its return needs: the two lengths, the pause before the retake and what that pause followed.
-    set_ext(old, OLD_KEY, string.format('%s %.6f %.6f %.6f %d', id, old_length, length, pause, previous and 1 or 0))
+    -- The old read keeps what its return needs: the two lengths, the pause before the retake and the neighbours' fades.
+    set_ext(old, OLD_KEY, string.format('%s %.6f %.6f %.6f %.6f %.6f', id, old_length, length, pause, was_out, was_in))
     new_guid, cut_guid = item_guid(new[1]), item_guid(old)
   end)
   if done then
@@ -782,11 +788,11 @@ local function restore_retake(session_dir, run_id, id)
   local function stale(what)
     event(session_dir, 'ITEM_STALE', run_id, id, what)
   end
-  local old, old_length, length, pause, followed
+  local old, old_length, length, pause, was_out, was_in
   for _, item in ipairs(cuts and track_items(cuts) or {}) do
-    local found, a, b, c, d = item_ext(item, OLD_KEY):match('^(%S+) (%S+) (%S+) (%S+) (%S+)$')
+    local found, a, b, c, d, e = item_ext(item, OLD_KEY):match('^(%S+) (%S+) (%S+) (%S+) (%S+) (%S+)$')
     if found == id then
-      old, old_length, length, pause, followed = item, tonumber(a), tonumber(b), tonumber(c), d == '1'
+      old, old_length, length, pause, was_out, was_in = item, tonumber(a), tonumber(b), tonumber(c), tonumber(d), tonumber(e)
       break
     end
   end
@@ -820,52 +826,34 @@ local function restore_retake(session_dir, run_id, id)
     end
     mine[piece.item] = true
   end
-  -- The audio the retake followed, as it ends now; with none it followed the old read itself.
-  local previous
-  for _, other in ipairs(followed and track_items(track) or {}) do
-    if item_ext(other, PREV_KEY .. id) ~= '' and (not previous or end_of(other) > end_of(previous)) then
-      previous = other
-    end
-  end
-  if followed and (not previous or start_of(previous) < at + length - EDGE_TOLERANCE) then
-    return stale('place')
-  end
-  local between, after = {}, {}
+  local later = {}
   for _, other in ipairs(track_items(track)) do
     if not mine[other] then
       if start_of(other) >= at + length - EDGE_TOLERANCE then
-        if previous and start_of(other) <= start_of(previous) + EDGE_TOLERANCE then
-          between[#between + 1] = other
-        else
-          after[#after + 1] = other
-        end
+        later[#later + 1] = other
       elseif end_of(other) > at + EDGE_TOLERANCE then
         return stale('item')
       end
     end
   end
   local moved_by = old_length - length
-  local home = (previous and end_of(previous) + moved_by or at + old_length) + pause
-  for _, other in ipairs(after) do
-    if start_of(other) + old_length < home + length - 0.001 then
-      return stale('place')
+  -- Where the track's audio ends once the old read is back: the retake follows it.
+  local finish = at + old_length
+  for _, other in ipairs(track_items(track)) do
+    if not mine[other] then
+      finish = math.max(finish, end_of(other) + (start_of(other) >= at + length - EDGE_TOLERANCE and moved_by or 0))
     end
   end
+  local home = finish + math.max(pause, 0)
   local guid
   local done = in_undo_block(session_dir, run_id, UNDO_RETURN, function()
-    set_seams(track, at, at + length, 0)
-    shift_items(between, moved_by)
-    shift_items(after, old_length)
+    set_seams(track, at, at + length, was_out, was_in)
+    shift_items(later, moved_by)
     for _, piece in ipairs(new) do
       reaper.SetMediaItemInfo_Value(piece.item, 'D_POSITION', home + piece.offset)
       reaper.SetMediaItemInfo_Value(piece.item, 'D_FADEINLEN', piece.fade_in)
       reaper.SetMediaItemInfo_Value(piece.item, 'D_FADEOUTLEN', piece.fade_out)
       set_ext(piece.item, NEW_KEY, '')
-    end
-    for _, other in ipairs(track_items(track)) do
-      if item_ext(other, PREV_KEY .. id) ~= '' then
-        set_ext(other, PREV_KEY .. id, '')
-      end
     end
     reaper.MoveMediaItemToTrack(old, track)
     reaper.SetMediaItemInfo_Value(old, 'D_POSITION', at)
