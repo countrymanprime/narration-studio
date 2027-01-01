@@ -285,6 +285,23 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it('takes the keyboard to Look at hidden takes when H is pressed on a take that gets hidden', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    for (const index of [0, 1]) {
+      const play = () => [...document.querySelectorAll<HTMLElement>('[data-take]')].filter((row) => !row.textContent!.includes('T-8'))[index]!;
+      play().querySelector('button')!.focus();
+      expect(document.activeElement?.closest('[data-take]')).toBe(play());
+      await pressH();
+      await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+      cleanup();
+      mount();
+      await flush();
+      await keepT8();
+    }
+  });
+
   it('gives the keyboard back to Hide the other takes when Undo removes the look-at button under it (#5150)', async () => {
     journal = onlyAHide();
     mount();

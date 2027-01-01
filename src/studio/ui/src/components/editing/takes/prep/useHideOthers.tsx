@@ -152,8 +152,11 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
         return void overlay.toast(result.refusal.reason, { tone: 'error' });
       }
       // Only a keyboard whose place has gone (the pressed button, a menu item) or that was nowhere moves to the button.
-      // The keyboard moves to the button only where its place goes (the pressed button, a menu item) or it was nowhere.
-      if (!from || from === document.body || from.matches(`main, [data-thide="${passage.id}"]`) || from.closest('[role="menu"]') || !from.isConnected)
+      // The keyboard moves to the button only where its place goes (the pressed button, a menu item, a hidden take's row) or it was nowhere.
+      // Read from what is going, not from the page: the row is still drawn here.
+      const row = from?.closest(`[data-takes="${passage.id}"] [data-take]`);
+      const placeGoes = !from || !from.isConnected || from === document.body || from.matches(`main, [data-thide="${passage.id}"]`);
+      if (placeGoes || from.closest('[role="menu"]') || (row && others.includes(row.getAttribute('data-take')!)))
         focusAfter.current = { ask, button: `${passage.id}-look` };
       else ask.cancel();
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
