@@ -8,11 +8,11 @@ import { useRangePlayer } from '../../engine/useRangePlayer';
 import { IconButton } from '../../primitives/IconButton';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { capitalised, notAskedSentence } from '../../../studio/dawNames';
 import { stopAndSay, stopFailedToast } from '../../../playback/stopAndSay';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
+import { askToPlayAgain } from '../../../playback/appAudio';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { APP, playReadiness, playThrough, quietWhileRecording, recordingSentence, type PlaybackProvider } from '../../../playback/providers';
 
@@ -122,7 +122,7 @@ export function HearIt({
     // The press this clip belonged to: a Retry offered for it plays nothing once a newer press was made.
     const ask = lastAsk.current;
     clipFailed.current = ask;
-    overlay.toast(APP_FAILED, { tone: 'error', action: retryAction(() => newest.current(ask) && again.current()), topic: NOTE_ACTION_TOPIC });
+    askToPlayAgain(NOTE_ACTION_TOPIC, APP_FAILED, () => newest.current(ask) && again.current());
   }, [playing, isPlaying, loadError, newest]);
 
   const stop = () =>
@@ -219,13 +219,10 @@ export function HearIt({
       }
       // What did not play, and why, is an error toast. Retry only when nothing played: a note that fell back to the app and plays is not
       // offered a Retry, which would stop it. A press that was replaced says nothing.
-      if (notice && newest.current(press) && clipFailed.current !== press)
-        overlay.toast(
-          notice,
-          by === null
-            ? { tone: 'error', action: retryAction(() => newest.current(press) && again.current()), topic: NOTE_ACTION_TOPIC }
-            : { topic: NOTE_ACTION_TOPIC },
-        );
+      if (notice && newest.current(press) && clipFailed.current !== press) {
+        if (by === null) askToPlayAgain(NOTE_ACTION_TOPIC, notice, () => newest.current(press) && again.current());
+        else overlay.toast(notice, { topic: NOTE_ACTION_TOPIC });
+      }
       // The toast already says the app plays when it played in the DAW's place; the row says so only when there was none.
       if (by === APP && !notice) setResult({ message: `Playing in the app, ${HEAR_AROUND_SECONDS} s either side.`, failed: false });
     });

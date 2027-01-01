@@ -20,6 +20,7 @@ import { Highlight } from '../primitives/Highlight';
 import { StatusBadge } from '../primitives/StatusBadge';
 import type { Notify } from '../primitives/Toast';
 import { forgetSaveReports, saveOrAsk } from '../layout/saveOrAsk';
+import { quietWait } from '../layout/typingRested';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
 import { overlay } from '../../overlay/overlayService';
@@ -27,9 +28,6 @@ import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 /** Why the values and their suggestions are held while a clear is out: it empties whatever is in them when it ends. */
 const STILL_CLEARING = 'The credits are still being cleared. The values can be changed when it ends.';
-
-/** How long the typing of a project value rests before a failed save is tried again or asked about: a dialog over the typing would take the letters. */
-const ASK_AFTER_QUIET_MS = 1500;
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -553,22 +551,12 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   /** Ends the wait below at once: focus left the values, the leave question was answered with Save, or the panel went. */
   const endWait = useRef<() => void>(undefined);
   useEffect(() => () => endWait.current?.(), []);
-  const typingRested = () =>
-    new Promise<void>((resolve) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const done = () => {
-        clearTimeout(timer);
-        endWait.current = undefined;
-        resolve();
-      };
-      const check = () => {
-        const left = typedAt.current + ASK_AFTER_QUIET_MS - Date.now();
-        if (left <= 0) done();
-        else timer = setTimeout(check, left);
-      };
-      endWait.current = done;
-      check();
-    });
+  const typingRested = async () => {
+    const wait = quietWait(() => typedAt.current);
+    endWait.current = wait.end;
+    await wait.rested;
+    endWait.current = undefined;
+  };
   const sendValues = (byQuestion = false) => {
     // Not after the panel is gone: the project may have changed under it.
     if (valuesSave.current || !mounted.current) return;

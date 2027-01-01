@@ -19,6 +19,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/primitives/ChapterStepper.tsx': {
     note: 'Home and End on the chapter control do not scroll the page (#4386): it only stops the browser’s own scroll, on the window so that a command bound to the key has run first, not a command',
   },
+  'src/components/layout/typingRested.ts': {
+    note: 'only notes the time of the last key or pointer press while a question waits for them to rest (#5046), then removes itself. It runs no action and prevents nothing, not a command',
+  },
   'src/components/primitives/inputModality.ts': { note: 'tracks the last input modality (keyboard vs pointer), not a command' },
   'src/components/primitives/Tooltip.tsx': { note: 'Escape closes the tooltip (WCAG 1.4.13), a widget key owned by the primitive, not a command' },
   'src/components/script/page/tools/select/SelectionTool.tsx': {
