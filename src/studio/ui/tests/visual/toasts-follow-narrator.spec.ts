@@ -286,11 +286,11 @@ for (const [read, card, name] of [
     await page.goto('/');
     const button = page.getByRole('region', { name: card }).getByRole('button', { name });
     await expect(button).toBeVisible();
-    // The pickups are read again by the app itself, so their message waits for the third failure and is not said again (#5046).
-    const quiet = read === 'pickupsList';
+    // The app reads again by itself, so the message waits for the third failure and is not said again (#5046). Track links still have their own message.
+    const quiet = !read.startsWith('chapterTrack');
     // 12 s until it is said and 20 s until it leaves.
     if (quiet) test.setTimeout(60_000);
-    const said = drawn(page, quiet ? /The pickups could not be read\. The app keeps trying/ : /could not be read from this project/);
+    const said = drawn(page, quiet ? /could not be read\. The app keeps trying/ : /could not be read from this project/);
     await expect(said).toBeVisible({ timeout: 20_000 });
     await expect(said).toHaveCount(0, { timeout: 25_000 });
     await button.focus();
@@ -351,6 +351,7 @@ test('Production, credit templates that cannot be read: the rows are gone and th
 });
 
 test('Production, the notes, the measured files and the prep: one Retry fills every cell that said "Not read" (#4906)', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, Record<string, () => Promise<unknown>> | boolean>;
     w.__FAILING__ = true;
@@ -360,7 +361,7 @@ test('Production, the notes, the measured files and the prep: one Retry fills ev
   });
   await page.goto('/');
   const pipeline = page.getByRole('region', { name: 'Chapter pipeline' });
-  await expect(drawn(page, /^Parts of the chapter pipeline could not be read/)).toBeVisible();
+  await expect(drawn(page, /^Parts of the chapter pipeline could not be read/)).toBeVisible({ timeout: 20_000 });
   const unread = pipeline.getByRole('button', { name: /: (Prep|Proof|Master|QC) .*not read$/ });
   await expect(unread.first()).toBeVisible();
   await unread.first().hover();
@@ -481,11 +482,9 @@ for (const read of ['extractionList', 'extractionSources', 'extractionScanState'
     await page.goto('/story-bible');
     const button = page.getByRole('region', { name: 'Entries' }).getByRole('button', { name: READ_AGAIN });
     await expect(button).toBeVisible();
-    // The pickups are read again by the app itself, so their message waits for the third failure and is not said again (#5046).
-    const quiet = read === 'pickupsList';
-    // 12 s until it is said and 20 s until it leaves.
-    if (quiet) test.setTimeout(60_000);
-    const said = drawn(page, quiet ? /The pickups could not be read\. The app keeps trying/ : /could not be read from this project/);
+    // The app reads again by itself, so the message waits for the third failure and is not said again (#5046): 12 s until it is said, 20 s until it leaves.
+    test.setTimeout(60_000);
+    const said = drawn(page, /could not be read\. The app keeps trying/);
     await expect(said).toBeVisible({ timeout: 20_000 });
     await expect(said).toHaveCount(0, { timeout: 25_000 });
     await button.focus();
@@ -494,7 +493,6 @@ for (const read of ['extractionList', 'extractionSources', 'extractionScanState'
     await expect(button).toBeFocused();
     await expect(button).not.toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
-    if (!quiet) await expect(said).toBeVisible();
 
     await settlePage(page);
     for (const width of [960, 1024, 1440]) {
@@ -518,6 +516,7 @@ for (const read of ['extractionList', 'extractionSources', 'extractionScanState'
 }
 
 test('Story Bible at 960: with every read failed there is one Retry, and once they work the keyboard is on the first row (#3850)', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 960, height: 640 });
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, Record<string, () => Promise<unknown>> | boolean>;
@@ -533,7 +532,7 @@ test('Story Bible at 960: with every read failed there is one Retry, and once th
   const button = entries.getByRole('button', { name: READ_AGAIN });
   await expect(button).toBeVisible();
   await expect(entries.getByRole('button', { name: 'Retry' })).toHaveCount(0);
-  await expect(drawn(page, 'Parts of the Story Bible could not be read: It could not be read.')).toHaveCount(1);
+  await expect(drawn(page, 'Parts of the Story Bible could not be read. The app keeps trying.')).toHaveCount(1, { timeout: 20_000 });
   await expect(drawn(page, /could not be read/)).toHaveCount(1);
   expect(await page.getByRole('textbox', { name: 'Search entries' }).evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
   await page.evaluate(() => ((window as unknown as Record<string, boolean>).__FAILING__ = false));
@@ -545,13 +544,14 @@ test('Story Bible at 960: with every read failed there is one Retry, and once th
 });
 
 test('Story Bible, a later read of the entries fails: the rows stay, and so does the Retry (#3850)', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/story-bible?mockBibleReads=entries');
   const entries = page.getByRole('region', { name: 'Entries' });
   await expect(entries.getByRole('row').nth(1)).toBeVisible();
   await entries.locator('[data-entry-id]').filter({ hasText: 'White Rabbit' }).first().click();
   // A decision on a suggestion reads the entries again.
   await page.getByRole('button', { name: 'Reject this suggestion', exact: true }).first().click();
-  await expect(drawn(page, 'The Story Bible entries could not be read: the Story Bible is unavailable')).toBeVisible();
+  await expect(drawn(page, 'The Story Bible entries could not be read. The app keeps trying.')).toBeVisible({ timeout: 20_000 });
   await expect(entries.getByRole('button', { name: READ_AGAIN })).toBeVisible();
   await expect(entries.getByRole('row').nth(1)).toBeVisible();
 });

@@ -26,7 +26,7 @@ If the page's chapters or notes cannot be read when it opens, Proof keeps its ti
 loaded" with the reason and a **Retry** button, which reads them again. The rest of the app keeps working.
 
 If the chapters, the notes or the open pickups cannot be read again later (after a decision, another sort or a new track
-link), the page keeps what it shows and a message says which and why, with **Retry**. After the message has gone a Retry
+link), the page keeps what it shows and the app reads them again by itself (after about 2 and 10 seconds, then once a minute, and when you come back to the window); if the first two of those fail too, a message with no button says which and why. A Retry
 stays until the read works: **Read the notes again** at the end of the **Sources** line above the notes (in the bar over an empty list), and **Read again what could not be
 read** beside the title for the chapters and the pickups. Until the pickups are read, the ring stays below 100%.
 
@@ -419,7 +419,7 @@ lock one to make it suggestible. The message after each click says what happened
 the Story Bible or add entries), everything found is already accepted, the suggestions are already shown,
 or how many new ones were found. While the saved hints are
 being read, and if they cannot be, the box says so and is off, so nothing saved is replaced: no hint can be added,
-removed or suggested. A message says why they could not be read, and **Read the saved hints again** stays in the box
+removed or suggested. The app reads them again by itself, a message with no button says why if they still cannot be read, and **Read the saved hints again** stays in the box
 until they are. If they stay unreadable, **Start a new hints list** beside it asks first,
 then keeps the old file beside a new, empty one. If the list can be read by then, it is shown and kept instead.
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { StudioProvider } from '../../studio/StudioProvider';
+import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
 import { QUIET_MS } from '../../quietWindow';
 import { TRACKS_READ_TOPIC } from './useLiveTracks';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -18,7 +19,10 @@ import type { NarrationApi } from '../../types';
 import type { Track, TracksLive } from '../../api/contracts/tracks';
 import { chaptersOf } from '../../api/chaptersOf';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 const LINKED: EngineLinkState = {
   dawFileLinked: true,
@@ -245,16 +249,21 @@ describe('EnginePanel', () => {
     const base = createMockApi();
     const tracksDiscover = vi.fn(async () => (fail ? Promise.reject(new Error('open a project before viewing tracks')) : base.tracksDiscover()));
     const onLinkDawFile = vi.fn();
+    fakeClock();
     renderPanel({ tracksDiscover }, {}, { onLinkDawFile });
     const card = await screen.findByRole('region', { name: 'REAPER project' });
     const retry = await within(card).findByRole('button', { name: 'Read the project again' });
     expect(within(card).getByText('The project file was not read.')).toBeTruthy();
     expect(within(card).queryByText('Looking for the REAPER project file…')).toBeNull();
     const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
-    expect(said()).toEqual([expect.stringMatching(/^The REAPER project file could not be read: open a project before viewing tracks/)]);
+    await failTwiceMore();
+    await waitFor(() =>
+      expect(said()).toEqual(['The REAPER project file could not be read. The app keeps trying. Reason: open a project before viewing tracks']),
+    );
+    const before = tracksDiscover.mock.calls.length;
     retry.focus();
     await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(tracksDiscover).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(tracksDiscover).toHaveBeenCalledTimes(before + 1));
     await waitFor(() => expect(retry.getAttribute('aria-busy')).not.toBe('true'));
     expect(document.activeElement).toBe(retry);
     fail = false;

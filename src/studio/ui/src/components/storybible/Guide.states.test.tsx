@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
-import { findToast } from '../../fixtures/toasts';
+import { failTwiceMore, fakeClock, findToast } from '../../fixtures/toasts';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_ENTITIES } from '../../api/mockFixtures';
 import { CommandRouter } from '../../input/router';
@@ -16,7 +16,10 @@ import type { GuideEntity } from '../../types';
 import { entryRows, entryTable, rowName, rowNames } from './entryTableTestKit';
 import { Guide } from './Guide';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 type Api = ReturnType<typeof createMockApi>;
 
@@ -69,13 +72,15 @@ describe('a failed read says so, with a way forward', () => {
   });
 
   it('a reload failing keeps the rows on screen and is a toast sentence', async () => {
+    fakeClock();
     const api = createMockApi();
     const reload = endStoryBibleJob(api);
     mount(api);
     await screen.findAllByText('Alice');
     vi.spyOn(api, 'guideEntities').mockRejectedValue(new Error('The Story Bible file is locked by another program.'));
     reload();
-    await findToast('The Story Bible entries could not be read: The Story Bible file is locked by another program.');
+    await failTwiceMore();
+    await findToast('The Story Bible entries could not be read. The app keeps trying. Reason: The Story Bible file is locked by another program.');
     expect(rowNames().length).toBeGreaterThan(0);
   });
 
