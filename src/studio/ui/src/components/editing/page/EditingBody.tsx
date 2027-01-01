@@ -830,8 +830,8 @@ function useOpenAt(
     if (!lines.byId.has(id)) return;
     done.current.passage = true;
     setLineOpen(id, true);
-    // A link to a line with a retake after the last audio is about that retake (#5114), which stands last, below the edge.
-    const retake = lines.byId.get(id)?.takes.find((t) => t.useReason);
+    // A link from a retake's own note also names the finding (#5114): that retake stands last, below the edge.
+    const retake = link.findingId ? lines.byId.get(id)?.takes.find((t) => t.id === `after:${link.findingId}`) : undefined;
     if (retake) {
       const ask = askFocus();
       requestAnimationFrame(() => {
@@ -841,7 +841,7 @@ function useOpenAt(
         ask.cancel();
       });
     }
-  }, [link.passageId, doc, lines, dispatch, setLineOpen]);
+  }, [link.passageId, link.findingId, doc, lines, dispatch, setLineOpen]);
   // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
   const [findingAttempt, setFindingAttempt] = useState(0);
   const ownToasts = useOwnToasts();

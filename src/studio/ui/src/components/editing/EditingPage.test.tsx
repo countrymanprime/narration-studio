@@ -1438,7 +1438,7 @@ describe('EditingPage', () => {
       expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
     });
     // #5114: the link is about the retake, which stands last in the takes, so its Play is brought into view and focused.
-    it('opens a line with a retake after the last audio on that retake', async () => {
+    it('opens a retake’s note on that retake, and another link to the line on neither', async () => {
       const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
       const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
         chapterId,
@@ -1452,10 +1452,17 @@ describe('EditingPage', () => {
         candidates: [
           { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: true },
           { ...take, id: 'after:f1', source: 'after_audio', label: 'Retake after the last audio', active: false, useReason: 'Not yet.' },
+          { ...take, id: 'after:f2', source: 'after_audio', label: 'Retake after the last audio 2', active: false, useReason: 'Not yet.' },
         ],
       });
-      mount({ chapterId: 'c1', passageId: 'p2', api: { workspaceTakes } as never });
-      await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Play Retake after the last audio'));
+      const note = { id: 'f2', category: 'duplicate_read', manuscript: { chapter_id: 'c1', span: { paragraph_id: 'p2' } } };
+      const api = { workspaceTakes, findingsGet: async () => note } as never;
+      mount({ chapterId: 'c1', passageId: 'p2', findingId: 'f2', api });
+      await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Play Retake after the last audio 2'));
+      cleanup();
+      mount({ chapterId: 'c1', passageId: 'p2', api });
+      const play = await screen.findByRole('button', { name: 'Play Retake after the last audio' });
+      expect(document.activeElement).not.toBe(play);
     });
     // SN-E9: the editing check's "Clean up in Editing" opens the page with the drawer on Clean up.
     it.each([

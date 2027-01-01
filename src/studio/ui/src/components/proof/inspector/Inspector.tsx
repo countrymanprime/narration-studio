@@ -197,7 +197,7 @@ export function Inspector({
         disabled={inert}
         onClick={() =>
           // A retake far from its paragraph has no second read marked there: the paragraph's takes list it.
-          retake ? onOpenEditing?.(saidTwice, undefined, shown.manuscript?.span?.paragraph_id) : onOpenEditing?.(saidTwice, shown.id)
+          retake ? onOpenEditing?.(saidTwice, shown.id, shown.manuscript?.span?.paragraph_id) : onOpenEditing?.(saidTwice, shown.id)
         }
       >
         Open in Editing

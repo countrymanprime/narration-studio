@@ -304,7 +304,7 @@ describe('a-note-said-twice-opens-in-editing', () => {
     setup({ ...said, manuscript, evidence: { ...said.evidence, after_last_audio: true } }, { onOpenEditing });
     expect(screen.getByText('Said twice. The second read is after the last audio, at the end of the chapter.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Editing' }));
-    expect(onOpenEditing).toHaveBeenCalledWith('c-1', undefined, 'p-12');
+    expect(onOpenEditing).toHaveBeenCalledWith('c-1', 'f1', 'p-12');
   });
 
   it('offers nothing for any other note, or with no chapter or no handler', () => {
