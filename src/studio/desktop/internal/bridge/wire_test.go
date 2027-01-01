@@ -132,6 +132,8 @@ var realEvents = map[string][]string{
 	"UNDONE_LAST": {"UNDONE_LAST", "u1", "cut_range", "4", "2"},
 	// src/studio/integrations/reaper/tests/save_project_test.lua (save_project).
 	"SAVED": {"SAVED", "s1", "1", "1"},
+	// src/studio/integrations/reaper/tests/open_project_test.lua (open_project).
+	"OPENED": {"OPENED", "o1", "new"},
 	// src/studio/integrations/reaper/tests/levels_test.lua (monitor_level).
 	"MONITOR_LEVEL": {"MONITOR_LEVEL", "m1", "70"},
 	// src/studio/integrations/reaper/tests/preroll_test.lua (punch_preroll).

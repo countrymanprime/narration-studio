@@ -52,6 +52,7 @@ var swappableHostFields = map[string]bool{
 	"clickRepairer":    true,
 	"lastActionUndoer": true,
 	"projectSaver":     true,
+	"projectOpener":    true,
 	"monitorLeveler":   true,
 	"prerollReader":    true,
 	"meterReader":      true,

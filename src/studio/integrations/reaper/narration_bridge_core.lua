@@ -164,6 +164,18 @@ local function file_exists(path)
   end
   return false
 end
+-- Whether two paths name one project file: slashes folded, and case too on Windows and macOS, whose file systems ignore it (macOS by
+-- default). On Linux two names differing in case are two files. A different spelling of one file (a symlink, a mapped drive) reads as
+-- another file, which is the safe side.
+local function same_path(a, b)
+  local os_name = reaper.GetOS and reaper.GetOS() or ''
+  local fold_case = os_name:match('^Win') ~= nil or os_name:match('^OS') ~= nil or os_name:match('^mac') ~= nil
+  local function fold(path)
+    path = path:gsub('\\', '/')
+    return fold_case and path:lower() or path
+  end
+  return fold(a) == fold(b)
+end
 local function dirname(path)
   return path:match('^(.*)[\\/][^\\/]-$') or ''
 end
@@ -441,6 +453,7 @@ M.batched = batched
 M.debug_log = debug_log
 M.command_files = command_files
 M.file_exists = file_exists
+M.same_path = same_path
 M.dirname = dirname
 M.safe_name = safe_name
 M.color = color

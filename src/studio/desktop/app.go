@@ -334,6 +334,9 @@ type Host struct {
 	// (bindings_daw_save_project.go) asks it to save the linked project on the narrator's click. Nil with no bridge client or no such
 	// role.
 	projectSaver dawport.ProjectSaver
+	// projectOpener is the DAW port's open_project role: DawOpenProject (bindings_daw_open_project.go) asks it to bring the linked
+	// project in front on the narrator's click. Nil with no bridge client or no such role.
+	projectOpener dawport.ProjectOpener
 	// monitorLeveler is the DAW port's monitor_level role over the same adapter as takeSelector: DawMonitorLevel and
 	// DawSetMonitorLevel (bindings_daw_levels.go) ask it to read and set the monitor level. Nil with no bridge client or no such role.
 	monitorLeveler dawport.MonitorLeveler
@@ -954,6 +957,7 @@ func (h *Host) configureLocked(next config) {
 		h.clickRepairer, _ = dawAdapter.Role(dawport.CapClickRepair).(dawport.ClickRepairer)
 		h.lastActionUndoer, _ = dawAdapter.Role(dawport.CapUndoLast).(dawport.LastActionUndoer)
 		h.projectSaver, _ = dawAdapter.Role(dawport.CapSaveProject).(dawport.ProjectSaver)
+		h.projectOpener, _ = dawAdapter.Role(dawport.CapOpenProject).(dawport.ProjectOpener)
 		h.monitorLeveler, _ = dawAdapter.Role(dawport.CapMonitorLevel).(dawport.MonitorLeveler)
 		h.prerollReader, _ = dawAdapter.Role(dawport.CapPunchPreroll).(dawport.PrerollReader)
 		h.meterReader, _ = dawAdapter.Role(dawport.CapDawMeters).(dawport.MeterReader)
@@ -966,6 +970,7 @@ func (h *Host) configureLocked(next config) {
 	} else {
 		h.takeSelector, h.puncher, h.rangeCutter, h.rangeFX, h.takeStacker = nil, nil, nil, nil, nil
 		h.filePreviewer, h.fileRevealer, h.rangeGain, h.clickRepairer, h.lastActionUndoer = nil, nil, nil, nil, nil
+		h.projectOpener = nil
 		h.projectSaver = nil
 		h.monitorLeveler, h.placeFollower, h.transportSyncer, h.prerollReader, h.meterReader, h.rangeReplacer = nil, nil, nil, nil, nil, nil
 		// An Audacity project's place and track-selection roles are the Audacity adapter's, over the project's one pipe client.
