@@ -1259,6 +1259,8 @@ describe('CreditsPanel: project values on a slow host (#3522)', () => {
     type('Title', 'Old');
     await calls[0]!.fail();
     type('Title', 'New');
+    // Leaving the values ends the wait for the typing to rest.
+    await act(async () => void fireEvent.blur(field('Title')));
     await calls[1]!.fail();
     await answerFailed('The project values were not saved');
     expect(calls[2]).toMatchObject({ title: 'New' });
@@ -1504,6 +1506,54 @@ describe('CreditsPanel: a host that answers after the panel is gone (#4497, #450
     await act(async () => fail());
     expect((await findToast('The credits were not cleared: no disk')).action).toBeUndefined();
     expect(questions()).toBe(0);
+  });
+});
+
+describe('CreditsPanel: a project values save that fails while they are typed (#5046)', () => {
+  const title = () => screen.getByLabelText('Title') as HTMLInputElement;
+  const failing = async () => {
+    const { api } = renderPanel();
+    await waitFor(() => expect(title().disabled).toBe(false));
+    const save = vi.spyOn(api, 'saveCreditsProjectValues').mockRejectedValue(new Error('disk full'));
+    const type = (value: string) => act(async () => void fireEvent.change(title(), { target: { value } }));
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    return { save, type, wait };
+  };
+
+  it('asks nothing while the typing goes on, then tries the newest values and asks once', async () => {
+    const { save, type, wait } = await failing();
+    fakeClock();
+    try {
+      for (const value of ['M', 'Ma', 'Mar', 'Mary']) {
+        await type(value);
+        await wait(1000);
+        expect(questions()).toBe(0);
+      }
+      expect(save).toHaveBeenCalledTimes(1);
+      await wait(600);
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Mary' }));
+      expect(questions()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks as soon as focus leaves the values, not on the way to the next one', async () => {
+    const { type, wait } = await failing();
+    fakeClock();
+    try {
+      title().focus();
+      await type('M');
+      await act(async () => (screen.getByLabelText('Subtitle') as HTMLElement).focus());
+      await wait(10);
+      expect(questions()).toBe(0);
+      await act(async () => (screen.getByLabelText('Body') as HTMLElement).focus());
+      await wait(10);
+      expect(questions()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -28,6 +28,9 @@ import { useSameQuestion } from '../../hooks/useSameQuestion';
 /** Why the values and their suggestions are held while a clear is out: it empties whatever is in them when it ends. */
 const STILL_CLEARING = 'The credits are still being cleared. The values can be changed when it ends.';
 
+/** How long the typing of a project value rests before a failed save is tried again or asked about: a dialog over the typing would take the letters. */
+const ASK_AFTER_QUIET_MS = 1500;
+
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
 /** The picker's label: the name with its kind, unless the name already says it ("ACX minimum (opening)") or is the kind. */
@@ -539,6 +542,27 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
 
   // Sends the latest values, and again for as long as more was typed while a send was out, so there is one save at a time (short of one that passed the limit).
   const whyValuesNotSaved = useRef<string>(undefined);
+  const typedAt = useRef(0);
+  const leavingValues = useRef(false);
+  /** Ends the wait below at once: focus left the values, the leave question was answered with Save, or the panel went. */
+  const endWait = useRef<() => void>(undefined);
+  useEffect(() => () => endWait.current?.(), []);
+  const typingRested = () =>
+    new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        clearTimeout(timer);
+        endWait.current = undefined;
+        resolve();
+      };
+      const check = () => {
+        const left = typedAt.current + ASK_AFTER_QUIET_MS - Date.now();
+        if (left <= 0) done();
+        else timer = setTimeout(check, left);
+      };
+      endWait.current = done;
+      check();
+    });
   const sendValues = (byQuestion = false) => {
     // Not after the panel is gone: the project may have changed under it.
     if (valuesSave.current || !mounted.current) return;
@@ -568,7 +592,22 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       try {
         // The leave question says why itself, so its send asks nothing of its own.
         if (byQuestion) await send();
-        else await saveOrAsk(overlay, { of: 'credit-values', failed: 'The project values were not saved', wanted: () => mounted.current, save: send });
+        else
+          await saveOrAsk(overlay, {
+            of: 'credit-values',
+            failed: 'The project values were not saved',
+            wanted: () => mounted.current,
+            // A failure waits until the typing rests, and the next try sends what the fields hold by then.
+            save: async () => {
+              try {
+                await send();
+              } catch (error) {
+                if (mounted.current) await typingRested();
+                // The leave question's Save sends them itself and says why itself.
+                if (!leavingValues.current) throw error;
+              }
+            },
+          });
       } catch (error) {
         whyValuesNotSaved.current = apiErrorMessage(error);
       } finally {
@@ -583,6 +622,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     if (!valuesLoaded) return;
     // A read of the values that was started before this edit would put the old value back when it lands: it is out of date from here (#3461 round 12 BR-E2).
     valuesSeq.current += 1;
+    typedAt.current = Date.now();
     showValues({ ...latestValues.current, [key]: value });
     sendValues();
   };
@@ -592,8 +632,12 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     dirty: latestValues.current !== savedValues.current && latestValues.current !== sendingValues.current,
     label: "this project's credit values",
     save: async () => {
+      leavingValues.current = true;
+      endWait.current?.();
+      await valuesSave.current;
       sendValues(true);
       await valuesSave.current;
+      leavingValues.current = false;
       return latestValues.current === savedValues.current;
     },
     whyNot: () => whyValuesNotSaved.current,
@@ -779,7 +823,17 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         </h3>
         {!valuesLoaded && <UnreadLine failed={valuesFailed} reading="Reading this project’s values…" unread="No values to show." retry={readValues} />}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}
-        <div ref={valueFields} aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
+        <div
+          ref={valueFields}
+          onBlur={(event) => {
+            // Leaving the values, not moving from one of them to the next.
+            if (event.currentTarget.contains(event.relatedTarget)) return;
+            typedAt.current = 0;
+            endWait.current?.();
+          }}
+          aria-busy={!valuesLoaded}
+          className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}
+        >
           {VALUE_FIELDS.map(({ key, label }) => {
             const candidate = detected.find((item) => item.token === detectedToken(key));
             const currentValue = values[key] ?? '';
