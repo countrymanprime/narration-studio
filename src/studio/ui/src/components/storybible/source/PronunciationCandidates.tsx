@@ -6,7 +6,6 @@ import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { subscribeUserDictionaryChanged } from '../../../studio/commands/userDictionary';
-import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { previewKey, usePreviewAudio } from '../usePreviewAudio';
@@ -15,7 +14,7 @@ import { useRowRemoval } from '../../../hooks/useRowRemoval';
 /** Said when the preview voice is not installed: its install prompt lives on a Story Bible entry. */
 const NEEDS_VOICE = 'The preview voice is not installed yet. Open a name in the Story Bible and press play to install it.';
 
-/** The read's state and answer; `retry` asks every source again (the Check again of a failed read). */
+/** The read's state and answer; `retry` asks every source again and settles once they have answered. */
 export type CandidatesView = { status: 'idle' | 'loading' | 'ready' | 'error'; answer: Answer; retry: () => Promise<void> };
 
 const NONE: Answer = { candidates: [], misses: [] };
@@ -30,18 +29,17 @@ export function usePronunciationCandidates(word: string, enabled = true): Candid
   const [view, setView] = useState<Omit<CandidatesView, 'retry'>>({ status: 'idle', answer: NONE });
   const [failure, setFailure] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
-  // A Check again of a failed read: the view stays failed until it answers, so what was pressed stays on the page with the keyboard.
-  const waiting = useRef<() => void>(undefined);
+  // Reads of a failed lookup that are waiting for an answer: the view stays failed until it comes, so its Retry stays on the page with the keyboard.
+  const waiting = useRef<(() => void)[]>([]);
   useEffect(() => subscribeUserDictionaryChanged(() => setNonce((n) => n + 1)), []);
   useEffect(() => {
-    if (!enabled || !word.trim()) return;
-    let live = true;
-    setView((prior) => ({ status: waiting.current ? prior.status : 'loading', answer: prior.answer }));
     const answered = () => {
-      const done = waiting.current;
-      waiting.current = undefined;
-      done?.();
+      for (const done of waiting.current.splice(0)) done();
     };
+    // Nothing is looked up (the list closed, or the word became an element), so nothing is left to wait for.
+    if (!enabled || !word.trim()) return answered();
+    let live = true;
+    setView((prior) => ({ status: waiting.current.length > 0 ? prior.status : 'loading', answer: prior.answer }));
     port.pronunciationCandidates(word).then(
       (answer) => {
         if (!live) return;
@@ -63,23 +61,14 @@ export function usePronunciationCandidates(word: string, enabled = true): Candid
   const retry = useCallback(
     () =>
       new Promise<void>((resolve) => {
-        waiting.current = resolve;
+        waiting.current.push(resolve);
         setNonce((n) => n + 1);
       }),
     [],
   );
-  // The app reads again by itself; `CandidatesCheckAgain` stays in the list's place (#5046).
-  useReadAgain(failure !== null, retry, { name: 'the dictionaries', why: failure ?? undefined });
+  // The app reads again by itself; a Retry stays in the list's place (#5046). A closed list is not failing: nobody is waiting for it.
+  useReadAgain(enabled && failure !== null, retry, { name: 'the dictionaries', why: failure ?? undefined });
   return { ...view, retry };
-}
-
-/** Said in place of the list when the read failed: Check again reads every source again. */
-export function CandidatesCheckAgain({ view }: { view: CandidatesView }) {
-  return (
-    <Button variant="secondary" size="sm" onClick={() => void view.retry()}>
-      Check again
-    </Button>
-  );
 }
 
 /**

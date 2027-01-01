@@ -15,7 +15,9 @@ import type { NameRow } from './pronunciationRows';
 import type { PronunciationSources } from './usePronunciationSources';
 import { pronounceFromCandidate, pronounceFromSource, pronounceOwn, pronounceUseAlternate } from '../../../studio/commands/pronounce';
 import type { PronunciationCandidateRow } from '../../../api/contracts/pronunciationSources';
-import { CandidatesCheckAgain, PronunciationCandidateList, usePronunciationCandidates } from './PronunciationCandidates';
+import { PronunciationCandidateList, usePronunciationCandidates } from './PronunciationCandidates';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
 import { QuotedName } from '../QuotedName';
@@ -93,6 +95,7 @@ export function NamePronunciation({
   const journal = useJournalOrOwn();
   const port = usePort('pronunciationSources');
   const mutation = usePendingAction();
+  const readSources = useBusyUntilAnswered(sources.retry);
   // Once the dictionaries answer their Retry goes: the keyboard moves to the source beside it, or to the name's field.
   const sourceCell = useRef<HTMLDivElement>(null);
   const [retryFocus] = useState(() =>
@@ -213,15 +216,7 @@ export function NamePronunciation({
         )}
         {/* The message goes after a while; the way to read again stays, once for the entry (#3850). */}
         {sources.error && (primary || !showName) && (
-          <IconButton
-            ref={retryFocus}
-            action="retry"
-            size="sm"
-            label="Read the dictionaries again"
-            onClick={() => {
-              void sources.retry();
-            }}
-          />
+          <IconButton ref={retryFocus} action="retry" size="sm" label="Read the dictionaries again" pending={readSources.busy} onClick={readSources.run} />
         )}
         {badge}
       </div>
@@ -230,7 +225,7 @@ export function NamePronunciation({
         <Disclosure title="From the dictionaries" open={candidatesOpen} onOpenChange={setCandidatesOpen} className={BELOW}>
           <div className="pt-1">
             {candidates.status === 'error' ? (
-              <CandidatesCheckAgain view={candidates} />
+              <UnreadLine failed reading="Reading the dictionaries…" unread="The dictionaries could not be read." retry={candidates.retry} />
             ) : candidates.status === 'ready' && candidates.answer.candidates.length === 0 ? (
               <p className="m-0 text-xs text-[var(--text-muted)]">
                 No dictionary has <QuotedName name={name} after="." />

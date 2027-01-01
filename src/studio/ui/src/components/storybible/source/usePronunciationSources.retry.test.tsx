@@ -60,6 +60,14 @@ describe('a failed read of the pronunciation sources', () => {
       </ApiProvider>,
     );
     await screen.findByRole('button', { name: 'Read the dictionaries again' });
+    // A press that fails again shows it was taken: the button is busy while the read is out.
+    let answer: () => void = () => {};
+    read.mockImplementationOnce(() => new Promise((_, reject) => (answer = () => reject(new Error('the sources did not answer')))));
+    const press = screen.getByRole('button', { name: 'Read the dictionaries again' });
+    act(() => press.click());
+    expect(press.getAttribute('aria-busy')).toBe('true');
+    await act(async () => answer());
+    expect(press.getAttribute('aria-busy')).not.toBe('true');
     await failTwiceMore();
     const [text, options] = toast.mock.calls[0]!;
     expect(text).toContain('The pronunciation sources could not be read. The app keeps trying.');
