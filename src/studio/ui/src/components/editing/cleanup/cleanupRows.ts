@@ -23,7 +23,7 @@ export interface CleanupRow {
   sourceEnd?: number;
   /**
    * Nothing is left to apply: a gap the chapter's cuts already trimmed (here, or by Proof's Trim the gap, which then decides the note
-   * accepted). An accepted finding is not done: the findings contract's `accepted` is "real and needs fixing" (findings-contract.md).
+   * accepted), or a sound lowered or repaired this session (`appliedRows.ts`). An accepted finding is not done: the findings contract's `accepted` is "real and needs fixing" (findings-contract.md).
    */
   done: boolean;
   /** The ids of the findings this row stands for (a finding and a candidate of the same sound). */
@@ -48,15 +48,16 @@ function kindOf(finding: Finding): CleanupKind | null {
 /** Whether the chapter's cuts already hold a trim of this gap (`useCleanupDeps`'s `trimmed`). */
 export type TrimmedCheck = (row: Pick<CleanupRow, 'itemGuid' | 'sec' | 'end'>) => boolean;
 
-function rowOf(finding: Finding, kind: CleanupKind, trimmed?: TrimmedCheck): CleanupRow | null {
+function rowOf(finding: Finding, kind: CleanupKind, trimmed?: TrimmedCheck, applied?: ReadonlySet<string>): CleanupRow | null {
   const range = finding.time_range;
   if (!range || finding.review.status === 'dismissed') return null;
   const dur = num(finding.evidence?.['duration_seconds']) ?? range.end - range.start;
   const db = num(finding.evidence?.['level_dbfs']);
   const itemGuid = finding.source.item_guid;
   const takeGuid = finding.source.take_guid;
+  const key = `${kind}:${itemGuid ?? '-'}:${range.start.toFixed(3)}`;
   return {
-    key: `${kind}:${itemGuid ?? '-'}:${range.start.toFixed(3)}`,
+    key,
     kind,
     sec: range.start,
     end: range.end,
@@ -66,17 +67,17 @@ function rowOf(finding: Finding, kind: CleanupKind, trimmed?: TrimmedCheck): Cle
     ...(takeGuid ? { takeGuid } : {}),
     ...(range.source_start !== undefined ? { sourceStart: range.source_start } : {}),
     ...(range.source_end !== undefined ? { sourceEnd: range.source_end } : {}),
-    done: kind === 'gaps' && trimmed?.({ itemGuid, sec: range.start, end: range.end }) === true,
+    done: kind === 'gaps' ? trimmed?.({ itemGuid, sec: range.start, end: range.end }) === true : applied?.has(key) === true,
     ids: [finding.id],
   };
 }
 
 /** Every row of this operation among the findings, in time order, a finding and a candidate of one sound as one row. */
-export function cleanupRows(findings: readonly Finding[], kind: CleanupKind, trimmed?: TrimmedCheck): CleanupRow[] {
+export function cleanupRows(findings: readonly Finding[], kind: CleanupKind, trimmed?: TrimmedCheck, applied?: ReadonlySet<string>): CleanupRow[] {
   const rows: CleanupRow[] = [];
   for (const finding of findings) {
     if (kindOf(finding) !== kind) continue;
-    const row = rowOf(finding, kind, trimmed);
+    const row = rowOf(finding, kind, trimmed, applied);
     if (!row) continue;
     const twin = rows.find((r) => r.itemGuid === row.itemGuid && Math.abs(r.sec - row.sec) < SAME_SOUND);
     if (!twin) {
@@ -96,15 +97,24 @@ function passes(kind: CleanupKind, params: CleanupParams, row: CleanupRow): bool
 }
 
 /** The rows the list shows: those that pass the thresholds, and those already done. */
-export const proposals = (findings: readonly Finding[], kind: CleanupKind, params: CleanupParams, trimmed?: TrimmedCheck): CleanupRow[] =>
-  cleanupRows(findings, kind, trimmed).filter((r) => r.done || passes(kind, params, r));
+export const proposals = (
+  findings: readonly Finding[],
+  kind: CleanupKind,
+  params: CleanupParams,
+  trimmed?: TrimmedCheck,
+  applied?: ReadonlySet<string>,
+): CleanupRow[] => cleanupRows(findings, kind, trimmed, applied).filter((r) => r.done || passes(kind, params, r));
 
 /** How many findings of each operation pass its thresholds and are not yet done. */
-export function countsOf(findings: readonly Finding[], params: Record<CleanupKind, CleanupParams>, trimmed?: TrimmedCheck): Record<CleanupKind, number> {
-  return Object.fromEntries(CLEANUP_OPS.map((o) => [o.kind, proposals(findings, o.kind, params[o.kind], trimmed).filter((r) => !r.done).length])) as Record<
-    CleanupKind,
-    number
-  >;
+export function countsOf(
+  findings: readonly Finding[],
+  params: Record<CleanupKind, CleanupParams>,
+  trimmed?: TrimmedCheck,
+  applied?: ReadonlySet<string>,
+): Record<CleanupKind, number> {
+  return Object.fromEntries(
+    CLEANUP_OPS.map((o) => [o.kind, proposals(findings, o.kind, params[o.kind], trimmed, applied).filter((r) => !r.done).length]),
+  ) as Record<CleanupKind, number>;
 }
 
 /** The rows the apply takes: not done and not skipped. */

@@ -7,6 +7,7 @@ import type { Journal } from '../../../studio/journal/createJournal';
 import { useDawKind } from '../../../useDawKind';
 import { applyCleanupCommand, outcomeSentence, previewOf, type CleanupDeps, type CleanupPreview } from './cleanupApply';
 import { initialParams, opSpec, type CleanupKind, type CleanupParams, type Level, type ParamKey } from './cleanupOps';
+import { useAppliedRows } from './appliedRows';
 import { countsOf, noiseFloorOf, proposals, selectedRows, type CleanupRow } from './cleanupRows';
 import { notifyCleanupChanged } from './cleanupChanged';
 import { CleanupHeader } from './CleanupHeader';
@@ -82,8 +83,9 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
       : null;
 
   const trimmed = deps?.trimmed;
-  const rows = useMemo(() => proposals(findings, op, params[op], trimmed), [findings, op, params, trimmed]);
-  const counts = useMemo(() => countsOf(findings, params, trimmed), [findings, params, trimmed]);
+  const { applied: appliedKeys, mark } = useAppliedRows(journal);
+  const rows = useMemo(() => proposals(findings, op, params[op], trimmed, appliedKeys), [findings, op, params, trimmed, appliedKeys]);
+  const counts = useMemo(() => countsOf(findings, params, trimmed, appliedKeys), [findings, params, trimmed, appliedKeys]);
   const on = selectedRows(rows, skip);
   const fixed = rows.filter((r) => r.done).length;
 
@@ -118,7 +120,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     if (!deps) return;
     applied.current = false;
     setBusy(true);
-    const result = await journal.act(applyCleanupCommand(op, on, params[op], chapterId, deps, dawName));
+    const result = await journal.act(applyCleanupCommand(op, on, params[op], chapterId, deps, dawName, mark));
     setBusy(false);
     setPreview(null);
     if (!result.ok) {

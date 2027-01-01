@@ -399,6 +399,25 @@ describe('the Clean up tab', () => {
     expect(toastUndo.mock.calls[0]?.[2]).toEqual({ entry: entry?.id, tone: 'error' });
   });
 
+  // #5163: a second press must not lower the same breath again.
+  it('an applied breath is done and unticked until its Undo, whichever way the Undo is asked', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const undoLast = vi.fn(async () => ok());
+    const { journal } = mount({ deps: { trim, record, reduce, takeBack: { undoLast, forget: vi.fn(), canUndo: true } } });
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    fireEvent.click(chip(/^Breaths/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to 1 selected' }));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalled());
+    const again = screen.getByRole('button', { name: 'Apply to 0 selected' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(true);
+    fireEvent.click(again);
+    expect(reduce).toHaveBeenCalledTimes(1);
+    expect(chip(/^Breaths/).textContent).toMatch(/0$/);
+    const [entry] = await journal.entries();
+    await act(async () => void (await journal.undo(entry!.id)));
+    expect(screen.getByRole('button', { name: 'Apply to 1 selected' })).toBeTruthy();
+  });
+
   it('a finding with no take or source time is left alone as stale, and nothing is sent for it', async () => {
     mount({ findings: [finding({ id: 'b1', start: 20, end: 20.4, cls: 'breath', db: -22, take: null })] });
     await screen.findByRole('button', { name: /^Gaps 0/ });
