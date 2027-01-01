@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as drafts from '../../studio/drafts/unsavedDrafts';
 import { SaveTimeout } from '../../studio/drafts/unsavedDrafts';
-import { forgetSaveReports, savedSince, saveOrAsk } from './saveOrAsk';
+import { forgetSaveReports, saveOrAsk } from './saveOrAsk';
 
 const wanted = () => true;
 const overlayWith = (...answers: boolean[]) => ({ confirm: vi.fn(async () => answers.shift() ?? false), toast: vi.fn(), dismissTopic: vi.fn() });
@@ -99,14 +99,12 @@ describe('saveOrAsk', () => {
     const gone = () => false;
     await saveOrAsk(overlay, { of: 'rows:1', things: ['a', 'b'], failed: 'Not saved', save: failing(1), wanted: gone });
     const { topic } = overlay.toast.mock.calls[0]![1] as { topic: string };
-    savedSince(overlay, ['a']);
+    forgetSaveReports(overlay, ['a']);
+    expect(overlay.dismissTopic).not.toHaveBeenCalled();
+    // A save that says it saved nothing leaves the message up.
+    await saveOrAsk(overlay, { of: 'b', failed: 'Not saved', save: async () => false, wanted: gone });
     expect(overlay.dismissTopic).not.toHaveBeenCalled();
     await saveOrAsk(overlay, { of: 'b', failed: 'Not saved', save: failing(0), wanted: gone });
     expect(overlay.dismissTopic).toHaveBeenCalledWith(topic);
-
-    await saveOrAsk(overlay, { of: 'c', failed: 'Not saved', save: failing(1), wanted: gone });
-    overlay.dismissTopic.mockClear();
-    forgetSaveReports(overlay);
-    expect(overlay.dismissTopic).toHaveBeenCalledWith('save-failed:c');
   });
 });

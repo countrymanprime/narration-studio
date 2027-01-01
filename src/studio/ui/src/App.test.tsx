@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearQuestions, findToast, questions } from './fixtures/toasts';
+import { clearQuestions, findQuestion, findToast, questions } from './fixtures/toasts';
 import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -3115,6 +3115,9 @@ describe('App Back and Forward', () => {
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       expect(window.location.pathname).toBe('/settings');
       expect(keptEdit()).toBeTruthy();
+      // With the leave question gone, the next failure asks again.
+      fireEvent.click(within(screen.getByRole('region', { name: 'Recording check' })).getByRole('button', { name: 'Save' }));
+      await findQuestion('The settings were not saved');
     });
 
     it('a save that never answers gives Cancel and Discard & continue back after its limit, with the edit kept (#3400)', async () => {

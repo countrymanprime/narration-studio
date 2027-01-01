@@ -15,20 +15,14 @@ function report(overlay: Pick<OverlayService, 'toast'>, things: readonly string[
   overlay.toast(text, { tone: 'error', topic });
 }
 
-/** `things` have saved: a message about nothing else is no longer true. For a save that does not go through `saveOrAsk`. */
-export function savedSince(overlay: Pick<OverlayService, 'dismissTopic'>, things: readonly string[]): void {
+/** `things` have saved, or their text was discarded: a message about nothing else is no longer true. */
+export function forgetSaveReports(overlay: Pick<OverlayService, 'dismissTopic'>, things: readonly string[]): void {
   for (const [topic, left] of reported) {
     for (const thing of things) left.delete(thing);
     if (left.size > 0) continue;
     reported.delete(topic);
     overlay.dismissTopic(topic);
   }
-}
-
-/** What was typed has been discarded, so none of the messages is about anything any more. */
-export function forgetSaveReports(overlay: Pick<OverlayService, 'dismissTopic'>): void {
-  for (const topic of reported.keys()) overlay.dismissTopic(topic);
-  reported.clear();
 }
 
 /** The newest save of each thing, by `of`. */
@@ -69,8 +63,8 @@ export async function saveOrAsk(
   async function tryThenAsk(): Promise<boolean> {
     for (;;) {
       try {
-        await save();
-        savedSince(overlay, things);
+        // `false` says nothing was saved (a newer change overtook it, or another send takes it over), so a message about it stays.
+        if ((await save()) !== false) forgetSaveReports(overlay, things);
         return true;
       } catch (error) {
         if (newest.get(of) !== mine) return false;

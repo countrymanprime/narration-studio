@@ -1,6 +1,6 @@
 import { useEffect, createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { saveOrAsk, savedSince } from '../../layout/saveOrAsk';
+import { forgetSaveReports, saveOrAsk } from '../../layout/saveOrAsk';
 import { overlay } from '../../../overlay/overlayService';
 import { rowOf } from '../registry/rows';
 import { usePort } from '../../../ports/usePort';
@@ -130,7 +130,7 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
           saved.add(change);
           const at = things.indexOf(keyOf(change));
           if (at >= 0) things.splice(at, 1);
-          savedSince(overlay, [keyOf(change)]);
+          forgetSaveReports(overlay, [keyOf(change)]);
           setRowError(row.id, undefined);
           counter.current += 1;
           setSaved({ row: row.id, n: counter.current });
@@ -139,6 +139,8 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
         }
         pending = refused.filter(current);
         if (pending.length > 0) throw new Error(reasons(pending));
+        // Each row forgot its own message as it saved.
+        return false;
       };
       batches.current += 1;
       if (!(await saveOrAsk(overlay, { of: `rows:${batches.current}`, failed, save, wanted: stillAsking, things }))) {
