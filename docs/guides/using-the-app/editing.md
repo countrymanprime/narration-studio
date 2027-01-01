@@ -202,7 +202,7 @@ words of the script must be said again, or a whole line, so a stutter is not one
 of its own is checked the same way. Their card says **Read twice** and when the second read starts, and offers:
 
 - **Stack as 2 takes**: splits the take at the pause before the second read, in the DAW. A line that is not one take the DAW
-  can split (a chapter recorded in one pass) says so and changes nothing.
+  can split (a chapter recorded in one pass) says so and changes nothing. Where your DAW can take the split back, the message has **Undo**.
 - **Hear both reads**: plays the second read with as long again on either side, so both reads are heard.
 - **Leave in place**: closes the card.
 - **Delete second read…**: asks first, then cuts the second read's words and audio. Only that read goes: a retake of
@@ -452,7 +452,7 @@ or the retake changed since the project was last saved, a message says so and no
 
 **How retries are kept** decides, for the line or the whole chapter, whether a line read again later in the chapter is
 stacked as a take of the first read or left where it was. With Stack, **Stack retries as takes** shows the plan before
-the DAW moves anything. If the choice cannot be read or saved, a message says why, with **Retry** for a read, and the
+the DAW moves anything. Where your DAW can take a step back, the message after a stack or an un-stack has **Undo** (your Undo key does the same). If the choice cannot be read or saved, a message says why, with **Retry** for a read, and the
 choices stay off until it is read.
 
 ![Editing - a line's takes opened under it: the suggested take with the steps that would make it surer and each take's evidence](../../images/ui/editing-takes.webp)

@@ -4,6 +4,7 @@ import type { Journal } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { registerFlagAction } from '../../flags/flagActions';
 import { registerWordMenuSection } from '../../menu/wordMenuRegistry';
+import { usePort } from '../../../../ports/usePort';
 import { registerTakeControl } from '../takeControls';
 import { SplitButton } from './SplitButton';
 import { SplitConfirmBody } from './SplitConfirm';
@@ -38,8 +39,11 @@ export const NO_TAKE_TO_SPLIT = 'This line is not one take the DAW can split. De
  * action shows it in a toast.
  */
 export function useSplitDuplicate({ journal, splitter, resolve }: SplitOptions): UseSplitDuplicate {
+  const daw = usePort('daw');
   const { caps, failed } = useDawCapabilities();
   const plan = useMemo<SplitPlan | null>(() => (failed ? { kind: 'refused', reason: NO_ANSWER } : caps ? planSplit(caps) : null), [caps, failed]);
+  // Where the DAW can take its own step back, the app offers that Undo.
+  const canUndo = caps?.capabilities.undo_last?.available === true;
 
   const split = useCallback(
     async (target: SplitTarget) => {
@@ -48,17 +52,18 @@ export function useSplitDuplicate({ journal, splitter, resolve }: SplitOptions):
       if (!splitter) return overlay.toast(NO_SPLIT_COMMAND, { tone: 'error' });
       const yes = await overlay.confirm({
         title: 'Split this take?',
-        body: <SplitConfirmBody plan={plan} target={target} />,
+        body: <SplitConfirmBody plan={plan} target={target} canUndo={canUndo} />,
         confirmLabel: 'Split take',
       });
       if (!yes) return;
-      const result = await journal.act(splitCommand(splitter, plan, target));
+      const result = await journal.act(splitCommand(splitter, plan, target, canUndo && plan.kind === 'daw' ? daw.undoLast : undefined));
       if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
       const done = `Split ${isolatedIfRtl(target.label)} at ${clock(target.at, { full: true })}. The line has two takes now.`;
-      if (plan.kind === 'recorder') overlay.toastUndo(done, () => journal.undo(result.value.id), { entry: result.value.id });
+      if (plan.kind === 'recorder' || (plan.kind === 'daw' && canUndo))
+        overlay.toastUndo(done, () => journal.undo(result.value.id), { entry: result.value.id });
       else overlay.toast(`${done} ${result.value.value.message}`);
     },
-    [journal, plan, splitter],
+    [journal, plan, splitter, canUndo, daw],
   );
 
   const latest = useRef({ split, resolve, plan });

@@ -70,7 +70,6 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
 
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
   const how = useMemo<StackHow | null>(() => (dawFailed ? { kind: 'refused', reason: NO_ANSWER } : dawCaps ? planStack(dawCaps) : null), [dawCaps, dawFailed]);
-
   const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
   const ids = useMemo(() => lines.map((l) => l.id).join('\n'), [lines]);
@@ -128,13 +127,15 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
 
   const act = useCallback(
     async (direction: StackDirection, acting: StackActing, plan: StackPlan) => {
-      const deps = { daw, log, onChange: refresh };
+      const deps = { daw, log, onChange: refresh, canUndo };
       const command = (direction === 'stack' ? stackCommand : unstackCommand)(deps, acting, { chapterId, plan });
       const result = await journal.act<StackDone>(command);
       if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
-      overlay.toast(result.value.value.message);
+      const { id, value } = result.value;
+      if (canUndo && acting.kind === 'daw') overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
+      else overlay.toast(value.message);
     },
-    [daw, log, refresh, chapterId, journal],
+    [daw, log, refresh, chapterId, journal, canUndo],
   );
 
   const open = useCallback(
@@ -151,6 +152,7 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
             plan={plan}
             lines={byId}
             how={acting}
+            canUndo={canUndo}
             onCancel={close}
             onConfirm={() => {
               close();
@@ -160,7 +162,7 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
         ),
       });
     },
-    [act],
+    [act, canUndo],
   );
 
   const requestStack = useCallback(

@@ -219,6 +219,10 @@ local UNDO_LABELS = {
   use_take = BRAND.name .. ': use take',
   -- Hide the other takes (narration_takes.lua's hide_takes closes its block with it).
   hide_takes = BRAND.name .. ': hide other takes',
+  -- Stacked and un-stacked retries and a split take, each one block of narration_takes.lua.
+  stack_takes = BRAND.name .. ': stack takes',
+  unstack_takes = BRAND.name .. ': unstack takes',
+  split_take = BRAND.name .. ': split take',
   -- The chain edits Editing's Undo reads back (narration_range.lua closes each block with the label of its kind).
   add_range_fx = BRAND.name .. ': add chain to range',
   remove_range_fx = BRAND.name .. ': remove chain from range',

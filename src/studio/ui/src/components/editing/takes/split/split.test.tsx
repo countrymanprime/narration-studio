@@ -212,7 +212,7 @@ describe('the-page-passes-the-ports-splitter', () => {
   const dawWith = (setup: DawSetupId) => createMockDawClient(DAW_SETUPS[setup], project);
 
   it('a split is one DAW change and one undo, and a DAW without it says why', async () => {
-    // REAPER: one splitTake call with the chapter, the take and the time; one journal entry, undone in REAPER's own history.
+    // REAPER: one splitTake call with the chapter, the take and the time; one journal entry, undone from the app (#5053).
     const reaper = dawWith('reaper');
     const splitTake = vi.spyOn(reaper, 'splitTake');
     splitter = dawSplitter(reaper, '5');
@@ -221,10 +221,10 @@ describe('the-page-passes-the-ports-splitter', () => {
     fireEvent.click(stack());
     await waitFor(() => expect(splitTake).toHaveBeenCalledTimes(1));
     expect(splitTake).toHaveBeenCalledWith('5', 't-12', 621.2);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Split T-12 at 00:10:21\.200\./)));
+    await waitFor(() => expect(toastUndo.mock.calls.at(-1)?.[0]).toMatch(/^Split T-12 at 00:10:21\.200\./));
     const entries = await journal.entries();
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ label: 'Split T-12 at the second read', daw: true, undoable: false, refusal: 'Undo the split in REAPER.' });
+    expect(entries[0]).toMatchObject({ label: 'Split T-12 at the second read', daw: true, undoable: true });
     expect((await splitTake.mock.results[0].value).undoSteps).toBe(1);
 
     // The recorder: the host's own sentence, the take stays whole and nothing is journaled.
