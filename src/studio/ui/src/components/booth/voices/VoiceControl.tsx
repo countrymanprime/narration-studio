@@ -48,9 +48,16 @@ function KeyNumber({ voice }: { voice: Voice }) {
   );
 }
 
-/** The mock's arm dot: drawn only when REAPER reports the voice armed. */
+const ARM_DOT = 'inline-block size-[9px] flex-none rounded-full';
+
+/** The mock's arm dot: red when REAPER reports the voice armed. */
 function ArmDot() {
-  return <span role="img" aria-label="Armed in REAPER" className="inline-block size-[9px] flex-none rounded-full border-2 border-[var(--danger)]" />;
+  return <span role="img" aria-label="Armed in REAPER" className={`${ARM_DOT} border-2 border-[var(--danger)]`} />;
+}
+
+/** The dot's place while REAPER does not report the voice armed: the button keeps one width when the arm state arrives (#4379). */
+function NoArmDot() {
+  return <span aria-hidden="true" data-arm-off="" className={`${ARM_DOT} border border-[var(--text-muted)]`} />;
 }
 
 /** The characters a voice records, as speaker tags; a voice with none, the Narrator's among them, shows none. */
@@ -193,7 +200,7 @@ function NoVoices({
 }
 
 /**
- * The Booth's voice control on the record bar, left of the Record button (docs/research/mockups/booth-voices/, decision A; booth-record-bar for its place): the voice the take
+ * The Booth's voice control on the record bar, after the Record button and the timer (docs/research/mockups/booth-voices/, decision A; booth-record-bar for its place): the voice the take
  * records on, its number-pad key as a plain number, the voice as a speaker tag and REAPER's arm state, opening the chapter's voices in REAPER's order,
  * searchable by key, track or character. A pick, or the voice's key, chooses one; during a take it switches the recording live.
  * Drawn only for a chapter linked to a folder of voices.
@@ -455,7 +462,7 @@ export function VoiceControl({
                 />
               </span>
             )}
-            {arm.state === 'armed' && !unknown ? <ArmDot /> : null}
+            {arm.state === 'armed' && !unknown ? <ArmDot /> : <NoArmDot />}
             {several ? (
               <span className="flex-none text-[var(--warn-text)]">
                 <Icon name="problem" />
