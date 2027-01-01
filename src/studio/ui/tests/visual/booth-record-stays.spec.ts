@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { boothChapterReady } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
+import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 
 const SIZES = [
@@ -103,7 +104,7 @@ for (const size of SIZES) {
     await expect(page.getByRole('img', { name: 'Armed in REAPER' })).toBeVisible();
     expect(await at(page), 'during the take').toEqual(start);
     // A Stop pressed at once is taken for the second half of a double click.
-    await page.waitForTimeout(1_000);
+    await pastStartGuard(page);
     await record(page).click();
     await expect(record(page)).toHaveText('Record');
     expect(await at(page), 'after the take').toEqual(start);
@@ -128,9 +129,10 @@ for (const size of SIZES) {
     const start = await at(page);
     await record(page).click();
     await expect(record(page)).toHaveText('Stop');
+    await pastStartGuard(page);
     await record(page).click();
     // The stop is out and unanswered: whatever Record shows while it waits, it shows it in place.
-    await page.waitForTimeout(1_000);
+    await expect(record(page)).toHaveAttribute('aria-busy', 'true');
     await expect(record(page)).toHaveText('Stop');
     expect(await at(page)).toEqual(start);
   });
