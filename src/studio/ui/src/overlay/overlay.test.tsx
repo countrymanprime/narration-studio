@@ -812,11 +812,11 @@ describe('toast queue', () => {
 
   it('Undo says it is done, and takes away the toasts about the change it undid (#4246)', async () => {
     mount();
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, clears: ['check'], undone: 'Removed the take.' }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, clears: ['check'], undone: 'Removed the last take.' }));
     act(() => service.toast('Check this recording against the script?', { topic: 'check', action: { label: 'Check recordings', onAction: () => undefined } }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     // What was undone, not the toast's own sentence ("Take saved" read as if the take were saved).
-    expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
+    expect(await screen.findByText('Removed the last take.', { selector: '[data-toast-text]' })).toBeTruthy();
     expect(screen.queryByText('Check this recording against the script?')).toBeNull();
     // Undone from anywhere else (the keys, History): the offer goes with the Undo toast.
     act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, clears: ['check'] }));
@@ -856,24 +856,24 @@ describe('toast queue', () => {
     mount();
     const said = () => service.getSnapshot().toasts.map((toast) => toast.text);
     act(() => service.toastUndo('Deleted 3 words and their audio in REAPER.', async () => ({ ok: true }), { entry: 7 }));
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 9, undone: 'Removed the take.' }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 9, undone: 'Removed the last take.' }));
     act(() => service.settleUndo(() => false));
     act(() => service.sayUndone('Delete 3 words at 00:00:01.687', 7));
     expect(said()).toEqual(['Undone: Delete 3 words at 00:00:01.687']);
     act(() => service.sayUndone('Saved a take', 9));
-    expect(said()).toEqual(['Removed the take.']);
+    expect(said()).toEqual(['Removed the last take.']);
   });
 
   // Keyboard walkthrough of #4253 (5): the Booth's take went with nothing on screen saying so. Its undo is shown as a toast too, from the toast's Undo and from the keys.
   it('an undo is shown, from its Undo and from the keys alike', async () => {
     mount();
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.' }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the last take.' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
+    expect(await screen.findByText('Removed the last take.', { selector: '[data-toast-text]' })).toBeTruthy();
     act(() => service.dismissToast(service.getSnapshot().toasts[0]!.id));
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.' }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the last take.' }));
     act(() => service.sayUndone('Recorded a take of Chapter 1', 2));
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the last take.');
   });
 
   // TypeScript reviews of 63f4f82c4 and 2145a9bfe: a refusal said from the keys stayed after a later successful undo, with no Undo toast left to settle; and a new change

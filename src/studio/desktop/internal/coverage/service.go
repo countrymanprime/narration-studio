@@ -372,6 +372,18 @@ func (s *Service) CancelBackground() {
 	}
 }
 
+// StopBackground asks the runs the host started on its own to stop because a take is starting (#5062), and does not wait
+// for them: what each transcribed stays cached. It returns their chapters, so the host can start them again later. The
+// narrator's own runs are left alone, and so is a run already asked to stop: one the narrator cancelled is never started
+// again by a take.
+func (s *Service) StopBackground() []string {
+	var chapters []string
+	for _, running := range s.cancelWhere(func(running *job) bool { return running.request.Background && !running.asked }) {
+		chapters = append(chapters, running.basis.ChapterID)
+	}
+	return chapters
+}
+
 // cancelWhere cancels the running jobs that match, and returns them.
 func (s *Service) cancelWhere(match func(*job) bool) []*job {
 	s.mu.Lock()
@@ -382,6 +394,7 @@ func (s *Service) cancelWhere(match func(*job) bool) []*job {
 			continue
 		}
 		running.state.Message = "Cancelling…"
+		running.asked = true
 		s.state = running.state
 		cancelled = append(cancelled, running)
 		states = append(states, running.state)

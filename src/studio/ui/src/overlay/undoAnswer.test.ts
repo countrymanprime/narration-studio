@@ -23,13 +23,13 @@ describe('the answer to an undo by key', () => {
 
   it("keeps a change's own sentence, and uses History's name where its message only had its own words", () => {
     const { overlay, texts } = setup();
-    overlay.toastUndo('Take saved', done, { entry: 1, undone: 'Removed the take.' });
+    overlay.toastUndo('Take saved', done, { entry: 1, undone: 'Removed the last take.' });
     overlay.toastUndo('Bookmark deleted.', done, { entry: 2 });
     overlay.settleUndo(() => false);
     overlay.sayUndone('Deleted a bookmark', 2);
     expect(texts()).toEqual(['Undone: Deleted a bookmark']);
     overlay.sayUndone('Saved a take', 1);
-    expect(texts()).toEqual(['Removed the take.']);
+    expect(texts()).toEqual(['Removed the last take.']);
   });
 
   it('is marked as the answer by key, by refusal, from a message button and when it failed, so it is drawn in front (#4781)', async () => {

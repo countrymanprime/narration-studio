@@ -85,7 +85,7 @@ const railPickups = (page: Page) =>
 // The rail's button is named "Pickups, 3", or "Pickups" with nothing open.
 const openCount = async (page: Page) => Number((await railPickups(page).ariaSnapshot()).match(/Pickups, (\d+)/)?.[1] ?? 0);
 const marked = (page: Page) => page.getByText(/^Take saved · 1 pickup marked recorded$/);
-const undone = (page: Page) => page.locator('[data-toast-text]', { hasText: /^Removed the take of .+\. 1 pickup is open again\.$/ });
+const undone = (page: Page) => page.locator('[data-toast-text]', { hasText: /^Removed the last take in .+\. 1 pickup is open again\.$/ });
 
 async function pickupTake(page: Page): Promise<number> {
   await page.goto('/?mockCallLog=1');
@@ -194,6 +194,6 @@ for (const key of ['Space', 'Enter']) {
     await pastStartGuard(page);
     await page.keyboard.press(key);
     await expect(stop(page)).toBeVisible({ timeout: 8000 });
-    await expect(page.locator('[data-toast-region]').getByText('Removed the take')).toHaveCount(0);
+    await expect(page.locator('[data-toast-region]').getByText('Removed the last take')).toHaveCount(0);
   });
 }

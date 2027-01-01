@@ -520,8 +520,15 @@ keep going").
   ends, and dropped when the chapter's text changes
   ([Data files](../reference/data-files.md)). The service remembers, until the
   app closes or the project changes, what each take the DAW recorded added to it
-  (`teleprompter/take.go`), and a successful `record_take` Undo (`DawUndoLast`)
-  takes that back.
+  (`teleprompter/take.go`) and which audio files the take made (the host reads the
+  chapter's track as the take begins and after it stops, `takesources.go`). A take
+  is gone once the track holds none of its files and no file it cannot account for,
+  and its stretch is then taken back, and given back if one of its files returns.
+  The host checks that behind each answer of the chapter list
+  (`checkTakesBehind`, then a `chaptersync:state` when something changed) and
+  after a `record_take` Undo (`checkTakes`), so an Undo made in the DAW counts
+  too. A take no files name (started in the DAW) is taken back only by the app's
+  own Undo, which the DAW confirms.
 - **The verdict.** `teleprompter.Reconcile` gives one of `agree` (within 10 words
   or the same sentence: Start is preset to REAPER's word with a one-line notice),
   `disagree` (a two-way choice), `complete` (recorded to the end: no resume),

@@ -92,6 +92,8 @@ export type BoothPunch = {
   trackName?: string;
   start?: number;
   end?: number;
+  /** REAPER would not keep the old audio there, so the take goes after the last audio (#5078). */
+  notKept?: boolean;
 };
 
 export interface VoiceTracksApi {

@@ -164,7 +164,7 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 	conditions := coverage.BackgroundConditions{
 		Enabled: backgroundChecksEnabled(svc), Confirmed: backgroundSetting(svc, settingBackgroundConfirmed, "false") == "true",
 		ModelReady: modelReady, Busy: !h.idleForBackground(), Power: power,
-		ReaperRunning: reaperRunning, RecordingKnown: recordingKnown, Recording: recording,
+		ReaperRunning: reaperRunning, RecordingKnown: recordingKnown, Recording: recording || h.takeRunningOrStarting(),
 		LastActivity: h.chapterSyncWatch.lastActivityFor(folder), Now: now,
 	}
 
@@ -214,6 +214,10 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 		if err != nil && h.log != nil {
 			_ = h.log.Report("background_check_failed", decision.ChapterID+": "+err.Error())
 		}
+		// A take that began while the check was being prepared found nothing to stop.
+		if h.takeRunningOrStarting() {
+			h.giveWayToTake()
+		}
 		changed = true
 	}
 	if changed {
@@ -222,11 +226,32 @@ func (h *Host) backgroundCheckTick(now time.Time) coverage.BackgroundDecision {
 	return decision
 }
 
+// giveWayToTake stops a running background check because a take is starting or REAPER records (#5062). It returns at
+// once, so a press of Record never waits for it, and the check is started again later. The narrator's own check is left running.
+func (h *Host) giveWayToTake() {
+	svc := h.services()
+	if svc.coverage == nil {
+		return
+	}
+	h.chapterSyncEmits.Add(1)
+	go func() {
+		defer h.chapterSyncEmits.Done()
+		stopped := svc.coverage.StopBackground()
+		b := &h.backgroundChecks
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.forFolderLocked(svc.config.projectFolder)
+		for _, chapterID := range stopped {
+			delete(b.attempted, chapterID)
+		}
+	}()
+}
+
 // idleForBackground is idle without the Booth's live tracking (idleLockedFor).
 func (h *Host) idleForBackground() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return h.idleLockedFor(true)
+	return h.readAloudStarting == 0 && h.idleLockedFor(true)
 }
 
 // backgroundRequest is the check a background run starts: the background check's own model pair (backgroundModels, tiny with

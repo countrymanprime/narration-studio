@@ -7,6 +7,7 @@ import (
 
 	"desktop/internal/bridge"
 	"desktop/internal/dawport"
+	"desktop/internal/teleprompter"
 )
 
 // undoLastTimeout bounds one last_action or undo_last request: a read, or up to 12 of REAPER's own Undo, no track read before it.
@@ -60,14 +61,30 @@ func dawLastActionIn(ctx context.Context, support dawport.Support, undoer dawpor
 func (h *Host) DawUndoLast(kind string, steps int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
+	// Before the undo's own time starts: the wait for a take's files is not the DAW's answer to the undo.
+	var newest *teleprompter.Take
+	if dawport.ActionKind(kind) == dawport.ActionRecordTake {
+		h.awaitTakeNamed()
+		if svc.teleprompter != nil {
+			newest = svc.teleprompter.NewestTake()
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), undoLastTimeout)
 	defer cancel()
 	run := h.runLog.Begin("undo_last", "kind", kind)
 	result, err := dawUndoLastIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapUndoLast), svc.lastActionUndoer, kind, steps)
 	endStackRun(run, result, err)
-	// An undone take's words no longer count as recorded (#5080).
-	if err == nil && result.OK && dawport.ActionKind(kind) == dawport.ActionRecordTake && svc.teleprompter != nil {
-		svc.teleprompter.UndoTake()
+	// An undone take's words no longer count as recorded (#5080). Which take is gone is read from the DAW, since one undone
+	// there may stand before this one (#5102).
+	if err == nil && dawport.ActionKind(kind) == dawport.ActionRecordTake {
+		// The page waits for this answer, so the reads have one limit between them.
+		check, done := context.WithTimeout(context.Background(), passageMapStampTimeout)
+		defer done()
+		h.checkTakes(check, svc, trackStateReaderFrom(svc))
+		// The DAW confirmed it undid its last take; one no files name is known only by that.
+		if result.OK && svc.teleprompter != nil {
+			svc.teleprompter.UndoUnnamed(newest)
+		}
 	}
 	return encodeBinding(result, err)
 }

@@ -67,6 +67,10 @@ func (h *Host) pollDawTransport() {
 	payload, changed := h.dawTransportChanged()
 	// The computer stays awake while any take records; this runs every tick, changed or not (wakelock_host.go).
 	h.keepAwake()
+	// A take started in the DAW itself stops a running check too.
+	if changed && h.dawTransport()["recording"] == true {
+		h.giveWayToTake()
+	}
 	h.mu.RLock()
 	ctx := h.ctx
 	h.mu.RUnlock()
