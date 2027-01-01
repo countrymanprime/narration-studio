@@ -1,8 +1,18 @@
+import { act } from '@testing-library/react';
+import { vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { overlay } from '../overlay/overlayService';
 
 // The toast's shape comes from the service that holds it: fixtures import no component (ports-and-fixtures-are-below-components).
 type ToastMessage = ReturnType<typeof overlay.getSnapshot>['toasts'][number];
+
+/** For a test of a read the app makes again by itself (#5046): call before rendering, with `vi.useRealTimers()` after the test. */
+export const fakeClock = (): void => void vi.useFakeTimers({ shouldAdvanceTime: true });
+
+/** Lets the app read again by itself twice, which is when it says the read is failing. In steps: each wait is set once the read before it has been drawn. */
+export async function failTwiceMore(): Promise<void> {
+  for (const ms of [0, 2000, 10_000]) await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+}
 
 /** What the app has told the narrator as toasts right now, newest last. For tests: errors are toasts, never text in a page's flow (rule 7). */
 export const toasts = (): ToastMessage[] => [...overlay.getSnapshot().toasts];

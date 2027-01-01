@@ -61,4 +61,19 @@ describe('useReadAgain', () => {
     rerender({ failed: true });
     expect(result.current.said).toBe(false);
   });
+
+  it('holds what was said while a read that took its failure back is out', async () => {
+    let answer = () => {};
+    const read = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const { result, rerender } = renderHook(({ failed }) => useReadAgain(failed, read), { initialProps: { failed: true } });
+    await after(2000);
+    await act(async () => answer());
+    await after(10_000);
+    await act(async () => answer());
+    await after(60_000);
+    rerender({ failed: false });
+    expect(result.current.said).toBe(true);
+    await act(async () => answer());
+    expect(result.current.said).toBe(false);
+  });
 });
