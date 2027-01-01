@@ -47,19 +47,21 @@ func gapKindOf(regionKind string) (GapKind, bool) {
 // GapLine is one line to redo in the read part of a chapter. Confidence is a
 // number or null: it is always null with a ConfReason today.
 type GapLine struct {
-	ID           string          `json:"id"`
-	Kind         GapKind         `json:"kind"`
-	ParagraphIDs []string        `json:"paragraphIds"`
-	TokenCount   int             `json:"tokenCount"`
-	FirstWord    string          `json:"firstWord"`
-	LastWord     string          `json:"lastWord"`
-	Text         *string         `json:"text,omitempty"`
-	RepeatOf     *string         `json:"repeatOf,omitempty"`
-	Position     *RegionPosition `json:"position,omitempty"`
-	Before       *RegionPosition `json:"before,omitempty"`
-	After        *RegionPosition `json:"after,omitempty"`
-	Confidence   *float64        `json:"confidence"`
-	ConfReason   string          `json:"confReason"`
+	ID           string   `json:"id"`
+	Kind         GapKind  `json:"kind"`
+	ParagraphIDs []string `json:"paragraphIds"`
+	TokenCount   int      `json:"tokenCount"`
+	FirstWord    string   `json:"firstWord"`
+	LastWord     string   `json:"lastWord"`
+	Text         *string  `json:"text,omitempty"`
+	RepeatOf     *string  `json:"repeatOf,omitempty"`
+	// AfterLastAudio marks chapter text read again after the last audio, wherever in the chapter it stands (#5114).
+	AfterLastAudio bool            `json:"afterLastAudio,omitempty"`
+	Position       *RegionPosition `json:"position,omitempty"`
+	Before         *RegionPosition `json:"before,omitempty"`
+	After          *RegionPosition `json:"after,omitempty"`
+	Confidence     *float64        `json:"confidence"`
+	ConfReason     string          `json:"confReason"`
 }
 
 // Unfinished counts the paragraphs not read at the start and at the end of the
@@ -133,13 +135,18 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 	}
 	for _, extra := range report.Extras {
 		after := extra.AfterToken
-		if after == nil || *after < firstHeard || *after >= lastHeard || *after >= len(report.Tokens) {
+		if after == nil || *after < firstHeard || *after >= len(report.Tokens) {
+			continue
+		}
+		// A run after the last words heard is outside the chapter as read, unless it reads some of it again (#5114).
+		retake := *after >= lastHeard
+		if retake && (extra.RepeatOf == nil || extra.RepeatOf.End > lastHeard+1) {
 			continue
 		}
 		// The line the gap is on: the one heard before it, or, for a restart (a run that says the words after it
 		// again), the line it restarts.
 		owner := *after
-		if repeat := extra.RepeatOf; repeat != nil && repeat.Start > owner && repeat.Start < len(report.Tokens) {
+		if repeat := extra.RepeatOf; repeat != nil && (repeat.Start > owner || retake) && repeat.Start >= 0 && repeat.Start < len(report.Tokens) {
 			owner = repeat.Start
 		}
 		ids := []string{}
@@ -147,6 +154,14 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 		if id := report.Tokens[owner].ParagraphID; id != nil {
 			ids = []string{*id}
 			paragraph = paragraphIndex(ids, index)
+		}
+		// A retake of several paragraphs names each of them.
+		if retake && extra.RepeatOf != nil {
+			for i := extra.RepeatOf.Start; i < min(extra.RepeatOf.End, len(report.Tokens)); i++ {
+				if id := report.Tokens[i].ParagraphID; id != nil && !slices.Contains(ids, *id) {
+					ids = append(ids, *id)
+				}
+			}
 		}
 		words := strings.Fields(extra.Text)
 		line := GapLine{
@@ -158,6 +173,8 @@ func ClassifyGaps(report Report) ([]GapLine, Unfinished) {
 		}
 		if extra.RepeatOf != nil {
 			line.RepeatOf = &extra.RepeatOf.Text
+			// The last line said again right where it ends is an ordinary retake, which Editing shows; only one from further back is not.
+			line.AfterLastAudio = retake && extra.RepeatOf.End-1 != *after
 		}
 		found = append(found, placed{paragraph, *after + 1, line})
 	}

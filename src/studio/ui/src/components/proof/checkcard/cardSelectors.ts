@@ -1,6 +1,7 @@
 // The pure side of the Proof recording check card (research mock: src/selectors/checkcard.ts): which of the four states the chapter's
 // check is in, the recorded length against the script estimate, the counts by category, and the findings the card lists. Real data only:
 // the stored `CoverageResult`, the live `CoverageState`, the gap reviews and the audio analyzers' findings.
+import { shortQuote } from '../findingFormat';
 import type { ShownLayout } from '../../engine/voiceLayout';
 import type { CoverageGap, CoverageGapReviews, CoverageReason, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
 import type { Finding } from '../../../api/contracts/findings';
@@ -126,6 +127,10 @@ export type CardFinding = {
   finding?: Finding;
   /** For a gap that says the chapter text again (a second take, fixed on Editing): the line to open there. */
   paragraphId?: string;
+  /** Set where Editing cannot show the finding yet. */
+  noEditing?: boolean;
+  /** The whole quotation, where `text` shows only its ends. */
+  full?: string;
 };
 
 const GAP_TYPE: Record<string, { count: CountKey; type: string }> = {
@@ -160,7 +165,10 @@ export function cardFindings(result: CoverageResult | undefined, reviews: Covera
           count: kind.count,
           type: 'Said twice',
           seconds,
-          text: `“${gap.repeatOf}”`,
+          text: gap.afterLastAudio ? `Read again after the last audio: “${shortQuote(gap.repeatOf)}”` : `“${shortQuote(gap.repeatOf)}”`,
+          // Editing does not show a second read that far from its paragraph yet, so the row offers no way there.
+          ...(gap.afterLastAudio ? { noEditing: true } : {}),
+          ...(shortQuote(gap.repeatOf) === gap.repeatOf ? {} : { full: gap.repeatOf }),
           suggested: 'Fix in edit' as const,
           status,
           ...(paragraphId ? { paragraphId } : {}),

@@ -276,6 +276,9 @@ func gapFinding(chapterID string, current Current, gap coverage.GapLine) finding
 	if gap.RepeatOf != nil {
 		evidence["repeat_of"] = *gap.RepeatOf
 	}
+	if gap.AfterLastAudio {
+		evidence["after_last_audio"] = true
+	}
 	source := findings.Source{}
 	if gap.Position != nil {
 		evidence["item_index"] = gap.Position.ItemIndex

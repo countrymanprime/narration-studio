@@ -298,6 +298,12 @@ describe('a-note-said-twice-opens-in-editing', () => {
     expect(onOpenEditing).toHaveBeenCalledWith('c-1', 'f1');
   });
 
+  it('says where the second read is for a retake after the last audio, and offers no Editing yet', () => {
+    setup({ ...said, evidence: { ...said.evidence, after_last_audio: true } }, { onOpenEditing: vi.fn() });
+    expect(screen.getByText('Said twice. The second read is after the last audio, at the end of the chapter.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();
+  });
+
   it('offers nothing for any other note, or with no chapter or no handler', () => {
     setup(inspectorFinding({ manuscript: { chapter_id: 'c-1', expected: 'a', recorded: 'b' } }), { onOpenEditing: vi.fn() });
     expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();

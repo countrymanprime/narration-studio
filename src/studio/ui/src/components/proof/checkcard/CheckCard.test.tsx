@@ -2,6 +2,7 @@
 import { useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import type { CoverageGap, CoverageGapReviews, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
@@ -75,6 +76,8 @@ type Setup = {
   available?: boolean;
   chapter?: Partial<ManuscriptChapter>;
   journal?: Journal;
+  /** Draws the card inside a router, which a row needs to draw a link. */
+  routed?: boolean;
 };
 
 function mount(setup: Setup = {}) {
@@ -122,6 +125,7 @@ function mount(setup: Setup = {}) {
         <CheckCard chapter={chapter(setup.chapter)} {...(compare ? { compare } : {})} />
       )}
     </ApiProvider>,
+    setup.routed ? { wrapper: MemoryRouter } : {},
   );
   return { ...view, calls, emit: (state: CoverageState) => act(() => listener(state)), setResult: (next: CoverageResult) => (current = next) };
 }
@@ -241,6 +245,16 @@ describe('findings', () => {
     expect(screen.getByRole('button', { name: 'Hide the findings' }).getAttribute('aria-expanded')).toBe('true');
     return mounted;
   };
+  // Editing does not show a second read far from its paragraph yet (#5114), so that row offers no way there; any other said-twice row does.
+  it('offers no Open in Editing for a retake after the last audio', async () => {
+    const retake = { ...gap('r', 'extra', 40), repeatOf: 'the end', afterLastAudio: true };
+    const beside = { ...gap('b', 'extra', 10), repeatOf: 'the start' };
+    await open({ result: result('current', [beside, retake]), routed: true });
+    const rows = (id: string) => card().querySelector<HTMLElement>(`[data-finding="${id}"]`)!;
+    expect(rows('r').textContent).toContain('Read again after the last audio');
+    expect(within(rows('r')).queryByRole('link')).toBeNull();
+    expect(within(rows('b')).getByRole('link', { name: /^Open in Editing/ })).toBeTruthy();
+  });
   it('Accept on a gap calls coverageGapAccept, shows Needs pickup and moves the row to Accepted', async () => {
     const { calls } = await open();
     await userEvent.click(screen.getByRole('button', { name: 'Accept Skipped at 00:00:20.000' }));

@@ -225,7 +225,10 @@ export function Inspector({
           </div>
         )}
         {around}
-        {saidTwice && (
+        {saidTwice && shown.evidence?.after_last_audio ? (
+          <p className="text-sm">Said twice. The second read is after the last audio, at the end of the chapter.</p>
+        ) : null}
+        {saidTwice && !shown.evidence?.after_last_audio && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <span>Said twice. The second take is on Editing, where you can keep both, compare them or delete one.</span>
             <Button variant="secondary" size="sm" disabled={inert} onClick={() => onOpenEditing?.(saidTwice, shown.id)}>

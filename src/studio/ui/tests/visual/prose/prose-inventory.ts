@@ -360,6 +360,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   {
+    file: 'components/proof/inspector/Inspector.tsx',
+    text: 'Said twice. The second read is after the last audio, at the end of the chapter.',
+    class: 'state',
+  },
+  {
     file: 'components/proof/proofOptions/ProofOptions.tsx',
     text: 'Saved at once for this project. Settings sets the same values for every project.',
     class: 'overlay',

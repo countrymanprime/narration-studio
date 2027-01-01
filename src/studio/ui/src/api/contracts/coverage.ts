@@ -229,6 +229,8 @@ export type CoverageGap = {
   text?: string;
   /** On an `extra` gap that says the chapter text again (a second take): the chapter words it repeats. */
   repeatOf?: string;
+  /** Set on chapter text read again after the last audio, wherever in the chapter it stands (#5114). */
+  afterLastAudio?: boolean;
   position?: CoverageRegionPosition;
   before?: CoverageRegionPosition;
   after?: CoverageRegionPosition;
