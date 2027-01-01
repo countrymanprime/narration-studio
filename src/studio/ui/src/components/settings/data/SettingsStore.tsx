@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { saveOrAsk } from '../../layout/saveOrAsk';
 import { overlay } from '../../../overlay/overlayService';
 import { rowOf } from '../registry/rows';
 import { usePort } from '../../../ports/usePort';
@@ -9,6 +10,9 @@ import { without } from './record';
 import { useSettingsForms } from './settingsForms';
 import { useCustomChanged } from './customChanged';
 import { fieldOf, type ReadSettings } from './values';
+
+/** One value to save; `label` names it in a question about several. */
+export type SettingChange = { row: SettingMeta; scope: Scope; value: string | null; label?: string };
 
 export type SettingsStore = {
   /** What the host last answered for each scope. */
@@ -25,6 +29,11 @@ export type SettingsStore = {
    * scope again. Resolves true when the host kept it; false leaves the previous value in use and the reason in `rowErrors`.
    */
   write: (row: SettingMeta, scope: Scope, value: string | null) => Promise<boolean>;
+  /**
+   * The same for the several values of one press (Reset to defaults, moving a removed model's uses): all are tried, then one question names those the
+   * host refused, and its Retry saves only those. `failed` is the question's title; `wanted` false stops the rest. Resolves with the changes that were saved.
+   */
+  writeAll: (changes: readonly SettingChange[], failed: string, wanted?: () => boolean) => Promise<ReadonlySet<SettingChange>>;
   /** The row saved last, and a counter so the status is announced again for the same row. */
   saved: { row: string; n: number } | null;
   /** Why a row's last save was not kept, by row id. */
@@ -49,52 +58,106 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [announcement, setAnnouncement] = useState('');
   const counter = useRef(0);
+  const batches = useRef(0);
 
   const reload = useCallback(async () => {
     await Promise.all([load('global'), load('project')]);
   }, [load]);
 
-  const setRowError = useCallback((rowId: string, message: string | undefined) => {
-    // Told here, once for every refusal, and not by the row: the row may not be drawn (the microphone's second setting has none).
-    const topic = `setting:${rowId}`;
-    if (message === undefined) overlay.dismissTopic(topic);
-    else overlay.toast(`${rowOf(rowId)?.label ?? 'The change'} was not saved. ${message}`, { tone: 'error', topic });
+  // The row's own mark of why it holds no new value.
+  const markRow = useCallback((rowId: string, message: string | undefined) => {
     setRowErrors((current) => {
       if (current[rowId] === message || (message === undefined && !(rowId in current))) return current;
       const rest = without(current, rowId);
       return message === undefined ? rest : { ...rest, [rowId]: message };
     });
   }, []);
+  // A value the row refuses itself, before anything is saved. Told here, once for every refusal, and not by the row: the row may not be drawn (the
+  // microphone's second setting has none).
+  const setRowError = useCallback(
+    (rowId: string, message: string | undefined) => {
+      const topic = `setting:${rowId}`;
+      if (message === undefined) overlay.dismissTopic(topic);
+      else overlay.toast(`${rowOf(rowId)?.label ?? 'The change'} was not saved. ${message}`, { tone: 'error', topic });
+      markRow(rowId, message);
+    },
+    [markRow],
+  );
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
 
   const announce = useCallback((message: string) => setAnnouncement(message), []);
 
+  // The newest save of each value, so that an older one that fails late is neither asked about nor marked on its row.
+  const latest = useRef(new Map<string, SettingChange>());
+  const writeAll = useCallback(
+    async (changes: readonly SettingChange[], failed: string, wanted: () => boolean = () => true) => {
+      // By the value saved, not the row: one row can hold several.
+      const keyOf = ({ row, scope }: SettingChange) => `${row.field!.tool}.${row.field!.key}:${scope}`;
+      const current = (change: SettingChange) => latest.current.get(keyOf(change)) === change;
+      // Leaving Settings stops the question, not the saves: a removed model's uses still move. Only the caller's `wanted` stops what is left to save.
+      const stillAsking = () => mounted.current && wanted();
+      const saved = new Set<SettingChange>();
+      const why = new Map<SettingChange, string>();
+      let pending = changes.filter((change) => change.row.field);
+      for (const change of pending) latest.current.set(keyOf(change), change);
+      const reasons = (refused: readonly SettingChange[]): string => {
+        const said = [...new Set(refused.map((change) => why.get(change)))].join(' ');
+        return refused.length === 1 && changes.length === 1
+          ? said
+          : `${[...new Set(refused.map((change) => change.label ?? change.row.label))].join(', ')}: ${said}`;
+      };
+      const save = async () => {
+        const refused: SettingChange[] = [];
+        for (const change of pending.filter(current)) {
+          // A reset whose page was closed (or project switched) stops here: the rest would be written to whatever is open by then.
+          if (!wanted()) break;
+          const { row, scope, value } = change;
+          try {
+            await system.saveSettings(row.field!.tool, scope, { [row.field!.key]: value });
+          } catch (failure) {
+            why.set(change, apiErrorMessage(failure));
+            refused.push(change);
+            continue;
+          }
+          saved.add(change);
+          setRowError(row.id, undefined);
+          counter.current += 1;
+          setSaved({ row: row.id, n: counter.current });
+          announce(`${row.label} saved.`);
+          await load(scope);
+        }
+        pending = refused.filter(current);
+        if (pending.length > 0) throw new Error(reasons(pending));
+      };
+      batches.current += 1;
+      if (!(await saveOrAsk(overlay, { of: `rows:${batches.current}`, failed, save, wanted: stillAsking }))) {
+        // The question (or, with the page gone, the message) has said it; each row keeps its reason.
+        announce('');
+        for (const change of pending.filter(current)) markRow(change.row.id, why.get(change));
+      }
+      return saved;
+    },
+    [system, load, markRow, setRowError, announce],
+  );
   const write = useCallback(
     async (row: SettingMeta, scope: Scope, value: string | null) => {
-      if (!row.field) return false;
-      try {
-        await system.saveSettings(row.field.tool, scope, { [row.field.key]: value });
-        setRowError(row.id, undefined);
-        counter.current += 1;
-        setSaved({ row: row.id, n: counter.current });
-        announce(`${row.label} saved.`);
-        await load(scope);
-        return true;
-      } catch (failure) {
-        // The error toast is announced, so the live region says nothing more.
-        announce('');
-        setRowError(row.id, apiErrorMessage(failure));
-        return false;
-      }
+      const change = { row, scope, value };
+      return (await writeAll([change], `${row.label} was not saved`)).has(change);
     },
-    [system, load, setRowError, announce],
+    [writeAll],
   );
 
   const fieldsOf = useCallback((row: SettingMeta) => ({ global: fieldOf(settings, 'global', row), project: fieldOf(settings, 'project', row) }), [settings]);
 
   const customChanged = useCustomChanged(settings);
   const value = useMemo<SettingsStore>(
-    () => ({ settings, readError: errors, reload, customChanged, fieldsOf, write, saved, rowErrors, setRowError, announcement, announce }),
-    [settings, errors, reload, customChanged, fieldsOf, write, saved, rowErrors, setRowError, announcement, announce],
+    () => ({ settings, readError: errors, reload, customChanged, fieldsOf, write, writeAll, saved, rowErrors, setRowError, announcement, announce }),
+    [settings, errors, reload, customChanged, fieldsOf, write, writeAll, saved, rowErrors, setRowError, announcement, announce],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

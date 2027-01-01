@@ -23,29 +23,37 @@ export async function saveOrAsk(
   let mayRepeat = repeatable;
   const mine = Symbol(of);
   newest.set(of, mine);
-  for (;;) {
-    try {
-      await save();
-      return true;
-    } catch (error) {
-      if (newest.get(of) !== mine) return false;
-      const why = apiErrorMessage(error);
-      if (!wanted()) {
-        overlay.toast(`${failed}: ${why}`, { tone: 'error' });
-        return false;
+  try {
+    return await tryThenAsk();
+  } finally {
+    // Nothing is kept for a save that has ended; an older one still out then reads as overtaken, which it is.
+    if (newest.get(of) === mine) newest.delete(of);
+  }
+  async function tryThenAsk(): Promise<boolean> {
+    for (;;) {
+      try {
+        await save();
+        return true;
+      } catch (error) {
+        if (newest.get(of) !== mine) return false;
+        const why = apiErrorMessage(error);
+        if (!wanted()) {
+          overlay.toast(`${failed}: ${why}`, { tone: 'error' });
+          return false;
+        }
+        if (mayRepeat) {
+          mayRepeat = false;
+          continue;
+        }
+        const again = await overlay.confirm({
+          title: failed,
+          body: why,
+          confirmLabel: 'Retry',
+          armAfterMs: ARM_MS,
+          ignoreEnterAfterMs: ARM_MS,
+        });
+        if (!again || !wanted() || newest.get(of) !== mine) return false;
       }
-      if (mayRepeat) {
-        mayRepeat = false;
-        continue;
-      }
-      const again = await overlay.confirm({
-        title: failed,
-        body: why,
-        confirmLabel: 'Retry',
-        armAfterMs: ARM_MS,
-        ignoreEnterAfterMs: ARM_MS,
-      });
-      if (!again || !wanted() || newest.get(of) !== mine) return false;
     }
   }
 }

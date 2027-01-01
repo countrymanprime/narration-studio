@@ -4,7 +4,7 @@ The rule is in [product rules](../../.claude/rules/product-rules.md): never put 
 
 Three listed buttons are shared helpers that stand for several messages each, so convert them early: `useTakeAudition.ts`, `useScriptPlayback.ts` and `useToldRead.ts` (`useReadsMessage`, used by Proof, Story Bible and others).
 
-A failed save told by a toast with no button is not in these tables either, and the rule covers it too: the Settings rows’ own save (`components/settings/data/SettingsStore.tsx`) is the first to convert.
+A failed save told by a toast with no button is not in these tables either, and the rule covers it too: the Settings rows’ own save asks in a dialog now.
 
 Not listed, because they fix nothing: **Undo**, **Resume** after Pause, **Open** and **Show details**, and a finished job’s button that opens what it made. A toast with no button whose sentence names a step outside the app belongs to issue 5053.
 

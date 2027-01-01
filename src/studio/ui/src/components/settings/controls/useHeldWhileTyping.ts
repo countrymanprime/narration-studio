@@ -18,8 +18,14 @@ export function useHeldWhileTyping<T>(set: (next: T) => void) {
   );
   const onBlur = (event: FocusEvent) => {
     if (event.currentTarget.contains(event.relatedTarget)) return;
-    if (waiting.current) set(waiting.current.next);
-    waiting.current = undefined;
+    if (!waiting.current) return;
+    // After the keyboard has arrived where it is going: swapping the row while it leaves would call it back. A newer answer that comes
+    // meanwhile has been shown already, and leaves nothing here.
+    setTimeout(() => {
+      const held = waiting.current;
+      waiting.current = undefined;
+      if (held) set(held.next);
+    });
   };
   return { box, show, onBlur };
 }
