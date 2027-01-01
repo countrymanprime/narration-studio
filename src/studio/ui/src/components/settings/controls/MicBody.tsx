@@ -1,5 +1,5 @@
 import { CheckedStamp, useCheckedAt } from '../../primitives/CheckedStamp';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import type { RecordingEngine } from '../../../api/contracts/recording';
 import type { TeleprompterReaperInput } from '../../../api/contracts/teleprompter';
 import { describeApiError } from '../../../api/errorMessage';
@@ -186,11 +186,21 @@ function ManualMic() {
   const { global } = store.fieldsOf(row);
   const value = computerValue(row, global);
 
+  // The app reads again by itself (#5046), so the last answer stays on screen while a read is out: a name being typed is not taken away. A list that
+  // arrives while the narrator is in the box waits until they leave it.
+  const [looking, setLooking] = useState(true);
+  const box = useRef<HTMLDivElement>(null);
+  const waiting = useRef<Listing>(undefined);
   const load = useCallback(() => {
-    setListing({ phase: 'loading' });
+    setLooking(true);
+    const show = (next: Listing) => {
+      setLooking(false);
+      if (box.current?.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement) waiting.current = next;
+      else setListing(next);
+    };
     return teleprompter.teleprompterDevices().then(
-      (result) => setListing({ phase: 'ready', devices: result.devices, problem: result.error ?? undefined }),
-      (failure: unknown) => setListing({ phase: 'ready', devices: [], problem: describeApiError(failure) }),
+      (result) => show({ phase: 'ready', devices: result.devices, problem: result.error ?? undefined }),
+      (failure: unknown) => show({ phase: 'ready', devices: [], problem: describeApiError(failure) }),
     );
   }, [teleprompter]);
   useEffect(() => void load(), [load]);
@@ -217,12 +227,19 @@ function ManualMic() {
   const devices = listing.phase === 'ready' ? listing.devices : [];
   if (listing.phase === 'ready' && devices.length === 0) {
     return (
-      <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
+      <div
+        ref={box}
+        className="flex w-full min-w-0 flex-col items-start gap-1.5"
+        onBlur={() => {
+          if (waiting.current) setListing(waiting.current);
+          waiting.current = undefined;
+        }}
+      >
         <ValueControl row={row} field={global} id={controlId} value={value} onChange={choose} />
         <span className="max-w-[60ch] text-[0.8125rem] text-[var(--text-muted)]">
           No microphone is listed. Type the device name the Booth should use, or leave it empty to listen automatically.
         </span>
-        <Button variant="secondary" size="sm" onClick={() => void load()}>
+        <Button variant="secondary" size="sm" pending={looking} onClick={() => void load()}>
           Refresh the list
         </Button>
       </div>
@@ -249,7 +266,7 @@ function ManualMic() {
         <Button variant="secondary" onClick={load}>
           Refresh the list
         </Button>
-        {listing.phase === 'loading' && <span className="text-[0.8125rem] text-[var(--text-muted)]">Looking for microphones…</span>}
+        {looking && <span className="text-[0.8125rem] text-[var(--text-muted)]">Looking for microphones…</span>}
       </div>
     </div>
   );

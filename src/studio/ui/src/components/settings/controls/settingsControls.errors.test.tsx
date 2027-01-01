@@ -230,6 +230,22 @@ describe('Retail sample that cannot be read', () => {
     view.unmount();
   });
 
+  it('keeps the narrator’s pick through the reads the app makes by itself, also the one that works', async () => {
+    fakeClock();
+    const { api, recover } = failingOnce('creditsRetailSample');
+    renderWith(api, <RetailSamplePanel notify={notify} />);
+    const start = () => screen.getByRole('combobox', { name: 'Sample starts in' }) as HTMLSelectElement;
+    await screen.findByRole('combobox', { name: 'Sample starts in' });
+    const mine = start().options[2]!.value;
+    fireEvent.change(start(), { target: { value: mine } });
+    await failTwiceMore();
+    expect(start().value).toBe(mine);
+    recover();
+    fireEvent.click(retryButton());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    expect(start().value).toBe(mine);
+  });
+
   it('still offers the chapters, and Clear sample says why it is off', async () => {
     const { api } = failingOnce('creditsRetailSample');
     renderWith(api, <RetailSamplePanel notify={notify} />);

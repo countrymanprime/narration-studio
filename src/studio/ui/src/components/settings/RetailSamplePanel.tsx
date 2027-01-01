@@ -43,6 +43,8 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
   const api = useApi();
   const readChapters = useReadChaptersWithLines();
   const loads = useRef(0);
+  // Once the narrator has picked, no read moves the picks: the app reads again by itself (#5046).
+  const picked = useRef(false);
   const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   const [answer, setAnswer] = useState<RetailSampleAnswer>();
   const [start, setStart] = useState<End>({ chapterId: '', line: '1' });
@@ -59,8 +61,10 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
       setChapters(narration);
       const first = narration[0]?.id ?? '';
       const sample = sampleRead.status === 'fulfilled' ? sampleRead.value.sample : null;
-      setStart(sample ? { chapterId: sample.startChapterId, line: String(sample.startLine) } : { chapterId: first, line: '1' });
-      setEnd(sample ? { chapterId: sample.endChapterId, line: String(sample.endLine) } : { chapterId: first, line: '1' });
+      if (!picked.current) {
+        setStart(sample ? { chapterId: sample.startChapterId, line: String(sample.startLine) } : { chapterId: first, line: '1' });
+        setEnd(sample ? { chapterId: sample.endChapterId, line: String(sample.endLine) } : { chapterId: first, line: '1' });
+      }
       if (sampleRead.status === 'rejected') throw sampleRead.reason;
       setAnswer(sampleRead.value);
       setLoadError('');
@@ -125,17 +129,39 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
           <LabelledSelect
             label="Sample starts in"
             value={start.chapterId}
-            onChange={(chapterId) => setStart({ chapterId, line: '1' })}
+            onChange={(chapterId) => {
+              picked.current = true;
+              setStart({ chapterId, line: '1' });
+            }}
             options={chapterOptions}
           />
           <LabelledSelect
             label="Start line"
             value={start.line}
-            onChange={(line) => setStart({ ...start, line })}
+            onChange={(line) => {
+              picked.current = true;
+              setStart({ ...start, line });
+            }}
             options={lineOptions(byId.get(start.chapterId))}
           />
-          <LabelledSelect label="Sample ends in" value={end.chapterId} onChange={(chapterId) => setEnd({ chapterId, line: '1' })} options={chapterOptions} />
-          <LabelledSelect label="End line" value={end.line} onChange={(line) => setEnd({ ...end, line })} options={lineOptions(byId.get(end.chapterId))} />
+          <LabelledSelect
+            label="Sample ends in"
+            value={end.chapterId}
+            onChange={(chapterId) => {
+              picked.current = true;
+              setEnd({ chapterId, line: '1' });
+            }}
+            options={chapterOptions}
+          />
+          <LabelledSelect
+            label="End line"
+            value={end.line}
+            onChange={(line) => {
+              picked.current = true;
+              setEnd({ ...end, line });
+            }}
+            options={lineOptions(byId.get(end.chapterId))}
+          />
         </div>
       )}
       <div className="flex flex-wrap gap-2">

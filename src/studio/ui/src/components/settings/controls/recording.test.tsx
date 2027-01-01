@@ -489,6 +489,24 @@ describe('Recording & DAW: Microphone', () => {
     expect(within(row('daw.mic')).getByRole('textbox')).toBeTruthy();
   });
 
+  it('keeps a name being typed through the reads the app makes by itself, and shows the list once the box is left', async () => {
+    fakeClock();
+    let failing = true;
+    const devices = vi.fn(async () => (failing ? { devices: [], error: 'audio service is not running' } : createMockApi().teleprompterDevices()));
+    await renderPage({ api: createMockApi({ teleprompterDevices: devices }, { recording: { engine: 'builtin' } }), category: 'Recording & DAW' });
+    const box = await within(row('daw.mic')).findByRole('textbox');
+    await userEvent.type(box, 'Focusrite');
+    await failTwiceMore();
+    expect(within(row('daw.mic')).getByRole('textbox')).toBe(box);
+    expect((box as HTMLInputElement).value).toBe('Focusrite');
+    failing = false;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(within(row('daw.mic')).getByRole('textbox')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    fireEvent.blur(box);
+    expect(await within(row('daw.mic')).findByRole('combobox', { name: 'Microphone' })).toBeTruthy();
+  });
+
   it('says REAPER’s microphone is not known when it cannot be asked, and says it once', async () => {
     fakeClock();
     const api = createMockApi({

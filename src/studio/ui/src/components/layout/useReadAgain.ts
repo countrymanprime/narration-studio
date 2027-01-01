@@ -17,7 +17,7 @@ const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
 /** What is not read comes first, since a message shows two lines; the reason is said last, and only while one read is failing. */
 const sentence = (names: string[], why: string | undefined): string => {
-  const parts = names.length > 3 ? 'parts of this page' : LIST.format(names);
+  const parts = names.length > 2 ? 'parts of this page' : LIST.format(names);
   const said = `${parts.charAt(0).toUpperCase()}${parts.slice(1)} could not be read. The app keeps trying.`;
   return why && names.length === 1 ? shortened(`${said} Reason: ${why}`, TOAST_ERROR_MAX_CHARS) : said;
 };
@@ -70,7 +70,8 @@ export function useReadAgain(
     window.addEventListener('focus', run);
     return () => window.removeEventListener('focus', run);
   }, [failed, run]);
-  const said = failed && tries >= saidAfter;
+  // A reader may take its failure back while it reads: what was said holds until our read has answered.
+  const said = (failed || busy) && tries >= saidAfter;
   const id = useId();
   const reported = said && name ? name : undefined;
   useEffect(() => {
