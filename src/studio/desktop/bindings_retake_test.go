@@ -192,3 +192,20 @@ func TestALateAnswerKeepsPutTheOldReadBack(t *testing.T) {
 		t.Fatal("the retake is not marked, so the old read could never be put back")
 	}
 }
+
+// A check that heard the retake again opens its note; the DAW still decides whether the old read can be put back.
+func TestPutBackIsStillAskedOfTheDAWAfterACheckOpenedTheNote(t *testing.T) {
+	f := newRetakeFixture(t)
+	if _, err := dawUseRetakeIn(t.Context(), f.deps, replaceChapter, f.findingID); err != nil {
+		t.Fatal(err)
+	}
+	finding := f.finding(t)
+	delete(finding.Evidence, gapreview.UsedKey)
+	if _, err := f.deps.findings.MergeAnalyzerFindings(gapreview.RetakeAnalyzer, replaceChapter, []findings.Finding{finding}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dawRestoreRetakeIn(t.Context(), f.deps, replaceChapter, f.findingID)
+	if err != nil || !got.Result.OK || len(f.mover.retakeRestored) != 1 {
+		t.Fatalf("restore = %+v, %v", got.Result, err)
+	}
+}

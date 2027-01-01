@@ -27,8 +27,6 @@ import (
 const (
 	// retakeFadeMs is the fade at each seam, Replace audio's default.
 	retakeFadeMs = 10
-	// retakeUsedKey marks a retake's finding as used, so it is not offered again and can be put back.
-	retakeUsedKey = "used"
 
 	retakeGoneSentence       = "That retake is not in this chapter's list any more, so nothing changed."
 	retakeOldCheckSentence   = "This retake was listed by an earlier version. Check the recording again, then use it."
@@ -112,8 +110,15 @@ func findRetake(deps retakeDeps, chapterID, findingID string, older bool) (findi
 }
 
 func retakeUsed(finding findings.Finding) bool {
-	used, _ := finding.Evidence[retakeUsedKey].(bool)
+	used, _ := finding.Evidence[gapreview.UsedKey].(bool)
 	return used
+}
+
+// retakeMoved is whether the retake was put in the old read's place and not put back, whatever a later check heard: the DAW
+// decides at put-back whether the two reads are still there.
+func retakeMoved(finding findings.Finding) bool {
+	once, _ := finding.Evidence[gapreview.UsedOnceKey].(bool)
+	return once || retakeUsed(finding)
 }
 
 // number reads a number of a finding's evidence, which a stored file gives as float64.
@@ -287,10 +292,11 @@ func markRetake(deps retakeDeps, chapterID string, finding findings.Finding, use
 	for key, value := range finding.Evidence {
 		evidence[key] = value
 	}
-	delete(evidence, retakeUsedKey)
+	delete(evidence, gapreview.UsedKey)
+	delete(evidence, gapreview.UsedOnceKey)
 	status, fix := findings.StatusUnreviewed, []findings.Fix(nil)
 	if used {
-		evidence[retakeUsedKey] = true
+		evidence[gapreview.UsedKey], evidence[gapreview.UsedOnceKey] = true, true
 		status, fix = findings.StatusAccepted, []findings.Fix{findings.FixEdit}
 	}
 	finding.Evidence, finding.NotInLatestRun = evidence, false
@@ -327,7 +333,7 @@ func dawRestoreRetakeIn(ctx context.Context, deps retakeDeps, chapterID, finding
 	if !found {
 		return answer(dawport.Refused(retakeGoneSentence))
 	}
-	if !retakeUsed(finding) {
+	if !retakeMoved(finding) {
 		return answer(dawport.Refused(retakeNotUsedSentence))
 	}
 	if deps.folder != nil && deps.folder(chapterID) != "" {
@@ -369,7 +375,7 @@ func retakeForgetIn(deps retakeDeps, chapterID, findingID string) (RetakeAnswer,
 	if err != nil {
 		return RetakeAnswer{}, err
 	}
-	if !found || !retakeUsed(finding) {
+	if !found || !retakeMoved(finding) {
 		return RetakeAnswer{Result: dawport.OK("", false), FindingID: findingID}, nil
 	}
 	return RetakeAnswer{Result: dawport.OK("", false), FindingID: findingID}, markRetake(deps, chapterID, finding, false)

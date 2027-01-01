@@ -508,8 +508,42 @@ func TestARetakeMovedBackInTheDAWOpensItsNoteAgain(t *testing.T) {
 		if used {
 			want = findings.StatusUnreviewed
 		}
-		if got.Review.Status != want || got.Evidence["used"] != nil {
+		if got.Review.Status != want || got.Evidence[UsedKey] != nil {
 			t.Errorf("%s: review %+v, evidence %v", name, got.Review, got.Evidence)
 		}
+	}
+}
+
+// Used, then checked before the project is saved (the retake is still heard), then saved and checked again: the way back is
+// still there (#5114).
+func TestACheckBeforeTheSaveDoesNotLoseThatARetakeWasUsed(t *testing.T) {
+	f := newFixture(t)
+	text := "the white rabbit"
+	gaps := []coverage.GapLine{{ID: "extra:p-1:20", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, RepeatOf: &text, AfterLastAudio: true}}
+	f.current.Gaps = gaps
+	record := func(heard bool) findings.Finding {
+		t.Helper()
+		if err := f.service.Record("c-1", heard); err != nil {
+			t.Fatal(err)
+		}
+		listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer})
+		if err != nil || len(listed) != 1 {
+			t.Fatal(listed, err)
+		}
+		return listed[0]
+	}
+	first := record(true)
+	first.Evidence[UsedKey], first.Evidence[UsedOnceKey] = true, true
+	if _, err := f.store.MergeAnalyzerFindings(RetakeAnalyzer, "c-1", []findings.Finding{first}); err != nil {
+		t.Fatal(err)
+	}
+	unsaved := record(true)
+	if unsaved.Review.Status != findings.StatusUnreviewed || unsaved.Evidence[UsedKey] != nil || unsaved.Evidence[UsedOnceKey] != true {
+		t.Fatalf("heard again: %+v %v", unsaved.Review, unsaved.Evidence)
+	}
+	f.current.Gaps = nil
+	saved := record(false)
+	if saved.Review.Status != findings.StatusAccepted || saved.Review.Fix != findings.FixEdit || saved.Evidence[UsedKey] != true {
+		t.Fatalf("saved and checked: %+v %v", saved.Review, saved.Evidence)
 	}
 }
