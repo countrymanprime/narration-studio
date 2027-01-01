@@ -778,7 +778,7 @@ press **Check recordings** chapter by chapter.
   models it would use (`tiny`, with `small` double-checking what `tiny` was unsure of). Nothing is checked until you choose
   **Check in the background**; **Not now** turns background checks off.
 - **It waits for you.** A take stops a running background check, and Record never waits for it; what was listened to is
-  kept. A check you started with **Check recordings** keeps running. No check starts while you record, and the question above is not raised
+  kept. A check you started with **Check recordings** keeps running. No background check starts while you record, and the question above is not raised
   during a take. About 45 seconds after a take is stopped and saved, the app checks what you just read, while you read
   ahead, and the Booth keeps following your voice.
 - **It checks only new audio.** Earlier takes are not checked again unless you change a model or the recording changes.

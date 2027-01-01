@@ -133,3 +133,30 @@ func (s slowToEnd) HasExited() bool {
 		return false
 	}
 }
+
+// A background check the narrator cancelled stays cancelled: a press of Record before it has ended does not have it
+// started again.
+func TestAPressOfRecordDoesNotBringBackACancelledCheck(t *testing.T) {
+	host, sidecar, now := staleCoverageHost(t)
+	stop := make(chan struct{})
+	inner := heldCoverageSidecar()
+	sidecar.use(func(ctx context.Context, program string, args ...string) (coverage.Child, error) {
+		child, err := inner(ctx, program, args...)
+		return slowToEnd{child, stop}, err
+	})
+	if decision := host.backgroundCheckTick(now); decision.ChapterID == "" {
+		t.Fatalf("decision = %+v", decision)
+	}
+	if _, err := host.CoverageCancel(); err != nil {
+		t.Fatal(err)
+	}
+
+	host.startingRecording(nil, nil)()
+	host.chapterSyncEmits.Wait()
+	close(stop)
+	ended(t, host)
+
+	if again := host.backgroundCheckTick(now.Add(2 * time.Minute)); again.ChapterID != "" {
+		t.Fatalf("the cancelled check started again: %+v", again)
+	}
+}
