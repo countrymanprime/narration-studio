@@ -416,6 +416,7 @@ export function ProofPage({
   // Where the narrator last went, not as last drawn: a step pressed straight after Escape starts from All chapters (#4023).
   // The place a key was pressed from, held for the view it leads to: a question about typed text takes the keyboard before the view changes.
   const pressedFrom = useRef<Place | null>(null);
+  const rowOpened = useRef(false);
   const step = useCallback(
     (direction: -1 | 1, place?: Place) => {
       const scope = chosenScope.current;
@@ -879,8 +880,10 @@ export function ProofPage({
     if (clickGivesThePageTheKeyboard()) return;
     // From a note's row the keyboard goes to the selected note's row of the new view; from the page it stays with the page (#4947).
     const place = rowAsked.current?.stands() ? 'row' : left.current.place;
-    // Still on the selected row (a row pressed in All chapters, which opens its chapter): nothing to move, and nothing to scroll.
-    if (place === 'row') return void (document.activeElement?.matches(SELECTED_ROW) || followRef.current(view));
+    // A row pressed in All chapters opens its chapter with the keyboard still on it, and the press says what comes into view.
+    const pressedRow = rowOpened.current;
+    rowOpened.current = false;
+    if (place === 'row') return void ((pressedRow && document.activeElement?.matches(SELECTED_ROW)) || followRef.current(view));
     const target = () => (place === 'page' ? pagePlace() : document.querySelector<HTMLElement>('[data-chapter-picker]'));
     if (focusIsLost()) target()?.focus({ preventScroll: true, focusVisible: place === 'page' ? false : undefined } as FocusOptions);
     // A question about held text closes after the view has changed and hands the keyboard to the page itself, its box being gone (#4023). A press or
@@ -1198,6 +1201,7 @@ export function ProofPage({
                     setPressed(id);
                     // The narrator's choice is that chapter's note too, so coming back to the chapter shows it (#4909).
                     rememberSelection(projectFolder, chapterOf(note), id);
+                    rowOpened.current = true;
                     choose(chapterOf(note));
                   }
                 });

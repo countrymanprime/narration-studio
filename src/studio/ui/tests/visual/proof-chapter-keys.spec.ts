@@ -99,6 +99,22 @@ for (const size of [
     await onThePage(page);
   });
 
+  test(`→ from a row in All chapters leaves the chapter's selected row on screen (${at})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/proof');
+    await settlePage(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Open notes, by chapter')).toBeVisible();
+    await rows(page).first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(rows(page).nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await drawn(page, 1);
+    await expect(selected(page)).toBeFocused();
+    await page.waitForTimeout(800);
+    await expect(selected(page)).toBeInViewport({ ratio: 1 });
+  });
+
   test(`a step with the keyboard on a chapter arrow leaves it there (${at})`, async ({ page }) => {
     await proof(page, size);
     const next = page.getByRole('button', { name: /^Next chapter/ });
