@@ -1,7 +1,7 @@
-import { takesTypedText } from '../../input/targets';
+import { modalLayerOpen, takesTypedText } from '../../input/targets';
 
 /** How long typing rests before a question is asked over it: a dialog in the middle of a sentence would take the letters. */
-export const ASK_AFTER_QUIET_MS = 1500;
+const ASK_AFTER_QUIET_MS = 1500;
 
 /** Resolves `rested` once `ASK_AFTER_QUIET_MS` have passed since `lastTyped()` (a time from `Date.now()`), or at once when `end` is called. */
 export function quietWait(lastTyped: () => number): { rested: Promise<void>; end: () => void } {
@@ -22,24 +22,33 @@ export function quietWait(lastTyped: () => number): { rested: Promise<void>; end
 }
 
 /**
- * Runs `ask` now, or, with the keyboard in a field that takes text, once it has had no key for `ASK_AFTER_QUIET_MS` or the field is left.
- * `signal` calls it off: nothing is asked once it has aborted.
+ * Runs `ask` now, or waits: with the keyboard in a field that takes text, until there has been no key or pointer press for `ASK_AFTER_QUIET_MS`, and,
+ * with another dialog open, until it has closed and that long again. Leaving the field asks nothing by itself: the press that left it would be lost under
+ * the question. `signal` calls it off: nothing is asked once it has aborted.
  */
 export function askWhenNotTyping(ask: () => void, signal: AbortSignal): void {
-  const field = document.activeElement;
   if (signal.aborted) return;
-  if (!takesTypedText(field)) return ask();
-  let typed = Date.now();
-  const note = () => void (typed = Date.now());
-  const wait = quietWait(() => typed);
-  document.addEventListener('keydown', note, true);
-  document.addEventListener('input', note, true);
-  field!.addEventListener('blur', wait.end);
-  signal.addEventListener('abort', wait.end);
-  void wait.rested.then(() => {
-    document.removeEventListener('keydown', note, true);
-    document.removeEventListener('input', note, true);
-    field!.removeEventListener('blur', wait.end);
-    if (!signal.aborted) ask();
-  });
+  if (!takesTypedText(document.activeElement) && !modalLayerOpen()) return ask();
+  let last = Date.now();
+  const note = () => void (last = Date.now());
+  const events = ['keydown', 'input', 'pointerdown', 'pointerup'] as const;
+  for (const event of events) document.addEventListener(event, note, true);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(timer);
+    for (const event of events) document.removeEventListener(event, note, true);
+  };
+  const check = () => {
+    if (modalLayerOpen()) note();
+    const left = last + ASK_AFTER_QUIET_MS - Date.now();
+    if (left > 0) {
+      // Looked at again before it is due, for a dialog opened meanwhile.
+      timer = setTimeout(check, Math.min(left, 100));
+      return;
+    }
+    stop();
+    ask();
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  check();
 }

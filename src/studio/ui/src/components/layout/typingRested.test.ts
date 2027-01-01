@@ -35,13 +35,32 @@ describe('askWhenNotTyping', () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
-  it('asks as soon as the field is left', async () => {
+  it('does not ask for leaving the field: a key or a pointer press anywhere starts the wait again', async () => {
+    vi.useFakeTimers();
     const field = box();
     const ask = vi.fn();
     askWhenNotTyping(ask, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1000);
     field.blur();
-    await Promise.resolve();
-    await Promise.resolve();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ask).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for another dialog to close, and then for quiet again', async () => {
+    vi.useFakeTimers();
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'alertdialog');
+    const ask = vi.fn();
+    askWhenNotTyping(ask, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ask).not.toHaveBeenCalled();
+    dialog.remove();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ask).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(600);
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
