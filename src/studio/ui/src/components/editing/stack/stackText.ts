@@ -4,7 +4,6 @@ import type { RetryMode } from '../model/stacking';
 export const STACK_TEXT = {
   action: 'Stack retries as takes',
   unstack: 'Un-stack the takes',
-  cleanup: 'Clean up the other reads',
   howKept: 'How retries are kept',
   stackGo: 'Stack takes',
   unstackGo: 'Put them back',

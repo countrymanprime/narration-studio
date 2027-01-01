@@ -1754,12 +1754,13 @@ describe('EditingPage', () => {
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Moved to 00:01:05.000 in REAPER.'));
     });
 
-    it("the Clean up tab starts with the chapter's retry bar", async () => {
+    it('the Clean up tab offers no choice of how retries are kept, while stacking cannot move a take (#5131)', async () => {
       mount({ chapterId: 'c1', drawer: 'cleanup' });
       await script();
       const drawer = document.querySelector<HTMLElement>('#drawer')!;
-      const retries = await within(drawer).findByRole('region', { name: 'Retries' });
-      expect(within(retries).getByText(/How retries are kept/)).toBeTruthy();
+      expect(within(drawer).queryByRole('region', { name: 'Retries' })).toBeNull();
+      expect(screen.queryByText(/How retries are kept/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Stack retries as takes' })).toBeNull();
     });
 
     it('Undo choice takes a kept take back', async () => {

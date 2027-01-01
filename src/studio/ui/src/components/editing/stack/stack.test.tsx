@@ -53,8 +53,8 @@ const linePassage = (l: StackLine): LinePassage => ({
   })),
 });
 
-function Harness({ lines }: { lines: StackLine[] }) {
-  stack = useStackRetries({ journal, chapterId: CHAPTER, lines, passageOf: () => lines[0] ?? null });
+function Harness({ lines, offerStack = true }: { lines: StackLine[]; offerStack?: boolean }) {
+  stack = useStackRetries({ journal, chapterId: CHAPTER, lines, passageOf: () => lines[0] ?? null, offerStack });
   return (
     <main>
       <RetryBar
@@ -448,48 +448,6 @@ describe('the stacked passage', () => {
       },
     );
     expect(stackedView(stacked)).toEqual({ stacked: true, chip: 'Stacked', lanes: { 't-1': 0, 't-2': 1, 't-3': 2 } });
-  });
-});
-
-describe('leaving the takes where they are', () => {
-  const keptLine = (over: Partial<StackLine> = {}) =>
-    stackLine(
-      'p-2',
-      [
-        { id: 't-4', start: 50, len: 5 },
-        { id: 't-5', start: 60, len: 5 },
-        { id: 't-7', start: 70, len: 5 },
-      ],
-      { kept: true, keptId: 't-5', hidden: ['t-7'], ...over },
-    );
-
-  it('leave-takes-offers-clean-up-after-a-keep: it asks, then hides the unkept reads through hideTakes and never deletes', async () => {
-    mount([keptLine()]);
-    await flush();
-    const offer = document.querySelector<HTMLButtonElement>('[data-cleanup]')!;
-    expect(offer.textContent).toBe(STACK_TEXT.cleanup);
-    fireEvent.click(offer);
-    await flush();
-    expect(hide).not.toHaveBeenCalled();
-    expect(within(screen.getByRole('alertdialog')).getByText(/Hide 1 other read \(t-4\)/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Hide the other reads' }));
-    await flush();
-    expect(hide).toHaveBeenCalledWith(CHAPTER, 1, 9, 't-5');
-    expect((await journal.entries())[0].label).toBe('Hid 1 other read');
-  });
-
-  it('is not offered for a stacked passage, one set to stack, or one with nothing left to hide', async () => {
-    log.modes.set('p:p-2', 'stack');
-    const view = mount([keptLine()]);
-    await flush();
-    expect(document.querySelector('[data-cleanup]')).toBeNull();
-    log.modes.delete('p:p-2');
-    view.again([keptLine({ hidden: ['t-4', 't-7'] })]);
-    await flush();
-    expect(document.querySelector('[data-cleanup]')).toBeNull();
-    view.again([keptLine({ stack: { base: 't-4', offsets: { 't-5': 10 } } })]);
-    await flush();
-    expect(document.querySelector('[data-cleanup]')).toBeNull();
   });
 });
 

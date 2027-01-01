@@ -1,3 +1,4 @@
+import { askFocus } from '../../../../hooks/focusIsLost';
 import { menuKey, useKeymapInView } from '../../../../input/commandKey';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawResult } from '../../../../api/contracts/daw';
@@ -123,11 +124,21 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
         confirmLabel: 'Hide takes',
       });
       if (!yes) return;
+      // The button that was pressed goes with the takes it hides, so focus is asked for here and given to what takes its place.
+      const ask = askFocus();
       const showAgain = () => setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
       const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, canUndo, showAgain));
-      if (!result.ok) return void overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) {
+        ask.cancel();
+        return void overlay.toast(result.refusal.reason, { tone: 'error' });
+      }
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
+      // It goes to the look-at button that took its place.
+      setTimeout(() => {
+        ask.give(() => document.querySelector<HTMLElement>(`[data-thide="${passage.id}-look"]`));
+        ask.cancel();
+      }, 0);
       const { id, value } = result.value;
       // The DAW's own sentence alone: two lines beside Undo, and one count.
       if (canUndo) overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });

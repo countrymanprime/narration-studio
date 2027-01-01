@@ -229,6 +229,21 @@ describe('hide-others-needs-a-kept-take-first', () => {
     expect(document.querySelectorAll('[data-take]')).toHaveLength(3);
   });
 
+  it('leaves focus on "Look at … hidden takes", where the button that was pressed had been (#5124)', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    let release!: () => void;
+    holdHide = new Promise<void>((r) => (release = r));
+    const hide = button(/^Hide the other \d+ takes?$/);
+    hide.focus();
+    await act(async () => hide.click());
+    release();
+    holdHide = null;
+    await flush();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
   it('a hide the host rejects shows an error toast and hides nothing', async () => {
     mount();
     await flush();
