@@ -844,9 +844,10 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     fireEvent.click(button);
     // Tried twice, then asked about (#5046); Cancel leaves that row and the reset goes on.
     const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toContain('Tell me when a long task finishes');
     await act(async () => question.answer(false));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Could not reset .*Tell me when a long task finishes/), 'error'));
-    expect(notify).toHaveBeenCalledTimes(1);
+    // Cancel is the end of it: no message repeats what the question said.
+    expect(notify).not.toHaveBeenCalled();
     expect(calls.filter((call) => call.includes('debug_logging'))).toHaveLength(1);
     expect(calls.filter((call) => call.includes('notifications'))).toHaveLength(2);
   });
@@ -935,12 +936,38 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
     pick('Speech to text');
     await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
     fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
-    const question = await findQuestion('Recording check rules was not reset');
+    const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toContain('Recording check rules');
     expect(questions()).toBe(1);
-    // Both values, each tried twice.
-    expect(save).toHaveBeenCalledTimes(4);
+    // Both panel values were tried twice before the one question.
+    expect(save.mock.calls.filter(([tool]) => tool === 'RecordingCoverage')).toHaveLength(4);
     await act(async () => question.answer(false));
     expect(questions()).toBe(0);
+  });
+
+  it('names the one setting a press could not reset (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('General', 'global', { debug_logging: 'true' });
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('App & updates');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(question.spec.body).toMatch(/^[^:]+: the settings file is locked$/);
+  });
+
+  it('asks once for changed shortcuts and another row, naming both (#5046)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1, bindings: { 'reading.toggle': ['KeyJ'] } }) });
+    await api.saveSettings('Manuscript', 'global', { color_note: '112233' });
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(new Error('the settings file is locked'));
+    await renderPage({ api, notify: vi.fn() });
+    pick('Appearance & keys');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    const question = await findQuestion('Some settings were not reset');
+    expect(questions()).toBe(1);
+    expect(question.spec.body).toContain('Shortcuts');
+    expect(question.spec.body).toContain('Note colour');
   });
 
   it('stops resetting when the page is closed, instead of writing the remaining rows afterwards', async () => {

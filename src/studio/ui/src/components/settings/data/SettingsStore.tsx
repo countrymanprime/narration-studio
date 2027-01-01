@@ -107,7 +107,8 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
       for (const change of pending) latest.current.set(keyOf(change), change);
       const reasons = (refused: readonly SettingChange[]): string => {
         const said = [...new Set(refused.map((change) => why.get(change)))].join(' ');
-        return refused.length === 1 && changes.length === 1
+        // A question whose title names the one row need not name it again; a press's title ("Some settings…") does not.
+        return refused.length === 1 && failed.startsWith(refused[0]!.row.label)
           ? said
           : `${[...new Set(refused.map((change) => change.label ?? change.row.label))].join(', ')}: ${said}`;
       };

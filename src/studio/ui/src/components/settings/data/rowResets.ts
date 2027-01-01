@@ -22,7 +22,7 @@ import { NEW_CHAPTER_DEFAULT_CHANGED } from '../controls/NewChapterTracksBody';
 import { useSettingsHost } from '../row/SettingsHost';
 import { rowOf } from '../registry/rows';
 import { isChosen, PANEL_ROWS, type PanelFields } from '../registry/panelFields';
-import { useSettingsStore, type SettingsStore } from './SettingsStore';
+import { useSettingsStore, type SettingChange, type SettingsStore } from './SettingsStore';
 
 /** Puts one row's value back to its default; a refusal rejects, and the caller says which rows could not be reset. */
 export type RowReset = () => Promise<unknown> | void;
@@ -80,17 +80,26 @@ export async function deliveryProfileReset(delivery: Pick<PortOf<'deliveryProfil
   window.dispatchEvent(new Event(DELIVERY_PROFILES_CHANGED));
 }
 
-/** Clears every value the narrator chose, in the computer's layer and this project's, for the fields a panel row draws (the host takes null as "back to the default"). */
-async function clearPanel(store: SettingsStore, id: string, { tool, wanted }: PanelFields): Promise<void> {
+/** The write that clears the saved shortcut overrides: the row has no field of its own. */
+export function keymapClears(): SettingChange[] {
+  const row = rowOf('keys.map');
+  return row ? [{ row: { ...row, field: { tool: 'Keymap', key: 'overrides' } }, scope: 'global', value: null }] : [];
+}
+
+/**
+ * The writes that clear every value the narrator chose, in the computer's layer and this project's, for the fields a panel row draws (the host takes null
+ * as "back to the default"). Empty for a row that is no panel.
+ */
+export function panelClears(store: SettingsStore, id: string): SettingChange[] {
   const row = rowOf(id);
-  if (!row) return;
-  const changes = (['global', 'project'] as const).flatMap((scope) =>
+  const panel: PanelFields | undefined = PANEL_ROWS[id];
+  if (!row || !panel) return [];
+  const { tool, wanted } = panel;
+  return (['global', 'project'] as const).flatMap((scope) =>
     (store.settings[scope]?.[tool] ?? [])
       .filter((field) => isChosen(field) && wanted(field.key))
       .map((field) => ({ row: { ...row, field: { tool, key: field.key } }, scope, value: null })),
   );
-  // One press, one question for whatever the host refuses.
-  await store.writeAll(changes, `${row.label} was not reset`);
 }
 
 /**
@@ -149,8 +158,7 @@ export function useRowResets(): Readonly<Record<(typeof RESETTABLE_ROWS)[number]
       // The shortcut list's own Reset all to defaults saves the default keymap; clearing the saved overrides is the same result.
       // Saved through the page's store, so its fields (which Changed reads) follow; the row has no field of its own.
       'keys.map': async () => {
-        const row = rowOf('keys.map');
-        if (row) await store.write({ ...row, field: { tool: 'Keymap', key: 'overrides' } }, 'global', null);
+        await store.writeAll(keymapClears(), 'The shortcuts were not reset');
         refreshUserKeymap();
       },
       'daw.engine': async () => {
@@ -158,7 +166,9 @@ export function useRowResets(): Readonly<Record<(typeof RESETTABLE_ROWS)[number]
         announce(await dawChoice.dawChoose('REAPER'));
       },
       'delivery.profile': () => deliveryProfileReset(delivery),
-      ...Object.fromEntries(Object.entries(PANEL_ROWS).map(([id, panel]) => [id, () => clearPanel(store, id, panel)])),
+      ...Object.fromEntries(
+        Object.keys(PANEL_ROWS).map((id) => [id, () => store.writeAll(panelClears(store, id), `${rowOf(id)?.label ?? 'The panel'} was not reset`)]),
+      ),
     }),
     [setPreference, setMotion, store, system, chapterSync, production, dawChoice, trackMap, delivery, resetTips, changeOutput, setLayout],
   );
