@@ -89,6 +89,19 @@ describe('the records an un-stack undo writes', () => {
     ]);
   });
 
+  it('writes back only the take a partial un-stack moved, at its own offset', async () => {
+    const t = deps();
+    const passage = {
+      ...stacked('p-1', 10),
+      takes: [...stacked('p-1', 10).takes, { id: 'p-1-3', label: 'T-3', start: 10, len: 4 }],
+      stack: { offsets: { 'p-1-2': 6, 'p-1-3': 12 } },
+    } as unknown as StackPassage;
+    const made = unstackCommand(t.deps, REAPER, { chapterId: 'chapter-1', plan: stackPlanOf([passage], 'unstack', ['p-1-3']) });
+    expect(await made.undo!.call(made, ran)).toMatchObject({ ok: true });
+    expect(t.log.editingStackRecord.mock.calls).toHaveLength(1);
+    expect((t.log.editingStackRecord.mock.calls[0] as unknown as [string, { moves: unknown }])[1].moves).toEqual([{ takeId: 'p-1-3', offset: 12 }]);
+  });
+
   it.each([
     ['stack', stackCommand],
     ['un-stack', unstackCommand],
