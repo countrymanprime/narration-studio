@@ -30,7 +30,7 @@ export const newReadQuestion = (plan: RetakePlan): { title: string; body: string
 });
 
 /** Using a retake as one history entry: the inverse asks the DAW to undo its one point, and only then opens the note again. */
-export function retakeCommand(
+function retakeCommand(
   deps: { api: Pick<ReplaceAudioApi, 'dawUseRetake' | 'retakeForget'>; daw: Pick<DawClient, 'undoLast'>; changed: () => void },
   chapterId: string,
   findingId: string,
