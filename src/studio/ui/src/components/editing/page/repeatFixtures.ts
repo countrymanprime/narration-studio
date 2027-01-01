@@ -4,7 +4,7 @@ import type { ChapterRead } from './chapterSource';
 
 // A two-line chapter as the recording check hears it, for the tests of a line said twice.
 
-export const script = (pid: string, words: string, at: number, from = 0): HeardWord[] =>
+const script = (pid: string, words: string, at: number, from = 0): HeardWord[] =>
   words.split(' ').map((text, k) => ({ text, paragraphId: pid, ordinal: from + k, item: 0, off0: at + k * 0.5, off1: at + k * 0.5 + 0.4, conf: 1 }));
 export const added = (words: string, at: number, repeats?: HeardWord['repeats']): HeardWord[] =>
   words.split(' ').map((text, k) => ({ text, item: 0, off0: at + k * 0.5, off1: at + k * 0.5 + 0.4, conf: 1, added: true, ...(repeats ? { repeats } : {}) }));
