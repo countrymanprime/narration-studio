@@ -122,16 +122,14 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
     if (refused !== undefined) {
       tell({ tone: 'error', text: `${name} was not removed. ${refused}` });
     } else {
-      const moved: string[] = [];
-      const failed: string[] = [];
-      for (const move of plan.moves) {
+      const changes = plan.moves.map((move) => {
         const { row, scope } = move.use;
         // A computer value equal to the default is cleared, as the setting's own row does.
-        const sent = scope === 'global' && move.to === row.def ? null : move.to;
-        // Once the narrator has given up on one save, the rest are not tried: each would ask the same question.
-        if (failed.length === 0 && (await settings.write(row, scope, sent))) moved.push(`${settingLabel(move.use)} now uses ${move.toLabel}`);
-        else failed.push(settingLabel(move.use));
-      }
+        return { row, scope, value: scope === 'global' && move.to === row.def ? null : move.to, label: settingLabel(move.use), move };
+      });
+      const saved = await settings.writeAll(changes, 'Some uses were not moved');
+      const moved = changes.filter((change) => saved.has(change)).map((change) => `${change.label} now uses ${change.move.toLabel}`);
+      const failed = changes.filter((change) => !saved.has(change)).map((change) => change.label);
       const text = [
         `${name} removed.`,
         ...moved.map((sentence) => `${sentence}.`),
