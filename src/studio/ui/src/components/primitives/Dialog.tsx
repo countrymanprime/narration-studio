@@ -610,6 +610,7 @@ export function Dialog({
                 data-dialog-content
                 className={`${bodyScroll ? '' : 'flex min-h-0 flex-1 flex-col'} ${headerless ? 'pb-2' : 'py-[var(--space-6)] [@media(max-height:260px)]:py-0.5! [@media(max-height:400px)]:py-2'}`}
               >
+                {/* A question ends with its empty status line, which takes no room: the description is then as good as last (#5014). */}
                 {hasContent(description) && (
                   <Parts.Description render={typeof description === 'string' ? <p /> : <div />} className="mb-3 text-sm text-[var(--text-muted)] last:mb-0">
                     {description}
