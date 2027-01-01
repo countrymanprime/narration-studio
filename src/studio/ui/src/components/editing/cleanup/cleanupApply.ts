@@ -172,32 +172,37 @@ export function applyCleanupCommand(
           if (!outcome.applied.length) return { ok: false, refusal: { code: 'daw_refused', reason } };
           return { ok: true, value: { ...outcome, refused: reason } };
         }
-        let takenBack = false;
-        const recorded = await call.done?.(result).then(
+        let recordError: string | undefined;
+        await call.done?.(result).then(
           (ids: readonly string[] | void) => {
             if (ids?.length) (outcome.cuts ??= []).push(...ids);
-            return '';
           },
           (e: unknown) => {
-            const steps = result.undoSteps;
-            const askable = takeBack && steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS;
-            return takeBackUnsaved(
-              askable
-                ? async () => {
-                    const back = await takeBack.undoLast(steps);
-                    takenBack = back.ok;
-                    return back;
-                  }
-                : undefined,
-              { why: e instanceof Error ? e.message : String(e), did: 'made the change', dawName },
-            );
+            recordError = e instanceof Error ? e.message : String(e);
           },
         );
+        let takenBack = false;
+        let recorded = '';
+        if (recordError !== undefined) {
+          const steps = result.undoSteps;
+          const askable = takeBack && steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS;
+          const back = await takeBackUnsaved(askable ? () => takeBack.undoLast(steps) : undefined, {
+            what: 'The trim',
+            why: recordError,
+            dawName,
+            stillOpen,
+          });
+          if (back.result.ok || back.result.refusal.code !== 'record_failed') return PROJECT_CHANGED;
+          takenBack = back.takenBack;
+          recorded = back.result.refusal.reason;
+          // With earlier gaps kept, the sentence over them names the one that was not, and does not say nothing changed.
+          if (takenBack && outcome.applied.length) recorded = `1 more gap was not trimmed: ${recordError.replace(/[.\s]+$/, '')}.`;
+        }
         if (!takenBack) {
           if (result.changed) outcome.applied.push(...call.keys);
           outcome.undoSteps += result.undoSteps;
         } else if (!outcome.applied.length) {
-          return { ok: false, refusal: { code: 'record_failed', reason: recorded ?? '' } };
+          return { ok: false, refusal: { code: 'record_failed', reason: recorded } };
         }
         if (recorded) return { ok: true, value: { ...outcome, refused: recorded } };
       }
