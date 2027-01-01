@@ -21,7 +21,13 @@ export interface KeyHintItem {
   /** Why it does nothing now: the hint's tooltip and what a screen reader adds after it. */
   offReason?: string;
   /** For a page that shows its keys where they act (#5144, `KeysLayer`), not in a strip: where this label goes. */
-  place?: 'line' | 'top' | 'bottom' | 'button' | 'keys';
+  place?: 'line' | 'top' | 'bottom' | 'button' | 'beside' | 'keys';
+  /** A label in two lines, the keys above the words, for a button among close neighbours. */
+  stacked?: boolean;
+  /** Labels of one group take a fixed two-row pattern over their buttons; `actions` are all at `target` or all at `fallback`. */
+  group?: 'actions' | 'words';
+  /** Where the label goes when `target` has no room for its whole group. */
+  fallback?: string;
   /** On such a page, the button this key presses, as a selector: the label stands over it while it is on screen. */
   target?: string;
   /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */

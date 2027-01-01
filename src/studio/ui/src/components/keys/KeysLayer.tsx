@@ -16,6 +16,8 @@ const LEAVING = '[hidden], [data-ending-style], [data-closed]';
 const ANNOUNCE_HELD_MS = 600;
 const CARD =
   'inline-flex h-8 items-center rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-[0.8125rem] leading-none shadow-[var(--shadow-lg)]';
+const STACKED =
+  'inline-flex flex-col items-center gap-0.5 rounded-[var(--radius-button)] border border-[var(--line-strong)] bg-[var(--surface)] px-1 py-1 text-[0.75rem] leading-tight whitespace-nowrap text-[var(--text)] shadow-[var(--shadow-lg)]';
 const ROW = 'absolute inset-x-2 flex items-center justify-center gap-2';
 /** The messages drawn over the page: a label they would cover is left out. */
 const MESSAGES = '[data-toast-stack] > *';
@@ -54,6 +56,8 @@ function buttonFor(page: HTMLElement, text: Element, selector: string): DOMRect 
   return null;
 }
 
+type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
+
 /**
  * Puts every label where it belongs and hides the ones that do not fit (#5144): nothing lies on the line being read or the one after it, on what
  * the page keeps clear, or on another label. Done on the elements themselves, as a frame's work: nothing else on the page moves.
@@ -86,35 +90,25 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
   if (bottom) bottom.style.bottom = `${frame.bottom - area.bottom + 8}px`;
 
-  const taken: { left: number; right: number; top: number; bottom: number; width: number; height: number }[] = [
-    ...(band ? [band] : []),
-    ...[...page.querySelectorAll(places.keepClear), ...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect()),
-  ];
-  const fit = (label: HTMLElement): boolean => {
+  const taken: Box[] = [...page.querySelectorAll(places.keepClear), ...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect());
+  const clearOf = (box: Box, others: readonly Box[]) => box.left >= frame.left && box.right <= frame.right && !others.some((other) => overlaps(box, other));
+  const fitAmong = (label: HTMLElement, others: readonly Box[]): boolean => {
     const box = label.getBoundingClientRect();
-    const fits = box.left >= frame.left && box.right <= frame.right && !taken.some((other) => overlaps(box, other));
+    const fits = clearOf(box, others);
     label.style.visibility = fits ? '' : 'hidden';
     if (fits) taken.push(box);
     return fits;
   };
+  const fit = (label: HTMLElement) => fitAmong(label, band ? [...taken, band] : taken);
 
-  // The row stands by the line being read, above it where that is free and under the next line otherwise; with the line out of view it is left out.
-  const row = layer.querySelector<HTMLElement>('[data-keys-line]');
-  if (row) {
-    const tall = row.getBoundingClientRect().height;
-    const inView = !!at && !!band && at.top >= area.top && at.bottom <= area.bottom;
-    const free = (y: number) => y >= area.top && y + tall <= area.bottom && !taken.some((other) => other.bottom > y && other.top < y + tall && other !== band);
-    const spot = !inView ? undefined : [band.top - tall - 4, band.bottom + 4].find(free);
-    row.style.visibility = spot === undefined ? 'hidden' : '';
-    if (spot !== undefined) {
-      row.style.top = `${spot - frame.top}px`;
-      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fit(label);
-    }
-  }
+  // "Hide keys" and "All shortcuts" always show.
+  for (const label of layer.querySelectorAll<HTMLElement>('[data-keys-always] [data-key-label]')) taken.push(label.getBoundingClientRect());
 
-  // A button's label stands over its button, or under one at the top of the page, with a short line to it; where its neighbour is in the way it
-  // goes a row further out. Left to right, so neighbours alternate.
-  const pointers = [...layer.querySelectorAll<HTMLElement>('[data-keys-for]')].map((pointer) => ({
+  placeChips(page, layer, text, frame, taken, band);
+
+  // Any other button's label stands over its button, or under one at the top of the page, with a short line to it; where its neighbour is in the
+  // way it goes a row further out. Left to right, so neighbours alternate.
+  const pointers = [...layer.querySelectorAll<HTMLElement>('[data-keys-for]:not([data-keys-group])')].map((pointer) => ({
     pointer,
     button: buttonFor(page, text, pointer.dataset.keysFor!),
   }));
@@ -127,23 +121,122 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     const step = label.offsetHeight + 4;
     const below = button.top - frame.top < label.offsetHeight + 8;
     pointer.style.flexDirection = below ? 'column-reverse' : 'column';
-    pointer.style.left = `${clamp(button.left + button.width / 2 - frame.left - 16, 0, frame.width - pointer.offsetWidth)}px`;
-    const fits = [0, 1, 2, 3].some((row) => {
-      stem.style.height = `${8 + row * step}px`;
-      const y = below ? button.bottom - frame.top : Math.min(button.top, frame.bottom) - frame.top - pointer.offsetHeight;
-      pointer.style.top = `${clamp(y, 0, frame.height - pointer.offsetHeight)}px`;
-      return fit(label);
-    });
+    const center = button.left + button.width / 2 - frame.left;
+    // Over its button, or else at the page's left edge, which is free of the text there.
+    const lefts = [center - Math.min(16, pointer.offsetWidth / 2), 0].map((x) => clamp(x, 0, frame.width - pointer.offsetWidth));
+    const fits = [0, 1, 2].some((row) =>
+      lefts.some((left) => {
+        stem.style.height = `${8 + row * step}px`;
+        pointer.style.left = `${left}px`;
+        // The line ends on its button, wherever the label had to go.
+        stem.style.marginLeft = `${clamp(center - left, 0, pointer.offsetWidth - 1)}px`;
+        const y = below ? button.bottom - frame.top : Math.min(button.top, frame.bottom) - frame.top - pointer.offsetHeight;
+        pointer.style.top = `${clamp(y, 0, frame.height - pointer.offsetHeight)}px`;
+        const line = stem.getBoundingClientRect();
+        // Its line runs through no other label's words.
+        return center >= left && center <= left + pointer.offsetWidth && !taken.some((other) => overlaps(line, other)) && fit(label);
+      }),
+    );
     if (!fits) pointer.style.visibility = 'hidden';
+  }
+
+  // Keys about one control of the text (a line's takes) stand in a row to its right, only while it is in view.
+  for (const beside of layer.querySelectorAll<HTMLElement>('[data-keys-beside]')) {
+    const control = buttonFor(page, text, beside.dataset.keysBeside!);
+    beside.style.visibility = control ? '' : 'hidden';
+    if (!control) continue;
+    beside.style.left = `${control.right - frame.left + 8}px`;
+    beside.style.top = `${control.top + control.height / 2 - frame.top - beside.offsetHeight / 2}px`;
+    for (const label of beside.querySelectorAll<HTMLElement>('[data-key-label]')) fitAmong(label, taken);
   }
 
   // The top edge after the buttons' own: on the Booth "Back to top" and the way out are all there is.
   for (const label of top?.querySelectorAll<HTMLElement>('[data-key-label]') ?? []) fit(label);
 
-  for (const label of bottom?.querySelectorAll<HTMLElement>('[data-key-label]') ?? []) fit(label);
+  // The row stands by the line being read, above it where that is free and under the next line otherwise; with the line out of view it is left out.
+  const row = layer.querySelector<HTMLElement>('[data-keys-line]');
+  if (row) {
+    const tall = row.getBoundingClientRect().height;
+    const inView = !!at && !!band && at.top >= area.top && at.bottom <= area.bottom;
+    const free = (y: number) => y >= area.top && y + tall <= area.bottom && !taken.some((other) => other.bottom > y && other.top < y + tall);
+    const spot = !inView ? undefined : [band.top - tall - 4, band.bottom + 4].find(free);
+    row.style.visibility = spot === undefined ? 'hidden' : '';
+    if (spot !== undefined) {
+      row.style.top = `${spot - frame.top}px`;
+      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fit(label);
+    }
+  }
+
+  for (const label of bottom?.querySelectorAll<HTMLElement>(':scope > [data-keys-rest] [data-key-label]') ?? []) fit(label);
+}
+
+/**
+ * The labels of close neighbours (#5144): two rows and never more, every other one in the far row, each centred on its button so the far row's
+ * line runs between two near labels. The `actions` are all over their `target` or, where that has no room for both rows, all over `fallback`.
+ */
+function placeChips(page: HTMLElement, layer: HTMLElement, text: Element, frame: DOMRect, taken: Box[], band: Box | null): void {
+  const chips = [...layer.querySelectorAll<HTMLElement>('[data-keys-group]')];
+  for (const chip of chips) chip.style.visibility = 'hidden';
+  const at = (group: string, selector: (chip: HTMLElement) => string | undefined) =>
+    chips
+      .filter((chip) => chip.dataset.keysGroup === group)
+      .flatMap((chip) => {
+        const wanted = selector(chip);
+        const button = wanted ? buttonFor(page, text, wanted) : null;
+        return button ? [{ chip, button }] : [];
+      });
+  const spots = (list: ReturnType<typeof at>) =>
+    [...list]
+      .sort((a, b) => a.button.left - b.button.left)
+      .map(({ chip, button }, index) => {
+        const width = chip.offsetWidth;
+        const high = chip.querySelector<HTMLElement>('[data-key-label]')!.offsetHeight;
+        const far = index % 2;
+        const stem = 8 + far * (high + 4);
+        const center = button.left + button.width / 2;
+        const left = clamp(center - width / 2, frame.left, frame.right - width);
+        const top = button.top - stem - high;
+        return { chip, center, stem, box: { left, right: left + width, top, bottom: top + high, width, height: high } };
+      });
+  // Which of the spots are free of the page's own and of each other.
+  const free = (list: ReturnType<typeof spots>) => {
+    const used = [...taken, ...(band ? [band] : [])];
+    return list.filter(({ box }) => {
+      const fits = box.top >= frame.top && !used.some((other) => overlaps(box, other));
+      if (fits) used.push(box);
+      return fits;
+    });
+  };
+  const draw = (list: ReturnType<typeof spots>) => {
+    for (const { chip, center, stem, box } of list) {
+      Object.assign(chip.style, { visibility: '', left: `${box.left - frame.left}px`, top: `${box.top - frame.top}px` });
+      const line = chip.querySelector<HTMLElement>('[data-keys-pointer]')!;
+      line.style.height = `${stem}px`;
+      line.style.marginLeft = `${clamp(center - box.left, 0, box.width - 1)}px`;
+      taken.push(box);
+    }
+  };
+  const near = spots(at('actions', (chip) => chip.dataset.keysFor));
+  const allNear = near.length > 0 && free(near).length === near.length;
+  if (allNear) draw(near);
+  draw(free(spots([...(allNear ? [] : at('actions', (chip) => chip.dataset.keysFallback)), ...at('words', (chip) => chip.dataset.keysFor)])));
 }
 
 function Label({ hint, className = '' }: { hint: KeyHintItem; className?: string }) {
+  if (hint.stacked)
+    return (
+      <span data-key-label={hint.id} className={`${STACKED} ${className}`}>
+        <span className="inline-flex items-center gap-1">
+          <KeyChord keys={hint.keys} />
+          {hint.also?.map((chord) => (
+            <span key={chord.join('+')} className="inline-flex items-center gap-1">
+              / <KeyChord keys={chord} />
+            </span>
+          ))}
+        </span>
+        <span>{hint.label}</span>
+      </span>
+    );
   return (
     <span data-key-label={hint.id} className={`${CARD} ${className}`}>
       <KeyHint keys={hint.keys} also={hint.also} action={hint.label} strong />
@@ -254,6 +347,7 @@ export function KeysLayer({
   // Keys that stay take the first Esc, so that cap's label says what Esc does now.
   const drawn = shown === 'kept' ? now.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : now;
   const at = (where: KeyHintItem['place']) => drawn.filter((hint) => hint.place === where);
+  const besides = [...new Set(at('beside').flatMap((hint) => hint.target ?? []))];
   const topHint = drawn.find((hint) => hint.id === 'hint-booth.top');
   const topRow = at('top').filter((hint) => hint !== topHint);
   const middle = Math.ceil(topRow.length / 2);
@@ -304,28 +398,52 @@ export function KeysLayer({
           </div>
           <div aria-hidden="true">
             {at('button').map((hint) => (
-              <span key={hint.id} data-keys-for={hint.target} className="absolute flex flex-col items-start">
-                <Label hint={hint} />
-                <span data-keys-pointer="" className="ml-4 h-2 border-l border-[var(--text)]" />
+              <span
+                key={hint.id}
+                data-keys-for={hint.target}
+                data-keys-group={hint.group}
+                data-keys-fallback={hint.fallback}
+                className="absolute flex flex-col items-start"
+              >
+                {/* Over every line: a neighbour's line runs behind it. */}
+                <Label hint={hint} className="relative z-[1]" />
+                <span data-keys-pointer="" className="h-2 border-l border-[var(--text)]" />
+              </span>
+            ))}
+            {besides.map((target) => (
+              <span key={target} data-keys-beside={target} className="absolute flex items-center gap-2">
+                {at('beside')
+                  .filter((hint) => hint.target === target)
+                  .map((hint) => (
+                    <Label key={hint.id} hint={hint} />
+                  ))}
               </span>
             ))}
           </div>
           <div data-keys-bottom="" className="absolute right-2 flex max-w-[60%] flex-col items-end gap-1">
-            <div aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
+            <div data-keys-rest="" aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
                 <Label key={hint.id} hint={hint} />
               ))}
             </div>
-            {at('keys').map((hint) => (
-              <span key={hint.id} data-key-label={hint.id} className="pointer-events-auto inline-flex">
-                <Button variant="secondary" size="sm" className="shadow-[var(--shadow-lg)]" onClick={onShowAll}>
-                  {hint.label}
-                  <span aria-hidden="true" className="inline-flex gap-1 normal-case">
-                    <KeyChord keys={hint.keys} />
+            <div data-keys-always="" className="flex items-center justify-end gap-2">
+              {at('keys').map((hint) =>
+                hint.id === 'hint-help.shortcuts' ? (
+                  <span key={hint.id} data-key-label={hint.id} className="pointer-events-auto inline-flex">
+                    <Button variant="secondary" size="sm" className="shadow-[var(--shadow-lg)]" onClick={onShowAll}>
+                      {hint.label}
+                      <span aria-hidden="true" className="inline-flex gap-1 normal-case">
+                        <KeyChord keys={hint.keys} />
+                      </span>
+                    </Button>
                   </span>
-                </Button>
-              </span>
-            ))}
+                ) : (
+                  <span key={hint.id} aria-hidden="true">
+                    <Label hint={hint} />
+                  </span>
+                ),
+              )}
+            </div>
           </div>
         </div>
       )}

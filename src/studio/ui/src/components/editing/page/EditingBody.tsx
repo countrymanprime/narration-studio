@@ -8,7 +8,6 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { ariaKeyShortcuts, gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
-import { commandKey } from '../../../input/commandKey';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
@@ -190,7 +189,7 @@ const EDITING_KEY_PLACES = {
   text: '[data-script]',
   current: '[data-cursor]',
   line: 'p',
-  keepClear: '[role="toolbar"][aria-label="Selection"], [data-chapter-picker], [data-script] h2',
+  keepClear: '[role="toolbar"][aria-label="Selection"], [data-chapter-picker], [data-script] [data-heading] [data-k]',
 };
 
 /**
@@ -556,15 +555,16 @@ export function EditingBody(props: EditingBodyProps) {
   };
   const cursorItem = state.cursor ? doc.items[doc.index.get(state.cursor) ?? -1] : undefined;
   const cursorOnFlag = cursorItem !== undefined && flagged(doc).some((x) => x.key === cursorItem.key);
-  // The takes key the Enter hint names: the next take's, or the previous take's while that is all there is.
-  const takesKey = commandKey(keymap, 'editing.takes.next').label || commandKey(keymap, 'editing.takes.prev').label;
   const hints = editingKeyHints(
     keymap,
     editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused' ? cut.plan.reason : null).map((h) => {
       if (h.id === 'editing.strip' && !stripFits) return { ...h, label: 'Timeline drawer' };
-      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag, takesKey }) };
-      return h;
+      if (h.id !== 'editing.keep') return h;
+      const label = enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag });
+      // On a flagged word Enter is not about the takes, so its label is not in their row.
+      return { ...h, label, ...(label === 'Keep take' ? {} : { place: 'bottom' as const }) };
     }),
+    current ? `[data-tchip="${current.replace(/["\\]/g, '\\$&')}"]` : undefined,
   );
   // #5144: the keys where they act, in the key strip's old place. Nothing shows while the drawer lies over the text.
   const panelOver = compact && panels.drawer.open;
@@ -572,7 +572,7 @@ export function EditingBody(props: EditingBodyProps) {
   useCommand('keys.toggle', keys.toggle);
   const commands = useCommandRegistry();
   const shownHints = hints.filter((hint) => !hint.off);
-  useKeysUnderAlt(keys.shown, [...shownHints.map((hint) => hint.id!.slice('hint-'.length) as CommandId), 'keys.toggle'], keymap);
+  useKeysUnderAlt(keys.shown, [...shownHints.map((hint) => hint.id!.slice('hint-'.length).split('@')[0] as CommandId), 'keys.toggle'], keymap);
   const flagPid = state.flag ? (state.flag.startsWith('dup:') ? state.flag.slice(4) : doc.items[doc.index.get(state.flag) ?? -1]?.pid) : undefined;
   const flagPara = flagPid ? doc.paras.find((p) => p.p.id === flagPid) : undefined;
   const underLines = new Set<string>([...lines.byId.keys(), ...(flagPid ? [flagPid] : []), ...(current ? [current] : [])]);

@@ -8,28 +8,39 @@ type HintSpec = {
   id: CommandId;
   /** The command whose key the label shows while `id` has none. */
   or?: CommandId;
+  /** A second command on the same label, its key after a slash. */
+  with?: CommandId;
   label: string;
-  /** `button`: over the button that declares the key (`aria-keyshortcuts`), and nowhere while none is on screen. */
+  /** `button`: over the button that declares the key (`aria-keyshortcuts`). `beside`: in the row by the current line's takes button. */
   place: NonNullable<KeyHintItem['place']>;
+  group?: KeyHintItem['group'];
+  /** The button, where it is not the one that declares the key. */
+  at?: string;
   off?: boolean;
   offReason?: string;
   /** What stands here while the waveform or a handle of the range has the keyboard (`KeyHintItem.held`). */
   held?: KeyHintItem['held'];
 };
 
+const TOOLBAR = '[role="toolbar"][aria-label="Selection"]';
+const BAR = '[role="toolbar"][aria-label="Playback and selection"]';
+const CHAPTER_ARROWS = '[role="group"][aria-label="Chapter"] button';
+
 /** Editing's keys where they act (#5144). Only ids; the caps come from the narrator's keymap. */
 export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
-  { id: 'editing.escape', label: 'Clear', place: 'top' },
+  { id: 'editing.escape', label: 'Clear', place: 'keys' },
+  { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
   { id: 'editing.drawer', label: 'Cleanup', place: 'button' },
-  { id: 'editing.chapter.prev', label: 'Chapter', place: 'top' },
-  { id: 'editing.chapter.next', label: 'Chapter', place: 'top' },
+  { id: 'editing.strip', label: 'Timeline', place: 'button' },
+  { id: 'editing.chapter.prev', with: 'editing.chapter.next', label: 'Previous / next chapter', place: 'button', at: CHAPTER_ARROWS },
   {
     id: 'workspace.word.prev',
     label: 'Word back',
     place: 'button',
+    group: 'words',
     held: { waveform: { keys: ['←', '→'], label: 'Scroll' }, 'range-edge': { keys: ['←', '→'], label: 'Edge' } },
   },
-  { id: 'workspace.word.next', label: 'Next word', place: 'button', held: { waveform: null, 'range-edge': null } },
+  { id: 'workspace.word.next', label: 'Next word', place: 'button', group: 'words', held: { waveform: null, 'range-edge': null } },
   {
     id: 'editing.word.extend.prev',
     label: 'Select back',
@@ -37,16 +48,15 @@ export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
     held: { waveform: { keys: ['Shift', '←', '→'], label: 'Scroll, large step' }, 'range-edge': { keys: ['Shift', '←', '→'], label: 'Edge, large step' } },
   },
   { id: 'editing.word.extend.next', label: 'Select next', place: 'line', held: { waveform: null, 'range-edge': null } },
-  { id: 'workspace.play', label: 'Play', place: 'button' },
-  { id: 'editing.delete', label: 'Delete', place: 'button' },
-  { id: 'editing.mute', label: 'Mute', place: 'button' },
-  { id: 'editing.fx', label: 'Add FX', place: 'button' },
-  { id: 'editing.voice-sample', label: 'Voice sample', place: 'button' },
-  { id: 'editing.takes.next', or: 'editing.takes.prev', label: 'Takes', place: 'button' },
-  { id: 'editing.keep', label: 'Keep take', place: 'bottom' },
-  { id: 'editing.hide-others', label: 'Hide others', place: 'bottom' },
-  { id: 'editing.strip', label: 'Timeline', place: 'button' },
-  { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
+  { id: 'workspace.play', label: 'Play', place: 'button', group: 'actions' },
+  { id: 'editing.fx', label: 'Add FX', place: 'button', group: 'actions' },
+  { id: 'editing.mute', label: 'Mute', place: 'button', group: 'actions' },
+  { id: 'editing.voice-sample', label: 'Voice', place: 'button', group: 'actions' },
+  { id: 'editing.takes.next', or: 'editing.takes.prev', label: 'Takes', place: 'button', group: 'actions' },
+  { id: 'editing.delete', label: 'Delete', place: 'button', group: 'actions' },
+  { id: 'editing.takes.next', or: 'editing.takes.prev', label: 'Takes', place: 'beside' },
+  { id: 'editing.keep', label: 'Keep take', place: 'beside' },
+  { id: 'editing.hide-others', label: 'Hide others', place: 'beside' },
 ];
 
 /** The commands a refused edit turns off. */
@@ -57,38 +67,48 @@ export function editOffHints(spec: readonly HintSpec[], reason: string | null): 
   return reason === null ? [...spec] : spec.map((hint) => (EDIT_OFF.has(hint.id) ? { ...hint, off: true, offReason: reason } : hint));
 }
 
-/**
- * What Enter does now, for its hint: it keeps the take the keys are on once T has opened the takes, opens the card on a flagged word, and
- * otherwise keeps the line's active take, so the hint points at the takes key, as it is now, for choosing.
- */
-export function enterHintLabel({ takesOpen, onFlag, takesKey }: { takesOpen: boolean; onFlag: boolean; takesKey: string }): string {
-  if (takesOpen) return 'Keep take';
-  if (onFlag) return 'Open flag card';
-  return takesKey ? `Keep take (${takesKey} picks which)` : 'Keep take';
+/** What Enter does now, for its label: it opens the card on a flagged word until T has opened the takes, and otherwise keeps a take. */
+export function enterHintLabel({ takesOpen, onFlag }: { takesOpen: boolean; onFlag: boolean }): string {
+  return onFlag && !takesOpen ? 'Open flag card' : 'Keep take';
 }
 
 /** "Escape" is drawn "Esc", as the mock draws it. */
 const cap = (key: string): string => (key === 'Escape' ? 'Esc' : key);
 
+/** The button among `scope` that declares this gesture. */
+const declaring = (aria: string, scope = '') => `${scope} button[aria-keyshortcuts~="${aria.replace(/["\\]/g, '\\$&')}"]`.trim();
+
 /**
  * The labels from the narrator's keymap: the first gesture of each command, so a rebound key shows its new gesture. A command with no gesture
- * has no label, and a button's label finds its button by the same gesture the button declares.
+ * has no label, and a button's label finds its button by the same gesture the button declares. `takes` is the current line's takes button.
  */
-export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC): KeyHintItem[] {
-  return spec.flatMap(({ id, or, label, place, off, offReason, held }) => {
+export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC, takes?: string): KeyHintItem[] {
+  return spec.flatMap(({ id, or, with: second, label, place, group, at, off, offReason, held }) => {
     // With the command's own key taken away, `or` names what the label shows instead.
     const shown = or && !keymap[id]?.[0] ? or : id;
     const gesture = keymap[shown]?.[0];
+    const hintId = place === 'beside' ? `hint-${id}@row` : `hint-${id}`;
     // A command with no key still has a place for what stands there while a handle has the keyboard.
-    if (!gesture) return held ? [{ keys: [], label, id: `hint-${id}`, place, held }] : [];
+    if (!gesture) return held ? [{ keys: [], label, id: hintId, place, held }] : [];
+    const other = second ? keymap[second]?.[0] : undefined;
     const aria = gestureAriaShortcut(gesture);
+    const target =
+      place === 'beside'
+        ? takes
+        : place === 'button'
+          ? (at ?? (aria ? declaring(aria, group === 'actions' ? TOOLBAR : group === 'words' ? BAR : '') : undefined))
+          : undefined;
     return [
       {
         keys: gestureKeys(gesture).map(cap),
+        ...(other ? { also: [gestureKeys(other).map(cap)] } : {}),
         label,
-        id: `hint-${id}`,
+        id: hintId,
         place,
-        ...(place === 'button' && aria ? { target: `button[aria-keyshortcuts~="${aria.replace(/["\\]/g, '\\$&')}"]` } : {}),
+        ...(target ? { target } : {}),
+        ...(group ? { group, stacked: true } : {}),
+        ...(group === 'actions' && aria ? { fallback: declaring(aria, BAR) } : {}),
+        ...(at ? { stacked: true } : {}),
         ...(held ? { held } : {}),
         ...(off ? { off, ...(offReason ? { offReason } : {}) } : {}),
       },

@@ -15,7 +15,7 @@ With no manuscript imported yet, the page says so and offers **Import manuscript
 
 ## The keys
 
-Hold **Alt** for a moment, or click **Keys** in the bar under the script, and each key shows with its name where it acts: a button's key over that button, in the toolbar of selected words or in the bar, the keys that select more words by the line you are on, and the rest along the edges of the script. Nothing moves, and nothing lies on the line you are on or the one after it; where a label has no room it is left out, and **All shortcuts** (**Shift** **/**) has the whole list. While **Alt** is down, a key you see does what its label says (**←** is the word back, not the app's Back). Let go of **Alt** and they are gone; after a click on **Keys** they stay until **Esc** or **Keys** again. A menu or dialog that opens closes them, and they do not show while the drawer lies over the script.
+Hold **Alt** for a moment, or click **Keys** in the bar under the script, and each key shows with its name where it acts: a button's key over or under that button (the buttons of selected words all in their toolbar, or all in the bar where the toolbar has no room), the keys that select more words by the line you are on, the keys of that line's takes beside its takes button, and **Esc** with **All shortcuts** at the lower right. Nothing moves, and nothing lies on the line you are on or the one after it; where a label has no room it is left out, and **All shortcuts** (**Shift** **/**) has the whole list. While **Alt** is down, a key you see does what its label says (**←** is the word back, not the app's Back). Let go of **Alt** and they are gone; after a click on **Keys** they stay until **Esc** or **Keys** again. A menu or dialog that opens closes them, and they do not show while the drawer lies over the script.
 
 ![Editing - the keys shown: each button's key over it, in the selection toolbar and in the bar](../../images/ui/editing-keys.webp)
 
@@ -182,7 +182,7 @@ The screen reader also says **Not linked to a track** (or what else is wrong wit
 dialog, and **Finished reading the tracks** when the page has read them. After a step to another chapter it is said with the chapter, the
 name first: "Chapter 4: …. Not linked to a track."
 
-[The keys](#the-keys) name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
+[The keys](#the-keys) name what **Enter** does where the cursor is: **Open flag card** on a flagged word, and **Keep take** on any other word and once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
 
 A flagged word opens its card: what the script says and what was heard, and the choice to keep the word as read, which
 clears the mark (with Undo in the message that confirms it). When [Proof](proof.md) has a note on the same words, keeping

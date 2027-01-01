@@ -1348,16 +1348,15 @@ describe('EditingPage', () => {
 
   describe('the Enter hint names what Enter does here', () => {
     const hint = keysText;
-    it('points at T on a word that is not flagged, and says Keep take once the takes are open', async () => {
+    it('says Keep take on a word that is not flagged, with T beside it', async () => {
       mount();
       await script();
       press('ArrowRight');
       await waitFor(() => expect(cursorKey()).toBe('w-p1:0'));
       await showKeys();
-      expect(hint()).toContain('Keep take (T picks which)');
-      press('t');
-      await waitFor(() => expect(hint()).not.toContain('T picks which'));
       expect(hint()).toContain('Keep take');
+      expect(hint()).toContain('Takes');
+      expect(hint()).not.toContain('Open flag card');
     });
     it('says Open flag card on a flagged word, where Enter opens the card and does not keep a take', async () => {
       mount({ findingId: FINDING.id });
