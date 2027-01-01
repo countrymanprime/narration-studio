@@ -35,3 +35,19 @@ func TestATakesStartReadsTheChaptersFilesOnce(t *testing.T) {
 		t.Fatal("no reader answered")
 	}
 }
+
+// A track with more items than one read lists cannot say which the take recorded, at either read (#5051).
+func TestATrackReadCutShortLeavesTheTakeUntold(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	svc := host.services()
+	cut := &fakeTrackStates{state: bridge.TrackState{ItemsTotal: 2, Items: []bridge.TrackItem{{SourceFile: "one.wav"}}}}
+	host.noteTakeSources(svc, cut, ids[0])
+	if _, ok := host.sourcesBeforeTake(context.Background(), svc.config.projectFolder, ids[0]); ok {
+		t.Fatal("a cut list was taken for what the track held")
+	}
+	cut.state.Items = []bridge.TrackItem{{ItemGUID: "new", SourceFile: "new.wav"}}
+	stamp, err := stampFromChapter(context.Background(), cut, readAloudTrack, nil, map[string]bool{})
+	if err != nil || stamp.ItemGUID != "" {
+		t.Fatalf("stamp = %+v, %v; want none", stamp, err)
+	}
+}

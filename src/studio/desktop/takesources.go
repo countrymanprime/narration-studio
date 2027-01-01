@@ -32,7 +32,8 @@ func (h *Host) noteTakeSources(svc hostServices, reader trackStateReader, chapte
 		ctx, cancel := context.WithTimeout(context.Background(), passageMapStampTimeout)
 		defer cancel()
 		state, err := dawport.ChapterAudioState(ctx, reader, links[0])
-		if err != nil {
+		// A list cut short cannot say what the track held: an old item left out of it would pass for the take's.
+		if err != nil || state.ItemsTotal > len(state.Items) {
 			return
 		}
 		project, _ := liveSelectedProject(svc)

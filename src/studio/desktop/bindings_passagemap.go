@@ -111,7 +111,7 @@ func (h *Host) passageMapStamp(svc hostServices, reader trackStateReader, chapte
 // (a music bed marked as not a voice, #3558). No such item, or a DAW that does not answer, is no stamp.
 func stampFromChapter(ctx context.Context, reader trackStateReader, guid string, skip func(trackGUID string) bool, before map[string]bool) (passagemap.Stamp, error) {
 	state, err := dawport.ChapterAudioState(ctx, reader, guid)
-	if err != nil {
+	if err != nil || state.ItemsTotal > len(state.Items) {
 		return passagemap.Stamp{}, err
 	}
 	item, ok := recordedItem(withoutSkippedTracks(state, skip).Items, before)

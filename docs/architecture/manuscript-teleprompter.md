@@ -587,7 +587,7 @@ the audio (`PassageMapRecordRun` and `PassageMapList`, `src/studio/desktop/bindi
   GUID goes on every mark, with that item's active take GUID. Mark `i` gets the `i`th take GUID the stamp lists, the last
   one covering the rest; the bridge reports only each item's active take, so today every mark of a run shares one take
   GUID. The run is stored unstamped (`""`) when that item cannot be told: a take rolled again (several new files), a take
-  started in the DAW, a chapter with no link, a DAW that does not answer within 3 s, or an id that breaks the limits.
+  started in the DAW, a track with more items than one read lists (1000), a chapter with no link, a DAW that does not answer within 3 s, or an id that breaks the limits.
   Marks written before this rule carry the chapter's latest-starting item, which may not be the take's; they are left as
   they are, since an id alone cannot be told right from wrong.
 - **Read back.** The file is read through `persist` as narrator data: a corrupt file, or one holding a mark that breaks a
