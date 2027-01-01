@@ -2,7 +2,10 @@ package teleprompter
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -200,5 +203,107 @@ func TestATakeHiddenByANewerOneCountsAgainWhenThatOneGoes(t *testing.T) {
 	s.CheckTakes("c1", files("one.wav"))
 	if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 60)) {
 		t.Fatalf("followed = %v, want the older take's 0-60 again", got)
+	}
+}
+
+// A take no files name is taken back only when the DAW confirmed it undid it, and only if it was the newest still there.
+func TestUndoUnnamedTakesBackTheNewestTakeNoFilesName(t *testing.T) {
+	s, project := takeService(t)
+	recordTake(s, 0, 30, 1, "one.wav")
+	recordTake(s, 30, 50, 1, "") // started in the DAW, or its files could not be read
+	recordTake(s, 60, 70, 1, "three.wav", "one.wav")
+	s.UndoUnnamed(s.NewestTake()) // named: left to CheckTakes
+	s.UndoUnnamed(nil)
+	if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 50, 60, 70)) {
+		t.Fatalf("followed = %v, want all kept", got)
+	}
+	s.CheckTakes("c1", files("one.wav"))
+	unnamed := s.NewestTake() // the named one is gone, so the unnamed one is newest
+	s.UndoUnnamed(unnamed)
+	s.UndoUnnamed(unnamed) // already taken back
+	if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 30)) {
+		t.Fatalf("followed = %v, want the first take's 0-30", got)
+	}
+}
+
+// After a stop nobody answered, the DAW's next Undo may remove that take, so the service names none, until a take ends.
+func TestNoTakeIsTheNewestAfterALostStop(t *testing.T) {
+	s, _ := takeService(t)
+	recordTake(s, 0, 30, 1, "")
+	s.TakeStarted()
+	s.TakeEnded(0)
+	if got := s.NewestTake(); got != nil {
+		t.Fatalf("NewestTake = %p, want none", got)
+	}
+	recordTake(s, 30, 40, 1, "")
+	if s.NewestTake() == nil {
+		t.Fatal("NewestTake = nil after the next take ended")
+	}
+}
+
+// Words come back only into the text they were read from: a chapter edited since, or a reading counted for another
+// script, is left as it is.
+func TestAReturnedTakeLeavesAChangedChapterAlone(t *testing.T) {
+	gone := func(t *testing.T) (*Service, string) {
+		t.Helper()
+		s, project := takeService(t)
+		recordTake(s, 0, 30, 1, "one.wav")
+		s.CheckTakes("c1", files())
+		return s, project
+	}
+	t.Run("the text changed", func(t *testing.T) {
+		s, project := gone(t)
+		writeManuscript(t, project, strings.Replace(readingManuscript, "old friend", "new friend", 1))
+		s.CheckTakes("c1", files("one.wav"))
+		if got := followed(t, project); got != nil {
+			t.Fatalf("followed = %v, want none", got)
+		}
+	})
+	t.Run("another script's reading", func(t *testing.T) {
+		s, project := gone(t)
+		if err := WriteReading(project, "c1", 5, 200, "listening", readingTime); err != nil {
+			t.Fatal(err)
+		}
+		s.CheckTakes("c1", files("one.wav"))
+		if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 5)) {
+			t.Fatalf("followed = %v, want the newer reading's 0-5 only", got)
+		}
+	})
+	t.Run("words read since stay beside the returned ones", func(t *testing.T) {
+		s, project := gone(t)
+		listen(s, 50, 60)
+		s.CheckTakes("c1", files("one.wav"))
+		if got := followed(t, project); !reflect.DeepEqual(got, ranges(0, 30, 50, 60)) {
+			t.Fatalf("followed = %v, want 0-30 and 50-60", got)
+		}
+	})
+}
+
+// A reading that cannot be read or written while a take is taken back or given back is reported, never fatal.
+func TestAReadingThatCannotBeReadIsReported(t *testing.T) {
+	s, project := takeService(t)
+	var reported []string
+	s.mu.Lock()
+	s.report = func(kind, _ string) { reported = append(reported, kind) }
+	s.mu.Unlock()
+	recordTake(s, 0, 30, 1, "one.wav")
+	path := filepath.Join(ReadingDir(project), readingFileName("c1"))
+	// A folder where the file belongs can be neither read nor replaced.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.CheckTakes("c1", files())
+	s.CheckTakes("c1", files("one.wav"))
+	want := []string{"teleprompter_reading_not_saved", "teleprompter_reading_not_saved"}
+	if !reflect.DeepEqual(reported, want) {
+		t.Fatalf("reported = %v, want %v", reported, want)
+	}
+	// A take's session still writes nothing it cannot, and says why.
+	s.TakeStarted()
+	if err := s.writeTakeReading(s.recording, project, "c1", 0, 10, 100, "listening", readingTime); err == nil {
+		t.Fatal("writing over a folder did not fail")
 	}
 }
