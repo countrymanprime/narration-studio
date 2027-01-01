@@ -136,6 +136,15 @@ describe('the line beside Record (#5061)', () => {
     expect(page.recordStart).not.toHaveBeenCalledWith('c1', expect.any(Number));
   });
 
+  it('treats a place the DAW would not keep as no place for a press that beats the line', async () => {
+    const page = await booth({ punch: async () => ({ ...FOUND, notKept: true }) });
+    await page.press('ArrowDown');
+    expect(page.line()).toBeNull();
+    await page.press(' ', 'Space');
+    await screen.findByRole('button', { name: /^Stop$/ });
+    expect(page.recordStart).not.toHaveBeenCalledWith('c1', expect.any(Number));
+  });
+
   it('asks again when the window comes back, since the DAW’s items may have moved', async () => {
     let answer: BoothPunch = FOUND;
     const page = await booth({ punch: async () => answer });
