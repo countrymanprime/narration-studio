@@ -319,7 +319,7 @@ function ProjectSection({
   onSelectRpp: (path: string) => void;
 }) {
   // A press on Open this book's project keeps the callout up while REAPER does not answer, as a question on its screen makes it.
-  const book = useOpenLinkedProject();
+  const book = useOpenLinkedProject('[data-open-book-main]');
   const { clear } = book;
   useEffect(() => {
     if (link.dawProjectMatches) clear();

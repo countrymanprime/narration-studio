@@ -813,3 +813,31 @@ describe("RecordSetup while REAPER is silent during Open this book's project (#5
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find the file…' })));
   });
 });
+
+describe("RecordSetup's Open this book's project keeps the keyboard on the main button (#5053)", () => {
+  const different = { ...LINKED, openProject: 'different' as const };
+  const refusal = (reason: string, code?: 'no_answer' | 'file_missing' | 'unconfirmed') => ({
+    ok: false,
+    changed: false,
+    message: reason,
+    refused: reason,
+    undoSteps: 0,
+    ...(code ? { code } : {}),
+  });
+
+  it.each([
+    ['did not answer', async () => refusal('REAPER did not answer.', 'no_answer'), 'Retry'],
+    ['is playing', async () => refusal('REAPER is playing.'), "Open this book's project"],
+    ['a broken connection', async () => Promise.reject(new Error('gone')), 'Retry'],
+    ['has not confirmed', async () => refusal('Not yet.', 'unconfirmed'), "Open this book's project"],
+    ['the file is gone', async () => refusal('Gone.', 'file_missing'), 'Find the file…'],
+  ] as const)('after "%s"', async (_name, dawOpenProject, label) => {
+    mount(DAW_SETUPS.reaper, different, { dawOpenProject });
+    const button = await screen.findByRole('button', { name: "Open this book's project" });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('alert');
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
+  });
+});

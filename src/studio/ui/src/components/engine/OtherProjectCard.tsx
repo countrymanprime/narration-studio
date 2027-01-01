@@ -34,13 +34,19 @@ export function OtherProjectCard({ link, book }: { link: EngineLinkState; book: 
       <CheckLine waiting="Waiting for REAPER to open the linked project" unknown="REAPER has the linked project open" checkedAt={link.checkedAt} />
       <div className="flex flex-wrap gap-2">
         {findFile ? (
-          <Button pending={link.linkingDawFile} onClick={link.onLinkDawFile}>
+          <Button pending={link.linkingDawFile} onClick={link.onLinkDawFile} data-open-book-main="">
             Find the file…
           </Button>
         ) : (
           <>
             {book.available && (
-              <Button pending={book.busy} disabled={book.failed?.next === 'wait'} onClick={() => void openBook()}>
+              <Button
+                pending={book.busy}
+                // Off with its reason and still focusable, as in the dialog: the next read settles it.
+                {...(book.failed?.next === 'wait' ? { disabledReason: book.failed.reason } : {})}
+                onClick={book.failed?.next === 'wait' ? undefined : () => void openBook()}
+                data-open-book-main=""
+              >
                 {book.failed?.next === 'retry' ? 'Retry' : OPEN_BOOK_LABEL}
               </Button>
             )}

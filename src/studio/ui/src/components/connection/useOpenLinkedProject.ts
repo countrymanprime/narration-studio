@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawResult } from '../../api/contracts/daw';
 import { apiErrorMessage } from '../../api/errorMessage';
+import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
 import { usePort } from '../../ports/usePort';
 
@@ -33,14 +34,29 @@ export type OpenLinkedProject = {
 
 const NEXT = { file_missing: 'find-file', no_answer: 'retry', unconfirmed: 'wait' } as const;
 
-/** "Open this book's project" (#5053), one copy for the Booth's dialog and the audio engine panel: the DAW brings the linked project in front. */
-export function useOpenLinkedProject(): OpenLinkedProject {
+/**
+ * "Open this book's project" (#5053), one copy for the Booth's dialog and the audio engine panel: the DAW brings the linked project in front.
+ * `mainButton` is the notice's main button, whatever it is called now: after a press that opened nothing the keyboard goes back to it,
+ * unless the narrator has moved on.
+ */
+export function useOpenLinkedProject(mainButton: string): OpenLinkedProject {
   const daw = usePort('daw');
   const { caps } = useDawCapabilities();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<OpenLinkedProject['failed']>(null);
   const out = useRef(false);
+  const ask = useRef<AskedFocus | null>(null);
+  useEffect(() => () => ask.current?.cancel(), []);
+  // After the render that shows why: the button may be a new one by then, or have let the keyboard go while it was busy.
+  useEffect(() => {
+    if (!failed) return undefined;
+    const timer = window.setTimeout(() => {
+      ask.current?.give(() => document.querySelector<HTMLElement>(mainButton), { also: (at) => at.getAttribute('role') === 'dialog' });
+      ask.current?.cancel();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [failed, mainButton]);
   useEffect(() => {
     if (!busy) return setAsking(false);
     const timer = window.setTimeout(() => setAsking(true), OPEN_ASKING_MS);
@@ -51,9 +67,14 @@ export function useOpenLinkedProject(): OpenLinkedProject {
     out.current = true;
     setBusy(true);
     setFailed(null);
+    ask.current?.cancel();
+    ask.current = askFocus();
     try {
       const result = await daw.openProject();
-      if (result.ok) return result;
+      if (result.ok) {
+        ask.current?.cancel();
+        return result;
+      }
       const next = result.code && result.code in NEXT ? NEXT[result.code as keyof typeof NEXT] : undefined;
       setFailed({ reason: result.refused ?? result.message, ...(next ? { next } : {}) });
     } catch (error) {

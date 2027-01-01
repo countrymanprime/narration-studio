@@ -812,3 +812,20 @@ describe("EnginePanel's Open this book's project (#5053)", () => {
     expect(screen.queryByRole('button', { name: "Open this book's project" })).toBeNull();
   });
 });
+
+describe("EnginePanel's Open this book's project keeps the keyboard on the main button (#5053)", () => {
+  it.each([
+    ['did not answer', 'no_answer', 'Retry'],
+    ['the file is gone', 'file_missing', 'Find the file…'],
+    ['has not confirmed', 'unconfirmed', "Open this book's project"],
+  ] as const)('after "%s"', async (_name, code, label) => {
+    const dawOpenProject = async () => ({ ok: false, changed: false, message: 'No.', refused: 'No.', undoSteps: 0, code });
+    renderPanel({ dawOpenProject }, {}, { dawReachable: true, dawProjectMatches: false });
+    const button = await screen.findByRole('button', { name: "Open this book's project" });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText('No.');
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: label }));
+  });
+});

@@ -6,7 +6,6 @@ import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { useLinkDawFile } from '../../connection/linkDawFile';
 import { OPEN_BOOK_LABEL, stillOpening, useOpenLinkedProject } from '../../connection/useOpenLinkedProject';
-import { askFocus } from '../../../hooks/focusIsLost';
 import { Button } from '../../primitives/Button';
 import { CheckLine } from '../../layout/CheckLine';
 import { claimAttachRefusal } from '../../connection/attachRefusal';
@@ -173,7 +172,7 @@ function OtherProject({
       dialog.close();
       onChanged();
     });
-  const book = useOpenLinkedProject();
+  const book = useOpenLinkedProject('[data-resolve-primary]');
   const { held } = book;
   useEffect(() => {
     onHold(held);
@@ -184,17 +183,9 @@ function OtherProject({
     dialog.close();
   };
   const openBook = async () => {
-    const ask = askFocus();
     const result = await book.open();
-    // Not opened: the dialog stays, with the reason in its text, and the keyboard goes to the button that is the next step.
-    if (!result) {
-      window.setTimeout(() => {
-        ask.give(() => document.querySelector<HTMLElement>('[data-resolve-primary]'), { also: (at) => at.getAttribute('role') === 'dialog' });
-        ask.cancel();
-      }, 0);
-      return;
-    }
-    ask.cancel();
+    // Not opened: the dialog stays, with the reason in its text.
+    if (!result) return;
     say(result.message);
     dialog.close();
     onChanged();
