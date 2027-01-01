@@ -205,7 +205,8 @@ of its own is checked the same way. Their card says **Read twice** and when the 
   can split (a chapter recorded in one pass) says so and changes nothing.
 - **Hear both reads**: plays the second read with as long again on either side, so both reads are heard.
 - **Leave in place**: closes the card.
-- **Delete second read…**: asks first, then cuts the second read's words and audio.
+- **Delete second read…**: asks first, then cuts the second read's words and audio. Only that read goes: a retake of
+  another paragraph that you read straight after it stays.
 
 Proof lists the same words as **Said twice** with an **Open in Editing** link, which opens this card.
 

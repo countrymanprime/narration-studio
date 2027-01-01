@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -399,14 +400,16 @@ func TestAPhraseSaidTwiceIsARepeatOfTheChapterTextItSaysAgain(t *testing.T) {
 	eq(t, []int{r.PresentTokens, r.ExtraTokens, len(r.Regions)}, []int{12, 3, 0})
 	tokens, extras := a.AlignTokens(DefaultParams)
 	eq(t, a.AudioTokens[extras[0][0]:extras[0][1]], []string{"golf", "hotel", "india"})
-	eq(t, a.Repeats(tokens, extras), []*Repeat{{Start: 6, End: 9, First: 0, Last: 3}})
+	_, repeats := a.Repeats(tokens, extras)
+	eq(t, repeats, []*Repeat{{Start: 6, End: 9, First: 0, Last: 3}})
 }
 
 func repeatOf(t *testing.T, paragraphs []string, said string) (*AlignedChapter, [][2]int, []*Repeat) {
 	t.Helper()
 	a := aligned(t, paragraphs, said, "")
 	tokens, extras := a.AlignTokens(DefaultParams)
-	return a, extras, a.Repeats(tokens, extras)
+	extras, repeats := a.Repeats(tokens, extras)
+	return a, extras, repeats
 }
 
 func TestARetakeAfterAnAsideIsARepeatOfTheWordsBeforeIt(t *testing.T) {
@@ -558,7 +561,8 @@ func TestARunAfterTheLastAudioIsTiedToTheTextItReadsAgain(t *testing.T) {
 	far := func(said string, paragraphs ...string) []*Repeat {
 		a := aligned(t, paragraphs, said, "")
 		tokens, extras := a.AlignTokens(DefaultParams)
-		return a.Repeats(tokens, extras)
+		_, repeats := a.Repeats(tokens, extras)
+		return repeats
 	}
 	all := p1 + " " + p2 + " " + p3
 	for name, c := range map[string]struct {
@@ -593,6 +597,40 @@ func TestARunAfterTheLastAudioIsTiedToTheTextItReadsAgain(t *testing.T) {
 			if repeat != nil && name != "too short" {
 				t.Errorf("%s: repeat = %+v, want none", name, repeat)
 			}
+		}
+	}
+}
+
+func TestSeveralRetakesInARowAfterTheLastAudioAreEachARun(t *testing.T) {
+	type span struct{ start, end int }
+	all := p1 + " " + p2 + " " + p3
+	for name, c := range map[string]struct {
+		said string
+		want []span // one per run after the chapter, the zero span for words that repeat nothing
+	}{
+		"two out of order":      {all + " " + p3 + " " + p1, []span{{12, 18}, {0, 6}}},
+		"one paragraph twice":   {all + " " + p1 + " " + p1, []span{{0, 6}, {0, 6}}},
+		"an aside between them": {all + " " + p3 + " let me try that one more " + p1, []span{{12, 18}, {}, {0, 6}}},
+		"with a word misread":   {all + " mike november xx papa quebec romeo " + p1, []span{{12, 18}, {0, 6}}},
+		"the second too short":  {all + " " + p1 + " mike november", []span{{0, 6}, {}}},
+		// Part of a line in the middle of other talk is a common phrase, not a second take.
+		"a phrase in other talk": {all + " well then golf hotel india juliet kilo and that is all of it", []span{{}}},
+	} {
+		a := aligned(t, []string{p1, p2, p3}, c.said, "")
+		tokens, extras := a.AlignTokens(DefaultParams)
+		runs, repeats := a.Repeats(tokens, extras)
+		got := []span{}
+		words := 0
+		for k, repeat := range repeats {
+			words += runs[k][1] - runs[k][0]
+			if repeat == nil {
+				got = append(got, span{})
+				continue
+			}
+			got = append(got, span{repeat.Start, repeat.End})
+		}
+		if !slices.Equal(got, c.want) || words != len(strings.Fields(c.said))-18 {
+			t.Errorf("%s: %v over %d words, want %v", name, got, words, c.want)
 		}
 	}
 }

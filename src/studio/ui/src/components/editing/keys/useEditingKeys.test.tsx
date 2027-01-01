@@ -9,6 +9,8 @@ import type { GestureEvent, InputSource } from '../../../input/InputSource';
 import { defaultKeymap, type Keymap } from '../../../input/keymap';
 import { CommandRouter, CommandScope } from '../../../input/router';
 import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc } from '../model';
+import { docOf } from '../page/chapterSource';
+import { LINES, twoRetakes } from '../page/repeatFixtures';
 import { EditingPageProvider, useEditingPage } from '../script/EditingPageState';
 import { overlay } from '../../../overlay/overlayService';
 import { marksDoc } from '../script/scriptFixtures';
@@ -161,6 +163,21 @@ describe('brackets-step-flags-enter-opens-the-card', () => {
     expect(state().flag).not.toBe(a);
     emit('BracketLeft');
     expect(state().flag).toBe(a);
+  });
+
+  it.each([
+    ['after it', ['p-2', 'p-1']],
+    ['before it', ['p-1', 'p-2']],
+  ] as const)('selects one read of two said one after the other, the last line said again and another %s', (_, order) => {
+    const doc = docOf(twoRetakes(order));
+    mount(doc);
+    const selected = order.map(() => {
+      emit('BracketRight');
+      const { sel, flag } = state();
+      const words = doc.items.slice(doc.index.get(sel!.anchor), (doc.index.get(sel!.head) ?? 0) + 1);
+      return [words.map((w) => w.text).join(' '), flag?.startsWith('dup:')];
+    });
+    expect(selected).toEqual(order.map((pid) => [LINES[pid], pid === 'p-2']));
   });
 
   it('Enter on a flagged word opens its card; on another word it asks the page to keep the take', () => {

@@ -355,7 +355,7 @@ func alignmentLines(aligned *AlignedChapter, alignment compare.Alignment, tl tim
 			heardAtList = append(heardAtList, heardAt{*token.Audio, i})
 		}
 	}
-	repeats := aligned.Repeats(tokens, extras)
+	extras, repeats := aligned.Repeats(tokens, extras)
 	for k, extra := range extras {
 		first, last := alignment.IndexMap[extra[0]], alignment.IndexMap[extra[1]-1]
 		said := []string{}

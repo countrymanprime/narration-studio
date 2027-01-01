@@ -12,6 +12,8 @@ import { TooltipProvider } from '../../primitives/Tooltip';
 import { overlay } from '../../../overlay/overlayService';
 import { createJournal, type Journal } from '../../../studio/journal/createJournal';
 import { flagged, type ChapterDoc, type DocItem } from '../model';
+import { docOf } from '../page/chapterSource';
+import { LINES, twoRetakes } from '../page/repeatFixtures';
 import { marksDoc } from '../script/scriptFixtures';
 import { FlagCard, type FlagCardProps } from './FlagCard';
 import { Legend } from './Legend';
@@ -338,6 +340,20 @@ describe('actions another slice supplies', () => {
     fireEvent.click(screen.getByText('Delete words and audio…'));
     expect(del).toHaveBeenCalledOnce();
     expect(props.accept).not.toHaveBeenCalled();
+    off();
+  });
+
+  it.each([
+    ['after it', ['p-2', 'p-1']],
+    ['before it', ['p-1', 'p-2']],
+  ] as const)('the card of another line read again %s the last one deletes that read alone', (_, order) => {
+    const del = vi.fn();
+    const off = registerFlagAction('deleteWords', del);
+    const d = docOf(twoRetakes(order));
+    card({ flag: d.items.find((i) => i.kind === 'x' && !i.dup)!.key }, d);
+    fireEvent.click(screen.getByText('Delete words and audio…'));
+    const keys: string[] = del.mock.calls[0]![0];
+    expect(keys.map((key) => d.items[d.index.get(key)!]!.text).join(' ')).toBe(LINES['p-1']);
     off();
   });
 

@@ -303,12 +303,13 @@ func coverageReply(result recordingcoverage.ChapterCoverage, chapter *recordingc
 	for k, token := range tokens {
 		statuses[k] = map[string]any{"status": token.Status, "audio": token.Audio}
 	}
+	extras, repeats := chapter.Repeats(tokens, extras)
 	return map[string]any{
 		"coverage": map[string]any{
 			"bodyTokens": result.BodyTokens, "presentTokens": result.PresentTokens, "missingTokens": result.MissingTokens(),
 			"extraTokens": result.ExtraTokens, "longestMissingRun": result.LongestMissingRun, "paragraphs": paragraphs, "regions": regions,
 		},
-		"tokens": statuses, "extras": extras, "repeats": chapter.Repeats(tokens, extras),
+		"tokens": statuses, "extras": extras, "repeats": repeats,
 	}
 }
 
