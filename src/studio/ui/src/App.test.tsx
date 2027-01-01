@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearQuestions, findQuestion, findToast, questions } from './fixtures/toasts';
+import { clearQuestions, findQuestion, findToast, questions, toastTexts } from './fixtures/toasts';
 import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -2328,6 +2328,10 @@ describe('App Back and Forward', () => {
       await waitFor(() => expect(document.activeElement).toBe(name));
       // One message about it, the question's: the entry's own says nothing beside it.
       expect(screen.queryByText('Give this entry a name.')).toBeNull();
+      // Once the entry saves, nothing is held and the message goes (#5046).
+      fireEvent.change(name, { target: { value: 'Alice' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+      await waitFor(() => expect(toastTexts().join()).not.toMatch(/did not save/));
     });
 
     it('an entry save the question only joined leaves the next Save to say why it failed (#4634)', async () => {
@@ -2835,9 +2839,11 @@ describe('App Back and Forward', () => {
         vi.useRealTimers();
       }
       act(() => close());
+      // The message of a save that failed late goes too (#5046).
+      await waitFor(() => expect(toastTexts().join()).not.toMatch(/Not saved/));
     });
 
-    it('a wire error and a save that returned false read once, with one full stop (#3446 R-2)', async () => {
+    it('a wire error reads once, with one full stop (#3446 R-2), and goes once nothing is held (#5046)', async () => {
       renderApp();
       await screen.findByRole('heading', { level: 1, name: 'Production' });
       const Wire = () => {
@@ -2854,7 +2860,9 @@ describe('App Back and Forward', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Go to Proof' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
       expect(await screen.findByText('Not saved: The app received data it could not read. What you typed is still here.')).toBeTruthy();
+      // With nothing held any more, the message is no longer true.
       act(() => close());
+      await waitFor(() => expect(toastTexts().join()).not.toMatch(/Not saved/));
     });
 
     it('the focus goes back into the question after each of the mouse events that follow a pointer press (#3446 B-1)', async () => {
