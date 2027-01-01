@@ -942,7 +942,7 @@ export function DawLinkFound(): $CancellablePromise<string> {
  * so that a trim after an earlier one cuts the right piece at the right time without a new check (#5176). It reads only. A
  * place is null when no one item holds all of that audio (it was cut, or nothing says what it was). Where there is nothing to
  * follow (no live track read, an engine whose items the saved project does not name, a failed read) each gap is answered as
- * asked, and DawTrimRange refuses in its own words. The ids it is sent are only compared, never sent to the DAW (threat model
+ * asked, and DawTrimRange refuses in its own words; a failed read also says so (Unread), as those places may be old. The ids it is sent are only compared, never sent to the DAW (threat model
  * row 5f).
  */
 export function DawLocateGaps(chapterID: string, gaps: $models.DawGap[]): $CancellablePromise<string> {
@@ -1223,7 +1223,7 @@ export function DawTransportSync(action: string, seconds: number, until: number,
  * no room tone, in mode close: the piece goes to the muted Cuts track and the audio after it moves up; nothing is deleted. itemID
  * is the item's id as the finding recorded it: the host looks it up on the chapter's one linked track as the DAW reports it now
  * (chapter_track_state), checks the gap is inside it, and sends the item it read itself, so an id is never sent to the DAW as
- * given (threat model row 5f). A trim splits its item, so the page sends a chapter's trims latest first. The answer is a DawResult
+ * given (threat model row 5f). A trim splits its item, so the page sends a chapter's trims latest first, having asked DawLocateGaps where each is now. The answer is a DawResult
  * the cut_range capability's own sentence when the resolver refuses it, checked first; no live adapter is refused in a
  * sentence; times or a fade out of bounds are refused; an item the track no longer holds or a gap outside it is refused with code
  * stale. Nothing is sent to the DAW on any of them.
