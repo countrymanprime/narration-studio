@@ -10,7 +10,6 @@ import { isolatedIfRtl } from '../../visibleText';
 import { useSecondsSince } from '../layout/CheckLine';
 import { ResolveShell } from './ResolveShell';
 import { useLinkDawFile } from './linkDawFile';
-import { dawPressOrigin } from './useDawToast';
 import { useReaperLaunch } from './useReaperLaunch';
 
 /** What the host knows about the project's DAW beyond "not answering": closed, open with no bridge, or answered once and went quiet. */
@@ -33,13 +32,11 @@ function choiceSentence(choice: DawChoice | undefined, name: string): string | n
 }
 
 /**
- * Where the dialog hands focus back: where the keyboard was at the press that opened it, else, when its opener (often the toast's Show details) is gone. Into a layer still open under it first (the Audio engine panel the narrator
+ * Where the dialog hands focus back when its opener (often the toast's Show details) is gone. Into a layer still open under it first (the Audio engine panel the narrator
  * pressed Show details over: qa-breaker B3 on #4186, focus went behind the panel's scrim and Escape no longer closed it), its first control; else the header's engine chip;
  * the Booth has no app header, so there it is the page: the narrator never went to Record (#4339).
  */
 function dawDialogReturn(): HTMLElement | null {
-  const pressed = dawPressOrigin();
-  if (pressed) return pressed;
   const active = document.activeElement;
   const under = [...document.querySelectorAll<HTMLElement>(OPEN_LAYER_SELECTOR)].filter(
     (layer) => !layer.contains(active) && !layer.matches('[data-ending-style], [data-closed]') && layer.getClientRects().length > 0,

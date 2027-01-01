@@ -8,7 +8,7 @@ import { DawSessionContext } from '../../daw/useDawSession';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService } from '../../overlay/overlayService';
 import { useDawAwayTracker } from './useDawAwayTracker';
-import { dawPressOrigin, noteAnswered, useDawToast, useHoldDawDialog } from './useDawToast';
+import { noteAnswered, useDawToast, useHoldDawDialog } from './useDawToast';
 
 afterEach(() => {
   cleanup();
@@ -287,15 +287,11 @@ describe('a press refused because the DAW is off (#5046, #5053)', () => {
     return { service, open, view, errors };
   }
 
-  it('opens the dialog in place of the message, and remembers where the keyboard was', () => {
+  it('opens the dialog in place of the message', () => {
     const { service, open, errors } = page();
-    const from = document.body.appendChild(document.createElement('button'));
-    from.focus();
     act(() => service.toast(REFUSED, off));
     expect(open).toHaveBeenCalledTimes(1);
     expect(errors()).toEqual([]);
-    expect(dawPressOrigin()).toBe(from);
-    from.remove();
   });
 
   it.each([

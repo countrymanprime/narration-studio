@@ -37,8 +37,7 @@ let lastPageAt = 0;
 const owners: { open: (() => void) | null; off: boolean; dialogUp: boolean }[] = [];
 /** How many readers of the text (a Booth take or cold read) hold the dialog back. */
 let holds = 0;
-/** Where the keyboard was at the press that opened the dialog, and whether that press is still to be drawn. */
-let pressedFrom: HTMLElement | null = null;
+/** A press is opening the dialog, which is still to be drawn. */
 let openingForPress = false;
 /** Whether a page with a not-connected dialog is mounted: only then does the toast carry Show details. */
 const dialogPageUp = (): boolean => owners.some((owner) => owner.open !== null);
@@ -57,7 +56,6 @@ export function resetDawToast(): void {
   stripTimer = null;
   owners.length = 0;
   holds = 0;
-  pressedFrom = null;
   openingForPress = false;
 }
 
@@ -133,9 +131,6 @@ export function useHoldDawDialog(reading: boolean): void {
   }, [reading]);
 }
 
-/** Where the dialog hands the keyboard back when a press opened it; null when something else did. */
-export const dawPressOrigin = (): HTMLElement | null => (pressedFrom?.isConnected ? pressedFrom : null);
-
 /**
  * A press refused because the DAW is off opens the dialog with Start in place of its message (#5046, #5053). Not taken, and so only said,
  * on a page with no such dialog, and never over a take, a cold read, another question or typing.
@@ -147,7 +142,6 @@ function openForPress(code: string): boolean {
   if (page.dialogUp) return true;
   const from = document.activeElement;
   if (takesTypedText(from) || modalLayerOpen() || leaveQuestionOpen()) return false;
-  pressedFrom = from instanceof HTMLElement ? from : null;
   openingForPress = true;
   page.open?.();
   return true;
@@ -256,10 +250,7 @@ export function useDawToast(off: string | null, final: boolean, details: (() => 
     const closed = wasOpen.current && !dialogOpen;
     wasOpen.current = dialogOpen;
     const byPress = dialogOpen && openingForPress;
-    if (dialogOpen) {
-      openingForPress = false;
-      if (!byPress) pressedFrom = null;
-    }
+    if (dialogOpen) openingForPress = false;
     if (off === null) return;
     if (byPress) {
       // One press, one dialog: the state's own message does not stand beside it.
