@@ -123,11 +123,11 @@ export type CardFinding = {
   /** An audio finding, kept to review it with the version of the evidence shown. */
   finding?: Finding;
   /** For a gap that says the chapter text again (a second take, fixed on Editing): the line to open there. */
+  paragraphId?: string;
   /** Set where Editing cannot show the finding yet. */
   noEditing?: boolean;
   /** The whole quotation, where `text` shows only its ends. */
   full?: string;
-  paragraphId?: string;
 };
 
 const GAP_TYPE: Record<string, { count: CountKey; type: string }> = {
