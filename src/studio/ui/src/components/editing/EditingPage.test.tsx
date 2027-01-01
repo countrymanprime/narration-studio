@@ -1865,6 +1865,36 @@ describe('EditingPage', () => {
       expect(screen.queryByRole('button', { name: 'Stack retries as takes' })).toBeNull();
     });
 
+    // A retake after the last audio does not stand in the line's place: beside one take there is no stack to take apart.
+    it('offers no Un-stack for a line whose only other take is a retake', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      const retake = { ...take, id: 'after:f1', source: 'after_audio', action: 'none', label: 'Retake after the last audio', active: false };
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 0,
+        lastParagraph: 0,
+        words: 1,
+        passageId: 'x',
+        itemGuid: 'g',
+        candidates: [
+          { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: false },
+          { ...retake, useReason: 'No.' },
+        ],
+      });
+      const stack = { id: 's', chapterId: 'c1', passageId: 'p1', base: 'take:g:t', offsets: { 'after:f1': 5 }, mode: 'edits', undoSteps: 1, at: '' };
+      const editingStacksList = vi.fn(async () => ({ chapterId: 'c1', stacks: [stack] }));
+      mount({ chapterId: 'c1', api: { workspaceTakes, editingStacksList } as never });
+      await script();
+      await waitFor(() => expect(document.querySelector('[data-tchip="p1"]')).not.toBeNull());
+      fireEvent.click(document.querySelector<HTMLElement>('[data-tchip="p1"]')!);
+      await waitFor(() => expect(document.querySelector('[data-takes="p1"]')).not.toBeNull());
+      await waitFor(() => expect(editingStacksList).toHaveBeenCalled());
+      await act(async () => {});
+      expect(document.querySelector('[data-unstack]')).toBeNull();
+    });
+
     it('Undo choice takes a kept take back', async () => {
       const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'this' });
       render(
