@@ -1,4 +1,5 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
+import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usePort } from '../../../ports/usePort';
@@ -832,10 +833,12 @@ function useOpenAt(
     // A link to a line with a retake after the last audio is about that retake (#5114), which stands last, below the edge.
     const retake = lines.byId.get(id)?.takes.find((t) => t.useReason);
     if (retake) {
+      const ask = askFocus();
       requestAnimationFrame(() => {
         const play = document.querySelector<HTMLElement>(`[data-tplay="${retake.id}"]`);
         play?.scrollIntoView?.({ block: 'center' });
-        play?.focus({ preventScroll: true });
+        ask.give(() => play);
+        ask.cancel();
       });
     }
   }, [link.passageId, doc, lines, dispatch, setLineOpen]);
