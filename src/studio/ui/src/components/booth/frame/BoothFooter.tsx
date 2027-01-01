@@ -209,7 +209,7 @@ export function BoothFooter({
             </div>
           ) : null}
         </div>
-        <div className="ml-auto flex flex-none items-center gap-3">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
           {keys}
           <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
         </div>

@@ -2,8 +2,6 @@
 
 Storybook title: `Story Bible/Entry table`. Source: `src/components/storybible/EntryTable.tsx`.
 
-![EntryTable, Entries, light theme](../images/entrytable.webp)
-
 ## Stories
 
 - Entries

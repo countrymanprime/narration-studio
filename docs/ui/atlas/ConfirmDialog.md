@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/ConfirmDialog`. Source: `src/components/primitives/ConfirmDialog.tsx`.
 
-![ConfirmDialog, Default, light theme](../images/confirmdialog.webp)
-
 ## Stories
 
 - Default
