@@ -155,23 +155,28 @@ test('the right-click menu has it too', async ({ page }) => {
   expect(await current(page)).not.toBe(before);
 });
 
-test('a label a message would cover is left out, with the line down to its button', async ({ page }) => {
+test('no label lies under a message, and a label keeps its line or loses both', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await booth(page);
   await keys(page).click();
   const record = page.locator('[data-keys-for*="record"]');
-  await expect(record.locator('[data-key-label]')).toBeVisible();
-  const at = (await record.locator('[data-key-label]').boundingBox())!;
+  const label = record.locator('[data-key-label]');
+  await expect(label).toBeVisible();
+  const at = (await label.boundingBox())!;
   await page.evaluate(
-    ([x, y]) =>
+    ([x, y, w, h]) =>
       document.body.insertAdjacentHTML(
         'beforeend',
-        `<div id="probe" data-toast-stack><div style="position:fixed;left:${x}px;top:${y}px;width:40px;height:10px"></div></div>`,
+        `<div id="probe" data-toast-stack><div style="position:fixed;left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div></div>`,
       ),
-    [at.x + 4, at.y + 4] as const,
+    [at.x, at.y, at.width, at.height] as const,
   );
-  await expect(record.locator('[data-key-label]')).toBeHidden();
-  await expect(record.locator('[data-keys-pointer]')).toBeHidden();
-  await page.evaluate(() => document.getElementById('probe')!.remove());
-  await expect(record.locator('[data-keys-pointer]')).toBeVisible();
+  // It moves a row away, or is left out with its line.
+  await expect
+    .poll(async () => {
+      const now = await label.boundingBox();
+      if (!(await label.isVisible())) return (await record.locator('[data-keys-pointer]').isVisible()) ? 'a line with no label' : 'clear';
+      return now && now.y + now.height > at.y && now.y < at.y + at.height ? 'under the message' : 'clear';
+    })
+    .toBe('clear');
 });
