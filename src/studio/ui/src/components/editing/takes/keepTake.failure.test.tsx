@@ -10,7 +10,7 @@ import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import { PortOverrides } from '../../../ports/usePort';
 import { createJournal } from '../../../studio/journal/createJournal';
 import { useKeepTakes } from './keepTake';
-import { measuredPassage } from './takeFixtures';
+import { measuredPassage, retakePassage } from './takeFixtures';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -77,5 +77,19 @@ describe('Keep Take pressed while a keep is pending', () => {
     });
     expect(useTake).toHaveBeenCalledTimes(2);
     expect(useTake).toHaveBeenLastCalledWith(passage.chapterId, passage.firstToken, passage.lastToken, b!.id);
+  });
+});
+
+describe('Keep on a retake after the last audio', () => {
+  it('says why and asks the DAW for nothing', async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
+    const useTake = vi.fn<DawClient['useTake']>();
+    const { result } = mount(useTake);
+    const passage = retakePassage();
+    await act(async () => {
+      await result.current.keep(passage, passage.takes[1]!);
+    });
+    expect(toast).toHaveBeenCalledWith('Not yet.');
+    expect(useTake).not.toHaveBeenCalled();
   });
 });

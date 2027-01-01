@@ -1789,6 +1789,31 @@ describe('EditingPage', () => {
       expect(within(retries).getByText(/How retries are kept/)).toBeTruthy();
     });
 
+    // A retake after the last audio does not stand in the line's place: beside one take there is nothing to stack or clean up.
+    it('offers no retries section for a line with one take and a retake', async () => {
+      const take = { action: 'make_active', detail: '', itemGuid: 'g', takeGuid: 't', sourceFile: 'a.wav', sourceStart: 0, sourceLength: 4, usable: true };
+      const workspaceTakes = async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 0,
+        lastParagraph: 0,
+        words: 1,
+        passageId: 'x',
+        itemGuid: 'g',
+        candidates: [
+          { ...take, id: 'take:g:t', source: 'item_take', label: 'Take 1', active: true },
+          { ...take, id: 'after:f1', source: 'after_audio', action: 'none', label: 'Retake after the last audio', active: false, useReason: 'No.' },
+        ],
+      });
+      mount({ chapterId: 'c1', drawer: 'cleanup', api: { workspaceTakes } as never });
+      await script();
+      await waitFor(() => expect(document.querySelector('[data-tchip="p1"]')).not.toBeNull());
+      const drawer = document.querySelector<HTMLElement>('#drawer')!;
+      await act(async () => {});
+      expect(within(drawer).queryByRole('region', { name: 'Retries' })).toBeNull();
+    });
+
     it('Undo choice takes a kept take back', async () => {
       const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'this' });
       render(
