@@ -168,7 +168,11 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
             rows={rows}
             params={params[op]}
             skip={skip}
-            onToggle={(k, c) => toggle([k], c)}
+            onToggle={(k, c) => {
+              // Ticking a Fixed sound opens it again, as after an undo in the DAW itself, which the app cannot see.
+              if (c && appliedKeys.has(k)) mark([k], false);
+              toggle([k], c);
+            }}
             onToggleAll={toggle}
             playReason={NO_PLAYBACK}
             {...(playback ? { onPlay: (r: CleanupRow) => playback.playFrom(...windowOf(r)) } : {})}

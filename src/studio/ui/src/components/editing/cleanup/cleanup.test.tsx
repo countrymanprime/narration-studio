@@ -413,6 +413,12 @@ describe('the Clean up tab', () => {
     fireEvent.click(again);
     expect(reduce).toHaveBeenCalledTimes(1);
     expect(chip(/^Breaths/).textContent).toMatch(/0$/);
+    // Select every finding leaves it alone; its own box opens it again, as after an undo in the DAW itself.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select every finding' }));
+    expect(screen.getByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
+    const box = screen.getAllByRole('checkbox').at(-1)!;
+    fireEvent.click(box);
+    expect(screen.getByRole('button', { name: 'Apply to 1 selected' })).toBeTruthy();
     const [entry] = await journal.entries();
     await act(async () => void (await journal.undo(entry!.id)));
     expect(screen.getByRole('button', { name: 'Apply to 1 selected' })).toBeTruthy();
