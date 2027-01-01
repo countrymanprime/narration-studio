@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, fn, screen, userEvent, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import { ApiProvider } from '../../../api/ApiContext';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { createMockApi } from '../../../api/mockApi';
@@ -131,11 +131,11 @@ export const OtherProjectFileMissing: Story = {
   },
 };
 
-/** REAPER has not answered for ten seconds: it is likely asking something on its own screen. */
+/** REAPER has not answered: the button is busy, and after ten seconds the dialog says the project is not open yet (`recordSetup.test.tsx`). */
 export const OtherProjectAsking: Story = {
   args: { capabilities: DAW_SETUPS.reaper, open: 'different', open_answer: 'silent' },
   play: async () => {
     await pressOpen();
-    await expect(await screen.findByText(/is asking something about this project/, {}, { timeout: 15_000 })).toBeVisible();
+    await waitFor(async () => expect(await screen.findByRole('button', { name: "Open this book's project" })).toHaveAttribute('aria-busy', 'true'));
   },
 };
