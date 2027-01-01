@@ -577,14 +577,19 @@ the audio (`PassageMapRecordRun` and `PassageMapList`, `src/studio/desktop/bindi
   the chapter it began in and up to the moment of leaving (#3712): the page of the chapter opened next adopts the take but
   writes no run for it (`appTakeChapter()` in `useRecordControl.ts` names the chapter a take belongs to; a page that starts
   a take claims it, a page that adopts one does not). That chapter opened again while the take still runs begins no second
-  run: the take is marked as already written (`markAppTakeRunWritten`) until it ends (#3720). The run is stamped when it is stored, mid-take, so it may carry the
-  chapter's last item rather than the take's own.
+  run: the take is marked as already written (`markAppTakeRunWritten`) until it ends (#3720). The run is stamped when it is stored, mid-take, when REAPER has no
+  item for the take yet, so it is usually stored unstamped.
 - **Stamping.** The UI never sends an id the DAW gave. When the run is stored, the host reads them: with the built-in
-  recorder, the take's name (`Take 004`) for the item and every take; with the DAW, the chapter's one linked track through
-  the track state role (as Read Aloud does), its last item's GUID on every mark and that item's active take GUID. Mark `i`
-  gets the `i`th take GUID the stamp lists, the last one covering the rest; the bridge reports only each item's active
-  take, so today every mark of a run shares one take GUID. A chapter with no link, a DAW that does not answer within 3 s,
-  or an id that breaks the limits leaves the run stored unstamped (`""`).
+  recorder, the take's name (`Take 004`) for the item and every take; with the DAW, the item the take recorded on the
+  chapter's one linked track (or on a voice of its folder). The host reads the track's source files just after a take it
+  started begins (`noteTakeSources`, `takesources.go`; REAPER makes the take's item only when it stops), and stamps the
+  one item whose file was not among them, so a take over an earlier place, or one that splits an item, is named right. Its
+  GUID goes on every mark, with that item's active take GUID. Mark `i` gets the `i`th take GUID the stamp lists, the last
+  one covering the rest; the bridge reports only each item's active take, so today every mark of a run shares one take
+  GUID. The run is stored unstamped (`""`) when that item cannot be told: a take rolled again (several new files), a take
+  started in the DAW, a chapter with no link, a DAW that does not answer within 3 s, or an id that breaks the limits.
+  Marks written before this rule carry the chapter's latest-starting item, which may not be the take's; they are left as
+  they are, since an id alone cannot be told right from wrong.
 - **Read back.** The file is read through `persist` as narrator data: a corrupt file, or one holding a mark that breaks a
   rule, is kept aside as `passagemap.json.corrupt-<time>` and an empty map starts; a newer `schemaVersion` is refused and
   never overwritten. Writes are a temporary file and a rename.

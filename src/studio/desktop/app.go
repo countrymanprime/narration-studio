@@ -322,6 +322,8 @@ type Host struct {
 	// DawUndoLast (bindings_daw_undo_last.go) ask it to read and undo the app's own last action. Nil with no bridge client or no such
 	// role.
 	lastActionUndoer dawport.LastActionUndoer
+	// takeSources is what the chapter's track held when the DAW take now out, or last ended, began (takesources.go); nil once the passage map used it.
+	takeSources *takeSources
 	// projectSaver is the DAW port's save_project role over the same adapter as takeSelector: DawSaveProject
 	// (bindings_daw_save_project.go) asks it to save the linked project on the narrator's click. Nil with no bridge client or no such
 	// role.
