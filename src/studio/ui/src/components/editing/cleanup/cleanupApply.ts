@@ -131,6 +131,7 @@ export function applyCleanupCommand(
       ? {
           dawAction: ({ undoSteps }: ApplyOutcome) =>
             undoSteps >= 1 ? { kind: 'cut_range' as const, steps: Math.min(undoSteps, DAW_RESULT_MAX_UNDO_STEPS) } : undefined,
+          dawSettled: () => left === 0,
           async undo({ cuts = [], undoSteps }: ApplyOutcome, stillOpen = () => true as boolean | Promise<boolean>) {
             for (left ??= undoSteps; left > 0;) {
               const steps = Math.min(left, DAW_RESULT_MAX_UNDO_STEPS);

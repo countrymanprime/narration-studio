@@ -95,6 +95,8 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
         setResult({ message: said, failed: Boolean(value.refused) });
         // The trim on its own in the history: when no decision takes it along.
         const alone = async () => {
+          // The decision was a wait: the history is another project's by now, and takes no entry for this trim (#4069).
+          if (!(await stillOpen())) return setResult({ message: projectChangedInDaw(dawName), failed: true });
           const recorded = await journal.act({ ...command, run: async () => done });
           if (!recorded.ok) return setResult({ message: recorded.refusal.reason, failed: true });
           if (!value.refused && value.applied.length) overlay.toastUndo(said, () => journal.undo(recorded.value.id), { entry: recorded.value.id });
@@ -106,6 +108,7 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
           touches: command.touches,
           dawAction: command.dawAction?.(value),
           undo: (still) => command.undo!.call(command, value, still),
+          dawSettled: () => command.dawSettled?.() === true,
         };
         await onTrimmed(trim);
         if (!trim.claimed) await alone();

@@ -9,7 +9,7 @@ const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 15, cuts: ['c
 function setup(undoLast: (steps: number) => Promise<DawResult>) {
   const forget = vi.fn(async () => undefined);
   const command = applyCleanupCommand('gaps', [], { limit: 1.2 } as never, 'chapter-1', { takeBack: { undoLast, forget } } as unknown as CleanupDeps, 'REAPER');
-  return { forget, undo: (stillOpen?: () => boolean) => command.undo!.call(command, outcome, stillOpen) };
+  return { command, forget, undo: (stillOpen?: () => boolean) => command.undo!.call(command, outcome, stillOpen) };
 }
 
 describe('the undo of a gap apply', () => {
@@ -38,5 +38,12 @@ describe('the undo of a gap apply', () => {
     const { undo, forget } = setup(async () => done);
     expect(await undo(() => false)).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
     expect(forget).not.toHaveBeenCalled();
+  });
+
+  it('stops being checked against the DAW once the DAW has taken everything back', async () => {
+    const { command } = setup(async () => done);
+    expect(command.dawSettled?.()).toBe(false);
+    await command.undo!.call(command, outcome);
+    expect(command.dawSettled?.()).toBe(true);
   });
 });

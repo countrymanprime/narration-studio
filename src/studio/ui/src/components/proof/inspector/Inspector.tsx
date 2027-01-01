@@ -126,7 +126,7 @@ export function Inspector({
   /** A decision or Reopen that was not saved, once it has answered. */
   onRefused?: () => void;
   /** A trim pressed on this note, for the page to record in the decision's history entry. */
-  onHoldTrim?: (id: string, trim: PressedTrim) => void;
+  onHoldTrim?: (id: string, trim: PressedTrim | null) => void;
   /** Reads the page's notes again: a refusal that usually means a re-check changed this one. */
   onReadAgain?: () => void;
 }) {
@@ -238,9 +238,14 @@ export function Inspector({
           <TrimGap
             finding={shown}
             inert={inert}
-            onTrimmed={(trim) => {
+            onTrimmed={async (trim) => {
               onHoldTrim?.(shown.id, trim);
-              return decide('accepted', 'edit');
+              // The hold ends with this press, so a decision that did not take the trim never leaves it for a later one.
+              try {
+                await decide('accepted', 'edit');
+              } finally {
+                onHoldTrim?.(shown.id, null);
+              }
             }}
           />
         )}

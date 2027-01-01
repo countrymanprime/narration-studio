@@ -620,3 +620,28 @@ describe('the history of an undo that is running or was not confirmed (#4417)', 
     expect(await journal.undo(cutId)).toMatchObject({ ok: false, refusal: { code: 'daw-unchecked' } });
   });
 });
+
+describe('an inverse whose DAW half is done (#4585)', () => {
+  it('is retried without asking the DAW, whose last action is no longer this change', async () => {
+    let settled = false;
+    let refuse = true;
+    let last: 'this' | 'other' = 'this';
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => last });
+    const done = await journal.act({
+      label: 'Trimmed and decided',
+      touches: ['a'],
+      daw: true,
+      dawSettled: () => settled,
+      run: async () => ({ ok: true, value: 1 }),
+      undo: async () => {
+        settled = true;
+        last = 'other';
+        return refuse ? { ok: false, refusal: { code: 'host_refused', reason: 'The file is locked.' } } : { ok: true, value: 1 };
+      },
+    });
+    const id = (done as { value: { id: number } }).value.id;
+    expect(await journal.undo(id)).toMatchObject({ ok: false, refusal: { reason: 'The file is locked.' } });
+    refuse = false;
+    expect(await journal.undo(id)).toMatchObject({ ok: true });
+  });
+});

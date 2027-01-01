@@ -19,7 +19,12 @@ export type ReviewOptions = {
   describe?: (error: unknown) => string;
   onFailure?: (error: unknown) => void;
   /** A DAW change made by the same press: it goes into the decision's entry, and Undo takes it back first (#4585). */
-  also?: { touches: readonly string[]; dawAction: DawAction | undefined; undo: (stillOpen?: StillOpen) => Promise<Result<unknown>> };
+  also?: {
+    touches: readonly string[];
+    dawAction: DawAction | undefined;
+    undo: (stillOpen?: StillOpen) => Promise<Result<unknown>>;
+    dawSettled: () => boolean;
+  };
 };
 
 /** The fix a finding held, to send back with its earlier decision; nothing when it held none. */
@@ -41,7 +46,7 @@ function reviewFindingCommand(port: ReviewPort, before: Finding, request: Review
   return {
     label: options.label,
     touches: [`proof/finding/${request.id}`, ...(options.touches ?? []), ...(also?.touches ?? [])],
-    ...(also ? { daw: true, dawAction: () => also.dawAction } : {}),
+    ...(also ? { daw: true, dawAction: () => also.dawAction, dawSettled: () => alsoUndone || also.dawSettled() } : {}),
     run: async () => {
       try {
         return { ok: true, value: await port.findingsReview(request) };

@@ -272,6 +272,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         finish(made);
       }
     },
+    dawSettled: () => dawUndone,
     async undo({ ids, undoSteps }, stillOpen = () => true) {
       // A cut the DAW made is taken back there first, and only if its history still ends with these cuts (the journal asked, and the DAW checks again);
       // the app's records are forgotten once the DAW has put the audio back, so the words never read as restored over audio that is still cut.

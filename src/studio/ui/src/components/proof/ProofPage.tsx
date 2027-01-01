@@ -1178,7 +1178,7 @@ export function ProofPage({
                 onSelect={pickNote}
                 onChanged={changed}
                 onHoldTrim={(id, trim) => {
-                  heldTrim.current = { id, trim };
+                  heldTrim.current = trim ? { id, trim } : null;
                 }}
                 onReadAgain={readNotesAgain}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
