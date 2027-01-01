@@ -724,6 +724,67 @@ describe('the shared chapter-track state', () => {
     }
   });
 
+  // The links alone, with the messages on the overlay as the app's own are.
+  function mountLinks(api: ReturnType<typeof createMockApi>, detail = false) {
+    const seen: { current?: ChapterTrackState } = {};
+    function Screen({ wants }: { wants: boolean }) {
+      const state = useChapterTrackState({ tracks: false, detail: wants });
+      if (!wants || detail) seen.current = state;
+      return null;
+    }
+    const notify = (text: string, tone?: 'info' | 'error', _action?: unknown, _icon?: unknown, _ms?: number, topic?: string) =>
+      overlay.toast(text, { tone, topic });
+    const tree = (wantsDetail: boolean) => (
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
+          <Screen wants={false} />
+          {wantsDetail && <Screen wants />}
+        </ChapterTrackStateProvider>
+      </ApiProvider>
+    );
+    const view = render(tree(detail));
+    return { seen, leaveDetail: () => view.rerender(tree(false)) };
+  }
+
+  it('a press that failed is the one message, though the app’s own reads fail too, and it goes once the links are read', async () => {
+    fakeClock();
+    const api = createMockApi();
+    const real = api.chapterTrackMapList.bind(api);
+    let failing = true;
+    api.chapterTrackMapList = async () => {
+      // An isolate left open: the message on screen is closed, so it is not the words it was raised with.
+      if (failing) throw new Error('locked \u2067');
+      return real();
+    };
+    const { seen } = mountLinks(api);
+    await waitFor(() => expect(seen.current?.linksFailed).toBe(true));
+    await act(async () => seen.current!.linksRetry.run());
+    await failTwiceMore();
+    expect(toastTexts()).toEqual([expect.stringContaining(LOCKED_PRESS)]);
+    failing = false;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+  });
+
+  it('the app’s own reread asks for the detail a failed read still owes, though no screen wants it now', async () => {
+    fakeClock();
+    const api = createMockApi();
+    const real = api.chapterTrackLinks.bind(api);
+    let failing = true;
+    const detail = vi.fn(async () => {
+      if (failing) throw new Error('busy');
+      return real();
+    });
+    api.chapterTrackLinks = detail;
+    const { seen, leaveDetail } = mountLinks(api, true);
+    await waitFor(() => expect(seen.current?.stale).toBe(true));
+    leaveDetail();
+    failing = false;
+    detail.mockClear();
+    await failTwiceMore();
+    expect(detail).toHaveBeenCalled();
+  });
+
   it('a screen that wants only the links reads them and no tracks, and a change shows at once', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const live = vi.spyOn(api, 'tracksLive');

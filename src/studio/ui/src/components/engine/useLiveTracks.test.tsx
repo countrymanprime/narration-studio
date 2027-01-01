@@ -46,6 +46,7 @@ import {
   TRACKS_READ_TOPIC,
   useLiveTracks,
   type LiveTracks,
+  type LiveGate,
 } from './useLiveTracks';
 import { installTestClock } from '../../test/fakeClock';
 import { clearToasts, toasts, toastTexts } from '../../fixtures/toasts';
@@ -87,10 +88,10 @@ function heldHost() {
   return { api, pending };
 }
 
-function mount(api: ReturnType<typeof createMockApi>, props: { enabled?: boolean; readKey?: unknown } = {}, notify = vi.fn()) {
+function mount(api: ReturnType<typeof createMockApi>, props: { enabled?: boolean; readKey?: unknown; gate?: LiveGate } = {}, notify = vi.fn()) {
   const hook: { current?: LiveTracks } = {};
   function Probe({ enabled, readKey }: { enabled: boolean; readKey: unknown }) {
-    hook.current = useLiveTracks({ enabled, readKey, notify });
+    hook.current = useLiveTracks({ enabled, readKey, notify, gate: props.gate });
     return null;
   }
   const view = render(
@@ -279,8 +280,58 @@ describe('reading the live track list', () => {
     await act(async () => hook.current.refresh());
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith(PRESS_SAID, 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
-    // The press's message stands for the failure: the app's own goes.
+    // The press's message stands for the failure: the app's own goes, and later failures do not bring it back.
     expect(toastTexts()).toEqual([]);
+    for (let i = 0; i < 40; i++) await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
+    expect(toastTexts()).toEqual([]);
+  });
+
+  it('a failing read is tried again by the timer without asking the gate, which holds only what an earlier read proved', async () => {
+    installTestClock();
+    const api = createMockApi();
+    api.tracksLive = vi.fn(async () => {
+      throw new Error('REAPER did not answer in time.');
+    });
+    const gate: LiveGate = {
+      allow: async () => false,
+      before: () => Object.assign(async () => null, { at: { tracks: 0, links: 0 } }),
+      settle: async () => {},
+      answered: () => {},
+      heard: () => {},
+    };
+    const { hook } = mount(api, { gate });
+    await act(async () => hook.current.refresh());
+    expect(api.tracksLive).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
+    expect(api.tracksLive).toHaveBeenCalledTimes(2);
+  });
+
+  it('switched off and on again, the failures and the press from before are forgotten', async () => {
+    installTestClock();
+    const api = createMockApi();
+    api.tracksLive = vi.fn(async () => {
+      throw new Error('REAPER did not answer in time.');
+    });
+    const { hook, rerender } = mount(api);
+    const later = async () => {
+      // Tick by tick, so each read answers before the next is due.
+      for (let i = 0; i < 40; i++) await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
+    };
+    const offAndOn = async () => {
+      rerender({ enabled: false });
+      await settle();
+      rerender({ enabled: true });
+      await settle();
+    };
+    await later();
+    expect(toastTexts()).toEqual([SAID]);
+    await offAndOn();
+    // Not said at once: the reads are counted again from none.
+    expect(toastTexts()).toEqual([]);
+    await act(async () => hook.current.refresh());
+    await offAndOn();
+    await later();
+    expect(toastTexts()).toEqual([SAID]);
   });
 
   it('while REAPER does not answer the timer reads less and less often, up to the cap; coming back, a press and a good answer end it', async () => {
