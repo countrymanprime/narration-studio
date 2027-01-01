@@ -791,10 +791,13 @@ describe('a check made from an older saved project', () => {
   });
 
   it('starts no check for a save made elsewhere, such as Ctrl+S', async () => {
-    const { starts, save, button, saveElsewhere } = await shown();
+    const { starts, save, button, saveElsewhere, results } = await shown();
     await button();
+    // The save brings the saved project up to date, and the result on screen is read again to say so.
+    results.a = { ...results.a!, basis: { ...results.a!.basis!, stale: false } };
     await saveElsewhere();
     expect(save).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByText(/older than the recorded audio/)).toBeNull());
     expect(starts).toEqual([]);
   });
 
