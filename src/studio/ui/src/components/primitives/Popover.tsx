@@ -105,12 +105,16 @@ function useCloseOutOfView(open: boolean, trigger: { current: HTMLElement | null
   useEffect(() => {
     if (!open) return;
     left.current = false;
+    // A control already half out of a very small window when it was pressed keeps its popup: only one that has since moved out of view loses it.
+    const from = trigger.current?.getBoundingClientRect();
+    const moved = (box: DOMRect) => !!from && (Math.abs(box.top - from.top) > LEFT_BEHIND_PX || Math.abs(box.left - from.left) > LEFT_BEHIND_PX);
     let frame = 0;
     // A frame later, once a resize has laid the page out again.
     const check = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (!trigger.current || !scrolledOutOfSight(trigger.current)) return;
+        const by = trigger.current;
+        if (!by || !moved(by.getBoundingClientRect()) || !scrolledOutOfSight(by)) return;
         left.current = true;
         latest.current();
       });
