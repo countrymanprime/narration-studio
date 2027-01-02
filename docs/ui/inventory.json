@@ -599,8 +599,7 @@
         "src/components/recordingcheck/RunOptions.tsx",
         "src/components/schedule/MilestoneDialog.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
-        "src/components/settings/analysis/AnalysisToolsSection.tsx",
-        "src/components/settings/controls/AppearanceBodies.tsx",
+        "src/components/settings/DeliveryProfileEditor.tsx",
         "src/components/settings/page/StoryBibleTypesPanel.tsx",
         "src/components/storybible/EntryTable.tsx",
         "src/components/storybible/suggested/scan/AnalysisPrompt.tsx"
@@ -1785,7 +1784,6 @@
         "src/components/settings/controls/DefinitionsBody.tsx",
         "src/components/settings/controls/DiagnosticsSection.tsx",
         "src/components/settings/controls/ProjectBodies.tsx",
-        "src/components/settings/controls/SyncEnabledBody.tsx",
         "src/components/settings/controls/modelsControls.tsx",
         "src/components/settings/models/AssetRow.tsx",
         "src/components/settings/models/ModelsFolder.tsx",
@@ -2470,6 +2468,7 @@
         "src/components/editing/effects/EffectSettings.tsx",
         "src/components/editing/range/replace/ReplaceDialog.tsx",
         "src/components/schedule/MilestoneDialog.tsx",
+        "src/components/settings/DeliveryProfileEditor.tsx",
         "src/components/settings/value/SettingNumber.tsx"
       ],
       "a11yDebt": false
@@ -2926,9 +2925,7 @@
         "src/components/settings/controls/DefinitionsBody.tsx",
         "src/components/settings/controls/EngineBody.tsx",
         "src/components/settings/controls/ProjectBodies.tsx",
-        "src/components/settings/controls/SampleStorageBody.tsx",
-        "src/components/settings/controls/SyncEnabledBody.tsx",
-        "src/components/settings/controls/TakeToneBody.tsx"
+        "src/components/settings/controls/SampleStorageBody.tsx"
       ],
       "a11yDebt": false
     },
@@ -4039,10 +4036,9 @@
         "src/components/engine/VoicesCard.tsx",
         "src/components/production/ImportReview.tsx",
         "src/components/proof/proofOptions/ProofOptions.tsx",
-        "src/components/settings/DeliveryProfileEditor.tsx",
         "src/components/settings/ScopedSetting.tsx",
         "src/components/settings/controls/SpeakerFallbackBody.tsx",
-        "src/components/settings/row/ValueControl.tsx"
+        "src/components/settings/row/OnOffSwitch.tsx"
       ],
       "a11yDebt": false
     },
@@ -4214,7 +4210,6 @@
         "src/components/script/bookmarks/ui/BookmarkEditor.tsx",
         "src/components/script/page/rail/words/WordCard.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
-        "src/components/settings/DeliveryProfileEditor.tsx",
         "src/components/settings/ScopedSetting.tsx",
         "src/components/settings/page/StoryBibleTypesPanel.tsx",
         "src/components/settings/row/ValueControl.tsx",

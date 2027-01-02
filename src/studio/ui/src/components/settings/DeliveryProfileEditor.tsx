@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import type { DeliveryProfile, DeliveryProfileEdit, DeliveryRule } from '../../types';
 import { Button } from '../primitives/Button';
+import { Checkbox } from '../primitives/Checkbox';
 import { Dialog } from '../primitives/Dialog';
 import { Field } from '../primitives/Field';
-import { Switch } from '../primitives/Switch';
+import { NumberInput } from '../primitives/NumberInput';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
-import { TextField } from '../primitives/TextField';
 import { deliveryProfileTitle, formatBound } from '../master/deliveryProfile';
 import { Mark } from '../master/RuleBadges';
 import { hasVisibleText } from '../../visibleText';
@@ -17,10 +17,11 @@ const MUTED = { color: 'var(--text-muted)' };
 const toShown = (rule: DeliveryRule, value: number | null) =>
   value === null ? '' : String(rule.metric === 'duration_seconds' ? Number((value / 60).toFixed(4)) : value);
 const shownUnit = (rule: DeliveryRule) => (rule.metric === 'duration_seconds' ? 'min' : rule.unit);
+/** The number typed, or undefined for an empty box or text that is not a number. */
+const typedNumber = (text: string): number | undefined => (text.trim() === '' || !Number.isFinite(Number(text)) ? undefined : Number(text));
 const fromShown = (rule: DeliveryRule, text: string): number | null | undefined => {
-  if (text.trim() === '') return undefined;
-  const value = Number(text);
-  if (!Number.isFinite(value)) return undefined;
+  const value = typedNumber(text);
+  if (value === undefined) return undefined;
   return rule.metric === 'duration_seconds' ? value * 60 : value;
 };
 
@@ -169,9 +170,9 @@ export function DeliveryProfileEditor({
                 return (
                   <TableRow key={rule.id}>
                     <TableCell>
-                      <Switch checked={!draft.off} onChange={(on) => update(rule.id, { off: !on })}>
+                      <Checkbox checked={!draft.off} onChange={(on) => update(rule.id, { off: !on })}>
                         <span className="sr-only">{`${rule.label} on`}</span>
-                      </Switch>
+                      </Checkbox>
                     </TableCell>
                     <TableCell className="min-w-[9rem]" style={draft.off ? MUTED : undefined}>
                       <span className="inline-flex flex-wrap items-center gap-2 font-medium">
@@ -198,14 +199,15 @@ export function DeliveryProfileEditor({
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-2">
-                              <TextField
+                              <NumberInput
                                 label={`${rule.label}, ${side === 'min' ? 'lowest' : 'highest'} (${shownUnit(rule)})`}
-                                value={draft[side]}
-                                onChange={(value) => update(rule.id, { [side]: value })}
+                                allowEmpty
+                                value={typedNumber(draft[side]) ?? null}
+                                heldText={typedNumber(draft[side]) === undefined && draft[side] !== '' ? draft[side] : undefined}
+                                onValueChange={(value) => update(rule.id, { [side]: value === null ? '' : String(value) })}
+                                onRefused={(text) => update(rule.id, { [side]: text })}
                                 onEnter={save}
                                 disabled={draft.off}
-                                inputMode="decimal"
-                                mono
                                 className="max-w-24 min-w-20"
                               />
                               <span className="flex-none text-xs" style={MUTED}>

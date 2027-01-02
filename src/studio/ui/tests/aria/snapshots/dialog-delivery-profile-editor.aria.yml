@@ -1,5 +1,6 @@
 - main:
   - status
+  - status
 - status
 - alert
 - status
@@ -20,7 +21,7 @@
     - rowgroup:
       - row /RMS on RMS -\d+ dBFS -\d+ dBFS −\d+ to −\d+ dBFS/:
         - cell "RMS on":
-          - switch "RMS on" [checked]
+          - checkbox "RMS on" [checked]
           - text: ""
         - cell "RMS"
         - cell /-\d+ dBFS/:
@@ -32,7 +33,7 @@
         - cell /−\d+ to −\d+ dBFS/
       - row "Peak on Peak Changed none -3.5 dBFS ≤ −3 dBFS":
         - cell "Peak on":
-          - switch "Peak on" [checked]
+          - checkbox "Peak on" [checked]
           - text: ""
         - cell "Peak Changed"
         - cell "none"
@@ -42,7 +43,7 @@
         - cell "≤ −3 dBFS"
       - row /Noise floor on Noise floor none -\d+ dBFS ≤ −\d+ dBFS/:
         - cell "Noise floor on":
-          - switch "Noise floor on" [checked]
+          - checkbox "Noise floor on" [checked]
           - text: ""
         - cell "Noise floor"
         - cell "none"
@@ -52,14 +53,14 @@
         - cell /≤ −\d+ dBFS/
       - row /Sample rate on Sample rate Fixed by ACX; can only be turned off \d+\.\d+ kHz/:
         - cell "Sample rate on":
-          - switch "Sample rate on" [checked]
+          - checkbox "Sample rate on" [checked]
           - text: ""
         - cell "Sample rate"
         - cell "Fixed by ACX; can only be turned off"
         - cell /\d+\.\d+ kHz/
       - row /File length on File length none \d+ min ≤ \d+ min/:
         - cell "File length on":
-          - switch "File length on" [checked]
+          - checkbox "File length on" [checked]
           - text: ""
         - cell "File length"
         - cell "none"
@@ -69,7 +70,7 @@
         - cell /≤ \d+ min/
       - row "Room tone, head on Room tone, head 0.5 s 5 s 0.5 to 5 s":
         - cell "Room tone, head on":
-          - switch "Room tone, head on" [checked]
+          - checkbox "Room tone, head on" [checked]
           - text: ""
         - cell "Room tone, head"
         - cell "0.5 s":
@@ -81,7 +82,7 @@
         - cell "0.5 to 5 s"
       - row "Room tone, tail on Room tone, tail 1 s 5 s 1 to 5 s":
         - cell "Room tone, tail on":
-          - switch "Room tone, tail on" [checked]
+          - checkbox "Room tone, tail on" [checked]
           - text: ""
         - cell "Room tone, tail"
         - cell "1 s":
@@ -93,7 +94,7 @@
         - cell "1 to 5 s"
       - row /MP3 format on MP3 format \d+ kbps none \d+ kbps\+ CBR/:
         - cell "MP3 format on":
-          - switch "MP3 format on" [checked]
+          - checkbox "MP3 format on" [checked]
           - text: ""
         - cell "MP3 format"
         - cell /\d+ kbps/:

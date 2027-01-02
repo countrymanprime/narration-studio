@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { AssetItem } from '../../../types';
 import { IconButton } from '../../primitives/IconButton';
-import { Checkbox } from '../../primitives/Checkbox';
+import { OnOffSwitch } from '../row/OnOffSwitch';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import { Panel } from '../../primitives/Panel';
 import { SectionLabel } from '../../primitives/SectionLabel';
@@ -94,9 +94,13 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
               })}
             </ul>
           )}
-          <Checkbox checked={prompt.ask ?? false} disabled={prompt.ask === undefined} onChange={(checked) => void prompt.change(checked)}>
-            Offer better analysis when scanning
-          </Checkbox>
+          <OnOffSwitch
+            name="Offer better analysis when scanning"
+            showName
+            checked={prompt.ask ?? false}
+            disabled={prompt.ask === undefined}
+            onChange={(checked) => void prompt.change(checked)}
+          />
           {consent && (
             <ConsentDialog
               tools={consent}

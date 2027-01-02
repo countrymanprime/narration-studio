@@ -1026,3 +1026,41 @@ func TestResolveProjectFileLockedSearchesTheOpenAndTheRecentProjects(t *testing.
 		t.Fatalf("an unlinked rpp resolved to %q, want the launcher's guess", got.projectFolder)
 	}
 }
+
+// A project's own words per page is that project's alone: another project keeps reading the figure for all projects (#2974).
+func TestAProjectsOwnWordsPerPageLeavesAnotherProjectsAlone(t *testing.T) {
+	t.Setenv("APPDATA", t.TempDir())
+	host := newTestHost(t)
+	first, second := t.TempDir(), t.TempDir()
+	repo := layout.FindRoot(".")
+	perPage := func(project string) any {
+		t.Helper()
+		host.settings = settings.New(repo, project)
+		fields, err := host.settingsForScope("project")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range fields["Booth"].([]map[string]any) {
+			if field["key"] == "words_per_page" {
+				return field["effectiveValue"]
+			}
+		}
+		t.Fatal("Booth has no words_per_page field")
+		return nil
+	}
+	save := func(project, scope, value string) {
+		t.Helper()
+		host.settings = settings.New(repo, project)
+		if err := host.saveSettings("Booth", scope, map[string]*string{"words_per_page": &value}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(first, "global", "320")
+	save(first, "project", "300")
+	if got := perPage(first); got != "300" {
+		t.Fatalf("the project with its own figure reads %v, want 300", got)
+	}
+	if got := perPage(second); got != "320" {
+		t.Fatalf("the other project reads %v, want the figure for all projects, 320", got)
+	}
+}
