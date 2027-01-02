@@ -24,7 +24,7 @@ import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { useToldRead } from '../../storybible/useToldRead';
-import { useBoothReadAgain, type BoothReadAgain } from '../useSaidAfterTake';
+import { useBoothReadAgain, type BoothReadAgain } from '../useBoothReadAgain';
 
 /** A name in that message, cut so the two sentences stay within a toast's two lines. */
 const cut = (name: string) => shortName(name, 18);
@@ -219,7 +219,11 @@ export function useBoothVoices({
     },
   });
   const voiceMissing = !!link && voiceRead.unread;
-  const voiceAgain = useBoothReadAgain(voiceRead, hush);
+  const voiceAgain = useBoothReadAgain(voiceRead.unread, voiceRead.run, {
+    name: 'the voice this chapter records on',
+    why: voiceRead.failure?.why,
+    hush,
+  });
   // The links are not read again by themselves for minutes, and until they are the chapter's voices are not known. Their message is the shared state's own.
   const linksUnread = trackState.reading && trackState.linksReadAt === null && (trackState.linksFailed || trackState.linksRefused);
   const { linksRetry } = trackState;

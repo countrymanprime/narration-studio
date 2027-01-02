@@ -198,7 +198,11 @@ test('the Booth: what is read during a take is drawn when it ends, and nothing m
     w.__NARRATION_MOCK_OVERRIDES__ = Object.fromEntries(
       ['guideEntities', 'guideTypes', 'guideDialogueCues'].map((read) => [
         read,
-        () => (w.__READS_WORK__ ? w.__NARRATION_MOCK_BASE__![read]() : Promise.reject(new Error('It could not be read from this project.'))),
+        () => {
+          if (!w.__READS_WORK__) return Promise.reject(new Error('It could not be read from this project.'));
+          w.__ANSWERED__ = ((w.__ANSWERED__ as number | undefined) ?? 0) + 1;
+          return w.__NARRATION_MOCK_BASE__![read]();
+        },
       ]),
     );
   });
@@ -230,7 +234,9 @@ test('the Booth: what is read during a take is drawn when it ends, and nothing m
     .toBe(true);
   const before = await text();
   await page.evaluate(() => ((window as unknown as Record<string, unknown>).__READS_WORK__ = true));
-  await page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' }).click();
+  // The app reads again by itself, here as the window comes back to the front (#5046); what it reads waits for the take to end.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ANSWERED__?: number }).__ANSWERED__)).toBe(3);
   await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
   expect(await text()).toEqual(before);
   await expect(again).toBeVisible();
@@ -247,15 +253,23 @@ test('the Booth at 960: a read that fails during a take says so behind "Take sav
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     w.__NARRATION_MOCK_OVERRIDES__ = {
-      guideEntities: () =>
-        new Promise((_, reject) => ((w.__REFUSE__ as (() => void)[]) ??= []).push(() => reject(new Error('It could not be read from this project.')))),
+      // The first read waits to be refused; the app's own reads after it fail at once.
+      guideEntities: () => {
+        const refused = new Error('It could not be read from this project.');
+        if (w.__REFUSED__) return Promise.reject(refused);
+        return new Promise((_, reject) => ((w.__REFUSE__ as (() => void)[]) ??= []).push(() => reject(refused)));
+      },
     };
   });
   await page.goto('/booth');
   await boothChapterReady(page);
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: /^Stop$/ }).waitFor();
-  await page.evaluate(() => (window as unknown as { __REFUSE__: (() => void)[] }).__REFUSE__.forEach((refuse) => refuse()));
+  await page.evaluate(() => {
+    const w = window as unknown as { __REFUSE__: (() => void)[]; __REFUSED__?: boolean };
+    w.__REFUSED__ = true;
+    w.__REFUSE__.forEach((refuse) => refuse());
+  });
   // Past the second in which a stop is held back.
   await page.waitForTimeout(1_500);
   await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);

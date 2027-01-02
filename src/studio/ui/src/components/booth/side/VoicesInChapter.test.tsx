@@ -55,6 +55,7 @@ function stand(over: Partial<BoothSamples> = {}): BoothSamples {
   return {
     loaded: true,
     unread: false,
+    again: { shown: false, busy: false, run: vi.fn() },
     inChapter: new Set(),
     samplesOf: (name) => BY_NAME[name] ?? [],
     primaryOf: (name) => BY_NAME[name]?.find((s) => s.primary),
