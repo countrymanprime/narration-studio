@@ -2377,7 +2377,8 @@ describe('the take trims on the page', () => {
 
   // #5185: two reads of a slow DAW come before the question, and the press showed nothing.
   it('shows the button busy while the DAW is slow to answer, until the question is asked', async () => {
-    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(false);
+    let decide: (yes: boolean) => void = () => {};
+    const confirm = vi.spyOn(overlay, 'confirm').mockImplementation(() => new Promise<boolean>((resolve) => (decide = resolve)));
     const { daw } = open([pause]);
     let answer: () => void = () => {};
     vi.spyOn(daw, 'locateGaps').mockImplementation((_chapter, gaps) => new Promise((resolve) => (answer = () => resolve({ places: gaps }))));
@@ -2389,6 +2390,39 @@ describe('the take trims on the page', () => {
     await act(async () => answer());
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBeNull());
+    await act(async () => decide(false));
+  });
+
+  it.each([
+    ['there is nothing to trim', (gaps: unknown[]) => ({ places: gaps.map(() => null) })],
+    ['the read fails', () => Promise.reject(new Error('no answer'))],
+  ])('is no longer busy when a slow DAW ends with no question: %s', async (_name, end) => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const { daw } = open([pause]);
+    let answer: () => void = () => {};
+    vi.spyOn(daw, 'locateGaps').mockImplementation((_chapter, gaps) => new Promise((resolve) => (answer = () => resolve(end(gaps) as never))));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBe('true'));
+    await act(async () => answer());
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBeNull());
+  });
+
+  it('is off with the notice’s own sentence when the chapter has no audio linked', async () => {
+    mount({
+      chapterId: 'c1',
+      passageId: 'ps-1',
+      api: {
+        editingCandidates: async () => [pause],
+        workspaceTakeEvidence: async () => evidence,
+        ...noAudioApi('unlinked'),
+      } as never,
+    });
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(true));
+    const notice = /Chapter One.*(track|audio)/;
+    await waitFor(async () => expect((await trimButton()).closest('[role="group"]')?.getAttribute('aria-label')).toMatch(notice));
   });
 
   it('is off with the page’s own reason when the chapter’s words must be placed again, which a second try never mends', async () => {
