@@ -34,6 +34,19 @@ describe('Button pending', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  // The size itself is measured in the atlas's browser (`PendingKeepsItsSize` in the stories); jsdom lays nothing out (#5192).
+  it('keeps its label in place, unpainted, with the spinner over it, and keeps its name', () => {
+    render(
+      <Button pending>
+        Export <b>2</b>
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Export 2' });
+    const label = screen.getByText('Export', { exact: false, selector: 'span' });
+    expect(label.getAttribute('class')?.split(' ')).toEqual(expect.arrayContaining(['contents', 'text-transparent', '*:opacity-0']));
+    expect(button.querySelector('svg')?.parentElement?.getAttribute('class')?.split(' ')).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
+  });
+
   it('stays focusable while pending, so a keyboard user keeps their place, and is not a disabled button', () => {
     render(<Button pending>Save</Button>);
     const button = screen.getByRole('button', { name: 'Save' });

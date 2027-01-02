@@ -55,8 +55,7 @@ import { voiceName } from '../voices/whoIsIn';
 import { GIVES_WAY_IN_A_SHORT_WINDOW } from '../frame/shortWindow';
 import { KeysButton } from '../../keys/KeysButton';
 import { KeysLayer } from '../../keys/KeysLayer';
-import { useKeysShown } from '../../../input/useKeysShown';
-import { holdKeysUnderAlt } from '../../../input/heldAlt';
+import { useKeysShown, useKeysUnderAlt } from '../../../input/useKeysShown';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
 import { PickupSessionProvider, registerPickupSession } from '../pickups/PickupSession';
@@ -208,6 +207,8 @@ export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOT
     </>
   );
 }
+
+const BOOTH_KEY_PLACES = { text: '[data-booth-text]', current: '[data-current]', line: '[data-paragraph]', keepClear: '[data-heading]' };
 
 /** Escape leaves the Booth while there is nothing to read yet (the session's own Escape takes over once there is). */
 function BoothExit({ onExit, children }: { onExit: () => void; children: ReactNode }) {
@@ -924,7 +925,7 @@ function BoothSession({
     startOut: page.takeStarting,
   });
   // One Retry for all the page could not read, in the top bar: it reads what is not being read already, and is busy only while all of it is.
-  const missing = [storyBible.again, pickups.again, ...voices.again].filter((read) => read.shown);
+  const missing = [storyBible.again, samples.again, pickups.again, ...voices.again].filter((read) => read.shown);
   const readMissing = () => missing.filter((read) => !read.busy).forEach((read) => read.run());
   const readAgain = useHeldInTake(taking, missing.length > 0);
   // During a take it may only go: the voice pressed then is named.
@@ -958,7 +959,7 @@ function BoothSession({
   // The side panel as a drawer lies over the text: labels under its shade would say nothing.
   const panelOver = side.drawer && side.open;
   const keys = useKeysShown(reading || inTake || panelOver);
-  useCommand('booth.keys', keys.toggle);
+  useCommand('keys.toggle', keys.toggle);
   const commands = useCommandRegistry();
   const keyHints = footerHints(
     'booth',
@@ -979,15 +980,7 @@ function BoothSession({
     // To the narrator the numpad's Enter is Enter: Record's label stays as narrow as its button allows ("All shortcuts" names it).
     .map((hint) => (hint.also ? { ...hint, also: hint.also.filter((chord) => chord.join('+') !== 'Num Enter') } : hint));
   // With Alt still down a shown key does what its label says, and the take keys and Home do their own job.
-  const underAlt =
-    keys.shown === 'held'
-      ? [...keyHints.map((hint) => hint.id!.slice('hint-'.length)), 'booth.keys'].flatMap((id) => keymap[id]?.map(serializeGesture) ?? [])
-      : null;
-  const underAltKey = underAlt?.join(' ') ?? null;
-  useEffect(() => {
-    holdKeysUnderAlt(underAltKey === null ? null : new Set(underAltKey.split(' ')));
-    return () => holdKeysUnderAlt(null);
-  }, [underAltKey]);
+  useKeysUnderAlt(keys.shown, [...keyHints.map((hint) => hint.id!.slice('hint-'.length)), 'keys.toggle'], keymap);
   if (inTake !== taking) setTaking(inTake);
   const { setHush } = storyBible;
   const hush = inTake || !page.takeTold;
@@ -1504,6 +1497,7 @@ function BoothSession({
                     {/* Over the text, outside it: only while the keys are asked for, and never in a take or a cold read. */}
                     <KeysLayer
                       page={page.root}
+                      places={BOOTH_KEY_PLACES}
                       shown={keys.shown}
                       onClose={keys.close}
                       hints={keyHints}
@@ -1633,7 +1627,7 @@ function BoothSession({
                 <KeysButton
                   shown={keys.shown}
                   onToggle={keys.toggle}
-                  ariaKeys={ariaKeyShortcuts(keymap['booth.keys'] ?? [])}
+                  ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])}
                   disabledReason={panelOver ? 'Close the side panel first.' : ''}
                 />
               </span>

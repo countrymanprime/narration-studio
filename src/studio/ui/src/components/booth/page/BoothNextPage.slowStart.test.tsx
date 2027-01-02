@@ -17,7 +17,7 @@ import { START_CALLED_OFF, START_CALLED_OFF_SENT, startedCalledOffSentence, star
 import type { DawTransport } from '../../../api/contracts/daw';
 import type { TeleprompterEvent, TeleprompterState } from '../../../types';
 import { BoothNextPage } from './BoothNextPage';
-import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
+import { BoothHost, dawFor, latePress, newJournal, pageApi } from './testPage';
 
 beforeEach(() => {
   forgetAppTake();
@@ -577,5 +577,52 @@ describe('the screen shows recording without the message', () => {
     await page.answer(OK);
     expect(page.recordStart).toHaveBeenCalledTimes(1);
     expect(page.recordStop).not.toHaveBeenCalled();
+  });
+});
+
+// #5196: a busy page handles the second press of a double press seconds late. What counts is when it was made.
+describe('a second press handled late by a busy page', () => {
+  it.each([
+    ['Space', () => latePress(1400, document.body, 'Space')],
+    ['R', () => latePress(1400, document.body, 'KeyR')],
+    ['a click', () => latePress(1400, brec())],
+  ])('does not call off the start it doubled (%s); a press made after the guard does', async (_name, doubled) => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(1500);
+    await doubled();
+    await pass(50);
+    expect(page.toasts()).not.toContain(START_CALLED_OFF_SENT('REAPER'));
+    await latePress(100, brec());
+    await pass(50);
+    expect(page.toasts()).toContain(START_CALLED_OFF_SENT('REAPER'));
+  });
+
+  it('after calling off a start the DAW did not have yet, starts nothing', async () => {
+    const page = await mount();
+    page.check.ms = 6000;
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    expect(page.toasts()).toContain(START_CALLED_OFF);
+    page.check.ms = 0;
+    await pass(1500);
+    await latePress(1400, document.body, 'Space');
+    await pass(10_000);
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('with the mode on Cold read, does not call off the R take it doubled', async () => {
+    const page = await mount();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+    const group = await screen.findByRole('radiogroup', { name: 'Main button' });
+    await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
+    await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+    await pass(1500);
+    await page.press('r', 'KeyR');
+    await pass(1500);
+    await latePress(1400, brec());
+    await pass(50);
+    expect(page.toasts()).not.toContain(START_CALLED_OFF_SENT('REAPER'));
   });
 });

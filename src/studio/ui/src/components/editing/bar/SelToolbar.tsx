@@ -4,6 +4,7 @@ import { noAudioFor, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
+import { useCommandKey } from '../../../input/commandKey';
 import { clamp } from '../../../clamp';
 import { overlay } from '../../../overlay/overlayService';
 
@@ -52,6 +53,7 @@ export function SelToolbar({
 }) {
   const { doc, state, selected } = useEditingPage();
   const actions = useSelectionActions('toolbar');
+  const playKey = useCommandKey('workspace.play').aria;
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const self = useRef<HTMLDivElement>(null);
   const first = state.sel ? selected[0] : undefined;
@@ -91,6 +93,7 @@ export function SelToolbar({
       <IconButton
         action="play"
         label="Play the selection"
+        aria-keyshortcuts={playKey}
         disabledReason={unavailable ?? (summary.audible.length ? undefined : noAudioFor(summary))}
         {...(unavailable ? { onGatedPress: () => overlay.toast(unavailable) } : {})}
         onClick={playback.playSelection}

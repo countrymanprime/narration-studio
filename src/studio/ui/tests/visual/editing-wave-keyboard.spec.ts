@@ -2,12 +2,18 @@ import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 
-// #4844: a range on Editing's waveform is made, moved and cleared with the keyboard alone, and the key strip says what the arrows do there.
+// #4844: a range on Editing's waveform is made, moved and cleared with the keyboard alone, and the keys, once shown, say what the arrows do there.
 
 const script = (page: Page) => page.getByRole('textbox', { name: 'Script with what was heard' });
 const waveform = (page: Page) => page.getByRole('group', { name: 'Waveform' });
 const start = (page: Page) => page.getByRole('slider', { name: 'Start of range' });
-const strip = (page: Page) => page.getByRole('note', { name: 'Keyboard shortcuts' });
+const layer = (page: Page) => page.locator('[data-keys-layer]');
+/** The labels as they read while Alt is held, with the keyboard left where it is. */
+async function expectKeys(page: Page, words: string): Promise<void> {
+  await page.keyboard.down('Alt');
+  await expect(layer(page)).toContainText(words);
+  await page.keyboard.up('Alt');
+}
 
 async function open(page: Page): Promise<void> {
   await page.goto('/?mockChapterLink=confirmed');
@@ -41,7 +47,7 @@ for (const size of [
       await selectThree(page);
       await fromJumpMenu(page);
       await expect(start(page)).toBeFocused();
-      await expect(strip(page)).toContainText('Edge');
+      await expectKeys(page, 'Edge');
       const before = await start(page).getAttribute('aria-valuenow');
       await page.keyboard.press('ArrowRight');
       await expect.poll(() => start(page).getAttribute('aria-valuenow')).not.toBe(before);
@@ -54,15 +60,18 @@ for (const size of [
       await page.keyboard.press('Escape');
       await expect(start(page)).toHaveCount(0);
       await expect(waveform(page)).toBeFocused();
-      await expect(strip(page)).toContainText('Scroll, large step');
+      await expectKeys(page, 'Scroll, large step');
     });
 
     test('Editing’s waveform opens its own menu on Shift+F10, and makes a range from it', async ({ page }) => {
       await open(page);
       await selectThree(page);
       await waveform(page).focus();
-      await expect(strip(page)).toContainText('Scroll');
-      await expect(strip(page)).not.toContainText('Select words');
+      await expectKeys(page, 'Scroll');
+      await page.keyboard.down('Alt');
+      await expect(layer(page)).toBeVisible();
+      await expect(layer(page)).not.toContainText('Select words');
+      await page.keyboard.up('Alt');
       await page.keyboard.press('Shift+F10');
       const menu = page.getByRole('menu');
       await expect(menu.getByRole('menuitem', { name: /Show the whole recording/ })).toBeVisible();

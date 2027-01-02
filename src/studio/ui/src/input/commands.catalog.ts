@@ -556,8 +556,6 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     repeats: true,
     surfaces: ['help', 'settings'],
   },
-  // #5144: the key strip's place. Holding Alt shows the keys with no command; this one keeps them shown, for a narrator who gives it a key or a pedal.
-  { id: 'booth.keys', label: 'Show or hide the keys', scope: 'booth', defaults: [], group: 'Booth', surfaces: ['help', 'settings'] },
   { id: 'booth.top', label: 'Back to top', scope: 'booth', defaults: [key('Home')], group: 'Booth', surfaces: ['help', 'settings'] },
   { id: 'booth.end', label: 'Go to where the recording ends', scope: 'booth', defaults: [key('End')], group: 'Booth', surfaces: ['help', 'settings'] },
   {
@@ -656,6 +654,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   // "?" is Shift+Slash on a US layout (gestures are bound by physical key, so ShortcutSheet.tsx labels it back from
   // `code` for display). `global` so it opens from any screen; `findConflicts.test.ts`'s zero-conflicts
   // check over the real catalog covers it against every other command.
+  // #5144: the key strips' place. Holding Alt shows the keys with no command; this one keeps them shown, for a narrator who gives it a key or a pedal.
+  { id: 'keys.toggle', label: 'Show or hide the keys', scope: 'global', defaults: [], group: 'View', surfaces: ['help', 'settings'] },
   {
     id: 'help.shortcuts',
     label: 'Show keyboard shortcuts',

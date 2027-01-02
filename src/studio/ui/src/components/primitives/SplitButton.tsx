@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { Icon } from './Icon';
-import { PendingSpinner } from './PendingSpinner';
+import { PENDING_ANCHOR, PendingLabel, PendingSpinner } from './PendingSpinner';
 import { TooltipTarget } from './Tooltip';
 import { shortened } from '../../visibleText';
 import { TOAST_ERROR_MAX_CHARS as HINT_MAX_CHARS } from '../../hooks/useErrorToast';
@@ -43,6 +43,7 @@ type PartProps = ComponentPropsWithRef<'button'>;
  * info colour of a cold read, never a take's fill or red. `hint` is its tooltip, for a state the label alone does not explain. `pending`: the
  * action it started is running (see `Button`). `pressableWhilePending`: it looks busy and still takes a press, for an action a second press
  * calls off; the caller's `aria-label` then says what the press does.
+ * `icon`: the icon in front of the label, which the spinner replaces.
  */
 export function SplitMain({
   tone = 'primary',
@@ -51,24 +52,34 @@ export function SplitMain({
   type = 'button',
   pending = false,
   pressableWhilePending = false,
+  icon,
   onClick,
   children,
   ...rest
-}: PartProps & { tone?: 'primary' | 'cold'; hint?: string; pending?: boolean; pressableWhilePending?: boolean }) {
-  // `pending` is `Button`'s pending state, drawn for a filled part: busy (`aria-busy`, a spinner before the label), a click ignored, still focusable.
-  // The label stays at full strength (a dimmed label over the accent fill measured 2.56:1 in light, and a take's wait can last seconds), so the
-  // spinner and a progress cursor say the wait.
+}: PartProps & { tone?: 'primary' | 'cold'; hint?: string; pending?: boolean; pressableWhilePending?: boolean; icon?: ReactNode }) {
+  // `pending` is `Button`'s pending state, drawn for a filled part: busy (`aria-busy`, a spinner), a click ignored, still focusable, at the
+  // same size. A part with an `icon` swaps it for the spinner and keeps its label, at full strength (a dimmed label over the accent fill
+  // measured 2.56:1 in light, and a take's wait can last seconds, with a press that may call it off), so the spinner and a progress cursor say
+  // the wait. Without one the spinner stands over the label, as in `Button`.
   const button = (
     <button
       type={type}
       aria-busy={pending || undefined}
       aria-disabled={(pending && !pressableWhilePending) || undefined}
       onClick={pending && !pressableWhilePending ? (event) => event.preventDefault() : onClick}
-      className={`${PART} ${TONES[tone]} ${DISABLED} min-w-[5.75rem] aria-busy:cursor-progress aria-busy:aria-disabled:opacity-100 ${className}`}
+      className={`${PART} ${TONES[tone]} ${DISABLED} min-w-[5.75rem] aria-busy:cursor-progress aria-busy:aria-disabled:opacity-100 ${pending && !icon ? PENDING_ANCHOR : ''} ${className}`}
       {...rest}
     >
-      {pending && <PendingSpinner />}
-      {children}
+      {icon ? (
+        <>
+          {pending ? <PendingSpinner /> : icon}
+          {children}
+        </>
+      ) : pending ? (
+        <PendingLabel>{children}</PendingLabel>
+      ) : (
+        children
+      )}
     </button>
   );
   return hint ? <TooltipTarget text={shortened(hint, HINT_MAX_CHARS)}>{button}</TooltipTarget> : button;
