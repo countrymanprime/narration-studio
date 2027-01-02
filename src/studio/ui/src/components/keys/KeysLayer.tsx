@@ -131,12 +131,10 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const top = layer.querySelector<HTMLElement>('[data-keys-top]');
   if (top) top.style.top = `${area.top - frame.top + 8}px`;
   const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
-  const rest = frame.bottom - Math.min(places.toWindow ? frame.bottom : area.bottom, window.innerHeight) + 8;
+  // A group held to the window (`toWindow`) is placed against the window itself: against the page it would ride up as the page's end came in.
+  const rest = places.toWindow ? 8 : frame.bottom - Math.min(area.bottom, window.innerHeight) + 8;
   if (bottom) bottom.style.bottom = `${rest}px`;
-  if (bottom && places.toWindow) {
-    const column = text.getBoundingClientRect();
-    Object.assign(bottom.style, { left: `${column.left - frame.left}px`, right: 'auto', width: `${column.width}px` });
-  }
+  if (bottom && places.toWindow) Object.assign(bottom.style, { left: `${area.left}px`, right: 'auto', width: `${area.width}px` });
   // Twins of what stands elsewhere: hidden until its label turns out to have no room there.
   const spills = [...layer.querySelectorAll<HTMLElement>('[data-keys-spill]')];
   for (const twin of spills) twin.style.display = 'none';
@@ -313,8 +311,6 @@ function makeRoom(page: HTMLElement, group: HTMLElement | null): void {
 
 /** The current line each layer last saw. */
 const lastLine = new WeakMap<HTMLElement, Element>();
-/** When the page has settled after a new row: its panels and its own scrolling come a moment later. */
-const SETTLED_MS = [120, 400];
 
 /** Scrolls the page until the row stands above the room the group takes of the window. */
 function bringClear(page: HTMLElement, row: Element, room: number): void {
@@ -334,11 +330,7 @@ function clearOfGroup(page: HTMLElement, layer: HTMLElement, row: Element | null
   const before = lastLine.get(layer);
   lastLine.set(layer, row);
   if (before === row || (!before && layer.dataset.keysShown !== 'kept')) return;
-  const bring = () => {
-    if (layer.isConnected && lastLine.get(layer) === row) bringClear(page, row, Number.parseFloat(page.style.paddingBottom) || 0);
-  };
-  bring();
-  for (const wait of SETTLED_MS) window.setTimeout(bring, wait);
+  bringClear(page, row, Number.parseFloat(page.style.paddingBottom) || 0);
 }
 
 /**
@@ -664,7 +656,7 @@ export function KeysLayer({
           <div
             ref={foot}
             data-keys-bottom=""
-            className={`absolute right-2 flex ${places.toWindow ? 'items-start [&>[data-keys-always]]:justify-start' : 'max-w-[60%] items-end'} flex-col gap-1 [&>[data-keys-always]]:max-w-full`}
+            className={`right-2 flex ${places.toWindow ? 'fixed' : 'absolute'} ${places.toWindow ? 'items-start [&>[data-keys-always]]:justify-start' : 'max-w-[60%] items-end'} flex-col gap-1 [&>[data-keys-always]]:max-w-full`}
           >
             <div data-keys-rest="" aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
