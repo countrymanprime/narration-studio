@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { ApiProvider } from '../../../api/ApiContext';
 import type { ManuscriptParagraph } from '../../../api/contracts/manuscript';
+import { createMockApi } from '../../../api/mockApi';
+import { StudioProvider } from '../../../studio/StudioProvider';
 import { paragraphsAround } from './paragraphsAround';
 import { SurroundingText } from './SurroundingText';
 import { useParagraphsAround } from './useParagraphsAround';
@@ -75,7 +79,14 @@ describe('surrounding-text-draws-the-paragraphs', () => {
 describe('reads-a-chapter-once', () => {
   it('reads the chapter’s paragraphs once for several notes and answers each', async () => {
     const manuscriptParagraphs = vi.fn(async () => CHAPTER);
-    const { result, rerender } = renderHook(({ id }) => useParagraphsAround({ manuscriptParagraphs }, 'c1', id), { initialProps: { id: 'p-2' } });
+    // With the app's store above it, which holds the chapter's text for every reader (#3658).
+    const api = { ...createMockApi(), manuscriptParagraphs };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result, rerender } = renderHook(({ id }) => useParagraphsAround(api, 'c1', id), { initialProps: { id: 'p-2' }, wrapper });
     await waitFor(() => expect(result.current.around?.at).toBe('The White Rabbit ran by.'));
     rerender({ id: 'p-3' });
     await waitFor(() => expect(result.current.around?.at).toBe('Oh dear!'));
