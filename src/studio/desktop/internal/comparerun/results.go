@@ -204,8 +204,13 @@ func Build(t compare.Tokenizer, c compare.Chapter, score float64, report WordsRe
 		if m.TimingGap != nil {
 			gap = strconv.FormatFloat(*m.TimingGap, 'f', 3, 64)
 		}
-		fmt.Fprintf(&results, "MARKER|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", item, strconv.FormatFloat(srcpos, 'f', 3, 64), m.Kind, m.Name, m.Doc, m.Audio,
-			compare.CleanMarkerField(c.Title), globalParagraph(c, local), compare.CleanMarkerField(script), compare.CleanMarkerField(heard), m.Confidence, gap, m.RepeatOf)
+		// The words as matched follow only where the quoted ones differ: a finding's id keys on them (#5214).
+		matched := ""
+		if m.Match != m.Doc {
+			matched = "|" + m.Match
+		}
+		fmt.Fprintf(&results, "MARKER|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s%s\n", item, strconv.FormatFloat(srcpos, 'f', 3, 64), m.Kind, m.Name, m.Doc, m.Audio,
+			compare.CleanMarkerField(c.Title), globalParagraph(c, local), compare.CleanMarkerField(script), compare.CleanMarkerField(heard), m.Confidence, gap, m.RepeatOf, matched)
 	}
 	out.Results = results.String()
 	return out
