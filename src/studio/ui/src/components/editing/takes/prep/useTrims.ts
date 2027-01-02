@@ -32,6 +32,8 @@ export function useTrims(
   ws: WorkspaceAlignmentResult | null,
   deps: CleanupDeps | undefined,
   readClock: () => Promise<WordClock | null> | undefined,
+  /** Why the chapter's lines cannot be placed in the DAW (no audio linked, words to be checked again), which trying again never mends. */
+  unplaced?: string,
 ): Trims {
   const editing = usePort('editing');
   const [read, setRead] = useState<{ chapterId: string; found?: Finding[]; failed?: string }>({ chapterId });
@@ -54,10 +56,11 @@ export function useTrims(
     (step: TrimStepId) => {
       if (failed) return 'The chapter’s last check could not be read.';
       if (!found || !ws) return 'Reading the chapter’s last check.';
+      if (unplaced) return unplaced;
       if (!listedIn(found, step)) return `No ${WHAT[step]} are listed for this chapter. Run Editing check on it from Production.`;
       return deps ? undefined : 'Checking what the DAW can do.';
     },
-    [found, failed, ws, deps],
+    [found, failed, ws, deps, unplaced],
   );
   const stretches = useCallback(
     async (passage: LinePassage, step: TrimStepId) => {

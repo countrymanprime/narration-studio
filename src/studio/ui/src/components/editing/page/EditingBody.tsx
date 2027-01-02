@@ -281,7 +281,11 @@ export function EditingBody(props: EditingBodyProps) {
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
   const cleanupDeps = useCleanupDeps({ cuts: read.cuts, onCuts: props.onCuts });
-  const trims = useTrims(chapterId, read.workspace, cleanupDeps, readClock);
+  const layout = useVoiceLayout();
+  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
+  // Why a line cannot be placed in the DAW, in the page's own words: trying a trim again never mends these.
+  const unplaced = reason ?? (read.audio.kind === 'ready' ? undefined : noAudioText(read.audio, chapterName, dawName, layout).headline);
+  const trims = useTrims(chapterId, read.workspace, cleanupDeps, readClock, unplaced);
   const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, trims });
   const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread, hush: lines.hushUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
@@ -490,8 +494,6 @@ export function EditingBody(props: EditingBodyProps) {
     [doc, dispatch],
   );
 
-  const layout = useVoiceLayout();
-  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
   // The audio is known to exist from the tracks' outline before its items are read: playing waits for them and says why, as it says why when there is none.
   const playUnavailable =
     read.audio.kind !== 'ready'
