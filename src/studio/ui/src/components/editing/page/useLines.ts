@@ -204,6 +204,8 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
   );
   const measure = useCallback((id: string) => (measureError?.id === id ? Promise.resolve() : readMeasures(id)), [measureError, readMeasures]);
 
+  // A line that has gone, or that has its measurements, has nothing left to fail: the failure would otherwise be said for good.
+  if (measureError && (!lines.byId.has(measureError.id) || evidence[measureError.id])) setMeasureError(null);
   // Which line's measurement failed is kept while the app's own read of it is out, which clears the failure.
   const failedLine = useRef('');
   if (measureError) failedLine.current = measureError.id;

@@ -38,8 +38,8 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
   // A DAW that is not answering has its own message (the DAW's state is a toast), so this one waits unless the narrator asks.
   const { caps } = useDawCapabilities();
   const [asked, setAsked] = useState(false);
-  // A failed read is read again by the app, and said with no button if it keeps failing (#5046). Check again's own press keeps the button
-  // focusable while it reads (#4513), and one that fails is said at once; a read it did not ask for switches the button off.
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046). The button is busy, and keeps
+  // the keyboard (#4513), while Check again or the app's own retry reads; a press that fails is said at once. Any other read switches it off.
   const again = useReadAgain(Boolean(error), checkAgain, {
     name: (caps?.reachable !== false || asked) && `the FX in ${dawName}`,
     why: error,
