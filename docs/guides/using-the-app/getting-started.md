@@ -86,7 +86,7 @@ the folder makes the project start on REAPER.
   category, keeps it in REAPER's Scripts folder so REAPER starts it each time it opens; leave it on.
 
 [Link your REAPER project](settings.md#link-your-reaper-project) shows the card before and after. Once linked, it reads
-**REAPER linked** while REAPER answers, or **Not running** with **Start REAPER** while REAPER is closed. From now on,
+**REAPER linked** while REAPER answers, or **Not running** while REAPER is closed, when **Start REAPER** starts it. From now on,
 opening this project in the app opens REAPER on the linked file if REAPER is not running. Choosing the **Built-in
 recorder** later asks **Stop recording with REAPER?** first; the link is kept, so choosing REAPER again brings its takes
 back.

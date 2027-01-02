@@ -11,6 +11,7 @@ import { StatusBadge } from '../primitives/StatusBadge';
 import { TextField } from '../primitives/TextField';
 import type { Notify } from '../primitives/Toast';
 import { clockRangeShown } from '../../clock';
+import { useReportRead, type ReadReport } from './useEntryReads';
 
 /**
  * One character's (or Narration's) approved voice references: the region list to approve one from, and the
@@ -23,12 +24,14 @@ export function VoiceReferencesSection({
   characterLabel,
   notify,
   readOnly = false,
+  onRead,
 }: {
   characterId: string;
   characterLabel: string;
   notify: Notify;
   /** An entry's read view lists the approved clips only; Revoke and the approve row come with Edit. */
   readOnly?: boolean;
+  onRead?: ReadReport;
 }) {
   const api = useApi();
   const mutation = usePendingAction();
@@ -61,6 +64,8 @@ export function VoiceReferencesSection({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useReportRead(onRead, references !== undefined || loadError !== undefined);
 
   const ownReferences = (references ?? []).filter((reference) => reference.characterId === characterId);
 

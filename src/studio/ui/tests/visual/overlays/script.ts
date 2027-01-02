@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { scriptDrivers, speakerChip, speakerPicker, wheelSpeakerChipTo } from '../drivers/script';
-import { goToPage, selectReaderWord } from '../drivers/shared';
+import { selectReaderWord } from '../drivers/shared';
 import { clickCase, contextMenuCase, fromState, type OverlayCase } from '../helpers/overlayGuardFor';
 
 // The Script page's own overlays (components/script/): the reader's selection toolbar and the Mark menu under it, the text
@@ -40,7 +40,6 @@ const pickFromPhraseMenu = async (page: Page): Promise<void> => {
   await page.getByRole('menuitem', { name: /^Speaker: / }).click();
   await speakerPicker(page).waitFor();
 };
-const firstUseTip = (page: Page) => page.getByRole('complementary', { name: 'Tip' });
 const RAIL = 'Words, Story Bible and marks';
 // A drawer is a panel of the page, not a dialog: it takes Escape while focus is inside it, and a press on its scrim otherwise
 // (ScriptColumns.tsx). The scrim's top-left corner is clear of a drawer, which sits 8 px in from its side.
@@ -88,26 +87,8 @@ export const scriptCases: OverlayCase[] = [
     // In a 320x300 window the text settings popover lies over the chip, so there is no chip to press while it is open.
     viewports: ({ height }) => height > 300,
   },
-  {
-    // Over an overlay that stays open: the first-use tip floats over the top of the reader, and the picker of a chip at the top opens across it.
-    name: 'speaker picker over the first-use tip',
-    kind: 'popover',
-    root: speakerPicker,
-    start: 'fresh',
-    open: async (page) => {
-      await goToPage(page, 'Script', { keepTips: true });
-      await firstUseTip(page).waitFor();
-      await pressChip('top')(page);
-      const [picker, tip] = [await speakerPicker(page).boundingBox(), await firstUseTip(page).boundingBox()];
-      const across =
-        picker && tip && picker.x < tip.x + tip.width && tip.x < picker.x + picker.width && picker.y < tip.y + tip.height && tip.y < picker.y + picker.height;
-      if (!across) throw new Error('the speaker picker does not lie across the first-use tip, so this case measured nothing');
-    },
-    // Below 768 px the tip is as wide as the reader and lies over a chip at the top, so there is no chip to press under it.
-    viewports: ({ width }) => width >= 768,
-  },
-  // The first-use tip floats over the reader's top edge; it must stay on screen and above the reader's text at every window size.
-  fromState('script', 'first-use-tip', 'popover', { root: (page) => page.getByRole('complementary', { name: 'Tip' }) }),
+  // The first-time guide covers the whole page; under 360 x 500 none is drawn.
+  fromState('script', 'first-time-guide', 'dialog', { viewports: ({ width, height }) => width >= 360 && height >= 500 }),
   fromState('script', 'mark-composer'),
   fromState('script', 'rail-pronunciation-leave-confirm'),
   fromState('script', 'note-delete-confirm'),

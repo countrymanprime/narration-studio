@@ -99,7 +99,9 @@ type DialogProps = {
   // The width, from one scale (DIALOG_WIDTHS), never wider than the window less 1rem a side, and at most 80dvh tall (less where that would reach within 4.75rem of the bottom edge; below 300 px the cap ramps up to the whole window, which it reaches at 261 px; see `DIALOG_MAX_HEIGHT`): 'confirm' (a question
   // and its answers, the default for an alert), 'form' (a few fields, the default otherwise), 'palette' (the jump menu), 'wide' (a table
   // or a list of rows with controls). 'full' fills the viewport with a fixed 1rem margin on every side and scrolls its body, for a surface
-  // that needs the whole window (the teleprompter reading modal). Modality (focus trap, Escape, initial focus, hidden siblings) is
+  // that needs the whole window (the teleprompter reading modal). 'cover' has no card at all: the content is the window, and draws its own
+  // dim and cards (the first-time guide); give it `headerless` and `bodyScroll={false}`.
+  // Modality (focus trap, Escape, initial focus, hidden siblings) is
   // unchanged by size: every size is the one shell docs/design/design-system.md#base-ui-wrappers describes.
   size?: DialogSize;
   // 'top' (the default): the popup hangs from the top of the window, 8vh down as the research mock's `.scrim` places every dialog, 12vh for
@@ -149,11 +151,11 @@ type DialogProps = {
   | { variant: 'alert'; description: ReactNode }
 );
 
-export type DialogSize = 'confirm' | 'form' | 'palette' | 'wide' | 'full';
+export type DialogSize = 'confirm' | 'form' | 'palette' | 'wide' | 'full' | 'cover';
 
 // The width scale (alignment audit cause B: every dialog was 70vw, so a one-line confirm was 1,006 px wide at 1440 and 271 px at 390).
 // The popup is `w-full` inside a viewport padded 1rem a side, so a width also never exceeds the window less 2rem.
-export const DIALOG_WIDTHS: Record<Exclude<DialogSize, 'full'>, string> = {
+export const DIALOG_WIDTHS: Record<Exclude<DialogSize, 'full' | 'cover'>, string> = {
   confirm: 'max-w-[28rem]',
   form: 'max-w-[36rem]',
   palette: 'max-w-[40rem]',
@@ -506,7 +508,7 @@ export function Dialog({
       <Parts.Portal>
         {/* forceRender: Base UI leaves out the backdrop of a dialog opened inside another dialog or a SlideOver (a Drawer), which
             left the page undimmed behind a confirm opened from a panel (chapter-track-link-control/06 draws it dimmed). */}
-        <Parts.Backdrop data-dialog-backdrop forceRender className="fixed inset-0 z-[var(--z-dialog)] bg-[var(--backdrop)]" />
+        <Parts.Backdrop data-dialog-backdrop forceRender className={`fixed inset-0 z-[var(--z-dialog)] ${width === 'cover' ? '' : 'bg-[var(--backdrop)]'}`} />
         <Parts.Viewport
           data-dialog-viewport
           // A press on the dim area around the popup (and on the backdrop under it) is a press on nothing that can take focus, so the browser would move focus to
@@ -514,7 +516,11 @@ export function Dialog({
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) event.preventDefault();
           }}
-          className={`fixed inset-0 z-[var(--z-dialog)] flex justify-center p-4 [@media(max-height:260px)]:p-1! [@media(max-height:400px)]:p-2 ${top && width !== 'full' ? `items-start ${width === 'palette' ? 'pt-[12vh]' : 'pt-[8vh]'}` : 'items-center'}`}
+          className={
+            width === 'cover'
+              ? 'fixed inset-0 z-[var(--z-dialog)]'
+              : `fixed inset-0 z-[var(--z-dialog)] flex justify-center p-4 [@media(max-height:260px)]:p-1! [@media(max-height:400px)]:p-2 ${top && width !== 'full' ? `items-start ${width === 'palette' ? 'pt-[12vh]' : 'pt-[8vh]'}` : 'items-center'}`
+          }
         >
           <Parts.Popup
             ref={popupRef}
@@ -572,17 +578,25 @@ export function Dialog({
             finalFocus={finalFocus}
             // At 260 px of height or less (400% zoom is 275 x 200) the header, the body's floor and a wrapped action row can add up to more than the dialog's room, and the
             // clipped footer would hold buttons the narrator cannot reach: the dialog itself then scrolls (#2998).
-            className={`flex w-full flex-col overflow-hidden rounded-[var(--radius-card)] border focus:outline-none [@media(max-height:260px)]:overflow-y-auto ${
-              width === 'full' ? 'max-w-[calc(100vw-2rem)]' : `${DIALOG_WIDTHS[width]} ${DIALOG_MAX_HEIGHT}`
-            }`}
-            style={{
-              height: width === 'full' ? 'calc(100dvh - 2rem)' : undefined,
-              // A full-size dialog fills the window less its margin; every other size's cap is `DIALOG_MAX_HEIGHT`, the class above.
-              maxHeight: width === 'full' ? 'calc(100dvh - 2rem)' : undefined,
-              background: 'var(--surface)',
-              borderColor: 'var(--line-strong)',
-              boxShadow: 'var(--shadow-lg)',
-            }}
+            className={
+              width === 'cover'
+                ? 'size-full focus:outline-none'
+                : `flex w-full flex-col overflow-hidden rounded-[var(--radius-card)] border focus:outline-none [@media(max-height:260px)]:overflow-y-auto ${
+                    width === 'full' ? 'max-w-[calc(100vw-2rem)]' : `${DIALOG_WIDTHS[width]} ${DIALOG_MAX_HEIGHT}`
+                  }`
+            }
+            style={
+              width === 'cover'
+                ? undefined
+                : {
+                    height: width === 'full' ? 'calc(100dvh - 2rem)' : undefined,
+                    // A full-size dialog fills the window less its margin; every other size's cap is `DIALOG_MAX_HEIGHT`, the class above.
+                    maxHeight: width === 'full' ? 'calc(100dvh - 2rem)' : undefined,
+                    background: 'var(--surface)',
+                    borderColor: 'var(--line-strong)',
+                    boxShadow: 'var(--shadow-lg)',
+                  }
+            }
           >
             {/* 59 px and a 1 px divider in every mock, with or without the Close button. */}
             {headerless ? (

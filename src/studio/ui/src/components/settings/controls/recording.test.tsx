@@ -172,8 +172,11 @@ describe('Recording & DAW: Record with', () => {
     expect(await screen.findByText('Not answering')).toBeTruthy();
     // The card says what the app does; it never offers another recorder or steps to run in REAPER.
     const card = screen.getByRole('group', { name: 'Connection' });
-    expect(card.textContent).toContain('Start it here and it connects.');
-    expect(card.textContent).not.toMatch(/another recorder|built-in|action list|Load ReaScript/i);
+    // The card keeps one line, the file; the state's explanation is behind the "?", so a DAW that drops moves nothing (#4060).
+    expect(card.textContent).not.toMatch(/another recorder|built-in|action list|Load ReaScript|Start it here/i);
+    expect(screen.queryByText(/Check that REAPER is open/)).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'About this connection' }));
+    expect((await screen.findByText(/Start it here and it connects\./)).textContent).not.toMatch(/another recorder|built-in|action list|Load ReaScript/i);
     expect(screen.getByRole('radio', { name: /^REAPER\./ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect((await findToast('No answer from REAPER.')).tone).toBe('error');
@@ -227,6 +230,8 @@ describe('Recording & DAW: Record with', () => {
     const current = await api.dawChoice();
     await renderPage({ api, category: 'Recording & DAW' });
     expect(await screen.findByText('REAPER linked')).toBeTruthy();
+    // Start REAPER stays in the card while REAPER answers, off with its reason (#4060).
+    expect(screen.getByRole('button', { name: 'Start REAPER' }).getAttribute('aria-description')).toBe('REAPER is already running.');
     let answer: (value: typeof current) => void = () => undefined;
     vi.spyOn(api, 'dawChoice').mockReturnValue(new Promise((resolve) => (answer = resolve)));
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -360,14 +365,9 @@ describe('Recording & DAW: Record with', () => {
       category: 'Recording & DAW',
     });
     expect(await screen.findByText('Starting REAPER')).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Connection' }).textContent).toMatch(
-      /The app opened REAPER and connects on its own once REAPER has the project open\. Opened \d+ s ago\./,
-    );
-    expect(screen.queryByRole('button', { name: 'Start REAPER' })).toBeNull();
-    // The line under the chosen radio agrees with the card: it does not tell the narrator to open REAPER while the app is opening it.
-    expect(screen.getByRole('radio', { name: /^REAPER/ }).closest('label, div')?.parentElement?.textContent ?? document.body.textContent).toContain(
-      'REAPER is starting. The app connects to it by itself.',
-    );
+    expect(screen.getByRole('button', { name: 'Start REAPER' }).getAttribute('aria-description')).toBe('REAPER is starting.');
+    fireEvent.click(screen.getByRole('button', { name: 'About this connection' }));
+    expect(await screen.findByText(/The app opened REAPER and connects on its own once REAPER has the project open\. Opened \d+ s ago\./)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Open REAPER; the app connects/);
   });
 

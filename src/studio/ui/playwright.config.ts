@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { launchOptions } from './playwright.launch';
+import { launchOptions, guidesClosed } from './playwright.launch';
 
 // Screenshot-capture config for the app's visual test suite
 // (src/studio/ui/tests/visual). Not a pixel-diff regression gate: it fails on
@@ -30,6 +30,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: ORIGIN,
+    storageState: guidesClosed(ORIGIN),
     launchOptions: LAUNCH,
     // No trace on the first pass: recording one for every test, to keep it for the few that fail, took 19% of the suite's test time
     // (99 tests: 534 s with `retain-on-failure`, 431 s without; docs/research/test-speed-plan-2026-11.md). For the trace of a failing

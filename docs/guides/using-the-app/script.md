@@ -30,7 +30,7 @@ While the manuscript is being read, the page shows the same three columns as gre
 
 ![Script - the dialogue cues could not be read: the text without speaker chips, and a message that says why, with Retry](../../images/ui/script-cue-read-failed.webp)
 
-The first time you open the page, a small tip over the reader says to select text to mark it, add a note, or look it up. **Got it** hides it for good (the keyboard goes to the line in view), and so does selecting text; it is not shown again (see [First-use tips](#first-use-tips)).
+The first time you open the page, a guide dims it and shows where you are in the text and where the keys are ([First-time guides](#first-time-guides)).
 
 Hold **Alt** for a moment, or click **Keys** in the reader's header, and the keys show where they act, as on [the Booth](booth.md#the-keys). **↑** **↓** scroll;
 **←** **→** change the prep state of the chapter in view; **Shift+←** **Shift+→** select words (see [Select text](#select-text)); **Alt+↑** **Alt+↓** go to the previous or next chapter (the
@@ -214,11 +214,11 @@ With nowhere to go, **Alt+[** and **Alt+]** say why: no bookmarks yet, that you 
 
 If your bookmarks cannot be read, **B**, **Alt+[** and **Alt+]** say why, and the [jump menu](navigation.md#jump-to-or-run) shows "The bookmarks could not be read" with **Retry**, which reads them again with the menu still open. The app also reads them again by itself. It is never reported as having no bookmarks.
 
-## First-use tips
+## First-time guides
 
-A tip is a short note over the page that explains something the first time you could use it. It shows once for you, not once for each project: **Got it** (or doing what it describes) hides it, and the page remembers. Script has one, about selecting text.
+The Booth, Script, Editing and Proof each explain themselves once. The page dims, the places it explains stay lit, and a card stands by each: what the keys act on, and the **Keys** button. **Got it**, **Esc** or a press on the dimmed page closes it. A press on a lit place, or any key that does something on the page (a take key in the Booth, an arrow, **Space**), closes it and does that at once, and holding **Alt** closes it and shows the keys. Any of these counts as seen, and it does not come back by itself. It only opens as a page opens: once you have pressed a key, clicked or scrolled there, it waits for your next visit. **Show the guide for this page** in the shortcuts list (**Shift** **/**) shows it again, and [Settings](settings.md) can show every guide again. No guide is drawn in a window smaller than 360 by 500, and the shortcuts list offers none there.
 
-![Script - the first time it opens: a tip over the reader about selecting text, with Got it](../../images/ui/script-first-use-tip.webp)
+![Script - the first time it opens: the page dimmed, a card by the text and one by the Keys button, with Got it](../../images/ui/script-first-time-guide.webp)
 
 The reader follows the Light, Dark or System theme.
 

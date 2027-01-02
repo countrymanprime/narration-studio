@@ -20,6 +20,7 @@ import { useStoreHandle } from '../../studio/StudioProvider';
 import { createMockDawClient, type DawClient } from '../../ports/daw';
 import type { ManuscriptChapter, NarrationApi } from '../../types';
 import { clock } from '../../clock';
+import { mockGuides } from '../../api/mockGuides';
 import { useSelectionActions } from './bar/selectionActions';
 import { drawSections } from './drawer/drawerSections';
 import { useFlagActions } from './flags/flagActions';
@@ -1335,6 +1336,20 @@ describe('EditingPage', () => {
       press('ArrowDown', { altKey: true });
       await waitFor(() => expect(word('p1:0')).toBeTruthy());
     });
+  });
+
+  // #5198 with #5212: a page chord stays behind a dialog, and the guide is one, but it closes and hands the key on to the page.
+  it('closes the first-time guide on Alt+Down and steps the chapter', async () => {
+    mockGuides.closed = false;
+    const onChapter = vi.fn();
+    mount({ onChapter });
+    await script();
+    await screen.findByRole('dialog', { name: 'Guide for this page' }, { timeout: 3000 });
+    onChapter.mockClear();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
+    await waitFor(() => expect(onChapter).toHaveBeenCalledWith('c2'));
+    expect(screen.queryByRole('dialog', { name: 'Guide for this page' })).toBeNull();
+    mockGuides.closed = true;
   });
 
   describe('the Enter hint names what Enter does here', () => {

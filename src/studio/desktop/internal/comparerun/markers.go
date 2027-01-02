@@ -19,6 +19,7 @@
 // (TimingConfidence), with timing_gap_seconds empty when unknown: a secondary signal, never proof. repeat_of is set only
 // on an EXTRA that says the chapter text beside it again (a second take, recordingcoverage.RepeatOf): the chapter
 // words it repeats, as written. It was appended last, so a reader that splits 12 fields keeps it inside the timing gap.
+// A 14th field follows on a marker whose doc_text, the manuscript's own words, is not the words as matched (#5214).
 package comparerun
 
 import (
@@ -66,6 +67,8 @@ type Marker struct {
 	Confidence     string
 	TimingGap      *float64
 	RepeatOf       string
+	// Match is Doc as the comparison matched it: what a finding's id keys on, whatever Doc quotes (#5214).
+	Match string
 }
 
 // pyMax is Python's max(a, b) for two floats: a unless b is greater (so a NaN b gives a).
@@ -85,6 +88,42 @@ func snippet(tokens []string, lo, hi int) string {
 		return strings.Join(words[:snippetWords], " ") + " ..."
 	}
 	return strings.Join(words, " ")
+}
+
+// written is the manuscript's own words for the tokens lo to hi, cut as snippet cuts them (#5214): a flag quotes the
+// author, not the spelling or the homophone the comparison matched on. Of a word that holds more than the tokens
+// ("door" in "door—and") only their part is quoted, from the first of them to the last, with no punctuation around it.
+func written(a compare.Alignment, lo, hi int) string {
+	// A token holds every word up to the next token's ("forty two" is one), so the words run on to where hi starts.
+	from, to := len(a.ChapterRawWords), len(a.ChapterRawWords)
+	if lo < hi && lo < len(a.ChapterIndexMap) {
+		from = a.ChapterIndexMap[lo]
+	}
+	if hi < len(a.ChapterIndexMap) {
+		to = a.ChapterIndexMap[hi]
+	}
+	words := []string{}
+	var spans [][2]int
+	run := 0 // which of its word's runs the token at original is
+	for original := 0; original < to; original++ {
+		raw := a.ChapterRawWords[original]
+		// A word's tokens stand side by side, one for each of its runs, so a word said twice starts again at the first.
+		if original == 0 || raw != a.ChapterRawWords[original-1] || run+1 >= len(spans) {
+			spans, run = compare.TokenSpans(raw), 0
+		} else {
+			run++
+		}
+		if original < from || run >= len(spans) {
+			continue
+		}
+		if original > from && run > 0 { // the word already begun runs on to this token
+			start := spans[run-min(run, original-from)][0]
+			words[len(words)-1] = raw[start:spans[run][1]]
+			continue
+		}
+		words = append(words, raw[spans[run][0]:spans[run][1]])
+	}
+	return snippet(words, 0, len(words))
 }
 
 // boundaryGap is _boundary_gap_seconds: the silence in the transcript between the word before filtered token idx and
@@ -172,13 +211,13 @@ func Markers(a compare.Alignment, units compare.ChapterUnits, transcript []compa
 		m := Marker{Time: timeFor(op.J1), I1: op.I1, I2: op.I2, J1: op.J1, J2: op.J2}
 		switch op.Tag {
 		case "replace":
-			m.Doc, m.Audio, m.Kind = snippet(doc, op.I1, op.I2), snippet(audio, op.J1, op.J2), Misread
+			m.Doc, m.Match, m.Audio, m.Kind = written(a, op.I1, op.I2), snippet(doc, op.I1, op.I2), snippet(audio, op.J1, op.J2), Misread
 			m.Name = fmt.Sprintf("MISREAD: '%s' as '%s'", m.Doc, m.Audio)
 		case "delete":
 			if alignedStart < 0 || op.I2 <= alignedStart || op.I1 >= alignedEnd {
 				continue // outside the recorded span: not a real skip
 			}
-			m.Doc, m.Kind = snippet(doc, op.I1, op.I2), Skipped
+			m.Doc, m.Match, m.Kind = written(a, op.I1, op.I2), snippet(doc, op.I1, op.I2), Skipped
 			m.Name = fmt.Sprintf("SKIPPED: '%s'", m.Doc)
 		case "insert":
 			m.Audio, m.Kind = snippet(audio, op.J1, op.J2), Extra
@@ -222,6 +261,7 @@ func Markers(a compare.Alignment, units compare.ChapterUnits, transcript []compa
 			m.Unit = units.UnitIdx[sourceOriginal]
 		}
 		m.Confidence, m.TimingGap = TimingConfidence(op.J1, op.J2, a.IndexMap, transcript)
+		m.Match = compare.CleanMarkerField(m.Match)
 		m.Name, m.Doc, m.Audio, m.RepeatOf = compare.CleanMarkerField(m.Name), compare.CleanMarkerField(m.Doc), compare.CleanMarkerField(m.Audio), compare.CleanMarkerField(m.RepeatOf)
 		markers = append(markers, m)
 	}

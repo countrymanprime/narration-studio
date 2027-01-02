@@ -61,6 +61,8 @@ type reviewHistory struct {
 	Decisions     []Decision    `json:"decisions"`
 	Types         []TypeChoice  `json:"types,omitempty"`
 	Thread        []ThreadEntry `json:"thread,omitempty"`
+	// Carried names each stored set of findings whose reviews CarryReviews has moved (carry.go).
+	Carried []string `json:"carried,omitempty"`
 }
 
 // Store persists analyzer findings and narrator decisions for one project.

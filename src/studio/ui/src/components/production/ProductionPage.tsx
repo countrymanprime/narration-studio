@@ -18,7 +18,6 @@ import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { StatStrip } from '../primitives/StatStrip';
 import type { Notify } from '../primitives/Toast';
-import { canRecord } from '../booth/record/useCanRecord';
 import { useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
 import { fmtDY, parseIso } from '../schedule/dates';
@@ -515,7 +514,6 @@ export function ProductionPage({
     pipelineSources.again,
   ].filter((read) => !!read);
 
-  const record = canRecord(caps);
   const narrationIds = new Set(narrated.map((c) => c.id));
   const counts = checkCounts(sync?.chapters ?? [], narrationIds);
   const masterReading = pipelineSources.reading.master;
@@ -532,7 +530,7 @@ export function ProductionPage({
     check: { reading: !sync, chapterIds: toCheck, unavailable: checkGate, open: (ids) => openCheckRecordings(ids) },
     stages: { reading: stages.state.phase === 'loading', refresh: () => void refreshStages() },
     report: () => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) }),
-    session: { run: () => goToBooth(recordingChapter?.id), disabledReason: record.ok ? undefined : record.reason },
+    session: { run: () => goToBooth(recordingChapter?.id) },
     timer: { running: Boolean(running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
     importing: { open: manuscriptImport.open, busy: manuscriptImport.busy },
   });
@@ -589,7 +587,6 @@ export function ProductionPage({
         k={k}
         today={today}
         due={due}
-        record={record}
         timerRunning={Boolean(running)}
         timer={overview && running ? runningTimerOf({ running, chapters: overview.chapters }) : null}
         stopping={timer.stopping}

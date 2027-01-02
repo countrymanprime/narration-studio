@@ -108,8 +108,8 @@ Under it, **Connection** says what the app can reach right now, with **Test conn
 
 You set nothing up in REAPER. The app puts its bridge in REAPER's Scripts folder by itself, and REAPER starts it each
 time it opens; the **?** beside **Record with** says so, and when something stopped it a message says what, and the card shows a **Bridge problem** badge with a **?** that keeps the sentence. When a project linked to REAPER opens and
-REAPER is not running, the app opens REAPER on the linked project: **Connection** reads **Starting REAPER** with how
-long ago it opened, until REAPER answers. If you close REAPER later the app does not reopen it; **Start REAPER** does, and it turns on the launcher first, as **Open in REAPER and
+REAPER is not running, the app opens REAPER on the linked project: **Connection** reads **Starting REAPER** until
+REAPER answers, and the **?** beside it says how long ago it opened. If you close REAPER later the app does not reopen it; **Start REAPER** does, and it turns on the launcher first, as **Open in REAPER and
 connect** does on the Booth.
 If REAPER was already open before the app put its bridge there, the app runs the bridge in it for you.
 
@@ -186,7 +186,8 @@ The file can be in the project folder, in a subfolder of it, or anywhere else, s
 for REAPER. A file inside the project folder keeps working when you move the whole project. For a file elsewhere,
 a note says where the file and the project are. Only a file that is not an `.rpp`, or no longer exists, is
 refused. Linking also chooses REAPER. Once linked, the card names the file and reads **REAPER linked** while REAPER answers, or
-**Not running** with **Start REAPER** while it is closed. When REAPER stops answering or comes back while Settings is open, the
+**Not running** while it is closed; the **?** beside that says what it means and what to do. **Start REAPER** stays in
+the card and is off while REAPER answers or is starting. When REAPER stops answering or comes back while Settings is open, the
 same toast as on the other pages says so ("Connecting to REAPER…", "REAPER is not connected.", "REAPER is connected."), with no
 **Show details**: this card is where the state is shown and REAPER is started.
 
@@ -428,7 +429,7 @@ replacing the manuscript keeps it; if its lines are gone, the panel says so and 
 
 ![Settings - App & updates, Advanced: Debug logging with the Reveal the log folder in the file manager button beside it](../../images/ui/settings-diagnostics.webp)
 
-**First-use tips** (under **Tips**) shows how many of the short tips a page shows once you have dismissed with **Got it**, and the lightbulb icon button (**Show tips again**) forgets them all, so each shows once more. It is the same list for every project on this computer, and the icon is off while none are dismissed, with the reason in its tooltip. If the list cannot be read, the row says so and offers **Retry**.
+**First-use tips** (under **Tips**) shows how many [first-time guides](script.md#first-time-guides) you have closed, and the lightbulb icon button (**Show tips again**) forgets them all, so each shows once more. It is the same list for every project on this computer, and the icon is off while none are dismissed, with the reason in its tooltip. If the list cannot be read, the row says so and offers **Retry**.
 
 ![Settings - First-use tips under Tips after a tip was dismissed: 1 dismissed, and the Show tips again icon](../../images/ui/settings-first-use-tips.webp)
 

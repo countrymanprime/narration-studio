@@ -8,6 +8,7 @@ import {
   clickVisible,
   confirmDialog,
   goToPage,
+  openWithGuide,
   openSettings,
   selectReaderWord,
   openWithoutManuscript,
@@ -150,11 +151,8 @@ export const scriptDrivers: Record<string, Driver> = {
   },
   'rail-story-bible': async (page) => openRailTab(page, 'Story Bible'),
   'rail-notes': async (page) => openRailTab(page, 'Notes'),
-  // The first-use tip over the reader, as the narrator meets it the first time Script opens.
-  'first-use-tip': async (page) => {
-    await goToPage(page, 'Script', { keepTips: true });
-    await page.getByRole('complementary', { name: 'Tip' }).waitFor();
-  },
+  // The first-time guide, as the narrator meets the page the first time it opens.
+  'first-time-guide': async (page) => openWithGuide(page, 'Script'),
   // The narrator picks a chapter in the jump menu: focus lands on that chapter's heading, drawn with its ring (#2902).
   'chapter-jump-focus': async (page) => {
     await goToPage(page, 'Script');

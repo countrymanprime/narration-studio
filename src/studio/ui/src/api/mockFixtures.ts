@@ -1727,7 +1727,7 @@ export const WIRE_FINDINGS: Finding[] = [
   },
 ];
 
-/** A one-word Transcript Compare misread (Dinah heard as Dina) for "Treat these two words as the same" (#2736): `?mockFindings=misread`
+/** A one-word Transcript Compare misread (Dinah heard as Dina) for "Treat these as the same" (#2736): `?mockFindings=misread`
  * adds it to WIRE_FINDINGS, and the contract test asks the mock host to add its pair. */
 export const WIRE_ONE_WORD_MISREAD: Finding = {
   schema_version: 1,
