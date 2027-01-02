@@ -5,25 +5,48 @@ import { trackHostCall } from './hostIdle';
  * The host reads that may share one answer while it is on its way: each is a question about the project, the DAW or the settings that changes nothing a repeat would not (`pickupsList` flushes waiting marker states to the DAW and the list file, which is idempotent and done by the first call), so two
  * identical calls made while the first is still unanswered get the first's answer (#3560). Measured on a 17 h book, 118 of the 505 host calls
  * of the eleven pages' cold loads were such repeats (the same read, the same arguments, issued by several components that mounted together).
+ * The list is also what tells a read from a write: every call that is not on it may have changed the host's state, so it stops later reads joining one in
+ * flight. A read left off it does that too, and the identical reads around it go to the host twice (#3715: the Proof and Pickups badges' count and the
+ * recording check's state did on every page).
  * Only reads belong here: a method that changes anything a repeat would not, or whose answer must be as of the moment it is asked after another call, does not. Adding one is a deliberate edit of this list and of the test that pins it.
  * The invalidation by host events relies on the name: a handler is passed to a method named `subscribe…` (all of them are), so a new callback-taking method with another name would not move the epoch.
  */
 export const COALESCED_READS: ReadonlySet<string> = new Set([
+  'assetsList',
   'bookmarksList',
   'chapterSyncState',
+  'chapterTrackMapList',
+  'coverageState',
   'dawCapabilities',
   'dawChoice',
+  'dawMeters',
+  'deliveryProfiles',
+  'exportState',
+  'findingsList',
   'findingsSummary',
+  'guideDialogueCues',
+  'guideEntities',
+  'guideTypes',
   'manuscriptChapters',
   'manuscriptParagraphIds',
+  'manuscriptParagraphs',
+  'marksList',
   'measureState',
+  'packageMultiState',
+  'packageState',
   'pickupsList',
+  'pickupsOpenCount',
   'productionOverview',
   'productionPlan',
   'readAloudReaperState',
   'recorderState',
   'settingsForScope',
+  'teleprompterState',
+  'tracksList',
+  'tracksStamp',
+  'voiceTracksGet',
   'workspaceAlignment',
+  'workspaceProjectFx',
 ]);
 
 /**

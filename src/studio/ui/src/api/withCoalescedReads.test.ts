@@ -117,24 +117,60 @@ describe('withCoalescedReads', () => {
     expect(calls).toEqual(['read', 'read']);
   });
 
+  it.each(['pickupsOpenCount', 'coverageState', 'voiceTracksGet', 'packageState', 'guideEntities', 'dawMeters'] as const)(
+    'still joins identical reads when %s is asked between them, since a read changes nothing (#3715)',
+    (between) => {
+      const calls: string[] = [];
+      const read = (name: string) => () => {
+        calls.push(name);
+        return new Promise(() => undefined);
+      };
+      const wrapped = withCoalescedReads({ pickupsList: read('pickupsList'), [between]: read(between) } as unknown as NarrationApi);
+      void wrapped.pickupsList();
+      void (wrapped[between] as () => unknown)();
+      void wrapped.pickupsList();
+      expect(calls).toEqual(['pickupsList', between]);
+    },
+  );
+
   it('pins the list of coalesced reads: a new entry is a deliberate edit', () => {
     expect([...COALESCED_READS].sort()).toEqual(
       [
+        'assetsList',
         'bookmarksList',
         'chapterSyncState',
+        'chapterTrackMapList',
+        'coverageState',
         'dawCapabilities',
         'dawChoice',
+        'dawMeters',
+        'deliveryProfiles',
+        'exportState',
+        'findingsList',
         'findingsSummary',
+        'guideDialogueCues',
+        'guideEntities',
+        'guideTypes',
         'manuscriptChapters',
         'manuscriptParagraphIds',
+        'manuscriptParagraphs',
+        'marksList',
         'measureState',
+        'packageMultiState',
+        'packageState',
         'pickupsList',
+        'pickupsOpenCount',
         'productionOverview',
         'productionPlan',
         'readAloudReaperState',
         'recorderState',
         'settingsForScope',
+        'teleprompterState',
+        'tracksList',
+        'tracksStamp',
+        'voiceTracksGet',
         'workspaceAlignment',
+        'workspaceProjectFx',
       ].sort(),
     );
   });
