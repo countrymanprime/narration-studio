@@ -273,6 +273,8 @@ type Heartbeat interface {
 	CurrentProject() (path string, unsaved bool)
 	Matches(linkedPath string) bool
 	ChangeCount() (count int, ok bool)
+	// Dirty is the engine's own word that its project has edits the file lacks; false when it does not say.
+	Dirty() bool
 	Transport() (transport Transport, ok bool)
 }
 

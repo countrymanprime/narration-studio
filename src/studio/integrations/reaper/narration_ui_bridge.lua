@@ -235,7 +235,13 @@ function M.run(session_dir, registry)
     -- A seventh field, 1, only while the timing diagnostic is on: the host then writes its record-press timeline too
     -- (docs/research/record-press-timeline.md).
     -- The eighth field is the track list's revision, so the seventh is sent empty while the diagnostic is off.
-    ctx.event('PROJECT_STATUS', '', rpp, rpp == '' and '1' or '0', change_count, play_state, play_position, timing and '1' or '', revision)
+    -- The ninth is REAPER's own unsaved flag (IsProjectDirty, #3307): the host's edit counter cannot tell what was already unsaved when it
+    -- first looked. Empty on a REAPER without the call.
+    local dirty = ''
+    if reaper.APIExists('IsProjectDirty') then
+      dirty = reaper.IsProjectDirty(0) ~= 0 and '1' or '0'
+    end
+    ctx.event('PROJECT_STATUS', '', rpp, rpp == '' and '1' or '0', change_count, play_state, play_position, timing and '1' or '', revision, dirty)
   end
   local function check_timing()
     if not last_now or (timing_checked_at and last_now - timing_checked_at < M.TIMING_CHECK_SECONDS) then

@@ -136,6 +136,7 @@ func (sliceBeat) Reachable() bool                      { return true }
 func (sliceBeat) CurrentProject() (string, bool)       { return "C:/Projects/Alice/Alice.rpp", false }
 func (b sliceBeat) Matches(string) bool                { return len(b.notes) == 0 }
 func (sliceBeat) ChangeCount() (int, bool)             { return 1, true }
+func (sliceBeat) Dirty() bool                          { return false }
 func (sliceBeat) Transport() (dawport.Transport, bool) { return dawport.Transport{}, false }
 func (sliceBeat) TracksRevision() (string, bool)       { return "aaaaaaaaaaaaaaaa", true }
 

@@ -77,6 +77,22 @@ H.test('the heartbeat carries the REAPER edit counter as its fourth field, and i
   H.eq(only_event(s)[5], '42')
 end)
 
+H.test("the heartbeat's last field is REAPER's own unsaved flag, empty on a REAPER without the call (#3307)", function()
+  local s = H.session({ project_path = 'C:\\Projects\\Book\\Book.rpp' })
+  s.fake.change_count, s.fake.saved_count = 3, 3
+  s:tick()
+  H.eq(only_event(s)[10], '0')
+  s.fake.change_count = 4
+  s:tick()
+  s:tick()
+  H.eq(only_event(s)[10], '1')
+  s.fake:remove_api('IsProjectDirty')
+  s.fake.change_count = 5
+  s:tick()
+  s:tick()
+  H.eq(only_event(s)[10], '')
+end)
+
 H.test('the heartbeat sends an empty edit counter on a REAPER without the call, and still sends the rest', function()
   local s = H.session({ project_path = 'C:\\Projects\\Book\\Book.rpp' })
   s.fake:remove_api('GetProjectStateChangeCount')

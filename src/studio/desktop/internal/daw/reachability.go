@@ -46,6 +46,9 @@ type Reachability struct {
 	// timing is the heartbeat's optional seventh field: the bridge timing diagnostic is switched on in REAPER.
 	// +checklocks:mu
 	timing bool
+	// dirty is the heartbeat's optional ninth field: REAPER itself says the project has edits its file lacks (IsProjectDirty).
+	// +checklocks:mu
+	dirty bool
 	// epoch counts the times the bridge may have started over: a heartbeat that came after a gap longer than heartbeatTimeout (REAPER closed and
 	// opened again, or stalled), one for another project, or one whose edit counter went down (the counter starts again when a project opens).
 	// A consumer that holds something read from REAPER keeps the epoch it read it in, and reads again when it has moved.
@@ -90,7 +93,7 @@ func NewReachabilityWithClock(client *bridge.Client, now func() time.Time) *Reac
 // bridge.Client): event.Fields is [tag, run, rpp, unsaved] once it has passed wire.go's table (CheckEvent), so
 // both trailing fields are always present, and a
 // fifth, the edit counter, may follow, then the transport's play state and play position, the timing switch (empty while off) and the
-// track list's revision.
+// track list's revision, then REAPER's own unsaved flag.
 func (r *Reachability) Record(event bridge.Event) {
 	rpp, unsaved := "", false
 	if len(event.Fields) > 2 {
@@ -118,6 +121,7 @@ func (r *Reachability) Record(event bridge.Event) {
 	if len(event.Fields) > 8 {
 		tracksRevision = event.Fields[8]
 	}
+	dirty := len(event.Fields) > 9 && event.Fields[9] == "1"
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
@@ -130,6 +134,7 @@ func (r *Reachability) Record(event bridge.Event) {
 	r.changeCount, r.hasChangeCount = changeCount, hasChangeCount
 	r.transport, r.hasTransport = transport, hasTransport
 	r.timing = timing
+	r.dirty = dirty
 	r.tracksRevision = tracksRevision
 }
 
@@ -182,6 +187,14 @@ func (r *Reachability) Epoch() uint64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.epoch
+}
+
+// Dirty reports whether the last heartbeat, still fresh, said REAPER has edits its project file lacks. False when it does not
+// answer or does not say (an older script, a REAPER without the call): the host's edit counter (UnsavedTracker) stands beside it.
+func (r *Reachability) Dirty() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.reachableLocked() && r.dirty
 }
 
 // Reachable reports whether a heartbeat arrived recently enough to trust: REAPER is running and the bridge tick

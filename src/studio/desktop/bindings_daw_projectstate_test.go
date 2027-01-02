@@ -130,3 +130,25 @@ func TestTheTickKeepsTheUnsavedBaselineBetweenReads(t *testing.T) {
 		t.Fatalf("a save must read as no unsaved changes with the new savedAt: %v", got)
 	}
 }
+
+// REAPER's own flag says what the edit counter cannot: an edit made before the host first looked, as when the app starts after a take was
+// recorded, or REAPER answers again after a gap (#3307). A heartbeat without the flag leaves the counter's answer.
+func TestReapersOwnFlagTellsWhatWasUnsavedBeforeTheHostLooked(t *testing.T) {
+	rpp := savedRPP(t)
+	host, reach := newTestHostWithHeartbeat(t)
+	beat := func(dirty string) map[string]any {
+		event := heartbeat(rpp, "7", "0", "1.000000")
+		event.Fields = append(event.Fields, "", "", dirty)
+		reach.Record(event)
+		raw, err := host.DawProjectState()
+		return decodeProjectState(t, raw, err)
+	}
+	for _, c := range []struct {
+		dirty string
+		want  bool
+	}{{"1", true}, {"0", false}, {"", false}, {"1", true}} {
+		if got := beat(c.dirty); got["unsavedChanges"] != c.want {
+			t.Fatalf("dirty %q on the first count seen: unsavedChanges = %v, want %v", c.dirty, got["unsavedChanges"], c.want)
+		}
+	}
+}
