@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type PointerEvent } from 'react';
 import type { TimeWindow } from '../../proof/frame/windowMath';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { useContextProvider } from '../../../registries/context';
@@ -79,7 +79,8 @@ export interface RibbonViewProps {
 /**
  * A waveform over a stretch of the document clock, with word ticks, tints, the selection band and the playhead. With no peaks it draws nothing
  * and says why. Given `choose` it is the place to choose a range (left button, one finger), to scroll (right-drag, wheel, two fingers, the end
- * arrows and the keys) and to zoom (down to one second); it then keeps one height whatever it shows.
+ * arrows and the keys) and to zoom (down to one second); it then keeps one height whatever it shows, and over a stretch with nothing to draw it
+ * keeps its place, the keyboard and its gestures, with the sentence inside it (#5000).
  */
 export function RibbonView({
   layout,
@@ -175,7 +176,11 @@ export function RibbonView({
   // would swap the two for ever (a view past the audio, on the first draw, #4090).
   const silent = useMemo(() => !!peaks && peaksWindowAll(peaks, shownLayout.t0, shownLayout.t1, 1) === null, [peaks, shownLayout.t0, shownLayout.t1]);
   const empty = placeholder ? false : peaks ? silent : true;
-  // The host's resolution, for the note on what a bar is at this zoom.
+  // A chapter with audio somewhere keeps its place to choose while the part that shows has none: the keys that go back are heard there (#5000).
+  // So does a waveform read again while the keyboard is on it.
+  const anywhere = useMemo(() => !!peaks && peaksWindowAll(peaks, layout.t0, layout.t1, 1) !== null, [peaks, layout.t0, layout.t1]);
+  const [focused, setFocused] = useState(false);
+  const stays = !!choose && (anywhere || (placeholder && focused));
 
   // What the frame loop reads, so it keeps running while the host's playhead and the layout change under it.
   const latest = useRef({ layout: shownLayout, columns, width: measured, scale, placeholder });
@@ -261,7 +266,8 @@ export function RibbonView({
   const surfaceEvents = choose
     ? {
         onPointerDown: (e: PointerEvent) => {
-          if (!scroll.onPointerDown(e)) interaction.surface.onPointerDown(e);
+          // Where there is nothing to draw there is nothing to choose: only the scrolling gestures act.
+          if (!scroll.onPointerDown(e) && !empty) interaction.surface.onPointerDown(e);
         },
         onPointerMove: (e: PointerEvent) => {
           if (!scroll.onPointerMove(e)) interaction.surface.onPointerMove(e);
@@ -281,41 +287,53 @@ export function RibbonView({
   const t0Shown = shownLayout.t0;
   const t1Shown = shownLayout.t1;
   const description = describe ? describe(t0Shown, t1Shown) : layout.description;
-  const lane = placeholder ? (
-    <div ref={setLoadingBox} className="relative min-w-0 flex-1" data-ribbon-loading>
-      <canvas ref={canvasRef} role="img" aria-label="Reading the waveform" style={{ width: '100%', height: HEIGHT, display: 'block' }} />
-    </div>
-  ) : empty ? (
-    <p className="m-0 flex min-w-0 flex-1 items-center px-3 text-xs text-[var(--text-muted)]" style={{ minHeight: HEIGHT }} data-ribbon-empty>
-      {why === WAVEFORM_UNREAD ? why : `No audio to draw. ${why}`}
-    </p>
-  ) : (
-    <div
-      ref={setSurface}
-      {...(choose
-        ? {
-            'data-ribbon-surface': '',
-            'data-key-strip': 'waveform',
-            role: 'group',
-            tabIndex: 0,
-            'aria-label': 'Waveform',
-            'aria-describedby': helpId,
-            'aria-keyshortcuts': 'ArrowLeft ArrowRight PageUp PageDown Home End + - Shift+F10',
-          }
-        : {})}
-      {...surfaceEvents}
-      className={`relative min-w-0 flex-1 ${choose ? 'cursor-crosshair touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]' : ''}`}
-    >
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label={choose ? 'Audio on screen' : 'Audio of the active line'}
-        aria-describedby={descId}
-        style={{ width: '100%', height: HEIGHT, display: 'block' }}
-      />
-      {choose ? <RangeOverlay interaction={interaction} t0={layout.t0} viewStart={view.start} viewLen={view.len} bounds={bounds} /> : null}
-    </div>
-  );
+  const sentence = why === WAVEFORM_UNREAD ? why : `No audio to draw. ${why}`;
+  const lane =
+    placeholder && !stays ? (
+      <div ref={setLoadingBox} className="relative min-w-0 flex-1" data-ribbon-loading>
+        <canvas ref={canvasRef} role="img" aria-label="Reading the waveform" style={{ width: '100%', height: HEIGHT, display: 'block' }} />
+      </div>
+    ) : empty && !stays ? (
+      <p className="m-0 flex min-w-0 flex-1 items-center px-3 text-xs text-[var(--text-muted)]" style={{ minHeight: HEIGHT }} data-ribbon-empty>
+        {sentence}
+      </p>
+    ) : (
+      <div
+        ref={setSurface}
+        {...(choose
+          ? {
+              'data-ribbon-surface': '',
+              'data-key-strip': 'waveform',
+              role: 'group',
+              tabIndex: 0,
+              'aria-label': 'Waveform',
+              'aria-describedby': helpId,
+              'aria-keyshortcuts': 'ArrowLeft ArrowRight PageUp PageDown Home End + - Shift+F10',
+              onFocus: () => setFocused(true),
+              // A window that loses focus names no next element and keeps this one active: the keyboard is still here when it comes back.
+              onBlur: (e: FocusEvent) => setFocused(e.currentTarget.contains(e.relatedTarget ?? document.activeElement)),
+            }
+          : {})}
+        {...(placeholder ? { 'data-ribbon-loading': '' } : {})}
+        {...surfaceEvents}
+        className={`relative min-w-0 flex-1 ${choose ? 'cursor-crosshair touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]' : ''}`}
+      >
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={placeholder ? 'Reading the waveform' : choose ? 'Audio on screen' : 'Audio of the active line'}
+          aria-describedby={descId}
+          style={{ width: '100%', height: HEIGHT, display: 'block', visibility: empty ? 'hidden' : undefined }}
+        />
+        {choose ? <RangeOverlay interaction={interaction} t0={layout.t0} viewStart={view.start} viewLen={view.len} bounds={bounds} /> : null}
+        {/* Always there, so the sentence is said when it arrives, and once. */}
+        {choose ? (
+          <div aria-live="polite" className="pointer-events-none absolute inset-0 flex items-center px-3 text-xs text-[var(--text-muted)]">
+            {empty ? <span data-ribbon-empty>{sentence}</span> : null}
+          </div>
+        ) : null}
+      </div>
+    );
 
   if (!choose) {
     return (
@@ -347,8 +365,8 @@ export function RibbonView({
       {head.take ? <span className="flex-none">active take</span> : null}
     </span>
   ) : null;
-  // Nothing to choose or zoom yet: the empty lane, or the placeholder bars while the peaks are read.
-  const bare = empty || placeholder;
+  // Nothing to choose or zoom yet: a chapter with no audio, or the placeholder bars while the peaks are read.
+  const bare = (empty && !anywhere) || placeholder;
   return (
     <div
       ref={boxRef}

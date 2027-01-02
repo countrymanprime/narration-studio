@@ -129,6 +129,19 @@ describe('chapterCheckStatusText', () => {
     expect(text.detail).toBe('item added · 1h ago');
   });
 
+  it('names a change to the recording over the update to the check, and keeps its age', () => {
+    const confirmed: ChapterTrackLink = { ...link, status: 'confirmed', track };
+    const reasons: ChapterSyncChapter['reasons'] = ['analyzer_changed', 'item_moved'];
+    const status = chapterCheckStatus(confirmed, { ...syncRow, freshness: 'stale', reasons, lastChanged: '2026-09-24T11:00:00Z' }, false);
+    expect(status).toEqual({ kind: 'stale', reason: 'item_moved', changedAt: '2026-09-24T11:00:00Z' });
+  });
+
+  it('gives an update to the check no age, as the time held is the audio change', () => {
+    const text = chapterCheckStatusText('Chapter 6', { kind: 'stale', reason: 'analyzer_changed', changedAt: '2026-09-24T11:00:00Z' }, now);
+    expect(text.detail).toBe('check updated');
+    expect(text.name).toBe('Recording check for Chapter 6: out of date, check updated');
+  });
+
   it('labels needs_track and suggested with their candidate facts', () => {
     expect(chapterCheckStatusText('Chapter 6', { kind: 'needs_track', count: 2 }).detail).toBe('2 possible tracks');
     expect(chapterCheckStatusText('Chapter 6', { kind: 'suggested', trackName: 'Chap 6' }).detail).toBe('confirm “Chap 6”');

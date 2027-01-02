@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
-import { findToast, toastTexts } from '../../../fixtures/toasts';
+import { failTwiceMore, fakeClock, findToast, toastTexts } from '../../../fixtures/toasts';
 import { createMockApi } from '../../../api/mockApi';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
 import type { ExportJob, ManuscriptChapter, MeasureFileResult, MeasureJob, MultiPackageJob, NarrationApi, PackageJob } from '../../../types';
@@ -89,13 +89,17 @@ describe('DeliveryPage', () => {
   // Issue #2648: a chapters read whose payload did not match its schema says the plain sentence, in the toast that tells the failed read
   // (#2677), never the failing paths.
   it('says a chapters payload that did not match its schema in plain words, with no failing path', async () => {
+    fakeClock();
     const wire = WireError.fromIssues('host.binding', 'ManuscriptChapters', [
       { path: [{ key: 0 }, { key: 'index' }], message: 'Invalid input: expected number' },
     ]);
     mount([], { manuscriptChapters: () => Promise.reject(wire) });
-    const toast = await findToast(new RegExp(`Can't tell which chapters pass: ${USER_MESSAGE}`));
+    await screen.findByRole('button', { name: 'Read the chapters and the measurement again' });
+    await failTwiceMore();
+    const toast = await findToast(new RegExp(`Which chapters pass could not be read\\. The app keeps trying\\. Reason: ${USER_MESSAGE.slice(0, 40)}`));
     expect(toast.tone).toBe('error');
     expect(toastTexts().join(' ') + document.body.textContent).not.toMatch(/\[0\]\.index|did not match its schema|Invalid input/);
+    vi.useRealTimers();
   });
 
   it('blocks-the-build-while-chapters-fail-or-are-not-ready-and-says-how-many', async () => {

@@ -69,11 +69,11 @@ export function OutputPanel({
   // While a build runs and the host has stopped answering, "Every chapter passes." would be a stale fact; the toast says what is known.
   const stale = build.running && build.quiet !== undefined;
   const lastFailed = showBuilt && Boolean(build.problem || build.failed);
-  // The three problems below are toasts, not text in the page's flow (rule 7): the quiet host with Check again as its Retry, the last
-  // attempt's failure, and the folder that would not open. `why` and the build row stay put whichever of them is told.
+  // The three problems below are toasts, not text in the page's flow (rule 7): the quiet host (the app keeps asking; the row's button asks now),
+  // the last attempt's failure, and the folder that would not open. `why` and the build row stay put whichever of them is told.
   // No age in the sentence: a toast that read "asked 3 s ago" would be a new message at every tick of the clock.
-  const quietText = build.quiet === undefined ? undefined : `Can't tell how the build is going: ${build.quiet}`;
-  const sayQuiet = useErrorToast(quietText, build.checkAgain);
+  const quietText = build.quiet === undefined ? undefined : `Can't tell how the build is going. The app keeps trying. Reason: ${build.quiet}`;
+  const sayQuiet = useErrorToast(quietText);
   useErrorToast(lastFailed ? sentence(build.problem ?? build.failed?.error ?? build.failed?.message ?? '') : undefined);
   useErrorToast(build.openProblem);
   // Once a build starts, the pre-build verdict ("Every chapter passes.") gives way to what the build is doing (R3DL-2, R4DL-5).

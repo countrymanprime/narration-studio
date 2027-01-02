@@ -499,6 +499,15 @@ describe('where the floating toolbar goes', () => {
     expect(toolbarPlace(word(120), word(120), host, 180, size).x).toBe(80);
     expect(toolbarPlace(word(850), word(850), host, 180, size).x).toBe(800 - 300 - 8);
   });
+
+  it('starts over the time column where the drawer leaves the text column too little room (#5001)', () => {
+    const host = { left: 100, top: 0, right: 700, bottom: 600, width: 600, scrollTop: 0 };
+    const word = { left: 400, top: 300, right: 440, bottom: 320 };
+    const size = { width: 285, height: 46 };
+    // Free: 600 - 300 = 300, the text column starts at 100 of it.
+    expect(toolbarPlace(word, word, host, 200, size, 300).x).toBe(8);
+    expect(toolbarPlace(word, word, host, 200, size, 250).x).toBe(57);
+  });
   it('goes under the last line when there is no room above, in scrolled coordinates', () => {
     const first = { left: 400, top: 60, right: 460, bottom: 90 };
     const last = { left: 400, top: 100, right: 460, bottom: 130 };

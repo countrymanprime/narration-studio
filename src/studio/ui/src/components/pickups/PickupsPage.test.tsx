@@ -76,6 +76,21 @@ describe('the DAW connection toast (#2823, #4060)', () => {
   });
 });
 
+describe('an original that does not play', () => {
+  // The mock's DAW has no playable recording for the line once its transport refuses, so nothing is heard: a question, not a Retry on a message (#5046).
+  it('is asked about in a dialog', async () => {
+    const api = createMockApi({
+      pickupsList: () => Promise.resolve(LIST),
+      dawTransportSync: async () => ({ ok: false, changed: false, undoSteps: 0, message: 'REAPER is busy.', refused: 'REAPER is busy.' }),
+      tracksList: () => new Promise(() => undefined),
+    });
+    renderPage(api);
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Hear the original in context/ }))[0]!);
+    expect(await screen.findByRole('alertdialog', { name: 'It did not play' })).toBeTruthy();
+    expect(overlay.getSnapshot().toasts.filter((toast) => toast.action)).toEqual([]);
+  });
+});
+
 describe('pickups-route-draws-the-mock-page', () => {
   it('draws the list grouped by chapter and the pickup session panel', async () => {
     renderPage();
