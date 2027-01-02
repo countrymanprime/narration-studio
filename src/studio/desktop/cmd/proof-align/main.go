@@ -324,7 +324,7 @@ func fuseHyphenSplits(req request) (any, error) {
 		opcodes[k] = op
 	}
 	fused := [][5]any{}
-	for _, op := range compare.FuseHyphenSplits(opcodes, req.Doc, req.Audio) {
+	for _, op := range (compare.Tokenizer{}).FuseSplits(opcodes, req.Doc, req.Audio) {
 		fused = append(fused, [5]any{op.Tag, op.I1, op.I2, op.J1, op.J2})
 	}
 	return map[string]any{"opcodes": fused}, nil
