@@ -32,7 +32,7 @@ func TestAReviewMovesToTheFlagAsWrittenNow(t *testing.T) {
 			store := findings.NewStore(t.TempDir())
 			save := func(f findings.Finding) []findings.Finding {
 				t.Helper()
-				if err := store.CarryReviews(analyzerName, "chapter-1", []findings.Finding{f}, unquoted); err != nil {
+				if err := store.CarryReviews(analyzerName, "chapter-1", []findings.Finding{f}, quoteMarks); err != nil {
 					t.Fatal(err)
 				}
 				saved, err := store.SaveAnalyzerFindings(analyzerName, "chapter-1", []findings.Finding{f})
@@ -73,16 +73,14 @@ func TestAnotherFlagTakesNoReview(t *testing.T) {
 	for name, next := range map[string]findings.Finding{
 		"other words":    flag("new", "v2", "hare", "air", 12),
 		"another place":  flag("new", "v2", "hare", "hair", 40),
-		"never quoted":   flag("new", "v2", "hare", "hair", 12),
 		"other evidence": flag("new", "v2", "hair", "hare", 12),
 		"now a skip":     flag("new", "v2", "hare", "", 12),
 	} {
-		from := prior
-		if name == "never quoted" {
-			from = flag("old", "v1", "hare", "hair", 12)
-		}
-		if unquoted(from, next) {
+		if _, ok := unquoted(prior, next); ok {
 			t.Errorf("%s: matched", name)
 		}
+	}
+	if marked(flag("old", "v1", "hare", "hair", 12)) {
+		t.Error("a flag with no mark reads as written the old way")
 	}
 }

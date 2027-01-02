@@ -2,9 +2,11 @@ package gapreview
 
 import (
 	"maps"
+	"os"
 	"testing"
 
 	"desktop/internal/coverage"
+	"desktop/internal/findings"
 )
 
 // An update to the recording check makes the chapter be checked again: what the narrator answered about a gap answers
@@ -52,5 +54,26 @@ func TestAnswersMoveToTheSameGapsAfterAnUpdateToTheCheck(t *testing.T) {
 	}
 	if got, err := f.service.Reviews("c-1"); err != nil || len(got) != 0 {
 		t.Fatalf("after another check: %v, %v", got, err)
+	}
+}
+
+// A review file that cannot be read fails the carry only: the retakes the check heard are listed all the same.
+func TestAReviewFileThatCannotBeReadStillListsTheRetakes(t *testing.T) {
+	f := newFixture(t)
+	f.service.config.Previous = func(string) ([]coverage.GapLine, bool) { return nil, false }
+	if err := os.MkdirAll(File(f.project), 0o755); err != nil { // a folder in the file's place
+		t.Fatal(err)
+	}
+	text := "and then"
+	at := coverage.RegionPosition{ItemGUID: "{I}", SourceTime: 4}
+	f.current.Gaps = []coverage.GapLine{{
+		ID: "extra:p-1:9", Kind: coverage.GapExtra, ParagraphIDs: []string{"p-1"}, Text: &text, FirstWord: "and", LastWord: "then",
+		AfterLastAudio: true, Position: &at, Before: &at, After: &coverage.RegionPosition{ItemGUID: "{I}", SourceTime: 6},
+	}}
+	if err := f.service.Record("c-1", true); err == nil {
+		t.Fatal("the review file that cannot be read was not reported")
+	}
+	if listed, err := f.store.List(findings.Query{Analyzer: RetakeAnalyzer}); err != nil || len(listed) != 1 {
+		t.Fatalf("listed = %+v, %v", listed, err)
 	}
 }

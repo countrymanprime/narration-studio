@@ -9,21 +9,43 @@ import (
 	"desktop/internal/findings"
 )
 
-// unquoted reports whether next is prior as a comparison made before quote marks stopped being part of a word would have
-// written it (#5200): prior's words carry a mark, and next's are those words without it, or the part of them still
-// flagged once a marked word beside them matches, at the same time in the same audio. The narrator's review of prior is
-// then next's. The paragraph is not compared: a mark on its own can have placed prior in the one before.
-func unquoted(prior, next findings.Finding) bool {
+// quoteMarks carries reviews over from a comparison made before quote marks stopped being part of a word (#5200).
+var quoteMarks = findings.Carry{Written: marked, Match: unquoted}
+
+// marked reports whether a flag's words carry a quote mark, as only an earlier comparison wrote them.
+func marked(f findings.Finding) bool {
+	return f.Manuscript != nil && (hasEdgeQuote(f.Manuscript.Expected) || hasEdgeQuote(f.Manuscript.Recorded))
+}
+
+// unquoted reports whether next is prior as written now: the same words without their marks or, for a marked prior, the
+// part of them still flagged once a marked word beside them matches, at the same time in the same audio. An unmarked
+// prior counts too: equal words are numbered, so dropping one mark renumbers the others. The paragraph is not compared:
+// a mark on its own can have placed prior in the one before. apart is the time between them, a whole match before a part.
+func unquoted(prior, next findings.Finding) (apart float64, ok bool) {
 	a, b := prior.Manuscript, next.Manuscript
 	if a == nil || b == nil || prior.TimeRange == nil || next.TimeRange == nil {
-		return false
+		return 0, false
 	}
-	if prior.Evidence["kind"] != next.Evidence["kind"] || prior.Source.File != next.Source.File ||
-		math.Abs(prior.TimeRange.Start-next.TimeRange.Start) > timingToleranceSeconds {
-		return false
+	apart = math.Abs(prior.TimeRange.Start - next.TimeRange.Start)
+	if prior.Evidence["kind"] != next.Evidence["kind"] || prior.Source.File != next.Source.File || apart > timingToleranceSeconds {
+		return 0, false
 	}
-	marked := hasEdgeQuote(a.Expected) || hasEdgeQuote(a.Recorded)
-	return marked && keptWords(a.Expected, b.Expected) && keptWords(a.Recorded, b.Recorded)
+	if sameWords(a.Expected, b.Expected) && sameWords(a.Recorded, b.Recorded) {
+		return apart, true
+	}
+	return apart + partPenalty, marked(prior) && keptWords(a.Expected, b.Expected) && keptWords(a.Recorded, b.Recorded)
+}
+
+// partPenalty puts a whole match before a part match at the same time.
+const partPenalty = 1e-3
+
+// sameWords reports whether two snippets are the same words without their quote marks, as far as a cut one goes.
+func sameWords(prior, next string) bool {
+	a, b := compare.CanonicalTokens(prior), compare.CanonicalTokens(next)
+	if strings.HasSuffix(prior, " ...") && len(a) < len(b) {
+		b = b[:len(a)]
+	}
+	return slices.Equal(a, b)
 }
 
 func hasEdgeQuote(text string) bool {

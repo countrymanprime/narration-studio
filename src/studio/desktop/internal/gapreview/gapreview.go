@@ -198,13 +198,13 @@ func (s *Service) Reviews(chapterID string) (map[string]Decision, error) {
 // Record lists each retake after the last audio of the chapter's current result as a finding of its own, and marks one an
 // earlier check listed and this one did not. A check that finds the same retake again keeps what the narrator decided. heard says
 // the check just finished has a retake: without one, and with none listed before, the stored result is not read at all.
-func (s *Service) Record(chapterID string, heard bool) error {
+func (s *Service) Record(chapterID string, heard bool) (err error) {
 	if s.config.Project == "" || !idPattern.MatchString(chapterID) {
 		return nil
 	}
-	if err := s.carry(chapterID); err != nil {
-		return err
-	}
+	// Answers that cannot be carried over are reported, and the retakes are listed all the same.
+	carried := s.carry(chapterID)
+	defer func() { err = errors.Join(err, carried) }()
 	if !heard {
 		// A chapter that never had a retake gets no file.
 		before, err := s.config.Findings.List(findings.Query{Analyzer: RetakeAnalyzer, ChapterID: chapterID})
