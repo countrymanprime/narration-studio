@@ -135,7 +135,7 @@ Help is derived, not written twice.
 | Settings key list | `components/settings/page/KeysPanel.tsx`, `components/settings/KeyboardPanel.tsx` | `commandsFor('settings')` |
 | Booth and Proof footers | `input/hints.ts` | `FOOTER_SPECS`: per footer, the command ids to show, their order, a short label and an optional condition |
 
-`footerHints(surface, keymap)` builds the footer from the narrator's first gesture per command, so a remapped key shows its new cap and a command with no gesture is left out. `nonKeyHints` adds hints that are not a bindable gesture (the Booth "Right-click") next to the command they follow. `codeLabel` and `gestureKeys` turn a physical key code into the cap text (`Slash` to `/`).
+`footerHints(surface, keymap)` builds the footer from the narrator's first gesture per command, so a remapped key shows its new cap and a command with no gesture is left out. `nonKeyHints` adds hints that are not a bindable gesture (the Booth "Right-click") next to the command they follow. `codeLabel` and `gestureKeys` turn a physical key code into the cap text (`Slash` to `/`). A page that shows its keys where they act (the Booth) gives each hint a `place`, and `components/keys/KeysLayer.tsx` draws them; while Alt holds them up, the router looks a shown key up without its Alt (`input/heldAlt.ts`).
 
 Tests: `components/help/ShortcutSheet.test.tsx` (the sheet lists exactly `commandsFor('help')` and shows remapped keys), `input/hints.test.ts` (every id in a footer spec is a catalogue row).
 

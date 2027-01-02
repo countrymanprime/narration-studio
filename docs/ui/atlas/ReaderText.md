@@ -2,6 +2,8 @@
 
 Storybook title: `Booth/ReaderText`. Source: `src/components/booth/ReaderText.tsx`.
 
+![ReaderText, Speaker Gutter, light theme](../images/readertext.webp)
+
 ## Stories
 
 - Speaker Gutter

@@ -31,7 +31,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/booth/CompanionShell.tsx`
 - `src/components/booth/ResumePrompt.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
-- `src/components/booth/page/BackToTop.tsx`
 - `src/components/booth/page/BoothUnavailable.tsx`
 - `src/components/booth/record/RecordSetup.tsx`
 - `src/components/booth/side/VoicesInChapter.tsx`
@@ -87,6 +86,8 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/engine/OtherProjectCard.tsx`
 - `src/components/engine/RenderConfigDialog.tsx`
 - `src/components/help/ShortcutSheet.tsx`
+- `src/components/keys/KeysButton.tsx`
+- `src/components/keys/KeysLayer.tsx`
 - `src/components/layout/AddressGate.tsx`
 - `src/components/layout/CheckLine.tsx`
 - `src/components/layout/HistoryPanel.tsx`
