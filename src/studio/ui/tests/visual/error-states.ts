@@ -386,7 +386,7 @@ export const ERROR_STATES: ErrorState[] = [
     },
   },
   {
-    // A source choice the host does not save is a toast: the panel's results stay where they were.
+    // A source choice the host does not save asks in a dialog over the panel: nothing under it moves (#5046).
     name: 'editing / the check’s source choice is refused',
     failing: { editingSetSourceChoice: 'The settings file is read-only.' },
     failFrom: 'start',
@@ -399,11 +399,7 @@ export const ERROR_STATES: ErrorState[] = [
     },
     provokeOnlyFailing: true,
     ready: async (page, failing) => {
-      if (failing)
-        await page
-          .locator('[data-toast-stack]')
-          .getByText(/could not be saved/)
-          .waitFor();
+      if (failing) await page.getByRole('alertdialog', { name: /^The source choice of .* was not saved$/ }).waitFor();
       else await page.getByRole('button', { name: 'Rendered file' }).waitFor();
     },
   },
