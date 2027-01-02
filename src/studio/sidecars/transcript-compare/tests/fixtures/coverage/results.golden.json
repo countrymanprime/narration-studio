@@ -206,7 +206,7 @@
    "analyzerTextComplete": true,
    "chapterId": "c-0004",
    "lines": [
-    "COVERAGE|{\"alignment\":{\"maxMisreadRun\":8,\"minAnchorRun\":3},\"analysis\":{\"equivalencesHash\":null,\"language\":null,\"model\":\"scripted\"},\"bodyTokens\":61,\"chapterId\":\"c-0004\",\"extraTokens\":1,\"items\":{\"analyzed\":1,\"muted\":0,\"playedSeconds\":25.2,\"reused\":1,\"transcribed\":0},\"longestMissingRun\":0,\"missingTokens\":0,\"presentTokens\":61,\"schemaVersion\":1}",
+    "COVERAGE|{\"alignment\":{\"maxMisreadRun\":8,\"minAnchorRun\":3},\"analysis\":{\"equivalencesHash\":null,\"language\":null,\"model\":\"scripted\"},\"bodyTokens\":61,\"chapterId\":\"c-0004\",\"extraTokens\":0,\"items\":{\"analyzed\":1,\"muted\":0,\"playedSeconds\":25.2,\"reused\":1,\"transcribed\":0},\"longestMissingRun\":0,\"missingTokens\":0,\"presentTokens\":61,\"schemaVersion\":1}",
     "COVERAGE_ITEM|{\"index\":0,\"itemGuid\":\"item-1\",\"language\":\"en\",\"model\":\"scripted\",\"playedSeconds\":25.2,\"status\":\"analyzed\",\"wordCount\":62,\"words\":\"reused\"}",
     "COVERAGE_PARAGRAPH|{\"id\":\"p-000015\",\"longestMissingRun\":0,\"present\":17,\"tokens\":17}",
     "COVERAGE_PARAGRAPH|{\"id\":\"p-000016\",\"longestMissingRun\":0,\"present\":24,\"tokens\":24}",

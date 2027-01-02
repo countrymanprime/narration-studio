@@ -33,7 +33,8 @@ and **false** otherwise. Each deviation makes at most one flag true.
 
 ## Measured on 2027-01-02
 
-30 true, 96 false: precision 0.238. All 11 planted changes are flagged. Before words said alike but spelled differently
+30 true, 90 false: precision 0.250. All 11 planted changes are flagged. Before a word split or joined by the recogniser
+("o clock" for "o’clock") compared as one: 30 true, 96 false. Before words said alike but spelled differently
 (hare and hair, gryphon and griffin) compared as one ([#5226](https://github.com/countrymanprime/narration-studio/issues/5226)):
 30 true, 180 false. Before British and American spellings did ([#3779](https://github.com/countrymanprime/narration-studio/issues/3779)):
 30 true, 187 false.
