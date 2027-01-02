@@ -644,8 +644,8 @@ func (s *Service) saveFindings() {
 		if len(valid) == 0 {
 			continue
 		}
-		// A review made on a flag an earlier version wrote with its quote marks moves to the flag as written now.
-		if err := store.CarryReviews(analyzerName, scope, valid, quoteMarks); err != nil {
+		// A review made on a flag an earlier version wrote another way moves to the flag as written now.
+		if err := store.CarryReviews(analyzerName, scope, valid, rewritten); err != nil {
 			s.files.Load().Warn("findings_save_failed", fmt.Sprintf("Transcript Compare findings were not saved: %v", err))
 			continue
 		}

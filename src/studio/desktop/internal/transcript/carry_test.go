@@ -26,13 +26,14 @@ func TestAReviewMovesToTheFlagAsWrittenNow(t *testing.T) {
 		"the same id":        {flag("one", "v1", "hare", "'hair", 12), flag("one", "v2", "hare", "hair", 12.2)},
 		"a mark on its own":  {flag("old", "v1", "not ' high", "nigh", 12), flag("new", "v2", "not high", "nigh", 12)},
 		"a narrower flag":    {flag("old", "v1", "'now dinah", "now dino", 12), flag("new", "v2", "dinah", "dino", 12.5)},
+		"a folded spelling":  {flag("old", "v1", "collar", "colour", 12), flag("new", "v2", "collar", "color", 12)},
 		"a cut-short phrase": {flag("old", "v1", "'a b c d e f g ...", "x", 12), flag("new", "v2", "a b c d e f g h ...", "x", 12)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := findings.NewStore(t.TempDir())
 			save := func(f findings.Finding) []findings.Finding {
 				t.Helper()
-				if err := store.CarryReviews(analyzerName, "chapter-1", []findings.Finding{f}, quoteMarks); err != nil {
+				if err := store.CarryReviews(analyzerName, "chapter-1", []findings.Finding{f}, rewritten); err != nil {
 					t.Fatal(err)
 				}
 				saved, err := store.SaveAnalyzerFindings(analyzerName, "chapter-1", []findings.Finding{f})
@@ -80,7 +81,7 @@ func TestAnotherFlagTakesNoReview(t *testing.T) {
 			t.Errorf("%s: matched", name)
 		}
 	}
-	if marked(flag("old", "v1", "hare", "hair", 12)) {
-		t.Error("a flag with no mark reads as written the old way")
+	if writtenBefore(flag("old", "v1", "hare", "hair", 12)) {
+		t.Error("a flag as written now reads as written the old way")
 	}
 }
