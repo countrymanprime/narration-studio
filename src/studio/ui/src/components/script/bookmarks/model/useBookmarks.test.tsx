@@ -404,7 +404,7 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     await waitFor(() => expect(onGoTo).toHaveBeenCalledOnce());
   });
 
-  it('marks the line quietly, and drops a step, once the narrator has pressed something else', async () => {
+  it('marks the line quietly once the narrator has pressed something else', async () => {
     const first = await unread();
     act(() => keys.press('KeyB'));
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' })));
@@ -414,6 +414,8 @@ describe('a bookmarks list that could not be read (#4608)', () => {
 
   it('drops a step once the narrator has pressed something else', async () => {
     const { onGoTo, answer } = await unread();
+    // A bookmark there is somewhere for the step to go, so only the press after it keeps it from going.
+    await api.bookmarksAdd(chapter.id, [...lines.keys()][1]!, 0);
     act(() => keys.press('BracketRight', ['Alt']));
     act(() => void window.dispatchEvent(new Event('pointerdown')));
     await answer(true);
