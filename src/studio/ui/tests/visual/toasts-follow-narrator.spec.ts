@@ -91,7 +91,8 @@ for (const [start, sentence] of [
 ] as const) {
   test(`${start}: the failed read's toast goes with its page (#3857)`, async ({ page }) => {
     await page.goto(start);
-    await expect(drawn(page, sentence)).toBeVisible();
+    // Master & QC says a failed read once the app has read again by itself (#5046), about 12 s in.
+    await expect(drawn(page, sentence)).toBeVisible({ timeout: 20_000 });
     await goToPage(page, 'Production');
     await expect(drawn(page, sentence)).toHaveCount(0);
   });
@@ -105,8 +106,9 @@ for (const [start, sentence] of [
 ] as const) {
   test(`${start}: the message goes after its 20 s and the page keeps a way to read again (#3850)`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 700 });
+    test.setTimeout(60_000);
     await page.goto(start);
-    await expect(drawn(page, sentence)).toBeVisible();
+    await expect(drawn(page, sentence)).toBeVisible({ timeout: 20_000 });
     await expect(drawn(page, sentence)).toHaveCount(0, { timeout: 25_000 });
     await page.getByRole('button', { name: READ_AGAIN }).click();
     await expect(drawn(page, sentence)).toBeVisible();
@@ -415,9 +417,9 @@ test('Production at 960: after a Retry that works the keyboard is on the first c
 
 // Master & QC's reads: each failure is said, and its card keeps a Retry until it works (#3850).
 for (const [read, card, name, sentence] of [
-  ['pickupsList', 'Per-file checks', READ_AGAIN, /^The pickups could not be read: /],
-  ['measureState', 'Per-file checks', READ_AGAIN, /^The last check could not be read: /],
-  ['exportState', 'Master to spec', 'Read the export again', /^The export could not be read: /],
+  ['pickupsList', 'Per-file checks', READ_AGAIN, /^The pickups could not be read\./],
+  ['measureState', 'Per-file checks', READ_AGAIN, /^The last check could not be read\./],
+  ['exportState', 'Master to spec', 'Read the export again', /^The export could not be read\./],
 ] as const) {
   test(`Master & QC, ${read}: the Retry moves no control, keeps the keyboard, and hands it to its card once the read works (#3850)`, async ({ page }) => {
     await page.addInitScript((read) => {
@@ -434,7 +436,7 @@ for (const [read, card, name, sentence] of [
     const region = page.getByRole('region', { name: card });
     const button = region.getByRole('button', { name, exact: true });
     await expect(button).toBeVisible();
-    await expect(drawn(page, sentence)).toBeVisible();
+    await expect(drawn(page, sentence)).toBeVisible({ timeout: 20_000 });
     await settlePage(page);
     for (const width of [960, 1440]) {
       await page.setViewportSize({ width, height: 640 });
@@ -486,7 +488,7 @@ test('Master & QC, the chapters: Read again moves nothing on the page while it r
 
 test('Master & QC: a profile the host could not read, so it judges by the default, is said and keeps a Retry (#3850)', async ({ page }) => {
   await page.goto('/master?mockProfileRead=unreadable');
-  await expect(drawn(page, /^Your custom delivery profiles could not be read/)).toBeVisible();
+  await expect(drawn(page, /^The delivery profile could not be read\..*Your custom delivery profiles/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
 });
 

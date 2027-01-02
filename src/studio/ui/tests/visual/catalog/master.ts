@@ -265,13 +265,13 @@ export const masterStates: StateEntry[] = [
     page: 'master',
     state: 'chapters-load-failed',
     description:
-      'Master & QC when the chapters cannot be read (?mockChapters=fails): the page as usual, "Chapters: not read" in the Delivery package, and an error toast "The chapters could not be read, so the files keep their file names" with the reason and a Retry button that reads the chapters again',
+      'Master & QC when the chapters cannot be read (?mockChapters=fails): the page as usual, "Chapters: not read" in the Delivery package, and an error toast "The chapters could not be read. The app keeps trying." with the reason and no button, once the app has tried again by itself',
   },
   {
     page: 'master',
     state: 'profile-load-failed',
     description:
-      'Master & QC when the delivery profiles cannot be read (?mockProfileRead=fails): the page as usual and an error toast with the reason ("The delivery profiles could not be read from this project.", said once) and a Retry button that reads the profile again',
+      'Master & QC when the delivery profiles cannot be read (?mockProfileRead=fails): the page as usual and an error toast with the reason ("The delivery profiles could not be read from this project.", said once) and no button, once the app has tried again by itself',
     ...KEEPS_DESKTOP_SCROLL,
   },
 ];

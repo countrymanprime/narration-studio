@@ -6,7 +6,7 @@ import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { HelpButton } from '../primitives/HelpButton';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
-import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { useReadAgain } from '../layout/useReadAgain';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { RadioGroup } from '../primitives/RadioGroup';
@@ -139,11 +139,11 @@ export function MasteringChain({
   saving?: boolean;
   locked?: boolean;
   onChoose?: (name: string) => void;
-  /** Reads the chains again: the failed read's toast and the card offer it as Retry (issue #2919), busy until it settles. */
+  /** Reads the chains again: the app calls it after a failed read, and the card offers it as Retry (issue #2919), busy until it settles. */
   retry?: () => void | Promise<void>;
 }) {
-  const again = useBusyUntilAnswered(async () => retry?.());
-  useErrorToast(problem && !again.busy ? `The mastering chain could not be read: ${problem}` : undefined, retry && again.run);
+  // Read again by the app too, and said with no button if it keeps failing (#5046); the card's Retry reads now.
+  const again = useReadAgain(Boolean(problem && retry), async () => retry?.(), { name: 'the mastering chain', why: problem });
   useErrorToast(saveProblem);
   const row = providers?.providers.find((candidate) => candidate.name === providers.effective);
   return (
@@ -153,7 +153,7 @@ export function MasteringChain({
       title="Mastering chain"
       actions={
         (problem || again.busy) && retry ? (
-          <IconButton ref={focusChoice} action="retry" size="sm" label="Read the mastering chain again" pending={again.busy} onClick={again.run} />
+          <IconButton ref={focusChoice} action="retry" size="sm" label="Read the mastering chain again" pending={again.busy} onClick={again.press} />
         ) : (
           row && (
             <HelpButton label="About the mastering chain">

@@ -46,22 +46,21 @@ export const masterDrivers: Record<string, Driver> = {
     await goToPage(page, 'Master & QC');
     await page.getByRole('group', { name: 'Loading the delivery package checks' }).waitFor();
   },
-  // The chapters read fails: the page works and an error toast says so with Retry (rule 7, #2632); it stays up for the capture.
+  // The chapters read fails: the page works, and once the app has read again by itself (about 12 s) a toast with no button says so (#5046).
   'chapters-load-failed': async (page) => {
     await page.goto('/?mockChapters=fails');
     await settlePage(page);
     await goToPage(page, 'Master & QC');
-    await alerts(page).filter({ hasText: 'The chapters could not be read' }).getByRole('button', { name: 'Retry' }).waitFor();
+    await alerts(page).filter({ hasText: 'The chapters could not be read' }).waitFor({ timeout: 20_000 });
   },
-  // The delivery profiles read fails: the same toast and Retry for the profile.
+  // The delivery profiles read fails: the same message for the profile.
   'profile-load-failed': async (page) => {
     await page.goto('/?mockProfileRead=fails');
     await settlePage(page);
     await goToPage(page, 'Master & QC');
     await alerts(page)
       .filter({ hasText: /delivery profiles? could not be read/ })
-      .getByRole('button', { name: 'Retry' })
-      .waitFor();
+      .waitFor({ timeout: 20_000 });
   },
   empty: async (page) => {
     await openMaster(page);
