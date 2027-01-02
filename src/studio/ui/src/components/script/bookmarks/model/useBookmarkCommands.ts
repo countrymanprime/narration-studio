@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
-import { retryAction } from '../../../primitives/Toast';
 import { useOwnToasts } from '../../../../hooks/useErrorToast';
+import { useReadAgain } from '../../../layout/useReadAgain';
 import { overlay } from '../../../../overlay/overlayService';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { EDITABLE } from '../../../../input/targets';
@@ -27,7 +27,7 @@ export type BookmarkCommandsOptions = {
   onHere?: () => void;
   /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
-  /** The list could not be read: the keys and the jump menu say so, with Retry, in place of acting on an empty list. */
+  /** The list could not be read: the keys and the jump menu say so, in place of acting on an empty list. */
   failure?: BookmarksFailure;
   /** Told why a step has nowhere to go, as the sentence to show. */
   onNone?: (sentence: string) => void;
@@ -47,19 +47,10 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
   const ownToasts = useOwnToasts();
   const sayFailure = useCallback(() => {
     if (!failure) return;
-    // Retry takes the message away, and a read that fails again with the same words draws nothing new: it is said again with the press, and goes when
-    // the list is read (below), as `useErrorToast` does.
-    const raise = () =>
-      overlay.toast(failure.message, {
-        tone: 'error',
-        topic: ownToasts.topic,
-        action: retryAction(() => {
-          void failure.retry();
-          raise();
-        }),
-      });
-    raise();
+    overlay.toast(failure.message, { tone: 'error', topic: ownToasts.topic });
   }, [failure, ownToasts]);
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046).
+  useReadAgain(Boolean(failure), () => failure?.retry() ?? Promise.resolve(), { name: 'the bookmarks' });
   // The list was read: a message still up saying it could not be goes.
   useEffect(() => {
     if (!failure) overlay.dismissTopic(ownToasts.topic);

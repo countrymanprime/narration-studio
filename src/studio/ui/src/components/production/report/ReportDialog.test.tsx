@@ -146,31 +146,32 @@ describe('ReportDialog', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the reports folder once the report is written, and a refusal is a toast with Retry, never a line in the dialog (#2884)', async () => {
+  it('opens the reports folder once the report is written, and a refusal is tried again then asked about, never a line in the dialog (#2884)', async () => {
     let refuse = true;
     const open = vi.fn(async () => {
       if (refuse) throw new Error('export a report first; there is no reports folder to open yet');
       return { folder: `${brand.identity.projectFolder}/production/reports` };
     });
-    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined as never);
+    const confirm = vi.spyOn(overlay, 'confirm').mockImplementation(async () => {
+      refuse = false;
+      return true;
+    });
     mount({ productionOpenReportsFolder: open });
     await screen.findByTitle('Preview of the report');
     // Nothing to open before the export: the button is not offered.
     expect(screen.queryByRole('button', { name: /open the folder/i })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Export' }));
     await userEvent.click(await screen.findByRole('button', { name: /open the folder/i }));
-    expect(open).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    const [text, options] = toast.mock.calls[0] as [string, { tone: string; action: { label: string; onAction: () => void } }];
-    expect(text).toContain('there is no reports folder to open yet');
-    expect(options.tone).toBe('error');
-    expect(options.action.label).toBe('Retry');
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: 'The folder could not be opened',
+        body: expect.stringContaining('no reports folder to open yet'),
+        confirmLabel: 'Retry',
+      }),
+    );
     expect(screen.queryByRole('alert')).toBeNull();
-    refuse = false;
-    options.action.onAction();
-    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-    expect(toast).toHaveBeenCalledTimes(1);
-    toast.mockRestore();
+    confirm.mockRestore();
   });
 
   it('the open-folder button stays on the first line of a long written sentence', async () => {

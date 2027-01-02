@@ -4,6 +4,8 @@ import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { calendarDay } from '../../calendarDay';
 import { usePendingAction } from '../../hooks/usePendingAction';
+import { useOwnToasts } from '../../hooks/useErrorToast';
+import { saveOrAsk } from '../layout/saveOrAsk';
 import { useSaidLate } from '../../hooks/useSaidLate';
 import { OVERDUE_LINE, OVERDUE_MS } from '../primitives/overdue';
 import { useWorkJob } from '../../hooks/useWorkJob';
@@ -14,7 +16,6 @@ import { CreditsSetupBanner } from '../credits/CreditsSetupBanner';
 import { CreditsSetupDialog } from '../credits/CreditsSetupDialog';
 import { NEUTRAL_PROFILE, PLATFORM_PROFILES } from '../schedule/profiles';
 import { Button } from '../primitives/Button';
-import { retryAction } from '../primitives/Toast';
 import { Checkbox } from '../primitives/Checkbox';
 import { ImportChooseDialog, type DroppedManuscript } from './ImportChooseDialog';
 import { ImportReview, importDescription } from './ImportReview';
@@ -68,6 +69,7 @@ export function useManuscriptImport({
 } {
   const api = useApi();
   const overlay = useOverlay();
+  const { alive } = useOwnToasts();
   const found = Boolean(data.manuscript);
   // A project that holds a manuscript is replaced, not imported into: the review says what that clears before it asks, not after. It is
   // settled when a file is chosen: a refresh that finds a manuscript later (the window regaining focus) must not turn the review's Import
@@ -125,17 +127,13 @@ export function useManuscriptImport({
   const changeCloseWhenDone = (next: boolean) => {
     closeWhenDoneRef.current = next;
     setCloseWhenDone(next);
-    // Retry writes the same value again (issue #2919).
-    const save = (): void =>
-      void api.saveSettings('General', 'global', { close_import_when_done: String(next) }).catch((error) =>
-        notify(
-          apiErrorMessage(error),
-          'error',
-          retryAction(() => closeWhenDoneRef.current === next && save()),
-        ),
-      );
-    // A later change of the box has already saved its own value, so a stale Retry must not write the old one over it.
-    save();
+    // A failed save is tried once more, then asked about; a later change of the box takes over (#5046).
+    void saveOrAsk(overlay, {
+      of: 'close-import-when-done',
+      failed: 'The setting was not saved',
+      wanted: () => alive.current,
+      save: () => api.saveSettings('General', 'global', { close_import_when_done: String(next) }),
+    });
   };
   useEffect(() => {
     if (!reviewing || found) return;

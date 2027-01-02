@@ -2,7 +2,7 @@ import { chapterName } from '../../chapterName';
 import { headingName, UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import { stageDone } from '../../chapterStatus';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
@@ -13,7 +13,6 @@ import { creditsCheckKind } from './recordingCheckText';
 import { useCreditsRows } from '../credits/useCreditsRows';
 import { LoadError } from '../layout/LoadError';
 import { useReadAgain } from '../layout/useReadAgain';
-import { retryAction } from '../primitives/Toast';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
@@ -346,7 +345,8 @@ export function ProductionPage({
 
   // The credits are chapters of the overview, so they are rows, counts and hours like any chapter. The credits rows are read only for what a chapter
   // does not carry: the credits panel.
-  const credits = useCreditsRows(manuscriptKey, (error, retry) => notify(describeApiError(error), 'error', retryAction(retry)));
+  // A failed read of them is read again by the app and said by `creditsAgain` below (#5046).
+  const credits = useCreditsRows(manuscriptKey, () => {});
   // With no template read the host lists no credits chapters (creditschapters.go), so a Retry reads the chapter list after the credits: their rows come back.
   const readChapters = useReadChapters();
   const [rowsFailure, setRowsFailure] = useState('');

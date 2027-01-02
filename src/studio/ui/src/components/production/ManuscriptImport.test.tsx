@@ -656,21 +656,20 @@ describe('closing the import when it finishes', () => {
     expect(screen.getByRole('dialog', { name: 'Import manuscript' })).toBeTruthy();
   });
 
-  // Issue #2919: the box saves at once and the narrator has moved on, so a failed save offers Retry, which writes the same value again.
-  it('a failed save of the box is an error toast with Retry, which saves the same value again', async () => {
+  // Issue #2919, #5046: the box saves at once; a failed save is tried once more by itself, then asked about, and Retry writes the same value.
+  it('a failed save of the box is tried again, then asked about, and Retry saves the same value', async () => {
     let save = vi.fn();
-    const notify = vi.fn();
-    const { dialog } = await openReview(
-      (api) => {
-        save = vi.spyOn(api, 'saveSettings').mockRejectedValueOnce(new Error('the settings file is read-only'));
-      },
-      'docx',
-      notify,
-    );
+    const { dialog } = await openReview((api) => {
+      const failure = new Error('the settings file is read-only');
+      save = vi.spyOn(api, 'saveSettings').mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    });
     fireEvent.click(await checkbox(dialog));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('read-only'), 'error', expect.objectContaining({ label: 'Retry' })));
-    notify.mock.calls.find((call) => call[1] === 'error')![2].onAction();
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(save).toHaveBeenCalledTimes(2);
+    // The dialog takes no press for a moment after it opens.
+    await new Promise((done) => setTimeout(done, 600));
+    fireEvent.click(retry);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
     expect(save).toHaveBeenLastCalledWith('General', 'global', { close_import_when_done: 'false' });
   });
 

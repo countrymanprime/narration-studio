@@ -325,7 +325,7 @@ describe('the store emptied while the bookmarks are shown (#4194)', () => {
 });
 
 describe('a bookmarks list that could not be read (#4608)', () => {
-  it('is said by B, the step keys and the jump menu, with Retry, and never as no bookmarks', async () => {
+  it('is said by B, the step keys and the jump menu, with no button, and never as no bookmarks', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const toast = vi.spyOn(overlay, 'toast');
     const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
@@ -352,9 +352,7 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     // Retry that fails again: the message is still said, so its going only ever means the list was read.
     toast.mockClear();
     act(() => keys.press('KeyB'));
-    const { action } = toast.mock.calls[0]![1] as { action: { onAction: () => void } };
-    toast.mockClear();
-    await act(async () => action.onAction());
+    expect(toast.mock.calls[0]![1]).not.toHaveProperty('action');
     expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: expect.any(String) }));
     const { topic } = toast.mock.calls[0]![1] as { topic: string };
     read.mockRestore();

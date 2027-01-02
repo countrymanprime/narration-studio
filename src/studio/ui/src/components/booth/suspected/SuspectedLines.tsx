@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { usePort } from '../../../ports/usePort';
 import { named } from '../../../studio/commands/named';
 import { putBack } from '../../../studio/commands/reviewFinding';
@@ -62,19 +62,24 @@ export function SuspectedLines({ chapterId, flags: given }: { chapterId: string;
   const clearedKeys = cleared.map(suspectedKey).join('|');
   const clearedNow = useRef(cleared);
   clearedNow.current = cleared;
+  const [unread, setUnread] = useState('');
+  const read = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     const retired = clearedNow.current.filter((flag) => everySaved.current.has(suspectedKey(flag)));
-    if (places === '' && retired.length === 0) return;
-    // Reading again is what Retry does (issue #2919).
-    const read = (): void =>
-      void keep(current.current, new Set(), retired)
-        .then(() => {
+    if (places === '' && retired.length === 0) return setUnread('');
+    read.current = () =>
+      keep(current.current, new Set(), retired).then(
+        () => {
           current.current.forEach((flag) => everySaved.current.add(suspectedKey(flag)));
           retired.forEach((flag) => everySaved.current.delete(suspectedKey(flag)));
-        })
-        .catch((reason) => overlay.toast(apiErrorMessage(reason), { tone: 'error', action: retryAction(read) }));
-    read();
+          setUnread('');
+        },
+        (reason) => setUnread(apiErrorMessage(reason)),
+      );
+    void read.current();
   }, [places, clearedKeys, keep]);
+  // Reading again changes nothing (issue #2919): the app does it, and says so with no button if it keeps failing (#5046).
+  useReadAgain(Boolean(unread), () => read.current(), { name: 'the suspected lines', why: unread });
 
   const dismiss = async (flag: SuspectedFlag) => {
     const key = suspectedKey(flag);

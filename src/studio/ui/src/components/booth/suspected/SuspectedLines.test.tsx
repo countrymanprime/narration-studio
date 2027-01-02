@@ -423,17 +423,21 @@ describe('there-is-no-way-to-flag-by-hand and the-provider-decides', () => {
     for (const [name, text] of sources) expect(text, name).not.toMatch(/moonshine|whisper/i);
   });
 
-  // Issue #2919: reading the same place again changes nothing, so the failed read's toast carries Retry, which reads it again.
-  it('Retry on the failed read of the decisions reads them again', async () => {
+  // Issue #2919, #5046: reading the same place again changes nothing, so the app does it, and says so with no button if it keeps failing.
+  it('reads the decisions again by itself, then says so with no button', async () => {
+    vi.useFakeTimers();
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const { save, view } = host();
-    save.mockRejectedValueOnce(new Error('The teleprompter file is locked.'));
+    save.mockRejectedValue(new Error('The teleprompter file is locked.'));
     render(view([skipped]));
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    const [text, options] = toast.mock.calls[0];
+    await act(async () => {});
+    expect(toast).not.toHaveBeenCalled();
+    for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+    expect(save).toHaveBeenCalledTimes(3);
+    const [text, options] = toast.mock.calls[0]!;
     expect(text).toContain('locked');
-    expect(options).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
-    await act(async () => options!.action!.onAction());
-    expect(save).toHaveBeenCalledTimes(2);
+    expect(options).toMatchObject({ tone: 'error' });
+    expect(options).not.toHaveProperty('action');
+    vi.useRealTimers();
   });
 });

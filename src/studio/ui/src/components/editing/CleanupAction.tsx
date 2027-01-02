@@ -1,6 +1,8 @@
 import { leftOutSentence, nothingChangedSentence } from './levelMatchWords';
-import { type Notify, retryAction } from '../primitives/Toast';
+import type { Notify } from '../primitives/Toast';
 import { useState } from 'react';
+import { useOwnToasts } from '../../hooks/useErrorToast';
+import { saveOrAsk } from '../layout/saveOrAsk';
 import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
@@ -44,6 +46,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const daw = usePort('daw');
   const undoSupport = useCapability('undo_last');
   const requests = useRequestOut(api);
+  const { alive } = useOwnToasts();
   const applyKey = levelMatchKey(useChapterTrackProject(), chapterId);
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
 
@@ -51,21 +54,20 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   // However the first run ended, this preview was read before it: asked afresh.
   useCloseWhenEnded(requests, held, () => setPreview(undefined), true);
 
+  // Listing needs the DAW and changes nothing, so it may be asked again: once by itself, then in a dialog (#5046).
   const openPreview = (): Promise<void> =>
     action.run('gain-preview', async () => {
-      try {
-        const found = await api.levelMatchPreview(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB);
-        // Nothing to match is the answer "already level", with no dialog to confirm an empty change.
-        if (found.candidates.length === 0) notify(nothingChangedSentence(found) ?? ALREADY_LEVEL, 'info');
-        else setPreview(found);
-      } catch (reason) {
-        // Listing needs the DAW and changes nothing, so asking again is one press.
-        notify(
-          `The levels could not be read: ${apiErrorMessage(reason)}`,
-          'error',
-          retryAction(() => void openPreview()),
-        );
-      }
+      await saveOrAsk(overlay, {
+        of: `level-preview:${chapterId}`,
+        failed: 'The levels could not be read',
+        wanted: () => alive.current,
+        save: async () => {
+          const found = await api.levelMatchPreview(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB);
+          // Nothing to match is the answer "already level", with no dialog to confirm an empty change.
+          if (found.candidates.length === 0) notify(nothingChangedSentence(found) ?? ALREADY_LEVEL, 'info');
+          else setPreview(found);
+        },
+      });
     });
 
   /** Through the journal, as Normalise is: both leave the same undo point in the DAW, so each needs an entry of its own. */
