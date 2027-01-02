@@ -336,9 +336,10 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
   const [textAttempt, setTextAttempt] = useState(0);
   const textAnswered = useRef<() => void>(undefined);
+  // The failure stays said while the text is read again, so the page's Retry keeps its place and the keyboard; a read that works takes it back.
+  const rereading = useRef(false);
   const retryText = useCallback(() => {
-    setUnread(undefined);
-    setError('');
+    rereading.current = true;
     setTextAttempt((n) => n + 1);
     return new Promise<void>((resolve) => {
       textAnswered.current = resolve;
@@ -349,7 +350,14 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     let live = true;
     void api
       .manuscriptParagraphs(chapterId)
-      .then((paragraphs) => live && setLoaded({ chapterId, paragraphs }))
+      .then((paragraphs) => {
+        if (!live) return;
+        setLoaded({ chapterId, paragraphs });
+        if (!rereading.current) return;
+        rereading.current = false;
+        setUnread(undefined);
+        setError('');
+      })
       .catch((reason) => {
         if (!live) return;
         setError(errorText(reason));

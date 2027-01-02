@@ -91,23 +91,15 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
     notify: (text, tone) => say(text, tone),
   });
   const cantTellTopic = `cant-tell:${useId()}`;
-  // A refusal because the DAW has gone quiet offers a fresh read; the press says it again until the DAW answers.
+  // A refusal because the DAW has gone quiet makes the app read it afresh; each press says it again until the DAW answers.
   const say = (text: string, tone?: 'error') => {
     const { recording: takes, recorder: now, notify } = live.current;
     if (takes || !now.unknown) return tone ? notify(text, tone) : notify(text);
     // The "can't tell" sentence carries an age: it is written again at each say, so Check again answers with the age as it is now.
     const current = text.startsWith(CANT_TELL_START) ? cantTellSentence(now.checkedAt, Date.now()) : text;
-    overlay.toast(current, {
-      tone,
-      topic: cantTellTopic,
-      action: {
-        label: 'Check again',
-        onAction: () => {
-          live.current.recorder.checkAgain();
-          say(text, tone);
-        },
-      },
-    });
+    // The app checks the DAW again by itself: the message only says what it found (#5046).
+    now.checkAgain();
+    overlay.toast(current, { tone, topic: cantTellTopic });
   };
   const unknown = recorder.unknown;
   useEffect(() => {

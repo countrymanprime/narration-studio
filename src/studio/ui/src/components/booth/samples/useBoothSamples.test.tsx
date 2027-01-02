@@ -267,34 +267,26 @@ describe('the guards', () => {
     expect(options.listening.pause).not.toHaveBeenCalled();
   });
 
-  it('Check again on that refusal reads the DAW again, says it again while it is still quiet, and goes once it answers', async () => {
+  // #5046: the app checks the DAW again by itself; the message has no button.
+  it('a refusal makes the app read the DAW again, says so with no button, and goes once it answers', async () => {
     const checkAgain = vi.fn();
     const { result, rerender, options } = mount({ recorder: { unknown: true, checkedAt: null, checkAgain } });
     await loaded(result);
     act(() => result.current.playPrimary('Queen of Hearts'));
-    const action = overlay.getSnapshot().toasts[0]!.action!;
-    expect(action.label).toBe('Check again');
-    act(() => {
-      overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id);
-      action.onAction();
-    });
+    expect(overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
     expect(checkAgain).toHaveBeenCalledTimes(1);
-    expect(toasts()).toHaveLength(1);
     rerender({ ...options, recorder: { unknown: false, checkedAt: Date.now(), checkAgain } });
     expect(toasts()).toEqual([]);
   });
 
-  // #4045: Check again answers with the age as it is now, not the age the refusal had.
-  it('Check again says the sentence with the current age', async () => {
+  // #4045: a press again answers with the age as it is now, not the age the first refusal had.
+  it('says the sentence with the current age on the next press', async () => {
     const { result } = mount({ recorder: { unknown: true, checkedAt: Date.now() - 18_000, checkAgain: vi.fn() } });
     await loaded(result);
     act(() => result.current.playPrimary('Queen of Hearts'));
-    const action = overlay.getSnapshot().toasts[0]!.action!;
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
     vi.setSystemTime(Date.now() + 7_000);
-    act(() => {
-      overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id);
-      action.onAction();
-    });
+    act(() => result.current.playPrimary('Queen of Hearts'));
     expect(toasts()).toEqual(["Can't tell whether a take is recording (last heard 25 s ago)."]);
   });
 

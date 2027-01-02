@@ -4,7 +4,7 @@ import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 
 // #3848: the read after a take says how far it reached. When it fails the figures on screen are from before the take, and the Booth says so, with
-// Retry, behind "Take saved".
+// no button, behind "Take saved"; the app reads them again by itself (#5046).
 test.use({ viewport: { width: 960, height: 640 } });
 
 type Host = { __fail?: boolean; __NARRATION_MOCK_BASE__: { manuscriptChapters: () => Promise<unknown> } };
@@ -44,12 +44,13 @@ async function reach(page: Page): Promise<void> {
   await expect(stale(page)).toBeVisible();
 }
 
-test('a failed read after a take is said behind Take saved, and Retry reads again', async ({ page }) => {
+test('a failed read after a take is said behind Take saved, and the app reads it again', async ({ page }) => {
   await stoppedWithAFailedRead(page);
   await reach(page);
+  await expect(messages(page).getByRole('button', { name: 'Retry' })).toHaveCount(0);
   await page.evaluate(() => ((window as unknown as Host).__fail = false));
-  await messages(page).getByRole('button', { name: 'Retry' }).click();
-  await expect(stale(page)).toHaveCount(0);
+  // The app's own reads come 2 s and 10 s after the failure.
+  await expect(stale(page)).toHaveCount(0, { timeout: 15_000 });
 });
 
 test('the message goes when the take is undone', async ({ page }) => {
