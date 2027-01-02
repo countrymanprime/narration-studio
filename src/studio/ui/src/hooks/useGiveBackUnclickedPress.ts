@@ -31,6 +31,12 @@ const KEEPS_AFTER_CLICK = '[aria-haspopup], [data-keeps-after-click], [role="che
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], #drawer';
 
 /** Whether a click on `control` leaves it the keyboard: not one of the page's own buttons on a page where Space plays. */
+/** A drawer lying over the page's text holds the keyboard, so a click on a button outside it gives the keyboard back to what had it in there (#5001). */
+const inDrawerOverText = (el: Element): boolean => {
+  const slot = el.closest('[data-drawer-slot]');
+  return !!slot && window.getComputedStyle(slot).position === 'absolute';
+};
+
 const keepsAfterClick = (control: HTMLElement): boolean =>
   !SPACE_PLAYS.test(window.location.pathname) || !control.closest('main') || control.matches(KEEPS_AFTER_CLICK) || !!control.closest(LAYERS);
 
@@ -107,8 +113,15 @@ export function useGiveBackUnclickedPress(): void {
         const gone = !control.isConnected && focusIsLost();
         if ((document.activeElement !== control && !gone) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
         // A button that removes its own row leaves the page the keyboard: nobody was typing for it (#4961).
+        // Else never another button, except in a drawer over the text.
         const removes = control.matches('[data-row-remove]');
-        if (!removes && before instanceof HTMLElement && before.isConnected && before !== document.body && !before.matches(CLICKED)) {
+        if (
+          !removes &&
+          before instanceof HTMLElement &&
+          before.isConnected &&
+          before !== document.body &&
+          (!before.matches(CLICKED) || inDrawerOverText(before))
+        ) {
           const ask = askFocus();
           ask.give(() => before);
           ask.cancel();

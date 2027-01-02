@@ -39,6 +39,35 @@ const covered = (page: Page) =>
     }),
   );
 
+// A press on a bar leaves the keyboard in the drawer that lies over the text, and Escape closes it from there and from a button of either bar.
+for (const [bar, name] of [
+  ['Playback and selection', 'Go to the previous word'],
+  ['Playback and selection', 'Play the selection'],
+  ['Selection', 'Play the selection'],
+]) {
+  test(`Editing: "${name}" on the ${bar} bar leaves the keyboard in the drawer, and Escape closes it`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await open(page);
+    await selectAtTheRight(page);
+    await page.locator('#drawertoggle').click();
+    await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+    await page.locator(`[role="toolbar"][aria-label="${bar}"]`).getByRole('button', { name }).first().click();
+    await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#drawer')).toHaveCount(0);
+  });
+}
+
+test('Editing: Escape on a button of a bar closes the drawer over the text', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page);
+  await selectAtTheRight(page);
+  await page.locator('#drawertoggle').click();
+  await page.locator('[role="toolbar"][aria-label="Playback and selection"]').getByRole('button', { name: 'Go to the next word' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#drawer')).toHaveCount(0);
+});
+
 for (const size of [
   { width: 720, height: 450 },
   { width: 768, height: 512 },

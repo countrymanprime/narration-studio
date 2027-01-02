@@ -699,6 +699,10 @@ describe('a stretch with nothing to draw (#5000)', () => {
     expect(sentences()[0].closest('[aria-live="polite"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Zoom out' }).getAttribute('aria-disabled')).not.toBe('true');
     expect(rangeFromAnywhere(doc, state.state).unavailable).toMatch(/No audio to draw/);
+    // Nothing is drawn where there is nothing to draw, and a drag there chooses nothing.
+    expect(lane.querySelector('canvas')!.style.visibility).toBe('hidden');
+    drag(lane, 100, 600);
+    expect(screen.queryByRole('slider')).toBeNull();
 
     fireEvent.keyDown(lane, { key: 'Home' });
     await waitFor(() => expect(sentences()).toHaveLength(0));
@@ -751,8 +755,39 @@ describe('a stretch with nothing to draw (#5000)', () => {
     await waitFor(() => expect(lane.hasAttribute('data-ribbon-loading')).toBe(true));
     expect(surface()).toBe(lane);
     expect(document.activeElement).toBe(lane);
+    // The whole window losing focus leaves the keyboard on the waveform, which stays.
+    fireEvent.blur(lane);
+    expect(surface()).toBe(lane);
     view.rerender(dock(false));
     expect(document.activeElement).toBe(lane);
     answer(peaks);
+  });
+
+  it.each([
+    ['one of its range handles', true],
+    ['something outside it', false],
+  ])('while it is read again, the keyboard on %s keeps the waveform: %s', async (_where, kept) => {
+    let reads = 0;
+    const api = { ...createMockApi(), workspacePeaks: async (chapterId: string) => ({ chapterId, items: [{ index: 0, peaks: await read() }] }) };
+    const read = () => (reads++ === 0 ? Promise.resolve(peaks) : new Promise<WorkspacePeaks>(() => {}));
+    const dock = (itemsReading: boolean) => (
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Probe />
+          <button type="button">elsewhere</button>
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} itemsReading={itemsReading} />
+        </EditingPageProvider>
+      </ApiProvider>
+    );
+    const view = render(dock(false));
+    await ready();
+    act(() => state.dispatch({ type: 'place', key: 'p-1:0' }));
+    select('p-1:0', 'p-1:1');
+    await waitFor(() => expect(startHandle()).toBeTruthy());
+    const lane = surface();
+    act(() => lane.focus());
+    act(() => (kept ? startHandle() : screen.getByRole('button', { name: 'elsewhere' })).focus());
+    view.rerender(dock(true));
+    await waitFor(() => expect(surface() === lane).toBe(kept));
   });
 });

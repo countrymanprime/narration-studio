@@ -651,7 +651,12 @@ export function EditingBody(props: EditingBodyProps) {
   const save = useSaveInDaw(reread);
 
   return (
-    <div ref={root} className="relative flex min-h-0 flex-1 flex-col">
+    // Over the text the drawer is the top layer, so Escape from the bars it leaves usable closes it too (#5001).
+    <div
+      ref={root}
+      className="relative flex min-h-0 flex-1 flex-col"
+      onKeyDown={compact && drawerOpen ? escapeClosesPanel(panels.drawer.close, () => null) : undefined}
+    >
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
         <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>

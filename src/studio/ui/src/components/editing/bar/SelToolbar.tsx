@@ -6,6 +6,7 @@ import { useDrawerCover } from '../drawer/useDrawerCover';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
 import { useCommandKey } from '../../../input/commandKey';
+import { clamp } from '../../../clamp';
 import { overlay } from '../../../overlay/overlayService';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
@@ -33,7 +34,7 @@ export function toolbarPlace(
   const minX = Math.max(8, textLeft - host.left);
   // With the drawer over the text, keeping every button clear of it comes before keeping the time column clear.
   const maxX = Math.max(cover ? 8 : minX, host.width - cover - size.width - 8);
-  const x = Math.min(Math.max(first.left - host.left, minX), maxX);
+  const x = clamp(first.left - host.left, Math.min(minX, maxX), maxX);
   const above = first.top - host.top - GAP - size.height;
   const y = above >= 0 ? above : last.bottom - host.top + GAP;
   return { x, y: y + host.scrollTop };

@@ -266,7 +266,8 @@ export function RibbonView({
   const surfaceEvents = choose
     ? {
         onPointerDown: (e: PointerEvent) => {
-          if (!scroll.onPointerDown(e)) interaction.surface.onPointerDown(e);
+          // Where there is nothing to draw there is nothing to choose: only the scrolling gestures act.
+          if (!scroll.onPointerDown(e) && !empty) interaction.surface.onPointerDown(e);
         },
         onPointerMove: (e: PointerEvent) => {
           if (!scroll.onPointerMove(e)) interaction.surface.onPointerMove(e);
@@ -309,7 +310,8 @@ export function RibbonView({
               'aria-describedby': helpId,
               'aria-keyshortcuts': 'ArrowLeft ArrowRight PageUp PageDown Home End + - Shift+F10',
               onFocus: () => setFocused(true),
-              onBlur: (e: FocusEvent) => setFocused(e.currentTarget.contains(e.relatedTarget)),
+              // A window that loses focus names no next element and keeps this one active: the keyboard is still here when it comes back.
+              onBlur: (e: FocusEvent) => setFocused(e.currentTarget.contains(e.relatedTarget ?? document.activeElement)),
             }
           : {})}
         {...(placeholder ? { 'data-ribbon-loading': '' } : {})}
