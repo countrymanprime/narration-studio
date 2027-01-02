@@ -391,3 +391,23 @@ func TestAFlagQuotesTheManuscriptsOwnWords(t *testing.T) {
 		t.Errorf("flags quote %q, want %q", got, want)
 	}
 }
+
+// Of a word joined to another by a dash only the part that was flagged is quoted, a number keeps its comma, and a joined
+// word said twice is quoted twice (#5214).
+func TestAFlagQuotesOnlyThePartOfAWordItIsAbout(t *testing.T) {
+	for _, c := range []struct{ written, heard, want, match string }{
+		{"He said that the door—and the window stood.", "he said that the floor and the window stood", "door", "door"},
+		{"He took the Tea-tray away.", "he took the tea dray away", "tray", "tray"},
+		{"It cost 1,000 crowns then.", "it cost nine crowns then", "1,000", "1 000"},
+		{"Then the café, closed early.", "then the shop closed early", "café", "caf"},
+		{"She is well-known well-known around here.", "she is around here", "well-known well-known", "well known well known"},
+	} {
+		chapter := compare.Chapter{Title: "One", Paragraphs: []string{c.written}}
+		units := compare.Tokenizer{}.BuildChapterUnits(spokenHeading(chapter), chapter.Paragraphs)
+		words := said(c.heard)
+		markers, _ := Markers(compare.Tokenizer{}.Align(units, words), units, words, MinWords)
+		if len(markers) != 1 || markers[0].Doc != c.want || markers[0].Match != c.match {
+			t.Errorf("%q heard as %q: %+v, want %q matched as %q", c.written, c.heard, markers, c.want, c.match)
+		}
+	}
+}

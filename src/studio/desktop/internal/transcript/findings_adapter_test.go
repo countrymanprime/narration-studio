@@ -414,17 +414,21 @@ func TestOnlyAMisreadIsScoredBySound(t *testing.T) {
 	}
 }
 
-// A finding's id keys on the words as they are matched, so quoting the author's capitals and spelling leaves the id, and
-// the decision made under it, as it was (#5214).
+// A finding's id keys on the words the results file says were matched, whatever the row quotes: the decision made when
+// the row quoted the matched words stays (#5214). A results file without them keys on what the row quotes.
 func TestAFindingKeepsItsIDWhenItQuotesTheAuthor(t *testing.T) {
-	for now, before := range map[string]string{
-		"Grey Storey": "gray story",
-		"forty two":   "42",
-		"Their ...":   "their ...",
-		"She through": "she threw",
-	} {
-		if matchedWords(now) != matchedWords(before) || matchedWords(before) != before {
-			t.Errorf("%q and %q key on %q and %q", now, before, matchedWords(now), matchedWords(before))
-		}
+	row := func(doc string) map[string]any {
+		return map[string]any{"kind": "MISREAD", "docText": doc, "audioText": "dray", "chapter": "One", "paragraph": 1, "itemIndex": 0, "srcpos": 2.0}
+	}
+	id := func(doc string, ev markerEvidence) string {
+		f, _ := buildFinding(row(doc), map[string]markerEvidence{rowID(0, 2.0): ev}, nil, findings.Project{}, nil, map[string]int{})
+		return f.ID
+	}
+	before := id("tray", markerEvidence{})
+	if now := id("Tray", markerEvidence{matched: map[string]string{"MISREAD|Tray": "tray"}}); now != before {
+		t.Errorf("id %s, want the one made when the row quoted the matched words (%s)", now, before)
+	}
+	if id("Tray", markerEvidence{}) == before {
+		t.Error("without the matched words, another quote should give another id")
 	}
 }

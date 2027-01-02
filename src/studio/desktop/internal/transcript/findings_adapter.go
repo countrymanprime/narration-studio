@@ -28,7 +28,6 @@ import (
 	"strconv"
 	"strings"
 
-	"desktop/internal/compare"
 	"desktop/internal/findings"
 	"desktop/internal/soundalike"
 )
@@ -70,6 +69,8 @@ type markerEvidence struct {
 	confidence string // "high" | "medium" | "low" | "unknown", compare.py's label
 	timingGap  *float64
 	repeatOf   string // the chapter words an EXTRA says again (a second take), or ""
+	// matched is each marker's script words as matched, by its kind and shown words: two kinds can share a row id.
+	matched map[string]string
 }
 
 // BuildFindings converts one run's bridge-built discrepancy rows into
@@ -129,9 +130,11 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	if spanText == "" {
 		spanText = audioText
 	}
-	// The id keys on the words as the comparison matches them, so showing the author's spelling and capitals (#5214)
-	// leaves it, and the decision made on it, as it was.
-	spanText = matchedWords(spanText)
+	// The id keys on the words as the comparison matched them, so showing the author's own (#5214) leaves it, and the
+	// decision made on it, as it was. A results file with no such field holds them as docText.
+	if matched := evidence[rowID(itemIndex, srcpos)].matched[kind+"|"+docText]; matched != "" {
+		spanText = matched
+	}
 	ordinalKey := strings.Join([]string{chapterID, strconv.Itoa(paragraph), kind, spanText}, "\x1f")
 	ordinal := ordinals[ordinalKey]
 	ordinals[ordinalKey] = ordinal + 1
@@ -208,17 +211,6 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	}
 	finding.EvidenceVersion = evidenceVersion(audioText, sourceFile, projectTime)
 	return finding, scopeFor(chapterID)
-}
-
-// matchedWords is a snippet as the comparison matches its words, keeping the mark of one cut short.
-func matchedWords(snippet string) string {
-	text, cut := strings.CutSuffix(snippet, " ...")
-	tokens := compare.CanonicalTokens(text)
-	merged, _ := compare.MergeNumberWords(tokens, make([]int, len(tokens)))
-	if cut {
-		merged = append(merged, "...")
-	}
-	return strings.Join(merged, " ")
 }
 
 // resolveChapterID looks up chapterTitle through lookup. unresolved is true
@@ -324,8 +316,8 @@ func parseResultsEvidence(path string) (map[string]markerEvidence, error) {
 		// 12 fields: item_index|srcpos|kind|name|doc_text|audio_text|
 		// chapter_title|paragraph|script_context|audio_context|
 		// confidence|timing_gap_seconds (compare.py's module docstring),
-		// and a 13th, repeat_of, from a sidecar that writes it.
-		fields := strings.SplitN(body, "|", 13)
+		// a 13th, repeat_of, and a 14th, the script words as matched (comparerun).
+		fields := strings.SplitN(body, "|", 14)
 		if len(fields) < 12 {
 			continue // an older sidecar without confidence/timing_gap_seconds; those two fields are skipped, not the whole run
 		}
@@ -338,7 +330,14 @@ func parseResultsEvidence(path string) (map[string]markerEvidence, error) {
 		if gap, err := strconv.ParseFloat(fields[11], 64); err == nil {
 			row.timingGap = &gap
 		}
-		if len(fields) == 13 && fields[2] == "EXTRA" {
+		row.matched = result[rowID(itemIndex, srcpos)].matched
+		if row.matched == nil {
+			row.matched = map[string]string{}
+		}
+		if len(fields) == 14 {
+			row.matched[fields[2]+"|"+fields[4]] = fields[13]
+		}
+		if len(fields) >= 13 && fields[2] == "EXTRA" {
 			row.repeatOf = fields[12]
 		}
 		result[rowID(itemIndex, srcpos)] = row
