@@ -113,8 +113,9 @@ test('Booth: a press on the dimmed page only closes the guide, and every card ho
   const covered = (await next.boundingBox())!;
   await page.mouse.click(covered.x + covered.width / 2, covered.y + covered.height / 2);
   await expect(guide(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Chapter: Chapter 1:/ })).toBeVisible();
+  // A press handed on acts a moment later: look after it would have.
   await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: /^Chapter: Chapter 1:/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
 });
@@ -231,4 +232,30 @@ test('Booth: a press that begins on the dim and ends on the lit Record starts no
   await expect(guide(page)).toHaveCount(0);
   await page.waitForTimeout(500);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+});
+
+test('Editing: Space on a tabbed-to Got it only closes the guide', async ({ page }) => {
+  await opened(page, 'Editing');
+  await page.keyboard.press('Tab');
+  await expect(guide(page).getByRole('button', { name: 'Got it' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(guide(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
+});
+
+test('Booth: a take key on a tabbed-to Got it starts one take', async ({ page }) => {
+  await opened(page, 'Booth');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(guide(page)).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+});
+
+test('Script: a key only the Booth runs leaves the guide up', async ({ page }) => {
+  await opened(page, 'Script');
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(500);
+  await expect(guide(page)).toBeVisible();
 });

@@ -6,7 +6,6 @@ import { KeyChord } from '../components/primitives/KeyCap';
 import { listenForAltHold } from '../input/altHold';
 import { listenForWork } from '../input/atWork';
 import { COMMAND_CATALOG } from '../input/commands.catalog';
-import { serializeGesture } from '../input/gestures';
 import { handKeysToPage } from '../input/pageKeys';
 import { CommandScope } from '../input/router';
 import { HOLD_ALT_MS } from '../input/useKeysShown';
@@ -170,15 +169,13 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
   // The keyboard goes to the guide itself, not to a button: Enter on a ringed "Got it" would read as "close", and in the Booth it starts a take.
   useLayoutEffect(() => layer?.focus(), [layer]);
 
-  // A key the cards teach does its work at once. The Booth's take keys are the dialog's own (`takeKey`), and "Got it" tabbed to keeps Enter and Space.
+  // A key the cards teach does its work at once. "Got it" tabbed to keeps Enter and Space; the Booth's take keys never get here, as the router
+  // takes them first and the dialog lets them close it (`takeKey`).
   useEffect(() => {
-    const take = new Set((keymap['reading.toggle'] ?? []).map(serializeGesture));
     // Only what this page runs, as its shortcuts sheet lists: a Booth key does nothing on the Script.
     const here = COMMAND_CATALOG.filter((command) => rowShowsOn(command, TIPS[id].page));
     return handKeysToPage(Object.fromEntries(here.map((command) => [command.id, keymap[command.id]])), {
-      keeps: (gesture) =>
-        (id === 'guide.booth' && take.has(serializeGesture(gesture))) ||
-        (document.activeElement instanceof HTMLButtonElement && ['Enter', 'NumpadEnter', 'Space'].includes(gesture.code)),
+      keeps: (gesture) => document.activeElement instanceof HTMLButtonElement && ['Enter', 'NumpadEnter', 'Space'].includes(gesture.code),
       onKey: onClose,
     });
   }, [id, keymap, onClose]);

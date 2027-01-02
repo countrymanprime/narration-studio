@@ -131,6 +131,17 @@ describe('a page’s first-time guide', () => {
     await waitFor(() => expect(guide()).toBeNull());
   });
 
+  // A key still down from before the guide came is not a key pressed at it.
+  it('is left up by the repeats of a key already held', async () => {
+    mount(createMockApi());
+    await screen.findByRole('dialog', { name: 'Guide for this page' });
+    fireEvent.keyDown(window, { key: 'ArrowRight', code: 'ArrowRight', repeat: true });
+    await wait();
+    expect(guide()).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'ArrowRight', code: 'ArrowRight' });
+    await waitFor(() => expect(guide()).toBeNull());
+  });
+
   it('takes the keyboard as it opens', async () => {
     mount(createMockApi());
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-page-guide]')));
