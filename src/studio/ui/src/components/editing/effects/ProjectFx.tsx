@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import type { ProjectFxSlot } from '../../../api/contracts/workspace';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
@@ -32,23 +32,18 @@ export function projectFxRows(chain: NonNullable<ProjectFxState['chain']>): Row[
 export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: string }) {
   const { chain, reading, error, readAt, checkAgain } = state;
   const rows = chain ? projectFxRows(chain) : [];
-  // One line in place of the table: reading, nothing there, or not read (the toast says why).
+  // One line in place of the table: reading, nothing there, or not read.
   const line =
     error && !chain ? `The FX in ${dawName} could not be read.` : reading && !chain ? READING_PROJECT_FX : rows.length ? null : `${dawName} ${NO_PROJECT_FX}`;
-  // Its own press keeps the button focusable while it reads (#4513); a read it did not ask for switches it off as before.
-  const [pressed, setPressed] = useState(false);
   // A DAW that is not answering has its own message (the DAW's state is a toast), so this one waits unless the narrator asks.
   const { caps } = useDawCapabilities();
   const [asked, setAsked] = useState(false);
-  const sayAgain = useErrorToast(error && `The FX in ${dawName} could not be read: ${error}`, checkAgain, {
-    held: caps?.reachable === false && !asked,
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046). Check again's own press keeps the button
+  // focusable while it reads (#4513), and one that fails is said at once; a read it did not ask for switches the button off.
+  const again = useReadAgain(Boolean(error), checkAgain, {
+    name: (caps?.reachable !== false || asked) && `the FX in ${dawName}`,
+    why: error,
   });
-  useEffect(() => {
-    if (reading || !pressed) return;
-    setPressed(false);
-    // A Check again that fails in the same words changes nothing on the page, so it is said again.
-    sayAgain();
-  }, [reading, pressed, sayAgain]);
   return (
     <section aria-label={`FX in ${dawName}`} className="flex flex-col gap-2" data-projectfx>
       <div className="flex items-center justify-between gap-2">
@@ -62,12 +57,11 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
         <Button
           variant="secondary"
           size="sm"
-          pending={reading && pressed}
-          disabled={reading}
+          pending={again.busy}
+          disabled={reading && !again.busy}
           onClick={() => {
-            setPressed(true);
             setAsked(true);
-            checkAgain();
+            void again.press();
           }}
         >
           Check again

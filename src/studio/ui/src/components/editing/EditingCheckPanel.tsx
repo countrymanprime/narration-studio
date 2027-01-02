@@ -9,6 +9,7 @@ import { apiErrorMessage, reasonSentence } from '../../api/errorMessage';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { UnreadLine } from '../layout/UnreadLine';
+import { useReadAgain } from '../layout/useReadAgain';
 import { Dialog } from '../primitives/Dialog';
 import type {
   EditingRefusalReason,
@@ -398,10 +399,13 @@ export function EditingCheckPanel({
 
   // Each failure is an error toast, so nothing in the panel moves; a refusal for want of a track link asks in its own dialog.
   useErrorToast(sourceChoiceError && `The source choice could not be saved: ${sourceChoiceError}`);
-  useErrorToast(jobError && `The editing check’s progress could not be read: ${jobError}`, () => void loadJob());
-  useErrorToast(sourceReadError && `The source choice could not be read: ${sourceReadError}`, () => void readSourceChoice());
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046). While a check runs the poll above is
+  // what reads again, and the message says so at once.
+  useReadAgain(Boolean(jobError) && !running, loadJob, { name: 'the editing check’s progress', why: jobError });
+  useErrorToast(running && jobError ? `Can't tell how the check is going. The app keeps trying. Reason: ${jobError}` : '');
+  useReadAgain(Boolean(sourceReadError), readSourceChoice, { name: 'the source choice', why: sourceReadError });
   useErrorToast(refusal && !mappingRefusal ? (NON_MAPPING_REFUSAL[refusal.reason] ?? `The chapter was not checked: ${refusal.message}`) : '');
-  const sayUnread = useErrorToast(candidatesError && `The last check could not be read: ${candidatesError}`, () => void loadCandidates());
+  const candidatesAgain = useReadAgain(candidatesError !== '', loadCandidates, { name: 'the last check', why: candidatesError });
   // Nothing was read and no signal says more: an empty result would claim there are no candidates.
   const resultsUnread = !candidatesRead && !signals?.length;
 
@@ -513,7 +517,7 @@ export function EditingCheckPanel({
             failed={candidatesError !== ''}
             reading="Reading the last check…"
             unread="The last check could not be read."
-            retry={() => loadCandidates().then(sayUnread)}
+            retry={candidatesAgain.press}
           />
         ) : (
           <Results chapterId={chapter.id} signals={signals} candidates={candidates} now={now} running={thisChapterRunning} close={close} />

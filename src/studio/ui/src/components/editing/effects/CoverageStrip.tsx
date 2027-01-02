@@ -49,13 +49,13 @@ export function CoverageStrip({
   /** The cap in percent of the chapter (Editing.fx_cap_pct); null while it has not been read, when nothing is judged against it. */
   cap?: number | null;
   onCapChange?: (pct: number) => void;
-  /** Why the cap could not be read or saved, or '': said as an error toast. */
+  /** Why a change to the cap was not kept, or '': said as an error toast. */
   capError?: string;
-  /** Reads the cap again, when the read is what failed: the toast's Retry, and a button in the judgement's place while the cap is unread. */
+  /** Reads the cap again, when the read is what failed: a button in the judgement's place while the cap is unread. */
   onRetryCap?: () => Promise<void>;
 }) {
-  const sayUnread = useErrorToast(capError, onRetryCap && (() => void onRetryCap()));
-  const reread = useBusyUntilAnswered(() => (onRetryCap ? onRetryCap().then(sayUnread) : Promise.resolve()));
+  useErrorToast(capError);
+  const reread = useBusyUntilAnswered(() => onRetryCap?.() ?? Promise.resolve());
   const on = useMemo(() => liveEffects(effects).map((f) => ({ id: f.id, name: f.chainName, ...spanOf(f, cuts, total) })), [effects, cuts, total]);
   const cov = useMemo(() => coverageOf(on, total), [on, total]);
   const [retryRef] = useState(() => focusWhatCameIn({ otherwise: drawerTab }));
@@ -82,7 +82,7 @@ export function CoverageStrip({
         <span className="flex-1" />
         <label className="flex items-center gap-2 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
           <SectionLabel>Cap</SectionLabel>
-          <TooltipTarget text={!onCapChange && capError ? 'The cap could not be read.' : ''}>
+          <TooltipTarget text={!onCapChange && onRetryCap ? 'The cap could not be read.' : ''}>
             <NumberInput
               data-fxcap
               label={FX_CAP_LABEL}

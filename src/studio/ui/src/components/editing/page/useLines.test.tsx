@@ -145,10 +145,13 @@ describe('useLines while the chapter is read again (#4110)', () => {
 // Issue #4045: takes, or measurements, that could not be read are not the same as none, so each says so and can be read again.
 describe('useLines and a read that fails', () => {
   const errors = (toast: { mock: { calls: unknown[][] } }, text: string) => toast.mock.calls.filter((call) => call[0] === text);
-  const act1 = (toast: { mock: { calls: unknown[][] } }, text: string) =>
-    act(() => (errors(toast, text)[0]![1] as { action: { onAction: () => void } }).action.onAction());
+  /** The app's own two reads again (2 s, then 10 s), after which a failure is said. */
+  const readTwiceMore = async () => {
+    for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+  };
 
-  it('says the takes, and then their measurements, could not be read, with Retry', async () => {
+  it('says the takes, and then their measurements, could not be read with no button, after reading each again itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const toast = vi.spyOn(overlay, 'toast');
     let takesFail = true;
     let measureFail = true;
@@ -183,26 +186,32 @@ describe('useLines and a read that fails', () => {
         </ApiProvider>
       ),
     });
-    const unread = 'The takes could not be read: the file is locked';
-    await waitFor(() => expect(errors(toast, unread)).toHaveLength(1));
+    const unread = 'The takes could not be read. The app keeps trying. Reason: the file is locked';
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    await readTwiceMore();
+    expect(errors(toast, unread)[0]![1]).not.toHaveProperty('action');
     takesFail = false;
-    act1(toast, unread);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
     await waitFor(() => expect(result.current.byId.size).toBe(1));
 
-    act(() => result.current.measure('p2'));
-    const unmeasured = 'The takes could not be measured: the meter did not answer';
-    await waitFor(() => expect(errors(toast, unmeasured)).toHaveLength(1));
+    act(() => void result.current.measure('p2'));
+    const unmeasured = 'The measurements of the takes could not be read. The app keeps trying. Reason: the meter did not answer';
+    await act(async () => {});
+    await readTwiceMore();
+    expect(errors(toast, unmeasured)[0]![1]).not.toHaveProperty('action');
     measureFail = false;
-    act1(toast, unmeasured);
-    await waitFor(() => expect(takes.evidence).toHaveBeenCalledTimes(2));
+    const measured = takes.evidence.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(takes.evidence.mock.calls.length).toBe(measured + 1);
+    vi.useRealTimers();
     toast.mockRestore();
   });
 });
 
 describe('useLines while a failed read is asked again (#4963)', () => {
   it('takes a hushed failure down until the read answers, then says it once more if it still fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const toast = vi.spyOn(overlay, 'toast');
-    const dismiss = vi.spyOn(overlay, 'dismissTopic');
     let held: (() => void)[] = [];
     let hold = false;
     const api = createMockApi({
@@ -215,23 +224,21 @@ describe('useLines while a failed read is asked again (#4963)', () => {
     const ws = unheard();
     const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
     const { result } = renderHook(() => useLines('c1', ws), { wrapper });
-    const said = () => toast.mock.calls.filter((call) => call[0] === 'The takes could not be read: the file is locked');
-    await waitFor(() => expect(said()).toHaveLength(1));
-    const topic = (said()[0]![1] as { topic: string }).topic;
+    const said = () => overlay.getSnapshot().toasts.filter((one) => one.text.startsWith('The takes could not be read.'));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+    expect(said()).toHaveLength(1);
     hold = true;
-    act(() => (said()[0]![1] as { action: { onAction: () => void } }).action.onAction());
+    act(() => result.current.sayUnread());
     await waitFor(() => expect(held).toHaveLength(1));
-    toast.mockClear();
-    dismiss.mockClear();
 
     act(() => result.current.hushUnread());
-    expect(dismiss).toHaveBeenCalledWith(topic);
     expect(said()).toHaveLength(0);
 
     await act(async () => held.splice(0).forEach((done) => done()));
     await waitFor(() => expect(said()).toHaveLength(1));
     held = [];
     toast.mockRestore();
-    dismiss.mockRestore();
+    vi.useRealTimers();
   });
 });

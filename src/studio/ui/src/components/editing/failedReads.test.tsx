@@ -27,14 +27,20 @@ import { useFxFavourites } from './effects/useFxFavourites';
 
 let toast: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   toast = vi.spyOn(overlay, 'toast');
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   overlay.getSnapshot().toasts.forEach((t) => overlay.dismissToast(t.id));
 });
 
+/** The app's own two reads again (2 s, then 10 s), after which a failure is said. */
+const readTwiceMore = async () => {
+  for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+};
 const said = (text: string) => toast.mock.calls.filter((call: unknown[]) => call[0] === text);
 
 describe('the effect cap and the favourites, unread for one reason', () => {
@@ -84,8 +90,12 @@ describe('the effect cap and the favourites, unread for one reason', () => {
         </TooltipProvider>
       </ApiProvider>,
     );
-    await waitFor(() => expect(said('The effect cap could not be read: the file is locked')).toHaveLength(1));
-    await waitFor(() => expect(said('The favourites could not be read: the file is locked')).toHaveLength(1));
+    await act(async () => {});
+    await readTwiceMore();
+    // Both in the one message, which has no button.
+    const both = said('The effect cap and the favourite effects could not be read. The app keeps trying.');
+    expect(both.length).toBeGreaterThan(0);
+    expect(both[0]![1]).not.toHaveProperty('action');
     const box = () => screen.getByRole('textbox') as HTMLInputElement;
     expect(box().value).toBe('');
     expect(screen.queryByText('Within the cap')).toBeNull();
@@ -93,8 +103,7 @@ describe('the effect cap and the favourites, unread for one reason', () => {
     const again = screen.getByRole('button', { name: 'Retry' });
     again.focus();
     fireEvent.click(again);
-    // Failed again in the same words: said again, the keyboard stays.
-    await waitFor(() => expect(said('The favourites could not be read: the file is locked')).toHaveLength(2));
+    await act(async () => {});
     expect(document.activeElement).toBe(again);
 
     fail = false;
@@ -138,8 +147,6 @@ describe('the Clean up tab, after a Retry that works', () => {
       </ApiProvider>,
     );
     const retry = await screen.findByRole('button', { name: 'Retry' });
-    // The toast is raised by an effect after the line is drawn.
-    await waitFor(() => expect(said('The findings could not be read: the file is locked')).toHaveLength(1));
     retry.focus();
     fail = false;
     fireEvent.click(retry);
@@ -181,7 +188,8 @@ describe('the backups table that could not be read', () => {
     );
     expect(await screen.findByText('The backups could not be read.')).toBeTruthy();
     expect(screen.queryByText('No backups yet.')).toBeNull();
-    await waitFor(() => expect(said('The backups could not be read: the DAW did not answer')).toHaveLength(1));
+    await readTwiceMore();
+    expect(said('The backups could not be read. The app keeps trying. Reason: the DAW did not answer')[0]![1]).not.toHaveProperty('action');
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByText('The backups could not be read.')).toBeNull());
@@ -209,9 +217,9 @@ describe('the Editing check’s own reads', () => {
     );
 
   it.each([
-    ['editingState', 'The editing check’s progress could not be read: the record is locked'],
-    ['editingSourceChoice', 'The source choice could not be read: the record is locked'],
-  ] as const)('a failed %s is a toast with Retry, which reads it again', async (read, sentence) => {
+    ['editingState', 'The editing check’s progress could not be read. The app keeps trying. Reason: the record is locked'],
+    ['editingSourceChoice', 'The source choice could not be read. The app keeps trying. Reason: the record is locked'],
+  ] as const)('a failed %s is read again by the app, and said with no button', async (read, sentence) => {
     let fail = true;
     const real = createMockApi();
     const asked = vi.fn();
@@ -223,10 +231,13 @@ describe('the Editing check’s own reads', () => {
         return (real[read] as (id: string) => Promise<unknown>)(chapterId);
       },
     });
-    await waitFor(() => expect(said(sentence)).toHaveLength(1));
+    await act(async () => {});
+    await readTwiceMore();
+    expect(said(sentence)[0]![1]).not.toHaveProperty('action');
     fail = false;
-    act(() => (said(sentence)[0]![1] as { action: { onAction: () => void } }).action.onAction());
-    await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
+    const before = asked.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(asked.mock.calls.length).toBe(before + 1);
   });
 });
 
@@ -235,9 +246,11 @@ describe('the favourites’ way to be read again', () => {
   it('is there while they were never read, and not after one read of them', async () => {
     let fail = false;
     const real = createMockApi();
+    const failed = vi.fn();
     const api = {
       ...real,
       settingsForScope: async (scope: Parameters<typeof real.settingsForScope>[0]) => {
+        if (fail) failed();
         if (fail) throw new Error('the file is locked');
         return real.settingsForScope(scope);
       },
@@ -248,7 +261,10 @@ describe('the favourites’ way to be read again', () => {
     fail = true;
     // A save reads the list back, and that read fails.
     act(() => read.result.current.toggle('Warm'));
-    await waitFor(() => expect(read.result.current.error).toBe('The favourites could not be read: the file is locked'));
+    await waitFor(() => expect(failed).toHaveBeenCalled());
+    await act(async () => {});
+    // A failed read is not the list's error: the app says it, and reads again.
+    expect(read.result.current.error).toBe('');
     expect(read.result.current.retry).toBeUndefined();
 
     const unread = renderHook(() => useFxFavourites(), { wrapper });

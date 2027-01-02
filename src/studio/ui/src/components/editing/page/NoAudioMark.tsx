@@ -24,7 +24,7 @@ function markLabel(audio: Exclude<ChapterAudio, { kind: 'ready' | 'reading' }>, 
  * yet (the built-in recorder), the linked track is empty, or the tracks could not be read. A mark in the header, so nothing over the script comes and
  * goes. A chapter with no track to edit, or whose track is gone, is the chapter link dialog's (`useChapterLink`). `daw` is the DAW's own name, or
  * null for the built-in recorder. Nothing tells the page when the narrator records, so **Read again** asks. Tracks that could not be read are also
- * an error toast with Retry, unless a toast already said so (`told`).
+ * an error toast with no button, unless a toast already said so (`told`).
  */
 export function NoAudioMark({
   audio,
@@ -46,7 +46,8 @@ export function NoAudioMark({
   const layout = useVoiceLayout();
   const [open, setOpen] = useState(false);
   const failure = audio.kind === 'unreadable' && !audio.told ? audio.reason : '';
-  const sayAgain = useErrorToast(failure, onReread);
+  // A report only: the app reads the tracks again by itself, and **Read again** is in the mark's dialog (#5046).
+  const sayAgain = useErrorToast(failure);
   // A read that fails again in the same words changes nothing here, so it is said again.
   const wasRereading = useRef(rereading);
   useEffect(() => {

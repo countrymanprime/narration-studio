@@ -56,19 +56,21 @@ export function useUnreadReport(name: string | false | undefined, why?: string, 
  * A failed read is read again by the app itself, and at once when the window comes back to the front (#5046: never put a fix behind a toast). The page says
  * "Not read" where the data would be, with `busy` and `run` for its own Retry (as `useBusyUntilAnswered`). Once it has failed `saidAfter` more times `said`
  * is true, and with a `name` ("the pickups") it is reported in the one toast, which has no button. No name, no message: a whole-page error says it already.
- * `press` is the page's Retry where a press that fails again is to be said at once: `said` is then true, and `presses` counts those.
+ * `press` is the page's Retry where a press that fails again is to be said at once: `said` is then true, and `presses` counts those. It settles with the answer.
  */
 export function useReadAgain(
   failed: boolean,
   read: () => Promise<unknown>,
   { name, why, waits = READ_AGAIN_MS, saidAfter = SAID_AFTER }: { name?: string | false; why?: string; waits?: readonly number[]; saidAfter?: number } = {},
-): { busy: boolean; run: () => boolean; press: () => void; said: boolean; presses: number } {
+): { busy: boolean; run: () => boolean; press: () => Promise<void>; said: boolean; presses: number } {
   const [tries, setTries] = useState(0);
   // A read of ours that is out: counted when it answers, not on a press of the page's Retry.
   const own = useRef(false);
   // A read the narrator pressed for.
   const pressed = useRef(false);
   const [presses, setPresses] = useState(0);
+  // Presses of the page's Retry still waiting for an answer.
+  const waiting = useRef<(() => void)[]>([]);
   const again = useBusyUntilAnswered(async () => {
     await Promise.resolve(read()).catch(() => undefined);
     if (pressed.current) {
@@ -77,6 +79,7 @@ export function useReadAgain(
       setPresses((count) => count + 1);
     } else if (own.current) setTries((count) => count + 1);
     own.current = false;
+    waiting.current.splice(0).forEach((done) => done());
   });
   // A read that is out may have taken its failure back already, so the count starts over only once one has answered well.
   if (!failed && !again.busy && tries > 0) setTries(0);
@@ -105,6 +108,7 @@ export function useReadAgain(
   const press = useCallback(() => {
     run();
     pressed.current = true;
+    return new Promise<void>((done) => waiting.current.push(done));
   }, [run]);
   return { busy, run, press, said, presses };
 }

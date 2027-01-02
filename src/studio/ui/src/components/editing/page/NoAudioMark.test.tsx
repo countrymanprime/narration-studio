@@ -13,11 +13,12 @@ afterEach(() => {
 });
 
 describe('NoAudioMark', () => {
-  it('says an unreadable reason no toast said in one with Retry, and keeps a mark whose dialog has Read again', () => {
+  it('says an unreadable reason no toast said in one with no button, and keeps a mark whose dialog has Read again', () => {
     const toast = vi.spyOn(overlay, 'toast');
     const onReread = vi.fn();
     render(<NoAudioMark {...props} onReread={onReread} audio={UNREAD} />);
-    expect(toast).toHaveBeenCalledExactlyOnceWith(UNREAD.reason, expect.objectContaining({ tone: 'error', action: expect.anything() }));
+    expect(toast).toHaveBeenCalledExactlyOnceWith(UNREAD.reason, expect.objectContaining({ tone: 'error' }));
+    expect(toast.mock.calls[0]![1]).not.toHaveProperty('action');
     fireEvent.click(screen.getByRole('button', { name: 'Audio not read. Show details' }));
     fireEvent.click(screen.getByRole('button', { name: 'Read again' }));
     expect(onReread).toHaveBeenCalledOnce();
