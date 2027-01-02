@@ -468,7 +468,7 @@ take a step back, the message after an un-stack has **Undo** (your Undo key does
 
 ## The drawer
 
-The drawer button (Ctrl+Shift+C) opens the drawer beside the text, or over it on a narrower window. Over the text, the toolbar on selected words and the bar under the script move into the part the drawer leaves free, wrapping onto more rows where they must, and their buttons still work; in a very narrow window, where nothing useful is left free, the drawer covers them until you close it. **Esc** closes it,
+The drawer button (Ctrl+Shift+C) opens the drawer beside the text, or over it on a narrower window. Over the text, the toolbar on selected words and the bar under the script move into the part the drawer leaves free, wrapping onto more rows where they must, and their buttons still work (the keyboard stays in the drawer after a press, and **Esc** on either bar closes it); in a very narrow window, where nothing useful is left free, the drawer covers them until you close it. **Esc** closes it,
 from the text once nothing is selected or from the drawer itself, and leaves focus on the button when it was pressed inside the drawer.
 The drawer's close button and a press on the dimmed text put focus on that button too. Where the drawer is over the text, it takes
 the keyboard as it opens and `Tab` goes round inside it until you close it. Closing it then (**Esc**, its close button, a press on
