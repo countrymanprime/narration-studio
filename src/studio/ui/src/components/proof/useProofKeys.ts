@@ -7,6 +7,7 @@ import { keyLayerOpen } from '../../input/targets';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import { clamp } from '../../clamp';
 import { onScreen } from '../../hooks/onScreen';
+import { clickForPress } from '../primitives/echoGuard';
 
 /** The Inspector's decision buttons by name: a key presses the button, so the stale-evidence guard and the toast are the button's own. */
 export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: 'Fine as read', defer: 'Defer' } as const;
@@ -18,7 +19,7 @@ export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: '
  */
 export function press(...names: string[]): void {
   const button = inspectorButton(...names);
-  if (button && !button.disabled) button.click();
+  if (button && !button.disabled) clickForPress(button);
 }
 
 /** The Inspector's button whose text or label starts with one of `names`. */
