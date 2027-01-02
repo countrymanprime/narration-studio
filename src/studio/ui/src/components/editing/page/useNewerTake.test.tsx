@@ -4,12 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { overlay } from '../../../overlay/overlayService';
 import { useNewerTake } from './useNewerTake';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  overlay.dismissTopic('newer-take');
+});
 
 const mount = (api: ReturnType<typeof createMockApi>) =>
-  renderHook(({ chapterId }) => useNewerTake(chapterId), {
+  renderHook(({ chapterId }) => useNewerTake(chapterId, 'REAPER'), {
     initialProps: { chapterId: 'chapter-1' },
     wrapper: ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>,
   });
@@ -37,14 +41,35 @@ describe('useNewerTake (#3307)', () => {
     await waitFor(() => expect(read.mock.calls.length).toBe(asked + 1));
   });
 
-  it('answers a press that asks whether the take is still unsaved (Read again)', async () => {
+  const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+  const STILL = 'Read again: the newest take is still not saved in REAPER.';
+
+  it('answers Read again while the take is unsaved, and takes the message down when the take is there or the chapter is left', async () => {
+    const api = createMockApi({}, { daw: { newerTake: true } });
+    const { result, rerender } = mount(api);
+    await waitFor(() => expect(result.current.newer).toBe(true));
+    act(() => result.current.sayIfStillNewer());
+    await waitFor(() => expect(said()).toEqual([STILL]));
+    rerender({ chapterId: 'chapter-2' });
+    await waitFor(() => expect(said()).toEqual([]));
+    await waitFor(() => expect(result.current.newer).toBe(true));
+    act(() => result.current.sayIfStillNewer());
+    await waitFor(() => expect(said()).toEqual([STILL]));
+    await api.dawSaveProject();
+    act(() => result.current.recheck());
+    await waitFor(() => expect(said()).toEqual([]));
+  });
+
+  it('says nothing for a press that a save overtakes', async () => {
     const api = createMockApi({}, { daw: { newerTake: true } });
     const { result } = mount(api);
-    await expect(result.current.stillNewer()).resolves.toBe(true);
-    await api.dawSaveProject();
-    await expect(result.current.stillNewer()).resolves.toBe(false);
-    vi.spyOn(api, 'chapterNewerTake').mockRejectedValue(new Error('no host'));
-    await expect(result.current.stillNewer()).resolves.toBe(false);
+    await waitFor(() => expect(result.current.newer).toBe(true));
+    act(() => {
+      result.current.sayIfStillNewer();
+      result.current.unsay();
+    });
+    await act(async () => {});
+    expect(said()).toEqual([]);
   });
 
   it('claims nothing when the read fails', async () => {

@@ -94,8 +94,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
 import { NoAudioMark } from './NoAudioMark';
-import { nameIn, useRereadFeedback } from './useRereadFeedback';
-import { isolatedIfRtl } from '../../../visibleText';
+import { useRereadFeedback } from './useRereadFeedback';
 import { useNewerTake } from './useNewerTake';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
@@ -653,20 +652,21 @@ export function EditingBody(props: EditingBodyProps) {
   const { rereading, reread } = useRereadFeedback(read, chapterName, props.onReread);
   // The read after a save is the same read as **Read again**: it shows pending and says when the saved project still has no audio.
   // A take recorded since the last save is not in what the page read: the header says so (#3307).
-  const { newer, recheck, stillNewer } = useNewerTake(chapterId);
+  const { newer, recheck, sayIfStillNewer, unsay } = useNewerTake(chapterId, dawName);
   const readAgain = useCallback(() => {
     reread();
     recheck();
   }, [reread, recheck]);
   const save = useSaveInDaw(readAgain);
-  // A press of Read again with the take still unsaved changes nothing on the page, so it is answered in words (a report, no button).
   const pressReadAgain = useCallback(() => {
     readAgain();
-    if (!newer) return;
-    void stillNewer().then((still) => {
-      if (still) overlay.toast(`Read ${isolatedIfRtl(nameIn(chapterName))} again from the saved project: the newest take is still not saved in ${dawName}.`);
-    });
-  }, [readAgain, newer, stillNewer, chapterName, dawName]);
+    if (newer) sayIfStillNewer();
+  }, [readAgain, newer, sayIfStillNewer]);
+  const { onSave } = save;
+  const pressSave = useCallback(() => {
+    unsay();
+    onSave();
+  }, [unsay, onSave]);
 
   return (
     // Over the text the drawer is the top layer, so Escape from the bars it leaves usable closes it too (#5001).
@@ -693,7 +693,7 @@ export function EditingBody(props: EditingBodyProps) {
                     onReread={pressReadAgain}
                     newer={newer}
                     rereading={rereading}
-                    save={canSaveFromApp(caps) ? save : undefined}
+                    save={canSaveFromApp(caps) ? { saving: save.saving, onSave: pressSave } : undefined}
                   />
                 </>
               }

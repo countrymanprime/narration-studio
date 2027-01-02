@@ -7,7 +7,7 @@ import type { ChapterRead } from './chapterSource';
 export const REREAD_GIVES_UP_MS = 30_000;
 const MAX_NAME = 60;
 /** A chapter name in a sentence: cut so a hostile or huge title cannot make the toast cover the header. */
-export const nameIn = (name: string): string => shortened(name, MAX_NAME);
+const nameIn = (name: string): string => shortened(name, MAX_NAME);
 
 /**
  * **Read again** with an answer. The press starts the read (`onReread`), the button shows it pending until the page's read changes, and when
