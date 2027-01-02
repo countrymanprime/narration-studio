@@ -58,6 +58,21 @@ describe('Words treated as the same', () => {
     expect(toastUndo.mock.calls[0]![0]).toBe('Later checks treat “mad” and “made” as the same. Notes you already have stay.');
   });
 
+  it('leaves the keyboard where the narrator went while the host was answering', async () => {
+    const api = createMockApi();
+    const add = api.transcriptAddEquivalenceWords;
+    let answer = () => {};
+    api.transcriptAddEquivalenceWords = (written, heard) => new Promise((resolve) => (answer = () => resolve(add(written, heard))));
+    show(api);
+    await userEvent.type(box('Script'), 'mad');
+    await userEvent.type(box('Heard as'), 'made{Enter}');
+    await userEvent.tab();
+    const left = document.activeElement;
+    await act(async () => answer());
+    await waitFor(() => expect(box('Script').value).toBe(''));
+    expect(document.activeElement).toBe(left);
+  });
+
   it("keeps what was typed when the host refuses it, and says the host's sentence", async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     show();

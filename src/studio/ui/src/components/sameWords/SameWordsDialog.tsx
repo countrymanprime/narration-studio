@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { overlay } from '../../overlay/overlayService';
+import { askFocus } from '../../hooks/focusIsLost';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { usePort } from '../../ports/usePort';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
@@ -36,13 +37,16 @@ export function SameWordsList({ close }: { close: () => void }) {
       overlay.toast('Type the script’s word and what was heard for it.', { tone: 'error' });
       return;
     }
+    // Back to Script once the host answers, unless the narrator has gone on since this press.
+    const ask = askFocus();
     // What was typed stays when the host refuses it, to be put right.
-    if (!(await addSameWords(journal, api, ADD_KEY, words, () => api.transcriptAddEquivalenceWords(words.written, words.heard)))) return;
+    if (!(await addSameWords(journal, api, ADD_KEY, words, () => api.transcriptAddEquivalenceWords(words.written, words.heard)))) return ask.cancel();
     typedDraft.written = '';
     typedDraft.heard = '';
     setWritten('');
     setHeard('');
-    writtenRef.current?.focus();
+    ask.give(() => writtenRef.current);
+    ask.cancel();
   };
 
   const wanted = query.trim().toLowerCase();
