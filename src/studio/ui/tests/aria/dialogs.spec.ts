@@ -55,7 +55,7 @@ const MODALS: { name: string; state: [string, string]; snapshot: string }[] = [
     snapshot: 'dialog-recording-check-result.aria.yml',
   },
   {
-    name: 'the delivery profile editor is a modal dialog with its name field, a switch and number boxes per rule, and Save profile',
+    name: 'the delivery profile editor is a modal dialog with its name field, a checkbox and number boxes per rule, and Save profile',
     state: ['settings', 'delivery-profile-editor'],
     snapshot: 'dialog-delivery-profile-editor.aria.yml',
   },

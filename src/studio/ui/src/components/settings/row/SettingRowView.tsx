@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { describeApiError } from '../../../api/errorMessage';
 import { Button } from '../../primitives/Button';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
+import { handFocusAfterPress } from '../../primitives/echoGuard';
 import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -79,7 +80,7 @@ function SavedWord() {
 }
 
 /** The first control of the override line: this project's own control, or the button that gives it one. */
-const FIRST_CONTROL = '[role="switch"], [role="combobox"], input:not([type="hidden"]):not([aria-hidden="true"]), button';
+const FIRST_CONTROL = 'select, [role="switch"], [role="combobox"], input:not([type="hidden"]):not([aria-hidden="true"]), button';
 
 const SETTING_ROW_GRID =
   'grid gap-x-8 gap-y-3 @min-[761px]:gap-y-1.5 @min-[761px]:grid-cols-[12rem_minmax(0,1fr)] @min-[860px]:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]';
@@ -135,13 +136,24 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
     ? isBrowserChanged(row) || store.customChanged.has(row.id) || (OWN_FIELD.has(row.id) && global !== undefined && isChanged(row, global))
     : isAnyChanged(row, global, project, store.customChanged);
   const showsOwn = own !== undefined || opening;
+  // Override and Use computer setting stay on screen while their save is out: a second press then sends nothing.
+  const switching = useRef(false);
+  const once = (save: () => Promise<unknown>) => {
+    if (switching.current) return undefined;
+    switching.current = true;
+    return save().finally(() => {
+      switching.current = false;
+    });
+  };
   useEffect(() => {
     if (focusNext === null || (focusNext === 'own') !== showsOwn) return;
     setFocusNext(null);
     const active = document.activeElement;
     // A narrator who has moved on to another control keeps it.
     if (active && active !== document.body && !rowEl.current?.contains(active)) return;
-    overrideEl.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
+    const control = overrideEl.current?.querySelector<HTMLElement>(FIRST_CONTROL);
+    // The second Enter of a double press must not press what the keyboard just landed on.
+    if (control) handFocusAfterPress(control);
   }, [focusNext, showsOwn]);
   // A rejected value shows its reason, not a Saved mark left over from the last good one: the fade that hides the mark is a motion animation, so under reduced motion nothing else would.
   const saved = store.saved?.row === row.id && !store.rowErrors[row.id];
@@ -336,8 +348,10 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                       size="sm"
                       aria-label={`Use computer setting for ${row.label}`}
                       onClick={() => {
+                        const save = once(() => store.write(row, 'project', null).then((kept) => kept && setFocusNext('follow')));
+                        if (!save) return;
                         setOpening(false);
-                        keepPlace(store.write(row, 'project', null).then((kept) => kept && setFocusNext('follow')));
+                        keepPlace(save);
                       }}
                     >
                       Use computer setting
@@ -355,7 +369,7 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                         if (comp === '' && global.kind === 'number') {
                           setOpening(true);
                           setFocusNext('own');
-                        } else void commit(comp, 'project').then((kept) => kept && setFocusNext('own'));
+                        } else void once(() => commit(comp, 'project').then((kept) => kept && setFocusNext('own')));
                       }}
                     >
                       Override for this project

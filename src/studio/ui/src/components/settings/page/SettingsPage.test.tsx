@@ -1130,6 +1130,86 @@ describe('Settings: whose a row is', () => {
   });
 });
 
+describe('Settings: the keyboard over Override for this project', () => {
+  const found = (id: string) =>
+    waitFor(() => {
+      const element = row(id);
+      expect(element).toBeTruthy();
+      return element;
+    });
+  const overrideButton = (element: HTMLElement) => within(element).findByRole('button', { name: /^Override for this project/ });
+  const computerButton = (element: HTMLElement) => within(element).findByRole('button', { name: /^Use computer setting/ });
+
+  it('a double Enter on either button leaves a switch row as the first press put it', async () => {
+    const api = createMockApi();
+    const save = vi.spyOn(api, 'saveSettings');
+    await renderPage({ api });
+    pick('Project');
+    const build = await found('project.build');
+    (await overrideButton(build)).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+    const own = await within(build).findByRole('switch', { name: 'Build the Story Bible after import (this project):' });
+    await waitFor(() => expect(document.activeElement).toBe(own));
+    await userEvent.keyboard('{Enter}');
+    expect(own.getAttribute('aria-checked')).toBe('true');
+    expect(save).toHaveBeenCalledTimes(1);
+
+    (await computerButton(build)).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+    const back = await overrideButton(build);
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    await userEvent.keyboard('{Enter}');
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('a second Enter while the save is out sends nothing more', async () => {
+    const api = createMockApi();
+    const save = vi.spyOn(api, 'saveSettings').mockImplementation(() => new Promise(() => {}));
+    await renderPage({ api });
+    pick('Project');
+    const build = await found('project.build');
+    (await overrideButton(build)).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a list', 'Project', 'project.spacy'],
+    ['a colour', 'Appearance & keys', 'look.note'],
+  ])('lands on this project’s own control on %s row', async (_kind, category, id) => {
+    await renderPage();
+    pick(category);
+    const element = await found(id);
+    (await overrideButton(element)).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(element.querySelector('[data-override]')?.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).toBe(element.querySelector('[data-override]')!.querySelector('select, button, input'));
+    expect(document.activeElement?.textContent).not.toContain('Use computer setting');
+  });
+
+  it('a number that is not set yet opens an empty project box with the keyboard in it', async () => {
+    await renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
+    const gap = await found('editing.maxGap');
+    (await overrideButton(gap)).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(within(gap).getByRole('textbox', { name: 'Longest empty gap (this project)' })));
+  });
+
+  it('Use computer setting under In this project hands the keyboard on when the row leaves the list', async () => {
+    await renderPage();
+    pick('Project');
+    const build = await found('project.build');
+    await userEvent.click(await overrideButton(build));
+    await userEvent.click(screen.getByRole('button', { name: 'In this project' }));
+    const listed = await found('project.build');
+    (await computerButton(listed)).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(row('project.build')).toBeFalsy());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+});
+
 describe('Settings: search and filters', () => {
   it('finds a setting by a word that is not in its name, across categories', async () => {
     await renderPage();

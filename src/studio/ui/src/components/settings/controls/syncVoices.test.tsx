@@ -28,8 +28,9 @@ function EnginePanelProbe() {
   );
 }
 
-async function renderSettings(seed: MockApiSeed = {}, documentId?: string) {
+async function renderSettings(seed: MockApiSeed = {}, documentId?: string, prepare?: (api: ReturnType<typeof createMockApi>) => void) {
   const api = createMockApi({}, { daw: {}, ...seed });
+  prepare?.(api);
   const setEnabled = vi.spyOn(api, 'chapterSyncSetEnabled');
   const setNarrator = vi.spyOn(api, 'voiceTracksSetNarrator');
   const setCharacters = vi.spyOn(api, 'voiceTracksSetCharacters');
@@ -90,6 +91,16 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
     await waitFor(() => expect(document.querySelector('[data-row="daw.sync"]')?.textContent).toContain('Changed'));
     fireEvent.click(control);
     await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(true));
+  });
+
+  it('is off and cannot be pressed until the host has said whether it is on', async () => {
+    const { setEnabled } = await renderSettings({ chapterSync: 'linked' }, undefined, (api) => {
+      vi.spyOn(api, 'chapterSyncState').mockImplementation(() => new Promise(() => {}));
+    });
+    const control = await syncSwitch();
+    expect(on(control)).toBe(false);
+    fireEvent.click(control);
+    expect(setEnabled).not.toHaveBeenCalled();
   });
 
   it('is off while the narrator has not decided, and has no Reset of its own', async () => {
