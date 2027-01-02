@@ -77,21 +77,25 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
       expect(search(query).some((hit) => hit.row?.id === 'daw.voices')).toBe(true);
   });
 
+  const syncSwitch = () => screen.findByRole('switch', { name: 'Sync chapters to tracks:' });
+  const on = (control: HTMLElement) => control.getAttribute('aria-checked') === 'true';
+
   it('turns Chapter sync off and on from Settings, the host call the Engine panel makes', async () => {
     const { setEnabled } = await renderSettings({ chapterSync: 'linked' });
-    const group = await screen.findByRole('radiogroup', { name: 'Sync chapters to tracks' });
-    fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
+    const control = await syncSwitch();
+    await waitFor(() => expect(on(control)).toBe(true));
+    fireEvent.click(control);
     await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(false));
-    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(on(control)).toBe(false));
     await waitFor(() => expect(document.querySelector('[data-row="daw.sync"]')?.textContent).toContain('Changed'));
-    fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
+    fireEvent.click(control);
     await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(true));
   });
 
-  it('shows no choice on either button while the narrator has not decided', async () => {
+  it('is off while the narrator has not decided, and has no Reset of its own', async () => {
     await renderSettings({ chapterSync: 'ask' });
-    const group = await screen.findByRole('radiogroup', { name: 'Sync chapters to tracks' });
-    for (const radio of within(group).getAllByRole('radio')) expect(radio.getAttribute('aria-checked')).toBe('false');
+    expect(on(await syncSwitch())).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Reset Sync chapters/ })).toBeNull();
   });
 
   it('draws nothing under the Voices label while the project is flat, and no instruction prose', async () => {
@@ -128,17 +132,11 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
 
   it('keeps the last of two quick choices, sent once the first has answered', async () => {
     const { setEnabled } = await renderSettings({ chapterSync: 'linked' });
-    const group = await screen.findByRole('radiogroup', { name: 'Sync chapters to tracks' });
-    fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
-    fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
-    await waitFor(() => expect(setEnabled.mock.calls.map(([on]) => on)).toEqual([false, true]));
-  });
-
-  it('offers Reset to On while Chapter sync is off, and Reset turns it on', async () => {
-    const { setEnabled } = await renderSettings({ chapterSync: 'off' });
-    const reset = await screen.findByRole('button', { name: 'Reset Sync chapters to tracks to On' });
-    fireEvent.click(reset);
-    await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(true));
+    const control = await syncSwitch();
+    await waitFor(() => expect(on(control)).toBe(true));
+    fireEvent.click(control);
+    fireEvent.click(control);
+    await waitFor(() => expect(setEnabled.mock.calls.map(([value]) => value)).toEqual([false, true]));
   });
 
   it('reads the tracks again when the window is focused, so a track changed in REAPER is not offered stale (the shared state reads)', async () => {

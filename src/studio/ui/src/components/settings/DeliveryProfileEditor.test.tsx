@@ -95,3 +95,31 @@ describe('A refused save of the profile', () => {
     expect(scroll).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('the controls of a rule (#3682)', () => {
+  const profile = { ...MOCK_ACX, builtIn: false };
+
+  it('turns a rule on or off with a checkbox, as nothing applies before Save profile', () => {
+    const onSave = vi.fn();
+    render(<DeliveryProfileEditor profile={profile} base={MOCK_ACX} pending={false} onCancel={vi.fn()} onSave={onSave} />);
+    expect(screen.queryByRole('switch')).toBeNull();
+    const first = screen.getAllByRole('checkbox')[0]!;
+    fireEvent.click(first);
+    expect(first.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(onSave.mock.calls[0]![0].rules.find((rule: { off: boolean }) => rule.off)).toBeTruthy();
+  });
+
+  it('keeps text that is not a number in a limit and says so, and saves a negative decimal as typed', () => {
+    const onSave = vi.fn();
+    render(<DeliveryProfileEditor profile={profile} base={MOCK_ACX} pending={false} onCancel={vi.fn()} onSave={onSave} />);
+    const lowest = screen.getAllByRole('textbox', { name: /lowest/ })[0] as HTMLInputElement;
+    fireEvent.change(lowest, { target: { value: 'quiet' } });
+    fireEvent.blur(lowest);
+    expect(lowest.value).toBe('quiet');
+    expect(screen.getByRole('alert').textContent).toContain('enter a number');
+    fireEvent.change(lowest, { target: { value: '-23.5' } });
+    fireEvent.keyDown(lowest, { key: 'Enter' });
+    expect(onSave.mock.calls[0]![0].rules.some((rule: { min: number | null }) => rule.min === -23.5)).toBe(true);
+  });
+});

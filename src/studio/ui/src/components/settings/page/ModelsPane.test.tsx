@@ -193,7 +193,7 @@ describe('Settings: Models & downloads', () => {
     expect(document.querySelector('[data-asset^="analysis/"]')).toBeNull();
     expect(await screen.findByRole('heading', { level: 3, name: 'Story Bible analysis tools' })).toBeTruthy();
     await waitFor(() => expect(document.querySelector('[data-component="gliner"]')).not.toBeNull());
-    expect(screen.getByRole('checkbox', { name: 'Offer better analysis when scanning' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Offer better analysis when scanning' })).toBeTruthy();
   });
 
   it('filters by kind', async () => {
