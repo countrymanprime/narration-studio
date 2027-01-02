@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { IconButton } from '../../primitives/IconButton';
 import { noAudioFor, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
+import { useDrawerCover } from '../drawer/useDrawerCover';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
 import { useCommandKey } from '../../../input/commandKey';
@@ -16,7 +17,8 @@ const FALLBACK = { width: 300, height: 46 };
 
 /**
  * Where the toolbar goes, in the host's scrolled coordinates: above the first selected line, starting at the first selected word but never left
- * of the text column (the time gutter stays clear) nor past the host's right edge. With no room above (the selection starts at the top of what
+ * of the text column (the time gutter stays clear) nor past the host's right edge, or the drawer's left one where it lies over the text (there it starts over
+ * the time column if the text column is too narrow for it). With no room above (the selection starts at the top of what
  * shows) it goes under the last selected line instead. Under the selection it hid the next line of the words it acts on (alignment audit
  * R3ED-3, XED-23), and the voice-sample card that opens under its dot landed on it (XED-24).
  */
@@ -26,10 +28,13 @@ export function toolbarPlace(
   host: Rect & { width: number; scrollTop: number },
   textLeft: number,
   size: { width: number; height: number },
+  /** How much of the host's right side the drawer lies over. */
+  cover = 0,
 ): { x: number; y: number } {
   const minX = Math.max(8, textLeft - host.left);
-  const maxX = Math.max(minX, host.width - size.width - 8);
-  const x = clamp(first.left - host.left, minX, maxX);
+  // With the drawer over the text, keeping every button clear of it comes before keeping the time column clear.
+  const maxX = Math.max(cover ? 8 : minX, host.width - cover - size.width - 8);
+  const x = clamp(first.left - host.left, Math.min(minX, maxX), maxX);
   const above = first.top - host.top - GAP - size.height;
   const y = above >= 0 ? above : last.bottom - host.top + GAP;
   return { x, y: y + host.scrollTop };
@@ -44,12 +49,15 @@ export function SelToolbar({
   playback,
   hidden = false,
   unavailable,
+  drawerOpen = false,
 }: {
   host: RefObject<HTMLElement | null>;
   playback: ScriptPlayback;
   hidden?: boolean;
   /** Why the page cannot play yet (its tracks are being read, or could not be): the same reason the transport's Play gives, and a press says it too. */
   unavailable?: string;
+  /** The drawer is up: where it lies over the text the toolbar stands in the part it leaves free (#5001). */
+  drawerOpen?: boolean;
 }) {
   const { doc, state, selected } = useEditingPage();
   const actions = useSelectionActions('toolbar');
@@ -59,6 +67,7 @@ export function SelToolbar({
   const first = state.sel ? selected[0] : undefined;
   const last = state.sel ? selected[selected.length - 1] : undefined;
   const shown = Boolean(pos);
+  const { cover, width } = useDrawerCover(host, drawerOpen);
   useLayoutEffect(() => {
     const box = host.current;
     const word = (key: string | undefined) => (key ? box?.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`) : null);
@@ -68,17 +77,17 @@ export function SelToolbar({
     const b = box.getBoundingClientRect();
     const gutter = a.closest('[data-pid]')?.querySelector('[data-gutter]')?.getBoundingClientRect();
     const size = self.current ? { width: self.current.offsetWidth, height: self.current.offsetHeight } : FALLBACK;
-    setPos(
-      toolbarPlace(
-        a.getBoundingClientRect(),
-        z.getBoundingClientRect(),
-        { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, scrollTop: box.scrollTop },
-        gutter ? gutter.right : b.left,
-        size,
-      ),
+    const next = toolbarPlace(
+      a.getBoundingClientRect(),
+      z.getBoundingClientRect(),
+      { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, scrollTop: box.scrollTop },
+      gutter ? gutter.right : b.left,
+      size,
+      cover,
     );
-    // `shown`: once drawn, place it again with its own measured size.
-  }, [first, last, host, doc, shown]);
+    setPos((was) => (was && was.x === next.x && was.y === next.y ? was : next));
+    // `shown` and `pos`: once drawn or moved, place it again with its own measured size (it wraps where the drawer leaves it little room).
+  }, [first, last, host, doc, shown, cover, width, pos]);
   if (!pos || !state.sel || hidden || playback.playing || state.playT != null || state.flag) return null;
   const summary = summarize(doc, selected, [], (s) => s);
   const allCut = summary.items.every((i) => i.cut);
@@ -87,8 +96,8 @@ export function SelToolbar({
       ref={self}
       role="toolbar"
       aria-label="Selection"
-      style={{ left: pos.x, top: pos.y }}
-      className="absolute z-[5] flex items-center gap-0.5 rounded-[10px] bg-[var(--text)] p-[5px] text-[var(--surface)] shadow-[var(--shadow-lg)] [&_button:not([data-danger])]:border-0 [&_button:not([data-danger])]:bg-transparent [&_button:not([data-danger])]:text-[var(--surface)] [&_button[data-danger]]:bg-[var(--danger)] [&_button[data-danger]]:text-[var(--surface)]"
+      style={{ left: pos.x, top: pos.y, maxWidth: cover ? width - cover - 16 : undefined }}
+      className={`absolute ${cover ? 'z-[var(--z-panel)] flex-wrap' : 'z-[5]'} flex items-center gap-0.5 rounded-[10px] bg-[var(--text)] p-[5px] text-[var(--surface)] shadow-[var(--shadow-lg)] [&_button:not([data-danger])]:border-0 [&_button:not([data-danger])]:bg-transparent [&_button:not([data-danger])]:text-[var(--surface)] [&_button[data-danger]]:bg-[var(--danger)] [&_button[data-danger]]:text-[var(--surface)]`}
     >
       <IconButton
         action="play"

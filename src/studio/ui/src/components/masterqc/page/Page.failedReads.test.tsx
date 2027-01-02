@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chaptersOf } from '../../../api/chaptersOf';
 import { MOCK_EXPORT_PATHS } from '../../../api/renderEncodeMasterMock';
-import { clearToasts, findToast, pressToastAction, toastTexts } from '../../../fixtures/toasts';
+import { clearToasts, failTwiceMore, fakeClock, findToast, toastTexts } from '../../../fixtures/toasts';
 import type { ExportJob, MeasureFileResult, NarrationApi } from '../../../types';
 import { createMockDawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
@@ -18,8 +18,25 @@ import { ALL_PASS, CHAPTERS_WITH_CREDITS, PageHost, TWO_FAIL, acx, apiOf, jobOf,
 beforeEach(() => {
   clearToasts();
   localStorage.clear();
+  fakeClock();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+/** The message of a read that keeps failing: said once the app has read again by itself, with no button (#5046). */
+async function keptFailing(match: string | RegExp) {
+  await findFailure();
+  await failTwiceMore();
+  const toast = await findToast(match);
+  expect(toast.action).toBeUndefined();
+  return toast;
+}
+/** The page has met the failure once its Retry is drawn. */
+const findFailure = () => screen.findAllByRole('button', { name: /^Read .* again|^Read again/ });
+
+const unreadSaid = (what: string) => `${what} could not be read. The app keeps trying.`;
 
 const READ_AGAIN = 'Read again what could not be read';
 
@@ -76,7 +93,6 @@ async function retryByKeyboard(button: HTMLElement, source: ReturnType<typeof re
   source.work();
   release = source.held();
   await userEvent.keyboard('{Enter}');
-  expect(toastTexts()).toEqual([]);
   await release();
   await waitFor(() => expect(button.isConnected).toBe(false));
   expect(toastTexts()).toEqual([]);
@@ -85,15 +101,15 @@ async function retryByKeyboard(button: HTMLElement, source: ReturnType<typeof re
 it('the pickups: says so, keeps a Retry in the files card, and the keyboard goes to the selected row once they are read', async () => {
   const source = reading(async () => ({ pickups: [], leftOut: [] }));
   mount(TWO_FAIL, { pickupsList: source.read });
-  await findToast('The pickups could not be read: the disk is asleep');
-  await retryByKeyboard(await again(files()), source as never, 'The pickups could not be read: the disk is asleep');
+  await keptFailing(unreadSaid('The pickups'));
+  await retryByKeyboard(await again(files()), source as never, unreadSaid('The pickups'));
   expect(document.activeElement).toBe(within(files()).getByRole('row', { selected: true }));
 });
 
 it('the recording checks: Text says "Not read", never "Not checked", while the read fails and while it is out', async () => {
   const source = reading(async () => ({ chapterId: 'x', state: 'never', reasons: [] }) as never);
   mount(ALL_PASS.slice(0, 1), { coverageResult: source.read });
-  await findToast('The recording checks could not be read: the disk is asleep');
+  await keptFailing(unreadSaid('The recording checks'));
   const cells = () => within(within(files()).getByRole('row', { name: /^Chapter 1: / }));
   expect(cells().getByText('Not read')).toBeTruthy();
   const release = source.held();
@@ -108,7 +124,7 @@ it('the recording checks: Text says "Not read", never "Not checked", while the r
 it('the chapters: no file is called not checked, and no count of encoded or ready chapters is drawn', async () => {
   const source = reading(async () => chaptersOf(CHAPTERS_WITH_CREDITS));
   mount(ALL_PASS, { manuscriptChapters: source.read });
-  await findToast(/^The chapters could not be read/);
+  await keptFailing(/^The chapters could not be read\./);
   await waitFor(() => expect(within(files()).getAllByText('Not read')).toHaveLength(ALL_PASS.length));
   const card = screen.getByRole('complementary', { name: /^Delivery package/ });
   expect(card.textContent).toContain('Chapters: not read');
@@ -121,7 +137,7 @@ it('the chapters: no file is called not checked, and no count of encoded or read
 it('the last check: nothing is called unmeasured before it has been read, and one press brings everything in', async () => {
   const source = reading(async () => jobOf(TWO_FAIL));
   mount([], { measureState: source.read });
-  await findToast('The last check could not be read: the disk is asleep');
+  await keptFailing(unreadSaid('The last check'));
   const unsaid = () => {
     expect(document.body.textContent).not.toMatch(/Nothing measured|No measured files|no file measured|not ready|Not checked yet|Check some files first/i);
     // The files card, the consistency card, the package and the report.
@@ -137,17 +153,16 @@ it('the last check: nothing is called unmeasured before it has been read, and on
   expect(screen.queryByText('The last check could not be read.')).toBeNull();
 });
 
-it('several failed reads are one message, which names the last one left, and its Retry is the page’s', async () => {
+it('several failed reads are one message, which names what is left, and the page’s Retry reads them all', async () => {
   const pickups = reading(async () => ({ pickups: [], leftOut: [] }));
   const checks = reading(async () => ({ chapterId: 'x', state: 'never', reasons: [] }) as never);
   mount(ALL_PASS.slice(0, 1), { pickupsList: pickups.read, coverageResult: checks.read });
-  const toast = await findToast('Parts of Master & QC could not be read: the disk is asleep');
-  await waitFor(() => expect(toastTexts()).toHaveLength(1));
+  await keptFailing(/(pickups and the recording checks|recording checks and the pickups) could not be read/i);
+  expect(toastTexts()).toHaveLength(1);
   checks.work();
   const before = [pickups, checks].map(({ read }) => read.mock.calls.length);
-  act(() => pressToastAction(toast));
-  await findToast('The pickups could not be read: the disk is asleep');
-  await waitFor(() => expect(toastTexts()).toEqual(['The pickups could not be read: the disk is asleep']));
+  await userEvent.click(await again(files()));
+  await waitFor(() => expect(toastTexts()).toEqual([`${unreadSaid('The pickups')} Reason: the disk is asleep`]));
   expect([pickups, checks].map(({ read }) => read.mock.calls.length)).toEqual(before.map((calls) => calls + 1));
 });
 
@@ -155,7 +170,7 @@ it('a profile the host could not read, so it judges by another, is said and read
   const why = 'The project manifest could not be read, so the Global default profile judges it: the file is damaged.';
   let damaged = true;
   mount(ALL_PASS, { measureState: async () => (damaged ? { ...jobOf(ALL_PASS), profileNotice: why } : jobOf(ALL_PASS, { ...noRules, platform: 'Other' })) });
-  await findToast('This project’s delivery profile could not be read, so ACX is used.');
+  await keptFailing('This project’s delivery profile could not be read, so ACX is used.');
   damaged = false;
   await userEvent.click(await again(files()));
   await waitFor(() => expect(within(files()).queryByRole('button', { name: READ_AGAIN })).toBeNull());
@@ -167,10 +182,11 @@ it('a profile the host could not read, with the last check unread too: one press
   const why = 'Your custom delivery profiles could not be read (the file is damaged).';
   const measureState = vi.fn<NarrationApi['measureState']>(async () => ({ ...jobOf(ALL_PASS), profileNotice: why }));
   mount(ALL_PASS, { measureState });
-  await findToast('Your custom delivery profiles could not be read, so ACX is used.');
+  await keptFailing('Your custom delivery profiles could not be read, so ACX is used.');
   measureState.mockRejectedValue(new Error('the disk is asleep'));
   await act(async () => void window.dispatchEvent(new Event('focus')));
-  await findToast(/^Parts of Master & QC/);
+  await failTwiceMore();
+  await findToast(/delivery profile.*last check|last check.*delivery profile/i);
   const before = measureState.mock.calls.length;
   await userEvent.click(await again(files()));
   expect(measureState).toHaveBeenCalledTimes(before + 1);
@@ -180,11 +196,11 @@ it('a read that never answers does not keep the Retry from the others', async ()
   const pickups = reading(async () => ({ pickups: [], leftOut: [] }));
   const checks = reading(async () => ({ chapterId: 'x', state: 'never', reasons: [] }) as never);
   mount(ALL_PASS.slice(0, 1), { pickupsList: pickups.read, coverageResult: checks.read });
-  await findToast(/^Parts of Master & QC/);
+  await keptFailing(/could not be read/);
   const button = await again(files());
   pickups.held();
   await userEvent.click(button);
-  await findToast('The recording checks could not be read: the disk is asleep');
+  await findToast(/recording checks/i);
   expect(button.getAttribute('aria-busy')).toBeNull();
   const before = checks.read.mock.calls.length;
   checks.work();
@@ -198,7 +214,7 @@ it('a read that never answers does not keep the Retry from the others', async ()
 it('the chapters: a Retry keeps what is on screen until it is answered', async () => {
   const source = reading(async () => chaptersOf(CHAPTERS_WITH_CREDITS));
   mount(TWO_FAIL, { manuscriptChapters: source.read });
-  await findToast(/^The chapters could not be read/);
+  await keptFailing(/^The chapters could not be read\./);
   await screen.findByRole('region', { name: /Why it fails/ });
   const main = screen.getByRole('main');
   const titles = () => [...main.querySelectorAll('h2')].map((title) => title.textContent);
@@ -230,7 +246,7 @@ it('the chapters: the message and the Retry go when the app has read them for an
       </StudioProvider>
     </PageHost>,
   );
-  await findToast(/^The chapters could not be read/);
+  await keptFailing(/^The chapters could not be read\./);
   source.work();
   await act(async () => void (await load()));
   await waitFor(() => expect(toastTexts()).toEqual([]));
@@ -252,9 +268,10 @@ it.each([
   const chip = await screen.findByTitle(hint);
   expect(chip.textContent).toBe('ACX');
   expect(chip.style.color).toBe('var(--warn-text)');
+  if (retry) await failTwiceMore();
   const toast = await findToast(hint);
   expect(toastTexts()).toHaveLength(1);
-  expect(toast.action?.label).toBe(retry ? 'Retry' : undefined);
+  expect(toast.action).toBeUndefined();
   expect(!!within(files()).queryByRole('button', { name: READ_AGAIN })).toBe(retry);
 });
 
@@ -290,11 +307,11 @@ const lastRun: ExportJob = {
 it('the export: says so, keeps a Retry in Master to spec, claims no count, and brings the last run back', async () => {
   const source = reading(async () => lastRun);
   mount(ALL_PASS, { exportState: source.read });
-  await findToast('The export could not be read: the disk is asleep');
+  await keptFailing(unreadSaid('The export'));
   const card = screen.getByRole('region', { name: 'Master to spec' });
   const pack = screen.getByRole('complementary', { name: /^Delivery package/ });
   await waitFor(() => expect(pack.textContent).toContain('Encoded: not read'));
-  await retryByKeyboard(await again(card, 'Read the export again'), source as never, 'The export could not be read: the disk is asleep');
+  await retryByKeyboard(await again(card, 'Read the export again'), source as never, unreadSaid('The export'));
   await within(card).findByRole('table', { name: 'Files to export' });
   expect(card.contains(document.activeElement)).toBe(true);
   expect(pack.textContent).toContain('1 of ');
@@ -305,8 +322,8 @@ it('the mastering chain and the diagnostics: the keyboard goes to their first co
   const chain = reading(() => base.masteringProviders());
   const diagnostics = reading(() => base.diagnosticsState());
   mount(ALL_PASS, { masteringProviders: chain.read, diagnosticsState: diagnostics.read });
-  await findToast('The mastering chain could not be read');
-  await findToast('The diagnostics could not be read');
+  await keptFailing(/mastering chain/i);
+  await findToast(/diagnostics/i);
   const card = screen.getByRole('region', { name: 'Diagnostics' });
   expect(card.textContent).toContain('The diagnostics could not be read.');
   const steps = screen.getByRole('region', { name: 'Mastering chain' });
@@ -319,7 +336,7 @@ it('the mastering chain and the diagnostics: the keyboard goes to their first co
   await waitFor(() => expect(within(card).queryByRole('button', { name: 'Read the diagnostics again' })).toBeNull());
   expect(within(card).getByRole('group', { name: 'The files are' }).contains(document.activeElement)).toBe(true);
 
-  await retryByKeyboard(await again(steps, 'Read the mastering chain again'), chain as never, 'The mastering chain could not be read');
+  await retryByKeyboard(await again(steps, 'Read the mastering chain again'), chain as never, unreadSaid('The mastering chain'));
   expect(document.activeElement?.getAttribute('role')).toBe('radio');
 });
 

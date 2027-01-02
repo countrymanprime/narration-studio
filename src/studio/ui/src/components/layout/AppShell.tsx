@@ -13,7 +13,6 @@ import { NavDrawer } from '../primitives/NavDrawer';
 import { IconButton } from '../primitives/IconButton';
 import { SCROLL_CUE, useScrollCue } from '../primitives/scrollCue';
 import { KeyChord } from '../primitives/KeyCap';
-import { PageFooterProvider } from '../primitives/KeyHints';
 import { TooltipTarget } from '../primitives/Tooltip';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
 import { navAvailability, type NavFacts } from '../../navigation/navAvailability';
@@ -210,7 +209,6 @@ export function AppShell({
   // The jump button names the key that opens the jump menu as it is bound now, and none when it has none (#4418).
   const jumpGesture = useUserKeymap()['jump.open']?.[0];
   const jumpKeys = jumpGesture && gestureKeys(jumpGesture);
-  const [footer, setFooter] = useState<HTMLElement | null>(null);
   const go = (next: string) => {
     viaDrawer.current = drawerOpen;
     setDrawerOpen(false);
@@ -441,20 +439,14 @@ export function AppShell({
               {zoom.announcement}
             </div>
           </header>
-          <PageFooterProvider value={footer}>
-            <ContextMenuHost
-              className="scroll-chrome-hidden relative flex-1 overflow-y-auto p-[var(--page-gutter)]"
-              fallback={contextMenu?.fallback}
-              tail={contextMenu?.tail}
-            >
-              <PageScroll page={pathname.split('/')[1] ?? ''} entry={historyEntry} places={scrollPlaces} />
-              {children}
-            </ContextMenuHost>
-          </PageFooterProvider>
-          {/* The page footer (#2251 item 35): the page's key reminders (`KeyHints`), full width under the scrolling content like the header
-              above it. A `<footer>` (not a div), so the overlay guard still finds the scroll area as the last div child of <main>
-              (`tests/visual/helpers/overlayGuard.ts`); inside <main> it is a generic element, not a second `contentinfo` landmark. Empty, it takes no height. */}
-          <footer ref={setFooter} data-page-footer className="flex-none" />
+          <ContextMenuHost
+            className="scroll-chrome-hidden relative flex-1 overflow-y-auto p-[var(--page-gutter)]"
+            fallback={contextMenu?.fallback}
+            tail={contextMenu?.tail}
+          >
+            <PageScroll page={pathname.split('/')[1] ?? ''} entry={historyEntry} places={scrollPlaces} />
+            {children}
+          </ContextMenuHost>
         </main>
       </div>
     </div>

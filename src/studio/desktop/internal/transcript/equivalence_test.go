@@ -234,3 +234,14 @@ func TestOneWordMisread(t *testing.T) {
 		}
 	}
 }
+
+// The canon drops a word's edge apostrophes (#5200), so the lookup does too.
+func TestAddEquivalencePairKnowsAPairWithAnEdgeApostrophe(t *testing.T) {
+	service, _ := testService(t)
+	if _, err := service.AddEquivalencePair("them", "'em"); err != nil {
+		t.Fatal(err)
+	}
+	if message, err := service.AddEquivalencePair("them", "'em"); err != nil || !strings.HasPrefix(message, "Already treated as the same") {
+		t.Fatalf("again = %q, %v", message, err)
+	}
+}

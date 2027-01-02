@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { CoverageResult } from '../../api/contracts/coverage';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
-import { audioToCheck, finishedToast, formatAudio, lastResultSentence, recordedChapters, runTotals, stoppedToast, unmeasuredNote } from './checkSelection';
+import {
+  audioToCheck,
+  checkStateLabel,
+  finishedToast,
+  formatAudio,
+  lastResultSentence,
+  recordedChapters,
+  runTotals,
+  stoppedToast,
+  unmeasuredNote,
+} from './checkSelection';
 
 const chapter = (id: string, extra: Partial<ManuscriptChapter> = {}): ManuscriptChapter => ({
   id,
@@ -23,6 +33,19 @@ const report = (gaps: number, unfinished: { start: number; end: number }, paragr
       unfinished,
     },
   }) as unknown as CoverageResult;
+
+describe('checkStateLabel', () => {
+  it('says why a check is out of date, and nothing more for the other states', () => {
+    const stale = (reasons: CoverageResult['reasons']) => ({ chapterId: 'c', state: 'stale', reasons }) as CoverageResult;
+    expect(checkStateLabel(stale(['analyzer_changed', 'params_changed']))).toBe('Out of date · check updated');
+    expect(checkStateLabel(stale(['item_moved']))).toBe('Out of date · item moved');
+    expect(checkStateLabel(stale(['analyzer_changed', 'item_moved']))).toBe('Out of date · item moved');
+    expect(checkStateLabel({ ...stale(['item_moved']), state: 'current' })).toBe('Checked, as of last save');
+    expect(checkStateLabel(stale([]))).toBe('Out of date');
+    expect(checkStateLabel(report(0, { start: 0, end: 0 }))).toBe('Checked, as of last save');
+    expect(checkStateLabel(undefined)).toBe('Not checked yet');
+  });
+});
 
 describe('recordedChapters', () => {
   // #3869: under one second is no recording, so the check does not offer it; one second is offered.

@@ -11,7 +11,7 @@ list. **Settings** is the page's one title; the category you are in is named by 
 
 **Ctrl+,** opens Settings from any page. When a link from another page brings you here (the Booth's DAW settings,
 a "fix credits" link, Master's silence cleanup), Settings opens on the setting, lights it up for a moment and
-offers **Back to** the page you came from, which returns to the place you left it, at the top of the category list so it stays in view as you scroll (above the page in a narrow window, where the list is a drop-down). Opened any other way, Settings returns to the category you last had open in the project (Recording & DAW the first time), and after you switch project it opens on that project's own category, whatever link the old project's Settings was opened from. After you [switch project](navigation.md#the-header-and-the-footer), **Back to** returns to that page, not to a chapter of the old project.
+offers **Back to** the page you came from, which returns to the place you left it, at the top of the category list so it stays in view as you scroll (above the page in a narrow window, where the list is a drop-down). Opened any other way, Settings returns to the category you last had open in the project (Recording & DAW the first time), and after you switch project it opens on that project's own category, whatever link the old project's Settings was opened from. After you [switch project](navigation.md#the-header), **Back to** returns to that page, not to a chapter of the old project.
 
 This page is a reference to every setting, category by category. If you came to do one thing, start from the list
 below; each line goes to the section that has the steps.
@@ -428,7 +428,7 @@ replacing the manuscript keeps it; if its lines are gone, the panel says so and 
 
 ![Settings - App & updates, Advanced: Debug logging with the Reveal the log folder in the file manager button beside it](../../images/ui/settings-diagnostics.webp)
 
-**First-use tips** (under **Tips**) shows how many of the short tips a page shows once you have dismissed with **Got it**, and the lightbulb icon button (**Show tips again**) forgets them all, so each shows once more. It is the same list for every project on this computer, and the icon is off while none are dismissed, with the reason in its tooltip. If the list cannot be read, the row says so and offers **Retry**.
+**First-use tips** (under **Tips**) shows how many [first-time guides](script.md#first-time-guides) you have closed, and the lightbulb icon button (**Show tips again**) forgets them all, so each shows once more. It is the same list for every project on this computer, and the icon is off while none are dismissed, with the reason in its tooltip. If the list cannot be read, the row says so and offers **Retry**.
 
 ![Settings - First-use tips under Tips after a tip was dismissed: 1 dismissed, and the Show tips again icon](../../images/ui/settings-first-use-tips.webp)
 

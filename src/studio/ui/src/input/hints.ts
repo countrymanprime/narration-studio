@@ -1,4 +1,4 @@
-import type { KeyHintItem, KeyStrip } from '../components/primitives/KeyHints';
+import type { KeyHintItem, KeyStrip } from './keyHint';
 import { sliderStep } from './sliderStep';
 import type { CommandId } from './commands.catalog';
 import { serializeGesture, type Gesture } from './gestures';
@@ -116,6 +116,10 @@ export type FooterSpec = readonly {
   /** Where a page that shows its keys where they act (#5144) puts this label, and the button it stands over. */
   place?: KeyHintItem['place'];
   target?: KeyHintItem['target'];
+  stacked?: boolean;
+  span?: boolean;
+  unless?: string;
+  spill?: boolean;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string }[];
   /** What stands here while a slider has the keyboard (`KeyHintItem.held`): these caps and words, whatever the command's keys are. */
@@ -147,6 +151,8 @@ export const STOP_FIRST_FOR_VOICE = 'Stop this take first, then change the voice
 export const NARRATOR_OFF_REASON = 'The Narrator track is turned off as not a voice';
 const NARRATOR_OFF = { when: 'narratorOff', reason: NARRATOR_OFF_REASON } as const;
 
+const DECISIONS = '[aria-label="Resolution"] button';
+
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
     // The line: what moves the reading. The top edge: what goes back; the bottom edge: what goes forward. A button's label points at it (#5144).
@@ -172,21 +178,29 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
   ],
   proof: [
-    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'] },
+    // With the keys shown (#5144): the notes' keys first in the group at the foot, which never moves; the chapter's at its picker. The decisions
+    // name their keys on their buttons.
+    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'], place: 'keys' },
+    { id: 'proof.note.hear', label: 'Hear', place: 'keys' },
     {
       id: 'proof.chapter.prev',
       with: ['proof.chapter.next'],
-      label: 'Chapter',
+      label: 'Previous / next chapter',
       // The arrows are the slider's there, also when Chapter has other keys (#4833).
-      held: { window: { keys: ['←', '→'], label: 'Window' }, 'window-edge': { keys: ['←', '→'], label: 'Edge' } },
+      held: { window: { keys: ['←', '→'], label: 'Window', place: 'keys' }, 'window-edge': { keys: ['←', '→'], label: 'Edge', place: 'keys' } },
+      place: 'button',
+      target: '[role="group"][aria-label="Chapter"] button:not([data-chapter-picker])',
+      stacked: true,
+      span: true,
     },
-    { id: 'proof.note.hear', label: 'Hear' },
-    { id: 'proof.decide.pickup', label: 'Pickup' },
-    { id: 'proof.decide.edit', label: 'Edit' },
-    { id: 'proof.decide.waive', label: 'Fine' },
-    { id: 'proof.decide.defer', label: 'Defer' },
-    { id: 'proof.escape', label: 'All chapters', when: 'chapterView' },
-    { id: 'undo.last', label: 'Undo' },
+    // With a button too far down to see, its key is named at the bottom of the window (`unless`).
+    { id: 'proof.decide.pickup', label: 'Needs pickup', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.edit', label: 'Fix in edit', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.waive', label: 'Fine as read', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.defer', label: 'Defer', place: 'keys', unless: DECISIONS },
+    { id: 'proof.escape', label: 'All chapters', when: 'chapterView', place: 'keys' },
+    { id: 'undo.last', label: 'Undo', place: 'keys' },
+    { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
   ],
 };
 
@@ -242,7 +256,25 @@ export function footerHints(
   active: ReadonlySet<FooterCondition> = new Set(),
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, place, target, held: fixed, besideSlider } of spec) {
+  for (const {
+    id,
+    with: more = [],
+    label,
+    coldLabel,
+    pickupLabel,
+    when,
+    off,
+    every,
+    pin,
+    place,
+    target,
+    stacked,
+    span,
+    unless,
+    spill,
+    held: fixed,
+    besideSlider,
+  } of spec) {
     if (when && !active.has(when)) continue;
     // A pair with one key taken away keeps its word beside the key that is left (#4857).
     const gestures = [id, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
@@ -259,6 +291,10 @@ export function footerHints(
         ...(pin ? { pin: true } : {}),
         ...(place ? { place } : {}),
         ...(target ? { target } : {}),
+        ...(stacked ? { stacked } : {}),
+        ...(span ? { span } : {}),
+        ...(unless ? { unless } : {}),
+        ...(spill ? { spill } : {}),
         ...(held ? { held } : {}),
         ...(struck ? { off: true, offReason: struck.reason } : {}),
       });

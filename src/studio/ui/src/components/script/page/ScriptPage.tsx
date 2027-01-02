@@ -1,3 +1,4 @@
+import { ariaKeyShortcuts } from '../../../input/hints';
 // The rebuilt Script page (SNB-7i; the mock's `pages/script/ScriptPage.tsx`): the chapter list, the continuous reader and the rail
 // with its five tabs, drawers at narrower widths, the empty state, and the credits cards re-homed from the old page. It assembles the
 // pieces of SN-B741..SN-B762 and the bookmarks of SN-B62 over the data layer of SN-B70; it holds no host data of its own. The selected
@@ -29,7 +30,11 @@ import { retailSampleRange } from '../../manuscript/retailSampleRange';
 import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
 import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
-import { KeyHints } from '../../primitives/KeyHints';
+import { KeysButton } from '../../keys/KeysButton';
+import { KeysLayer } from '../../keys/KeysLayer';
+import { useKeysShown, useKeysUnderAlt } from '../../../input/useKeysShown';
+import { useCommand } from '../../../input/useCommand';
+import { useCommandRegistry } from '../../../input/router';
 import { ScriptSkeleton } from './layout/ScriptSkeleton';
 import { ScriptTitle } from './layout/ScriptTitle';
 import { PANEL_FRAME_CLASS } from '../../primitives/panelStyles';
@@ -59,7 +64,7 @@ import {
 } from './data/useScriptData';
 import { BookmarkGutter, GutterContext, type GutterState } from './layout/BookmarkGutter';
 import { NeedManuscript } from '../../layout/NeedManuscript';
-import { FirstUseTip } from '../../../tips/FirstUseTip';
+import { PageGuide } from '../../../tips/PageGuide';
 import { RAIL_LABEL, RailPanel, type RailTab } from './layout/RailPanel';
 import { ScriptColumns } from './layout/ScriptColumns';
 import { chapterIdOfPrepId, CREDITS_ID, creditsKindOfId } from '../../credits/creditsEntries';
@@ -71,7 +76,7 @@ import type { BoothTarget } from '../../booth/page/boothQuery';
 import { endedName, headingName } from '../../../chapterHeading';
 import { SpeakerLayer } from './layout/SpeakerLayer';
 import { useDeepLink } from './layout/useDeepLink';
-import { scriptKeyHints } from './layout/scriptKeyHints';
+import { scriptKeyHints, SCRIPT_FOOTER_SPEC, WORDS_FOOTER_SPEC } from './layout/scriptKeyHints';
 import { SkipToRail } from './layout/SkipToRail';
 import { useLoadedParagraphs } from './layout/useLoadedParagraphs';
 import { Reader } from './reader/Reader';
@@ -144,6 +149,8 @@ function useListProject(projectFolder: string | undefined): { state: 'agrees' | 
   return { state: agrees ? 'agrees' : gaveUp ? 'gave-up' : 'waiting', again };
 }
 const noSubscribe = () => () => undefined;
+
+const SCRIPT_KEY_PLACES = { text: '[data-keys-text]', current: '[data-keys-current]', line: 'p', keepClear: '[data-keys-keep]', selection: true };
 
 /** The page: the empty state with no manuscript, the host's sentence when the chapters cannot be read, else the three columns. */
 export function ScriptPage(props: ScriptPageProps) {
@@ -275,6 +282,12 @@ function ScriptWorkspace({
   // With words selected the footer says what the keys do with them.
   const words = selection !== null && !selection.multi;
   const hints = useMemo(() => scriptKeyHints(keymap, words), [keymap, words]);
+  // #5144: the keys where they act, in the key strip's old place.
+  const readerBox = useRef<HTMLDivElement>(null);
+  const keys = useKeysShown(false);
+  useCommand('keys.toggle', keys.toggle);
+  const registry = useCommandRegistry();
+  useKeysUnderAlt(keys.shown, [...[...SCRIPT_FOOTER_SPEC, ...WORDS_FOOTER_SPEC].flatMap((spec) => [spec.id, ...(spec.with ?? [])]), 'keys.toggle'], keymap);
   const [composing, setComposing] = useState<{ type: string; selection: ReaderSelection } | null>(null);
   const [definingMarks, setDefiningMarks] = useState(false);
   const [picking, setPicking] = useState<{ cueId: string; anchor: DOMRect; returnTo?: Element | null } | null>(null);
@@ -781,6 +794,10 @@ function ScriptWorkspace({
 
   const toolbar: ReactNode = (
     <>
+      {/* On a phone-sized page it gives its room to the chapter's name: Alt and its key still work. */}
+      <span className="inline-flex max-sm:hidden">
+        <KeysButton shown={keys.shown} onToggle={keys.toggle} ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])} />
+      </span>
       {/* The message goes after a while; the way to read again stays, first in the group so no other button moves (#3850). */}
       {(unread || unreadAgain.busy) && (
         // Once everything is read the button goes: the keyboard goes to the group's next control.
@@ -854,6 +871,7 @@ function ScriptWorkspace({
         reader={
           // A selection is read when the pointer or a key lets go, as the mock's reader does.
           <div
+            ref={readerBox}
             id="reader"
             className={`relative flex h-full min-h-0 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}
             // The narrator is back in the text: what was looked up is no longer the place to return to.
@@ -862,9 +880,6 @@ function ScriptWorkspace({
             onMouseUp={() => setSelection(getSelection())}
             onKeyUp={(event) => (event.shiftKey || event.key.startsWith('Arrow') || event.key === 'Escape') && setSelection(getSelection())}
           >
-            {/* The mock draws no page title: the reader is the page, so the title is for screen readers only, as the Booth's. */}
-            {/* First in the page's order, so a keyboard narrator reaches Got it before the whole book; it is drawn over the reader's top edge. */}
-            <FirstUseTip id="script.select-text" used={selection !== null} onGotIt={() => focusLine(lineInView.current)} />
             <ScriptTitle />
             <div className="min-h-0 flex-1">
               <Reader
@@ -915,12 +930,20 @@ function ScriptWorkspace({
                 onTextClick={() => setPlace((current) => (current.at ? { ...current, at: null } : current))}
               />
             </div>
-            <KeyHints id="skeys" hints={hints} />
+            <KeysLayer
+              page={readerBox}
+              places={SCRIPT_KEY_PLACES}
+              shown={keys.shown}
+              onClose={keys.close}
+              hints={hints}
+              onShowAll={() => registry.run('help.shortcuts')}
+            />
           </div>
         }
         onLeaveRail={backToText}
         rail={<RailPanel body={body} onClose={() => update({ drawer: null })} />}
       />
+      <PageGuide id="guide.script" ready={drawer === null} keymap={keymap} returnFocus={() => lineTarget(lineInView.current) ?? null} />
       <SelectionTool
         selection={selection}
         onDismiss={() => setSelection(null)}

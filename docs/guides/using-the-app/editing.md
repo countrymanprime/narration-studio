@@ -7,11 +7,13 @@ shows how it was heard, each line has its takes under it, and what you select is
 effect on. Open it from **Editing** in the sidebar's Edit group, from a linked chapter's **Open in Editing** in the
 [audio engine panel](navigation.md#linking-chapters-to-tracks), from a recording check finding's **Open in Editing** on
 [Proof](proof.md#one-chapter), or from **Manage takes in Editing** on a note in
-[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the project's last chapter (a chapter in an address you typed, pasted or came Back to is shown but is not remembered), the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth ([switching project](navigation.md#the-header-and-the-footer) opens it on that project's own remembered chapter), or
+[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the project's last chapter (a chapter in an address you typed, pasted or came Back to is shown but is not remembered), the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth ([switching project](navigation.md#the-header) opens it on that project's own remembered chapter), or
 the first chapter with text when none is remembered.
 
 With no manuscript imported yet, the page says so and offers **Import manuscript**, which goes to
 [Production](production.md#importing-the-manuscript).
+
+The first time you open the page, a guide dims it and shows the words you picked, the play and step buttons and the **Keys** button ([First-time guides](script.md#first-time-guides)).
 
 ## The keys
 
@@ -243,9 +245,9 @@ and never a whole window. Hold an arrow and the waveform scrolls on smoothly at 
 Reduce, a press jumps and a hold repeats whole steps. The arrow turns off at the start or end of the chapter, and a selected range stays on
 its audio while the view moves; there is no scrollbar. With the waveform focused (Tab to it), **←** and **→**
 scroll a tenth of what shows, **Shift** or **Page Up** and **Page Down** a whole window, **Home** and **End** go to either end of the
-chapter, and **+** and **-** zoom. The key strip reads **Scroll** for the arrows while the waveform has the keyboard. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
+chapter, and **+** and **-** zoom. While the waveform has the keyboard the shown keys read **Scroll** for the arrows. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
 brings them into view; the cursor stays where it was, and moving it lets the waveform return to its line. Drawing or moving a range keeps
-the waveform where you scrolled it. Positions on the waveform and the timeline strip (the window's span, a range's edges, **Play from**) are written to the millisecond, `hh:mm:ss.fff` ("00:00:05.540"), with a dot before the milliseconds so they are not read as frames.
+the waveform where you scrolled it. Where the part that shows has no audio to draw (past the end of the recording, say), the waveform keeps its place and says **No audio to draw** inside it: its keys, the wheel and its menu still work, so **Home** takes you back to the start. Positions on the waveform and the timeline strip (the window's span, a range's edges, **Play from**) are written to the millisecond, `hh:mm:ss.fff` ("00:00:05.540"), with a dot before the milliseconds so they are not read as frames.
 
 **The waveform's menu.** A right click without a drag (a long press on a touch screen, or the menu key or **Shift+F10** with the waveform
 focused, or one of a range's handles) opens its own menu: **Play from** that moment, **Make a range of the selected words**, **Play the range** and **Clear the range** when there is one, **Put the cursor on**
@@ -468,7 +470,7 @@ take a step back, the message after an un-stack has **Undo** (your Undo key does
 
 ## The drawer
 
-The drawer button (Ctrl+Shift+C) opens the drawer beside the text, or over it on a narrower window. **Esc** closes it,
+The drawer button (Ctrl+Shift+C) opens the drawer beside the text, or over it on a narrower window. Over the text, the toolbar on selected words and the bar under the script move into the part the drawer leaves free, wrapping onto more rows where they must, and their buttons still work (the keyboard stays with the drawer after a press, so **Space** still plays and pauses; **Esc** on either bar closes it, and so does **Takes of this line**, to show the takes under their line); in a very narrow window, where nothing useful is left free, the drawer covers them until you close it. **Esc** closes it,
 from the text once nothing is selected or from the drawer itself, and leaves focus on the button when it was pressed inside the drawer.
 The drawer's close button and a press on the dimmed text put focus on that button too. Where the drawer is over the text, it takes
 the keyboard as it opens and `Tab` goes round inside it until you close it. Closing it then (**Esc**, its close button, a press on

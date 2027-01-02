@@ -9,6 +9,7 @@ import type { ScriptPlayback } from './useScriptPlayback';
 import { plural } from '../../../plural';
 import { useCommandKey } from '../../../input/commandKey';
 import { useToastClearance } from '../../../hooks/useToastClearance';
+import { useDrawerCover } from '../drawer/useDrawerCover';
 import { overlay } from '../../../overlay/overlayService';
 
 /**
@@ -23,6 +24,7 @@ export function SelectionBar({
   output,
   unavailable,
   keys: keysButton,
+  drawerOpen = false,
 }: {
   playback: ScriptPlayback;
   end: number;
@@ -32,6 +34,8 @@ export function SelectionBar({
   unavailable?: string;
   /** The Keys button (#5144), before the selection's actions. */
   keys?: ReactNode;
+  /** The drawer is up: where it lies over the bar, the bar wraps into the part it leaves free (#5001). */
+  drawerOpen?: boolean;
 }) {
   const { doc, state, selected } = useEditingPage();
   // The keys the transport answers, as the buttons say them to a screen reader and as their labels find them.
@@ -41,6 +45,7 @@ export function SelectionBar({
   // Messages rise above the bar instead of covering Play and the selection's buttons (the Booth's footer does the same).
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar, true, true);
+  const { cover } = useDrawerCover(bar, drawerOpen);
   const actions = useSelectionActions('bar');
   const keys = state.sel ? selected : [];
   const summary = summarize(doc, keys, [], (s) => s);
@@ -60,7 +65,10 @@ export function SelectionBar({
       ref={bar}
       role="toolbar"
       aria-label="Playback and selection"
-      className="@container/bar flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-[var(--border)] bg-[var(--surface)] px-3.5 py-2"
+      // Over the scrim, so its buttons take a press with the drawer up. The padding leaves the drawer's part of the row empty, and the container
+      // queries below read the width that is left.
+      className={`@container/bar flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 ${cover ? 'relative z-[var(--z-panel)]' : ''}`}
+      style={cover ? { paddingRight: cover + 14 } : undefined}
     >
       <div className="flex max-w-full min-w-0 items-center gap-1.5">
         <IconButton action="previousWord" aria-keyshortcuts={backKey} repeats onClick={() => playback.skip(-1)} />

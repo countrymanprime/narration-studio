@@ -259,3 +259,8 @@ curly quotes and an accented word, a misread and an extra word), whose events an
 `src/studio/ui/src/api/teleprompterRecording.json`, which
 `src/studio/sidecars/manuscript-teleprompter/tests/test_mock_calls.py` holds equal to the recorder's output;
 `internal/boothreplay`'s `replay_test.go` must agree with the first and turn the second into the committed recording.
+
+## proof-flags/
+
+Word timings of seven public-domain readings, the chapters read and the places each reader left the manuscript: how many of
+Proof's flags are real. See [its README](proof-flags/README.md).

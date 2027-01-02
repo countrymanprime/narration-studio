@@ -61,7 +61,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/engine/useChapterFolders.ts`
 - `src/components/engine/useLiveTracks.ts`
 - `src/components/engine/useVoiceTracks.ts`
-- `src/components/pickups/PickupsPage.tsx`
 - `src/components/primitives/Dialog.tsx`
 - `src/components/production/ChapterTrackPanel.tsx`
 - `src/components/production/ManuscriptImport.tsx`

@@ -11,6 +11,10 @@
 
 Each case is a Go closure that builds its own evidence (a scan job's own findings, a fake Transcript Compare run judge, a stored render measurement), the pattern `src/studio/desktop/internal/coverage/corpus_test.go` uses for its sidecar. Each case's `label` field says what it proves. There are no JSON fixture files and no corpus directory variable: a real editing or proofing corpus will need time-range labels over audio, not a signal input.
 
+## Proof flag precision
+
+A second corpus counts Proof's flags, not stage verdicts: real public-domain readings with labelled deviations, in [`tests/fixtures/proof-flags`](../../tests/fixtures/proof-flags/README.md), which holds the method and the measured numbers.
+
 ## Findings
 
 - **The invariant holds on all eight cases.** Both tests assert that a case labeled anything but "done" (`not_ready` or `unknown`) never reads `recommended`, and log `N/N cases agreed ..., 0 false recommended`.

@@ -52,18 +52,14 @@ const CASES: Case[] = [
     toasts: 2,
     action: 'Retry',
     open: async (page) => {
-      // Two cards, each with a message of its own: the reads of one card share one (#3850).
-      await page.addInitScript(() => {
-        (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
-          masteringProviders: () => Promise.reject(new Error('The project could not be read.')),
-        };
-      });
-      await page.goto('/?mockProfileRead=fails');
+      // No page raises two messages with a Retry of its own (#5046: the app reads a failed read again itself), so the test hook raises them.
+      await page.goto('/');
       await settlePage(page);
       await goToPage(page, 'Master & QC');
+      await raiseToast(page, 'The delivery profiles could not be read.');
+      await raiseToast(page, 'The mastering chain could not be read.');
       // Both errors show in the stack, each with Retry (#4227).
       await expect(page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' })).toHaveCount(2);
-      await expect(page.getByRole('button', { name: 'Retry' }).first()).toBeVisible();
     },
   },
   {
@@ -197,9 +193,10 @@ test('the same error raised again is one toast, not two', async ({ page }) => {
   await settlePage(page);
   await goToPage(page, 'Master & QC');
   const same = regions(page).locator('[data-tone="error"]').filter({ hasText: 'delivery profiles' });
-  await same.waitFor();
-  await same.getByRole('button', { name: 'Retry' }).click();
-  await expect(same.getByRole('button', { name: 'Retry' })).toBeVisible();
+  // Said once the app has read again by itself (#5046), about 12 s in; a press of the page's Retry that fails says it again.
+  await same.waitFor({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Read again what could not be read' }).click();
+  await expect(same).toBeVisible();
   await expect(same).toHaveCount(1);
 });
 

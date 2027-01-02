@@ -76,11 +76,14 @@ function groupByScope(commands: readonly CommandDescriptor[]): Partial<Record<Sc
 export function ShortcutSheet({
   onClose,
   onShowAll,
+  onShowGuide,
   catalog,
   onPage,
 }: {
   onClose: () => void;
   onShowAll: () => void;
+  /** Shows the page's first-time guide again; absent where the page has none. */
+  onShowGuide?: () => void;
   catalog?: readonly CommandDescriptor[];
   /** The page the sheet was opened on, as `pageOfPath` gives it (`/booth`, `/editing`). Another page's rows (Editing's Space and Enter) do not show, and the Booth's own rows lead on the Booth. Absent: every row. */
   onPage?: string;
@@ -103,10 +106,17 @@ export function ShortcutSheet({
         bodyLabel="Keyboard shortcuts list"
         title="Keyboard shortcuts"
         onClose={onClose}
-        actionsAlign="end"
+        actionsAlign={onShowGuide ? 'between' : 'end'}
         actions={
           // Focus opens on the sheet's content, no button, so Enter there is the take key; Show all shortcuts is pressed on purpose, with a click or Shift+Enter.
-          <Button onClick={onShowAll}>Show all shortcuts</Button>
+          <>
+            {onShowGuide && (
+              <Button variant="secondary" onClick={onShowGuide}>
+                Show the guide for this page
+              </Button>
+            )}
+            <Button onClick={onShowAll}>Show all shortcuts</Button>
+          </>
         }
       >
         <div className="flex flex-col gap-4">

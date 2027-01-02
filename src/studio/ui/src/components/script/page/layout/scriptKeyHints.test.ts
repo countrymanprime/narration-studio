@@ -2,36 +2,37 @@ import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG } from '../../../../input/commands.catalog';
 import { gesture } from '../../../../input/gestures';
 import { defaultKeymap } from '../../../../input/keymap';
-import { SCRIPT_FOOTER_SPEC, scriptKeyHints } from './scriptKeyHints';
+import { SCRIPT_FOOTER_SPEC, WORDS_FOOTER_SPEC, scriptKeyHints } from './scriptKeyHints';
 
 describe('the key hints under the Script reader', () => {
   const keymap = defaultKeymap(COMMAND_CATALOG, false);
 
   it('names only commands the catalogue has', () => {
     const ids = new Set(COMMAND_CATALOG.map((command) => command.id));
-    for (const { id, with: more = [] } of SCRIPT_FOOTER_SPEC) for (const named of [id, ...more]) expect(ids.has(named), named).toBe(true);
+    for (const { id, with: more = [] } of [...SCRIPT_FOOTER_SPEC, ...WORDS_FOOTER_SPEC])
+      for (const named of [id, ...more]) expect(ids.has(named), named).toBe(true);
   });
 
-  it("are the mock Legend's, in its order, with the caps from the keymap", () => {
+  it('are in their order, with the caps from the keymap', () => {
     expect(scriptKeyHints(keymap).map((hint) => [hint.keys, hint.label])).toEqual([
-      [['↑', '↓'], 'Scroll'],
       [['←', '→'], 'Prep state'],
-      [['Shift', '←', '→'], 'Select words'],
       [['Alt', '↑', '↓'], 'Chapter'],
-      [['B'], 'Bookmark'],
       [['Ctrl', 'F'], 'Search'],
+      [['Shift', '←', '→'], 'Select words'],
+      [['B'], 'Bookmark'],
+      [['Shift', '/'], 'All shortcuts'],
     ]);
   });
 
   it('with words selected, say what the keys do then and leave the prep state out', () => {
     expect(scriptKeyHints(keymap, true).map((hint) => [hint.keys, hint.label])).toEqual([
-      [['↑', '↓'], 'Scroll'],
       [['←', '→'], 'Word'],
       [['Shift', '←', '→'], 'Select words'],
+      [['Ctrl', 'F'], 'Search'],
+      [['B'], 'Bookmark'],
       [['Enter'], 'Toolbar'],
       [['Esc'], 'Clear'],
-      [['B'], 'Bookmark'],
-      [['Ctrl', 'F'], 'Search'],
+      [['Shift', '/'], 'All shortcuts'],
     ]);
   });
 

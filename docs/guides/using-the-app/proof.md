@@ -10,7 +10,7 @@ until you mark it **Needs pickup** or **Fix in edit**, **Fine as read** or defer
 Running a check again keeps your decision on a note whose evidence did not change.
 
 The page has three parts: the Proof panel at the top (the chapters, and one chapter's recording), the notes under it, and
-the Inspector on the right for the selected note. The keys you can press are listed along the bottom.
+the Inspector on the right for the selected note. Hold **Alt** for a moment, or click **Keys** beside the title, to see the keys where they act ([Keys](#keys)).
 
 ![Proof - all chapters: the cleared ring, the chapter strip of open notes, the notes queue grouped by chapter and the Inspector on the first note](../../images/ui/proof-default.webp)
 
@@ -29,6 +29,8 @@ If the chapters, the notes or the open pickups cannot be read again later (after
 link), the page keeps what it shows and the app reads them again by itself (after about 2 and 10 seconds, then once a minute, and when you come back to the window); if the first two of those fail too, a message with no button says which and why. A Retry
 stays until the read works: **Read the notes again** at the end of the **Sources** line above the notes (in the bar over an empty list), and **Read again what could not be
 read** beside the title for the chapters and the pickups. Until the pickups are read, the ring stays below 100%.
+
+The first time you open the page, a guide dims it and shows the note you are on, the decision keys and the **Keys** button ([First-time guides](script.md#first-time-guides)).
 
 ## Work through a note
 
@@ -336,7 +338,7 @@ why.
 | Ctrl+F                  | Search this page in the jump menu, the notes included                     |
 | Ctrl+Z                  | Undo the last change, a decision included                                 |
 
-The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The notes list moves by your keys too (hold one to walk on), and a pair with one key taken away still shows the other. The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
+Held **Alt** or the **Keys** button shows them where they act (the chapter's beside its arrows, the decisions' on their buttons, and the rest in a row along the foot of the window under the notes, **↑** **↓** and **Space** first), Ctrl+Z as Undo; kept open with **Keys**, they take the first Esc to close. **All shortcuts** (**Shift** **/**) has the whole list, and you can change them in [Settings](settings.md). The notes list moves by your keys too (hold one to walk on), and a pair with one key taken away still shows the other. The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
 
 Choosing between takes is on [Editing](editing.md), not here.
 

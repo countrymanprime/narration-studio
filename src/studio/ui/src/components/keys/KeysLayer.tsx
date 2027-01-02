@@ -6,9 +6,10 @@ import { Button } from '../primitives/Button';
 import { Icon } from '../primitives/Icon';
 import { KeyChord } from '../primitives/KeyCap';
 import { KeyHint } from '../primitives/KeyHint';
-import { useHeldHints, type KeyHintItem } from '../primitives/KeyHints';
+import { useHeldHints, type KeyHintItem } from '../../input/keyHint';
 import { overlaps } from '../primitives/toastPlacement';
 import type { KeysShown } from '../../input/useKeysShown';
+import { useToastClearance } from '../../hooks/useToastClearance';
 
 /** What is opened over the page: it closes the keys. A message is not listed: the toasts keep off the page's controls by themselves. */
 const OVER_THE_PAGE = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-popover-popup]';
@@ -43,6 +44,10 @@ export interface KeysPlaces {
   current: string;
   line: string;
   keepClear: string;
+  /** The bottom group stands at the window's foot, left aligned under `text`, and never moves: the page gets room at its end for it. */
+  toWindow?: boolean;
+  /** The line being read is the last line of the browser's own selection. */
+  selection?: boolean;
   /** What labels over a group of buttons may not cover; they may cover the rest of `keepClear`. Text only: a wide box is clear beside its words. */
   names?: string;
   /** The button the labels in place `keys` stand just above and left of; without it they are at the text's lower right. */
@@ -51,6 +56,8 @@ export interface KeysPlaces {
   keysOver?: string;
   /** Buttons a label under others moves beside rather than cover. */
   beside?: string;
+  /** Where the keyboard goes when what has it leaves with the keys; absent, the text, which then must take focus. */
+  focus?: () => HTMLElement | null;
 }
 
 /** The button a label points at: the first on screen that its selector finds. One scrolled out of the text is not on screen. */
@@ -89,9 +96,20 @@ type Box = { left: number; right: number; top: number; bottom: number; width: nu
 function place(page: HTMLElement, layer: HTMLElement, text: Element, places: KeysPlaces): void {
   const frame = layer.getBoundingClientRect();
   const area = text.getBoundingClientRect();
+  // A label that stands in for something on screen, or whose key acts only where the keyboard is, shows only then.
+  const inWindow = (box: DOMRect) => box.height > 0 && box.top < window.innerHeight && box.bottom > 0;
+  for (const holder of layer.querySelectorAll<HTMLElement>('[data-keys-unless], [data-keys-focus]')) {
+    const { keysUnless, keysFocus } = holder.dataset;
+    const covered = keysUnless !== undefined && [...page.querySelectorAll(keysUnless)].some((other) => inWindow(other.getBoundingClientRect()));
+    const elsewhere = keysFocus !== undefined && !document.activeElement?.matches(keysFocus);
+    holder.style.display = covered || elsewhere ? 'none' : '';
+  }
   const word = text.querySelector(places.current);
-  const at = word?.getBoundingClientRect();
-  const line = word?.closest(places.line);
+  const picked = places.selection ? window.getSelection() : null;
+  const range = picked && picked.rangeCount > 0 && !picked.isCollapsed ? picked.getRangeAt(0) : null;
+  const lines = range && typeof range.getClientRects === 'function' ? range.getClientRects() : undefined;
+  const at = lines?.length ? lines[lines.length - 1] : word?.getBoundingClientRect();
+  const line = word?.closest(places.line) ?? (range?.endContainer.parentElement ?? null)?.closest(places.line);
   const height = (line && Number.parseFloat(getComputedStyle(line).lineHeight)) || at?.height || 0;
   // The band of the two lines, across the text: the line being read and the next, as far as the text shows. Below it is not text.
   const until = at ? Math.min(area.bottom, at.top + 2 * height) : 0;
@@ -113,14 +131,27 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const top = layer.querySelector<HTMLElement>('[data-keys-top]');
   if (top) top.style.top = `${area.top - frame.top + 8}px`;
   const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
-  if (bottom) bottom.style.bottom = `${frame.bottom - area.bottom + 8}px`;
+  // A group held to the window (`toWindow`) is placed against the window itself: against the page it would ride up as the page's end came in.
+  const rest = places.toWindow ? 8 : frame.bottom - Math.min(area.bottom, window.innerHeight) + 8;
+  if (bottom) bottom.style.bottom = `${rest}px`;
+  if (bottom && places.toWindow) Object.assign(bottom.style, { left: `${area.left}px`, right: 'auto', width: `${area.width}px` });
+  // Twins of what stands elsewhere: hidden until its label turns out to have no room there.
+  const spills = [...layer.querySelectorAll<HTMLElement>('[data-keys-spill]')];
+  for (const twin of spills) twin.style.display = 'none';
+  // What the group must not lie on: the selected words.
+  const avoid = lines?.length ? { top: lines[0]!.top, bottom: at!.bottom } : null;
+  const covers = () => {
+    const box = bottom?.getBoundingClientRect();
+    return !!avoid && !!box && box.height > 0 && avoid.top < area.bottom && box.top < avoid.bottom && box.bottom > avoid.top;
+  };
 
   const boxes = (selector: string) => [...page.querySelectorAll(selector)].map((other) => other.getBoundingClientRect());
   const messages = [...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect());
   const taken: Box[] = [...boxes(places.keepClear), ...messages];
   // What the chips of a group may not cover: fewer things, and the labels already placed.
   const held: Box[] = [...(places.names ? [...page.querySelectorAll(places.names)].map(textBox) : []), ...messages];
-  const clearOf = (box: Box, others: readonly Box[]) => box.left >= frame.left && box.right <= frame.right && !others.some((other) => overlaps(box, other));
+  const clearOf = (box: Box, others: readonly Box[]) =>
+    box.left >= frame.left && box.right <= frame.right && box.top >= 0 && box.bottom <= window.innerHeight && !others.some((other) => overlaps(box, other));
   const fitAmong = (label: HTMLElement, others: readonly Box[]): boolean => {
     const box = label.getBoundingClientRect();
     const fits = clearOf(box, others);
@@ -140,7 +171,9 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     // Over the middle of what it names, whatever size the text is, never over a button of the bar under it; ending short of its button's right
     // edge, so the next button's label has room.
     const over = places.keysOver ? page.querySelector(places.keysOver)?.getBoundingClientRect() : undefined;
-    const top = over?.height ? over.top + (over.height - always.offsetHeight) / 2 : by.top - always.offsetHeight - 8;
+    const above = by.top - always.offsetHeight - 8;
+    // A button in a page's header has no room above it: they stand under it.
+    const top = over?.height ? over.top + (over.height - always.offsetHeight) / 2 : above >= frame.top ? above : by.bottom + 8;
     always.style.left = `${clamp(by.right - 16 - frame.left - always.offsetWidth, 0, frame.width - always.offsetWidth)}px`;
     always.style.top = `${top - frame.top}px`;
   }
@@ -202,10 +235,12 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
 
   // Keys about one control of the text (a line's takes) stand in a row to its right, only while it is in view.
   for (const beside of layer.querySelectorAll<HTMLElement>('[data-keys-beside]')) {
-    const control = buttonFor(page, text, beside.dataset.keysBeside!);
+    // The control may be a toolbar drawn outside the page's own box.
+    const control = buttonFor(document.body, text, beside.dataset.keysBeside!);
     beside.style.visibility = control ? '' : 'hidden';
     if (!control) continue;
-    beside.style.left = `${control.right - frame.left + 8}px`;
+    const left = beside.dataset.keysBefore === undefined ? control.right + 8 : control.left - beside.offsetWidth - 8;
+    beside.style.left = `${left - frame.left}px`;
     beside.style.top = `${control.top + control.height / 2 - frame.top - beside.offsetHeight / 2}px`;
     for (const label of beside.querySelectorAll<HTMLElement>('[data-key-label]')) fitAmong(label, taken);
   }
@@ -217,17 +252,85 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const row = layer.querySelector<HTMLElement>('[data-keys-line]');
   if (row) {
     const tall = row.getBoundingClientRect().height;
-    const inView = !!at && !!band && at.top >= area.top && at.bottom <= area.bottom;
+    const inView = !!at && !!band && at.top >= area.top && at.bottom <= Math.min(area.bottom, window.innerHeight);
     const free = (y: number) => y >= area.top && y + tall <= area.bottom && !taken.some((other) => other.bottom > y && other.top < y + tall);
-    const spot = !inView ? undefined : [band.top - tall - 4, band.bottom + 4].find(free);
+    // With words selected the row stands under the last of them only: over it would be on the others.
+    const spot = !inView || covers() ? undefined : (lines?.length ? [at.bottom + 4] : [band.top - tall - 4, band.bottom + 4]).find(free);
     row.style.visibility = spot === undefined ? 'hidden' : '';
     if (spot !== undefined) {
       row.style.top = `${spot - frame.top}px`;
-      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fit(label);
+      // Under selected words the row stands on the next line: that is where it was asked to be.
+      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fitAmong(label, lines?.length ? taken : band ? [...taken, band] : taken);
     }
   }
 
+  // A label with no room where it acts is named in the group instead.
+  const drawnElsewhere = (twin: HTMLElement) => {
+    const own = twin.querySelector<HTMLElement>('[data-key-label]')!.dataset.keyLabel!;
+    return [...layer.querySelectorAll<HTMLElement>(`[data-key-label="${own}"]`)].some(
+      (label) => !twin.contains(label) && !label.closest('[data-keys-spill]') && getComputedStyle(label).visibility !== 'hidden',
+    );
+  };
+  for (const twin of spills) twin.style.display = drawnElsewhere(twin) ? 'none' : '';
+  // The group stands just over the selected row or words where its own place would cover them.
+  if (bottom && covers()) {
+    if (row) row.style.visibility = 'hidden';
+    for (const twin of spills) if (twin.dataset.keysSpill === 'line') twin.style.display = '';
+    const over = frame.bottom - avoid!.top + 8;
+    if (avoid!.top - bottom.offsetHeight - 8 >= area.top) bottom.style.bottom = `${over}px`;
+    // A label placed before the group moved, and now under it, gives way; its twin, if it has one, joins the group.
+    const group = bottom.getBoundingClientRect();
+    for (const label of layer.querySelectorAll<HTMLElement>('[data-keys-beside] [data-key-label], [data-keys-for] [data-key-label]'))
+      if (overlaps(label.getBoundingClientRect(), group)) label.style.visibility = 'hidden';
+    for (const twin of spills) if (!drawnElsewhere(twin)) twin.style.display = '';
+  }
   for (const label of bottom?.querySelectorAll<HTMLElement>(':scope > [data-keys-rest] [data-key-label]') ?? []) fit(label);
+  if (places.toWindow) {
+    makeRoom(page, bottom);
+    clearOfGroup(page, layer, word);
+  }
+}
+
+/** The nearest box that scrolls the page. */
+const scrollerOf = (page: HTMLElement): HTMLElement | null => {
+  for (let at: HTMLElement | null = page; at; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  return null;
+};
+
+/**
+ * Room at the end of the page as high as the bottom group, counted when a row is brought into view, so the group can stand still over it. It only
+ * grows while the keys show: the group's height follows what is in view, and shrinking the page under it would move the view again.
+ */
+function makeRoom(page: HTMLElement, group: HTMLElement | null): void {
+  if (!group) return;
+  const room = Math.max(group.offsetHeight + 16, Number.parseFloat(page.style.paddingBottom) || 0);
+  page.style.paddingBottom = `${room}px`;
+  const scroller = scrollerOf(page);
+  if (scroller) scroller.style.scrollPaddingBottom = `${room}px`;
+}
+
+/** The current line each layer last saw. */
+const lastLine = new WeakMap<HTMLElement, Element>();
+
+/** Scrolls the page until the row stands above the room the group takes of the window. */
+function bringClear(page: HTMLElement, row: Element, room: number): void {
+  const box = row.getBoundingClientRect();
+  // Against the room, not the group's place, which a page that just grew has not caught up with.
+  const over = box.bottom - (window.innerHeight - room);
+  const scroller = scrollerOf(page);
+  if (scroller && row.isConnected && over > 0 && box.top < window.innerHeight) scroller.scrollTop += over;
+}
+
+/**
+ * A newly selected row stands clear of the group, and with the keys kept so does the row selected when they come. The page moves to a row by
+ * itself only when it is out of sight, not when it is merely under the group; a row the narrator has not changed is left where they scrolled it.
+ */
+function clearOfGroup(page: HTMLElement, layer: HTMLElement, row: Element | null): void {
+  if (!row) return;
+  const before = lastLine.get(layer);
+  lastLine.set(layer, row);
+  if (before === row || (!before && layer.dataset.keysShown !== 'kept')) return;
+  bringClear(page, row, Number.parseFloat(page.style.paddingBottom) || 0);
 }
 
 /**
@@ -343,6 +446,9 @@ export function KeysLayer({
   onShowAll: () => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  // The group at the window's foot is a bar there while it shows: messages stand above it.
+  useToastClearance(foot, !!shown && !!places.toWindow, true);
   const [topGone, setTopGone] = useState(false);
   const textOf = useCallback(() => page.current?.querySelector<HTMLElement>(places.text), [page, places]);
   const now = useHeldHints(hints);
@@ -363,20 +469,34 @@ export function KeysLayer({
     const later = () => {
       frame ||= requestAnimationFrame(look);
     };
-    look();
     // The text moves by a transform with no event of its own. The layer's own changes are left out, or placing would ask for another placing.
     const changes = new MutationObserver((records) => {
       if (records.some((record) => !layer.current?.contains(record.target))) later();
     });
     changes.observe(document.body, { childList: true, subtree: true, attributes: true });
-    const events = ['resize', 'transitionend', 'animationend', 'scroll'] as const;
-    for (const name of events) window.addEventListener(name, later, true);
+    // Watching first: placing can change the page (the room at its end), which asks for another placing.
+    look();
+    const events = ['resize', 'transitionend', 'animationend', 'scroll', 'focusin', 'focusout', 'selectionchange'] as const;
+    for (const name of events) (name === 'selectionchange' ? document : window).addEventListener(name, later, true);
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();
-      for (const name of events) window.removeEventListener(name, later, true);
+      for (const name of events) (name === 'selectionchange' ? document : window).removeEventListener(name, later, true);
     };
   }, [shown, page, places, textOf, onClose, hints]);
+  // The room at the page's end goes only when the keys close. The placing above starts again whenever the labels change, and taking the room
+  // away and back would let the browser pull a page scrolled to its end up.
+  const open = shown !== null;
+  useLayoutEffect(() => {
+    const padded = page.current;
+    if (!open || !places.toWindow || !padded) return;
+    return () => {
+      padded.style.paddingBottom = '';
+      const scroller = scrollerOf(padded);
+      if (scroller) scroller.style.scrollPaddingBottom = '';
+    };
+  }, [open, page, places]);
+
   // The button has just been drawn or gone: the top row is placed again with it.
   useLayoutEffect(() => {
     const own = layer.current;
@@ -402,9 +522,9 @@ export function KeysLayer({
   // element is still in the page.
   const handOver = useCallback(
     (element: HTMLElement | null) => () => {
-      if (element?.contains(document.activeElement)) textOf()?.focus({ preventScroll: true });
+      if (element?.contains(document.activeElement)) (places.focus?.() ?? textOf())?.focus({ preventScroll: true });
     },
-    [textOf],
+    [textOf, places],
   );
   const holdLayer = useCallback(
     (element: HTMLDivElement | null) => {
@@ -419,12 +539,24 @@ export function KeysLayer({
     top?.onPress();
   };
   // Keys that stay take the first Esc, so that cap's label says what Esc does now.
-  const drawn = shown === 'kept' ? now.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : now;
+  const relabelled = shown === 'kept' ? now.map((hint) => (hint.keys.join() === 'Esc' ? { ...hint, label: 'Hide keys' } : hint)) : now;
+  // On a page with no Esc of its own just now, the way to close kept keys is still said.
+  const drawn =
+    shown === 'kept' && !now.some((hint) => hint.keys.join() === 'Esc')
+      ? [...relabelled, { id: 'hint-keys.hide', keys: ['Esc'], label: 'Hide keys', place: 'keys' as const }]
+      : relabelled;
+  // The bottom group: what found no room where it acts first, then the page's own, then Esc, then "All shortcuts".
+  const last = (hint: KeyHintItem) => (hint.id === 'hint-help.shortcuts' ? 2 : hint.keys.join() === 'Esc' ? 1 : 0);
   const at = (where: KeyHintItem['place']) => drawn.filter((hint) => hint.place === where);
+  const grouped = [...drawn.filter((hint) => hint.spill), ...at('keys')].sort((a, b) => last(a) - last(b));
   const always = (
-    <div data-keys-always="" className={`flex items-center justify-end gap-2 ${places.keysBy ? 'absolute' : ''}`}>
-      {at('keys').map((hint) =>
-        hint.id === 'hint-help.shortcuts' ? (
+    <div data-keys-always="" className={`flex flex-wrap items-center justify-end gap-2 ${places.keysBy ? 'absolute' : ''}`}>
+      {grouped.map((hint) =>
+        hint.spill ? (
+          <span key={`${hint.id}-spill`} aria-hidden="true" data-keys-spill={hint.place}>
+            <Label hint={hint} />
+          </span>
+        ) : hint.id === 'hint-help.shortcuts' ? (
           <span key={hint.id} data-key-label={hint.id} className="pointer-events-auto inline-flex">
             <Button variant="secondary" size="sm" className="shadow-[var(--shadow-lg)]" onClick={onShowAll}>
               {hint.label}
@@ -434,7 +566,7 @@ export function KeysLayer({
             </Button>
           </span>
         ) : (
-          <span key={hint.id} aria-hidden="true">
+          <span key={`${hint.id}${hint.unless ?? ''}`} aria-hidden="true" data-keys-unless={hint.unless}>
             <Label hint={hint} />
           </span>
         ),
@@ -451,7 +583,7 @@ export function KeysLayer({
         {said}
       </span>
       {shown && (
-        <div ref={holdLayer} data-keys-layer="" className="pointer-events-none absolute inset-0 z-[var(--z-panel)] overflow-hidden">
+        <div ref={holdLayer} data-keys-layer="" data-keys-shown={shown} className="pointer-events-none absolute inset-0 z-[var(--z-panel)] overflow-hidden">
           <div data-keys-fade="" aria-hidden="true" className="absolute bg-[var(--bg)] opacity-25" />
           <div data-keys-fade="" aria-hidden="true" className="absolute bg-[var(--bg)] opacity-25" />
           <div data-keys-top="" className={ROW}>
@@ -498,6 +630,7 @@ export function KeysLayer({
                 data-keys-group={hint.group}
                 data-keys-fallback={hint.fallback}
                 data-keys-span={hint.span ? '' : undefined}
+                data-keys-focus={hint.focus}
                 className="absolute flex flex-col items-start"
               >
                 {/* Over every line: a neighbour's line runs behind it. */}
@@ -506,7 +639,12 @@ export function KeysLayer({
               </span>
             ))}
             {besides.map((target) => (
-              <span key={target} data-keys-beside={target} className="absolute flex items-center gap-2">
+              <span
+                key={target}
+                data-keys-beside={target}
+                data-keys-before={at('beside').some((hint) => hint.target === target && hint.before) ? '' : undefined}
+                className="absolute flex items-center gap-2"
+              >
                 {at('beside')
                   .filter((hint) => hint.target === target)
                   .map((hint) => (
@@ -515,7 +653,11 @@ export function KeysLayer({
               </span>
             ))}
           </div>
-          <div data-keys-bottom="" className="absolute right-2 flex max-w-[60%] flex-col items-end gap-1">
+          <div
+            ref={foot}
+            data-keys-bottom=""
+            className={`right-2 flex ${places.toWindow ? 'fixed' : 'absolute'} ${places.toWindow ? 'items-start [&>[data-keys-always]]:justify-start' : 'max-w-[60%] items-end'} flex-col gap-1 [&>[data-keys-always]]:max-w-full`}
+          >
             <div data-keys-rest="" aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
                 <Label key={hint.id} hint={hint} />

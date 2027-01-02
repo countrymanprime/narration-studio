@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
 import { makeChapters } from '../../../fixtures/chapters';
 import type { DeliveryProfile, MeasureFileResult, NarrationApi } from '../../../types';
-import { findToast, pressToastAction, toastTexts } from '../../../fixtures/toasts';
+import { failTwiceMore, fakeClock, findToast, toastTexts } from '../../../fixtures/toasts';
 import { chapterStates } from '../../delivery/page/chapterStates';
 import { MasterPage } from './MasterPage';
 import { loadSharedChapter } from '../../../sharedChapter';
@@ -18,7 +18,20 @@ import { DAW_SETUPS } from '../../../fixtures/daw';
 import { ALL_PASS, CHAPTERS, CHAPTERS_WITH_CREDITS, PageHost, TWO_FAIL, acx, apiOf, failingTwo, jobOf, noRules, passing, withCredits } from './testPage';
 import { chaptersOf } from '../../../api/chaptersOf';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const READ_AGAIN = 'Read again what could not be read';
+/** The message of a read that keeps failing: said once the app has read again by itself, with no button (#5046). Call `fakeClock` before rendering. */
+async function keptFailing(match: string | RegExp) {
+  await screen.findByRole('button', { name: READ_AGAIN });
+  await failTwiceMore();
+  const toast = await findToast(match);
+  expect(toast.action).toBeUndefined();
+  return toast;
+}
 
 const PROPS = { hasManuscript: true, projectFolder: '/p', onImport: () => undefined };
 
@@ -155,8 +168,7 @@ describe('Master & QC page body', () => {
       .mockRejectedValueOnce(new Error('the chapters are locked'))
       .mockImplementation(async () => chaptersOf(CHAPTERS_WITH_CREDITS));
     mount(TWO_FAIL, acx, { manuscriptChapters } as Partial<NarrationApi>);
-    const toast = await findToast(/The chapters could not be read/);
-    act(() => pressToastAction(toast));
+    await userEvent.click(await screen.findByRole('button', { name: READ_AGAIN }));
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
     expect(loadSharedChapter('/p')).toBe('chapter-2');
   });
@@ -617,43 +629,42 @@ describe('Master & QC package panel loading state', () => {
 
   // Issue #2648: a chapters payload that did not match its schema is told in plain words; the failing paths stay in the host log.
   it('tells a chapters payload that did not match its schema in plain words, with no failing path', async () => {
+    fakeClock();
     const wire = WireError.fromIssues('host.binding', 'ManuscriptChapters', [
       { path: [{ key: 0 }, { key: 'index' }], message: 'Invalid input: expected number' },
     ]);
     mount(ALL_PASS, acx, { manuscriptChapters: () => Promise.reject(wire) });
-    await findToast(new RegExp(`The chapters could not be read, so the files keep their file names: ${USER_MESSAGE}`));
+    await keptFailing(new RegExp(`The chapters could not be read\\. The app keeps trying\\. Reason: ${USER_MESSAGE.slice(0, 40)}`));
     expect(toastTexts().join(' ') + document.body.textContent).not.toMatch(/\[0\]\.index|did not match its schema|Invalid input/);
   });
 
   it('ends the region when the chapters cannot be read, and says so', async () => {
+    fakeClock();
     mount(ALL_PASS, acx, { manuscriptChapters: () => Promise.reject(new Error('unreadable')) });
-    await findToast(/The chapters could not be read/);
+    await keptFailing(/The chapters could not be read/);
     expect(screen.queryByText(/The chapters could not be read/)).toBeNull();
     await waitFor(() => expect(region()).toBeNull());
   });
 });
 
-// A failed read of the chapters or of the profile leaves the page working and says so in a toast (rule 7), never a line in the card; the toast
-// offers Retry that reads again.
+// A failed read of the chapters or of the profile leaves the page working: the app reads it again, and says it in a toast with no button if it
+// keeps failing (rules 7 and #5046), never a line in the card. The page's Retry reads now.
 describe.each([
   // The page keeps what is on screen while the chapters or the profile are read again: no skeleton (#3850).
   {
     what: 'the chapters',
     seam: 'manuscriptChapters',
-    line: (reason: string) => new RegExp(`The chapters could not be read, so the files keep their file names: ${reason}`),
+    line: (reason: string) => new RegExp(`The chapters could not be read\\. The app keeps trying\\. Reason: ${reason}`),
   },
   {
     what: 'the delivery profile',
     seam: 'deliveryProfiles',
-    line: (reason: string) => new RegExp(`The delivery profile could not be read: ${reason}`),
+    line: (reason: string) => new RegExp(`The delivery profile could not be read\\. The app keeps trying\\. Reason: ${reason}`),
   },
 ] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line }) => {
   const button = 'Read again what could not be read';
   const region = () => screen.queryByRole('group', { name: 'Loading the delivery package checks' });
-  const retry = async (reason: string) => {
-    const toast = await findToast(line(reason));
-    act(() => pressToastAction(toast));
-  };
+  const press = async () => userEvent.click(await screen.findByRole('button', { name: button }));
   const fail = (reason: string) => () => Promise.reject(new Error(reason));
   const never = () => new Promise<never>(() => undefined);
   // Each call takes the next step; the last step repeats.
@@ -668,11 +679,11 @@ describe.each([
   const mountWith = (read: unknown) =>
     mount(ALL_PASS, acx, { manuscriptChapters: async () => chaptersOf(CHAPTERS_WITH_CREDITS), [seam]: read } as Partial<NarrationApi>);
 
-  it('tells it as an error toast with Retry, draws nothing in the page, and shows no skeleton', async () => {
+  it('tells it as an error toast with no button, draws nothing in the page, and shows no skeleton', async () => {
+    fakeClock();
     mountWith(fail('first'));
-    const toast = await findToast(line('first'));
+    const toast = await keptFailing(line('first'));
     expect(toast.tone).toBe('error');
-    expect(toast.action?.label).toBe('Retry');
     expect(screen.queryByText(line('first'))).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() => expect(region()).toBeNull());
@@ -682,38 +693,31 @@ describe.each([
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     mountWith(steps([fail('first'), () => held.then(real)]));
-    await retry('first');
+    await press();
     expect(region()).toBeNull();
     await act(async () => release());
-    await waitFor(() => expect(region()).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: button })).toBeNull());
+    expect(region()).toBeNull();
     expect(toastTexts()).toEqual([]);
   });
 
-  it('keeps a button on the page once the message has gone, which reads again (#3850)', async () => {
+  it('says a press that fails again at once, with the new reason, and keeps the button until a read works (#3850)', async () => {
     mountWith(steps([fail('first'), fail('second'), real]));
-    const toast = await findToast(line('first'));
-    act(() => overlay.dismissToast(toast.id));
-    await userEvent.click(screen.getByRole('button', { name: button }));
-    await findToast(line('second'));
-    await userEvent.click(await screen.findByRole('button', { name: button }));
+    await press();
+    expect((await findToast(line('second'))).action).toBeUndefined();
+    await press();
     await waitFor(() => expect(toastTexts()).toEqual([]));
     await waitFor(() => expect(screen.queryByRole('button', { name: button })).toBeNull());
-  });
-
-  it('toasts the new reason when the second read fails too', async () => {
-    mountWith(steps([fail('first'), fail('second')]));
-    await retry('first');
-    expect((await findToast(line('second'))).action?.label).toBe('Retry');
   });
 
   it('reads again once for a double press, as for a single press', async () => {
     const reads = async (presses: number) => {
       const read = steps([fail('first'), never]);
       mountWith(read);
-      const toast = await findToast(line('first'));
+      const control = await screen.findByRole('button', { name: button });
       const before = read.mock.calls.length;
       await act(async () => {
-        for (let press = 0; press < presses; press++) toast.action!.onAction();
+        for (let press = 0; press < presses; press++) fireEvent.click(control);
       });
       const extra = read.mock.calls.length - before;
       cleanup();
@@ -729,7 +733,7 @@ describe.each([
     const held = new Promise<void>((resolve) => (release = resolve));
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mountWith(steps([fail('first'), () => held.then(real)]));
-    await retry('first');
+    await press();
     cleanup();
     await act(async () => release());
     expect(spy).not.toHaveBeenCalled();
@@ -738,12 +742,13 @@ describe.each([
 });
 
 it('Master & QC: one button reads again every read that failed, and is busy while they are all out (#3850)', async () => {
+  fakeClock();
   const failed = () => Promise.reject(new Error('unreadable'));
   const chapters = vi.fn(failed);
   const profiles = vi.fn(failed);
   const measurement = vi.fn(failed);
   mount(ALL_PASS, acx, { manuscriptChapters: chapters, deliveryProfiles: profiles, measureState: measurement } as Partial<NarrationApi>);
-  await findToast('Parts of Master & QC could not be read: unreadable');
+  await keptFailing('Parts of this page could not be read. The app keeps trying.');
   // One message for them all, not one each.
   await waitFor(() => expect(toastTexts()).toHaveLength(1));
   const button = screen.getByRole('button', { name: 'Read again what could not be read' });

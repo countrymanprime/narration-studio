@@ -783,6 +783,23 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await settle();
   });
 
+  it('answers a late-handled second press over an R take that is starting, rather than taking it as a new one (#5206)', async () => {
+    let answer: (accepted: boolean) => void = () => {};
+    held.out = new Promise<boolean>((resolve) => (answer = resolve));
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await settle();
+    // Made half a second after R, handled 1.1 s after it.
+    const late = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1100);
+    await latePress(600, main());
+    late.mockRestore();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(MODE_SETTLED);
+    await act(async () => answer(true));
+    await settle();
+  });
+
   it('starts no cold read from the main button while an R take is starting in Cold read mode', async () => {
     let answer: (accepted: boolean) => void = () => {};
     held.out = new Promise<boolean>((resolve) => (answer = resolve));

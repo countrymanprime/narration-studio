@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { mockGuides } from '../../../api/mockGuides';
 import { DEFAULT_PROJECT_FOLDER } from '../../../api/mockHost/project';
 import { projectStorageKey } from '../../../projectFolder';
 import { READ_GIVES_UP_MS } from '../../../studio/store/createStudioStore';
@@ -699,34 +700,32 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe('key-hints-under-the-reader', () => {
-  it('draws the key hints under the reader', async () => {
+describe('the keys over the reader', () => {
+  it('shows them where they act when Keys is pressed, and nothing under the text until then', async () => {
     mount();
     await firstHeading();
-    const reader = document.getElementById('reader')!;
-    const hints = within(reader).getByRole('note', { name: 'Keyboard shortcuts' });
-    // The mock Legend's hints, drawn from the key catalogue; the caps are the default keymap's.
-    // The selection tools are a first-use tip now, not a line that stays on the page.
-    expect(hints.textContent).not.toContain('Select text to mark it');
-    for (const label of ['Scroll', 'Prep state', 'Select words', 'Chapter', 'Bookmark', 'Search']) expect(within(hints).getByText(label)).toBeTruthy();
-    // Under the reader's text, not above it.
-    expect(reader.lastElementChild).toBe(hints);
+    expect(document.querySelector('[data-keys-layer]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Keys' }));
+    const keys = document.querySelector('[data-keys-layer]')!;
+    for (const label of ['Prep state', 'Select words', 'Chapter', 'Bookmark', 'Search', 'All shortcuts']) expect(keys.textContent).toContain(label);
+    expect(keys.textContent).not.toContain('Scroll');
   });
 });
 
-describe('first-use-tip-for-the-selection-tools', () => {
-  it('tells the narrator once, over the reader, how to use a selection, and Got it keeps it away', async () => {
+describe('the first-time guide of the Script', () => {
+  it('tells the narrator once how to use the text, and closing it is kept', async () => {
+    // jsdom lays nothing out: give every element a place, so the guide finds what it explains.
+    const laid = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 200, 40));
+    mockGuides.closed = false;
     const api = createMockApi();
     mount({ api });
     await firstHeading();
-    const tip = await screen.findByRole('complementary', { name: 'Tip' });
-    expect(tip.textContent).toContain('Select text in the reader to mark it, add a note, or look it up.');
-    expect(document.getElementById('reader')!.contains(tip)).toBe(true);
-    // First in the reader, so Tab reaches Got it before the book's own controls.
-    expect(tip.compareDocumentPosition(document.querySelector('p[data-pid]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(within(tip).getByRole('button', { name: 'Got it' }));
-    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Tip' })).toBeNull());
-    await waitFor(async () => expect((await api.settingsForScope('global')).Tips?.[0]?.effectiveValue).toBe('script.select-text'));
+    const guide = await screen.findByRole('dialog', { name: 'Guide for this page' });
+    expect(guide.textContent).toContain('Select words to mark them, add a note or look them up');
+    fireEvent.click(within(guide).getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Guide for this page' })).toBeNull());
+    await waitFor(async () => expect((await api.settingsForScope('global')).Tips?.[0]?.effectiveValue).toBe('guide.script'));
+    laid.mockRestore();
   });
 });
 
