@@ -80,6 +80,23 @@ for (const size of [
     }
   });
 
+test('Proof: a selected row at the foot is brought clear when the keys are kept, and stays put under a held Alt', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  const row = page.locator('tbody tr[data-row][aria-current="true"]');
+  await row.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  const stood = (await row.boundingBox())!.y;
+  await page.keyboard.down('Alt');
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  await page.waitForTimeout(600);
+  expect((await row.boundingBox())!.y).toBe(stood);
+  await page.keyboard.up('Alt');
+  await page.getByRole('button', { name: 'Keys', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await expect.poll(() => clear(page)).toBe(true);
+});
+
 test('Proof: with the keyboard on the window, Notes, Hear and Window are in the group', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
