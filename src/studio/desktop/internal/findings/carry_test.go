@@ -1,7 +1,9 @@
 package findings
 
 import (
+	"errors"
 	"math"
+	"os"
 	"strings"
 	"testing"
 )
@@ -118,5 +120,63 @@ func TestAReviewAgainstOtherEvidenceStaysSoAndAScopeWithNothingOldIsLeftAlone(t 
 	}
 	if err := store.CarryReviews("a/b", "c", nil, carried); err == nil {
 		t.Fatal("a bad analyzer name was accepted")
+	}
+}
+
+// A history that cannot be read or written leaves the stored findings as they were, and says so.
+func TestAReviewThatCannotBeMovedChangesNothing(t *testing.T) {
+	for name, breakIt := range map[string]func(t *testing.T, store *Store){
+		"unreadable history": func(t *testing.T, store *Store) {
+			t.Helper()
+			if err := os.Remove(store.reviewPath()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(store.reviewPath(), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a save that fails": func(t *testing.T, _ *Store) {
+			t.Helper()
+			previous := writeFile
+			writeFile = func(string, []byte, os.FileMode) error { return errors.New("disk full") }
+			t.Cleanup(func() { writeFile = previous })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			old := worded("old", "v", "'hare", 10)
+			run(t, store, old)
+			answer(t, store, old, "mine")
+			breakIt(t, store)
+			if err := store.CarryReviews("words", "c", []Finding{worded("new", "w", "hare", 10)}, carried); err == nil {
+				t.Fatal("no error")
+			}
+			if got, err := store.readScope(mustPath(t, store)); err != nil || len(got) != 1 || got[0].ID != "old" {
+				t.Fatalf("stored = %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func mustPath(t *testing.T, store *Store) string {
+	t.Helper()
+	path, err := store.scopePath("words", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A chosen type and a thread with no decision move too, and the type of the id's old owner is cleared.
+func TestATypeAloneMovesAndTheOldOwnersIsCleared(t *testing.T) {
+	store := NewStore(t.TempDir())
+	old := []Finding{worded("quoted-0", "v", "'dinah", 10), worded("dinah-0", "v", "dinah", 20)}
+	run(t, store, old...)
+	if _, _, err := store.RecordType("dinah-0", "v", NoteTypes()[0], "t"); err != nil {
+		t.Fatal(err)
+	}
+	saved := run(t, store, worded("dinah-0", "w", "dinah", 10), worded("dinah-1", "w", "dinah", 20))
+	if saved["dinah-0"].Review.Type != "" || saved["dinah-1"].Review.Type != NoteTypes()[0] {
+		t.Fatalf("types = %q, %q", saved["dinah-0"].Review.Type, saved["dinah-1"].Review.Type)
 	}
 }
