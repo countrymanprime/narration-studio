@@ -10,7 +10,7 @@ const mockFor = (finding: Finding) =>
     if (id !== finding.id) throw new Error('This note is no longer in the project.');
     return finding;
   });
-const REFUSAL = 'Only a note where one word was read as one other word can be treated as the same word in later checks.';
+const REFUSAL = 'Only a note where one word was read as one or two other words can be treated as the same word in later checks.';
 
 describe('the mock equivalence add', () => {
   it('adds a pair once, then says it is already there in either order or case', async () => {

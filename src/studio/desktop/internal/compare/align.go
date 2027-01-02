@@ -50,23 +50,25 @@ func (t Tokenizer) Align(chapter ChapterUnits, transcript []Word) Alignment {
 			unitIdx[k] = chapter.UnitIdx[original]
 		}
 	}
-	opcodes := FuseHyphenSplits(NewSequenceMatcher(doc, filtered, false).Opcodes(), doc, filtered)
+	opcodes := t.FuseSplits(NewSequenceMatcher(doc, filtered, false).Opcodes(), doc, filtered)
 	return Alignment{
 		Opcodes: opcodes, DocTokens: doc, AudioTokens: filtered, UnitIdx: unitIdx,
 		IndexMap: indexMap, ChapterIndexMap: chapterIndexMap, ChapterRawWords: chapter.RawWords,
 	}
 }
 
-// FuseHyphenSplits is compare.py's _fuse_hyphen_split_opcodes: a replace
-// whose one side, joined with no separator, is the other side's one token
-// ("superpowered" against "super-powered") is equal.
-func FuseHyphenSplits(opcodes []Opcode, doc, audio []string) []Opcode {
+// FuseSplits is compare.py's _fuse_hyphen_split_opcodes: a replace whose one
+// side, joined with no separator, is the other side's one token
+// ("superpowered" against "super-powered") is equal. So is one where the
+// joined words are listed as the same as that token in the project's
+// equivalences ("door mouse" for "dormouse", #3780).
+func (t Tokenizer) FuseSplits(opcodes []Opcode, doc, audio []string) []Opcode {
 	fixed := make([]Opcode, 0, len(opcodes))
 	for _, op := range opcodes {
 		if op.Tag == "replace" {
 			docWords, audioWords := doc[op.I1:op.I2], audio[op.J1:op.J2]
-			if len(docWords) == 1 && len(audioWords) > 1 && docWords[0] == strings.Join(audioWords, "") ||
-				len(audioWords) == 1 && len(docWords) > 1 && audioWords[0] == strings.Join(docWords, "") {
+			if len(docWords) == 1 && len(audioWords) > 1 && docWords[0] == t.Canon(strings.Join(audioWords, "")) ||
+				len(audioWords) == 1 && len(docWords) > 1 && audioWords[0] == t.Canon(strings.Join(docWords, "")) {
 				op.Tag = "equal"
 			}
 		}

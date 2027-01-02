@@ -1525,7 +1525,7 @@ describe('ProofPage later read failures', () => {
     renderPage({ api, at: '/proof?chapter=chapter-1' });
     await noteRows();
     notes.mode = 'fail';
-    await userEvent.click(screen.getByRole('button', { name: 'Treat these two words as the same in later checks' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Treat these as the same in later checks' }));
     await findToast('This note changed.');
     await waitFor(() => expect(button(LIST)).toBeTruthy());
     notes.mode = 'ok';
