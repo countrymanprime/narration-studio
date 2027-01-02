@@ -132,6 +132,16 @@ describe('a read of the Story Bible that failed as the Booth opened', () => {
     await waitFor(() => expect(messages()).toHaveLength(0));
   });
 
+  it('of the chapter’s text is made again by the app, and the text comes in by itself', async () => {
+    let fails = true;
+    const real = good.manuscriptParagraphs.bind(good);
+    open({ ...good, manuscriptParagraphs: async (id: string) => (fails ? Promise.reject(new Error('Database is locked.')) : real(id)) } as NarrationApi);
+    await screen.findByText('The chapter’s text could not be read', {}, { timeout: 3000 });
+    fails = false;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await waitFor(() => expect(screen.queryByText('The chapter’s text could not be read')).toBeNull());
+  });
+
   it('says the host’s own sentence once when it is the same one', async () => {
     open({ ...good, guideEntities: () => Promise.reject(new Error('The Story Bible could not be read.')) } as NarrationApi);
     await shownAgain();

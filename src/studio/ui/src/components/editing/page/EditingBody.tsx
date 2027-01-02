@@ -856,6 +856,8 @@ function useOpenAt(
   const chosen = useRef(false);
   // The narrator pressed something since the page opened on the link.
   const wentOn = useRef(false);
+  // The app's read of the finding that has not answered yet.
+  const waiting = useRef<(() => void)[]>([]);
   // A retake's note asks for the focus when its link opens the page, so a narrator who goes on while the takes are read keeps it (#5114).
   const retakeFocus = useRef<ReturnType<typeof askFocus> | null>(null);
   useEffect(() => {
@@ -916,7 +918,8 @@ function useOpenAt(
     if (!link.findingId) return undefined;
     // Any press is the narrator going on, but for the keys that only move focus and for the app's messages.
     const pressed = (event: Event) => {
-      if (event instanceof KeyboardEvent && ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      // A key still held from opening the link is not a new press.
+      if (event instanceof KeyboardEvent && (event.repeat || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key))) return;
       if (event.target instanceof Element && event.target.closest('[data-toast-region]')) return;
       usedUp();
     };
@@ -930,10 +933,13 @@ function useOpenAt(
   useEffect(() => {
     if (!link.findingId || done.current.finding) return;
     let live = true;
+    const answered = () => waiting.current.splice(0).forEach((done) => done());
     // Marked done only once answered, so a document read again meanwhile does not lose the link.
     findings.findingsGet(link.findingId).then(
       (f) => {
-        if (!live || wentOn.current) return;
+        if (!live) return;
+        answered();
+        if (wentOn.current) return;
         done.current.finding = true;
         setUnreadFinding('');
         const span = f.manuscript?.span;
@@ -962,7 +968,9 @@ function useOpenAt(
         if (flag) dispatch({ type: 'openFlag', key: flag });
       },
       (e: unknown) => {
-        if (!live || wentOn.current) return;
+        if (!live) return;
+        answered();
+        if (wentOn.current) return;
         done.current.finding = true;
         setUnreadFinding(e instanceof Error ? e.message : String(e));
       },
@@ -977,7 +985,7 @@ function useOpenAt(
     () => {
       done.current.finding = false;
       setFindingAttempt((n) => n + 1);
-      return Promise.resolve();
+      return new Promise<void>((resolve) => waiting.current.push(resolve));
     },
     { name: 'the finding this link names', why: unreadFinding },
   );
