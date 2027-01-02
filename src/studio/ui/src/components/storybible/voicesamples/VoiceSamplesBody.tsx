@@ -1,7 +1,7 @@
 import { useCommandKey } from '../../../input/commandKey';
 import { CheckedStamp, useCheckedAt } from '../../primitives/CheckedStamp';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -66,15 +66,11 @@ export function VoiceSamplesBody({
 }) {
   const markKey = useCommandKey('editing.voice-sample').label;
   const { read, refresh } = source;
-  useErrorToast(
-    read.status !== 'failed'
-      ? undefined
-      : read.samples
-        ? `Couldn't read the voice samples again, so this list may be out of date. ${read.message}`
-        : `Couldn't read the voice samples. ${read.message}`,
-    // Reading the list changes nothing, so Retry reads it again (issue #2919).
-    () => void refresh(),
-  );
+  // The app reads the list again by itself; Check again stays in the heading row (#5046).
+  useReadAgain(read.status === 'failed', () => Promise.resolve(refresh()), {
+    name: 'the voice samples',
+    why: read.status === 'failed' ? read.message : undefined,
+  });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [checking, setChecking] = useState(false);
   const [checkedAt, markChecked, reads] = useCheckedAt();

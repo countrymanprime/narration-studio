@@ -396,7 +396,66 @@ describe('the Clean up tab', () => {
     const [entry] = await journal.entries();
     expect(entry?.label).toBe('Reduced 2 breaths by 9 dB');
     expect(toastUndo.mock.calls[0]?.[0]).toBe(`Reduced 2 breaths by 9 dB. ${no}`);
+    // What it did change is Fixed; the rest is still to do.
+    expect(await screen.findByRole('button', { name: 'Apply to 1 selected' })).toBeTruthy();
     expect(toastUndo.mock.calls[0]?.[2]).toEqual({ entry: entry?.id, tone: 'error' });
+  });
+
+  // #5163: a second press must not lower the same breath again.
+  it('an applied breath is done and unticked until its Undo, whichever way the Undo is asked', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const undoLast = vi.fn(async () => ok());
+    const { journal } = mount({ deps: { trim, record, reduce, takeBack: { undoLast, forget: vi.fn(), canUndo: true } } });
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    fireEvent.click(chip(/^Breaths/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to 1 selected' }));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalled());
+    const again = screen.getByRole('button', { name: 'Apply to 0 selected' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(true);
+    fireEvent.click(again);
+    expect(reduce).toHaveBeenCalledTimes(1);
+    expect(chip(/^Breaths/).textContent).toMatch(/0$/);
+    // Select every finding leaves it alone; its own box opens it again, as after an undo in the DAW itself.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select every finding' }));
+    expect(screen.getByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
+    const box = () => screen.getAllByRole('checkbox').at(-1)!;
+    fireEvent.click(box());
+    expect(screen.getByRole('button', { name: 'Apply to 1 selected' })).toBeTruthy();
+    // Unticked again it is still Fixed, so Select every finding goes on leaving it alone.
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select every finding' }));
+    expect(screen.getByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
+    // Treated a second time and that undone, the first treatment still stands.
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 1 selected' }));
+    await waitFor(() => expect(reduce).toHaveBeenCalledTimes(2));
+    await screen.findByRole('button', { name: 'Apply to 0 selected' });
+    const [second] = await journal.entries();
+    await act(async () => void (await journal.undo(second!.id)));
+    expect(screen.getByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
+    const [entry] = await journal.entries();
+    await act(async () => void (await journal.undo(entry!.id)));
+    expect(screen.getByRole('button', { name: 'Apply to 1 selected' })).toBeTruthy();
+  });
+
+  // #5163: a trim earlier in the chapter moves the same breath to another second, and a split to another item.
+  it('knows an applied breath by its place in the recording, wherever the project has moved it', async () => {
+    const breath = (start: number, item: string): Finding => {
+      const f = finding({ id: item, start, end: start + 0.4, cls: 'breath', db: -22 });
+      return { ...f, source: { file: 'take.wav', item_guid: item, take_guid: item }, time_range: { ...f.time_range!, source_start: 20, source_end: 20.4 } };
+    };
+    const { api } = mount({ findings: [breath(20, 'item-1')] });
+    await screen.findByRole('button', { name: /^Gaps 0/ });
+    fireEvent.click(chip(/^Breaths/));
+    const apply = await screen.findByRole('button', { name: 'Apply to 1 selected' });
+    api.findingsList.mockImplementation(async () => ({ findings: [breath(18.5, 'item-9')], total: 1 }));
+    api.editingCandidates.mockImplementation(async () => []);
+    fireEvent.click(apply);
+    await waitFor(() => expect(reduce).toHaveBeenCalledTimes(1));
+    // The old row is still drawn until the list has been read again.
+    await waitFor(() => expect(screen.getByRole('table').textContent).toContain('00:00:18.500'));
+    expect(screen.getByRole('button', { name: 'Apply to 0 selected' })).toBeTruthy();
+    expect(screen.getByRole('table').textContent).toContain('Fixed');
   });
 
   it('a finding with no take or source time is left alone as stale, and nothing is sent for it', async () => {

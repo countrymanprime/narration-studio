@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import type { EditCut } from '../../api/contracts/editCuts';
+import type { Finding } from '../../api/contracts/findings';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { OWN_STEP } from './ownStep';
 import userEvent from '@testing-library/user-event';
@@ -13,7 +15,7 @@ import { resetOpenOnce } from '../connection/useOpenOnce';
 import { providedCommands } from '../../input/commandProviders';
 import { contextItemsFor } from '../../registries/context';
 import { overlay } from '../../overlay/overlayService';
-import { createJournal } from '../../studio/journal/createJournal';
+import { createJournal, type Journal } from '../../studio/journal/createJournal';
 import { useStoreHandle } from '../../studio/StudioProvider';
 import { createMockDawClient, type DawClient } from '../../ports/daw';
 import type { ManuscriptChapter, NarrationApi } from '../../types';
@@ -91,10 +93,17 @@ type Options = Partial<EditingPageProps> & { setup?: DawSetupId; daw?: DawClient
 /** The DAW dialog waits this long after the app opens before it opens by itself; the page tests that are not about it never see it. */
 const NEVER = 1_000_000_000;
 
-function mount({ setup = 'reaper', daw, api = {}, footer = null, ...props }: Options & { footer?: HTMLElement | null } = {}) {
+function mount({
+  setup = 'reaper',
+  daw,
+  api = {},
+  footer = null,
+  journal = newJournal(),
+  ...props
+}: Options & { footer?: HTMLElement | null; journal?: Journal } = {}) {
   const view = render(
     <PageFooterProvider value={footer}>
-      <EditingHost api={pageApi({ projectFolder: props.projectFolder, ...api })} daw={daw ?? dawFor(setup)} journal={newJournal()}>
+      <EditingHost api={pageApi({ projectFolder: props.projectFolder, ...api })} daw={daw ?? dawFor(setup)} journal={journal}>
         <EditingPage hasManuscript dawConnectGraceMs={NEVER} {...props} />
       </EditingHost>
     </PageFooterProvider>,
@@ -2175,5 +2184,128 @@ describe('EditingPage loading state', () => {
       await act(async () => release());
       expect(spy).not.toHaveBeenCalled();
     });
+  });
+});
+
+// #5168: the two trims were off on every line, because the page never said where the pauses and breaths are.
+describe('the take trims on the page', () => {
+  /** A 1.4 s pause between the first line's words, as the editing check lists it. */
+  const pause = {
+    id: 'pause-1',
+    category: 'silence_cleanup',
+    source: { item_guid: '{ITEM-1}' },
+    time_range: { start: 1.4, end: 2.8 },
+    evidence: { class: 'silence', duration_seconds: 1.4 },
+    review: { status: 'unreviewed' },
+  } as unknown as Finding;
+  const evidence = {
+    chapterId: 'c1',
+    firstToken: 0,
+    lastToken: 4,
+    firstParagraph: 1,
+    lastParagraph: 1,
+    takes: ['t1', 't2'].map((id) => ({
+      id,
+      via: 'aligned',
+      matched: { ok: true, value: 1 },
+      measure: {
+        pause: { ok: true, value: 1.4 },
+        rms: { ok: true, value: -20 },
+        nf: { ok: true, value: -61 },
+        clarity: { ok: false, reason: 'Not measured' },
+        breaths: { ok: true, value: 0 },
+      },
+    })),
+  };
+
+  function open(candidates: Finding[]) {
+    const daw = createMockDawClient(DAW_SETUPS.reaper, {
+      chapterIds: ['c1'],
+      candidateIds: ['t1', 't2'],
+      findingIds: [],
+      trimItems: { '{ITEM-1}': { start: 0, length: 12 } },
+    });
+    const trimRange = vi.spyOn(daw, 'trimRange');
+    const undoLast = vi.spyOn(daw, 'undoLast');
+    const kept: EditCut[] = [];
+    mount({
+      chapterId: 'c1',
+      passageId: 'ps-1',
+      daw,
+      // The DAW's newest action is this one, so the journal takes it back.
+      journal: createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' }),
+      api: {
+        editingCandidates: async () => candidates,
+        workspaceTakeEvidence: async () => evidence,
+        editingCutsList: async () => ({ cuts: [...kept] }),
+        editingCutCheck: async () => {},
+        editingCutRecord: async (_chapter: string, cut: { guid: string }) => {
+          kept.push({ ...cut, id: 'cut-1', chapterId: 'c1', words: [], at: '', paragraph: null, stale: false } as unknown as EditCut);
+          return { cuts: [...kept], changed: ['cut-1'] };
+        },
+        editingCutRemove: async () => {
+          kept.length = 0;
+          return { cuts: [], changed: [] };
+        },
+      } as never,
+    });
+    return { trimRange, undoLast };
+  }
+  const trimButton = async () => {
+    await script();
+    return waitFor(() => {
+      const el = document.querySelector<HTMLButtonElement>('[data-takes="p1"] [data-prep="trim-silence"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+  };
+
+  it('is on for a line with a long pause, asks with the count, cuts once, is not offered again and Undo takes it back', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+    const toast = vi.spyOn(overlay, 'toast');
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const { trimRange, undoLast } = open([pause]);
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Trimmed white space.', expect.any(Function), expect.anything()));
+    render(<>{confirm.mock.calls[0]![0].body}</>);
+    expect(screen.getByText(/^Shorten the 1 long pause in this passage to 1\.2 s\./)).toBeTruthy();
+    expect(screen.getByText(/^One Undo takes it all back\./)).toBeTruthy();
+    expect(trimRange).toHaveBeenCalledExactlyOnceWith({ chapterId: 'c1', itemId: '{ITEM-1}', start: expect.closeTo(2.6), end: 2.8, fadeMs: 6 });
+
+    fireEvent.click(await trimButton());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Nothing to trim: no long pauses were found in this passage.'));
+    expect(trimRange).toHaveBeenCalledTimes(1);
+
+    await act(async () => void (await (toastUndo.mock.calls[0]![1] as () => Promise<unknown>)()));
+    expect(undoLast).toHaveBeenCalledWith('cut_range', expect.any(Number));
+    fireEvent.click(await trimButton());
+    await waitFor(() => expect(trimRange).toHaveBeenCalledTimes(2));
+  });
+
+  // #5046: the app reads it again by itself; no message carries a Retry.
+  it('reads a failed check again by itself, at once when the window comes back', async () => {
+    let fails = true;
+    const toast = vi.spyOn(overlay, 'toast');
+    const candidates = vi.fn(async () => {
+      if (fails) throw new Error('disk busy');
+      return [pause];
+    });
+    mount({ chapterId: 'c1', passageId: 'ps-1', api: { editingCandidates: candidates, workspaceTakeEvidence: async () => evidence } as never });
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(true));
+    expect(screen.getAllByRole('group', { name: 'The chapter’s last check could not be read.' }).length).toBeGreaterThan(0);
+    fails = false;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(false));
+    expect(toast.mock.calls.filter(([text]) => String(text).includes('last check'))).toEqual([]);
+  });
+
+  it('is off with what to run when the chapter lists no pauses', async () => {
+    open([]);
+    await trimButton();
+    const reason = 'No pauses are listed for this chapter. Run Editing check on it from Production.';
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(true));
+    await waitFor(() => expect(screen.getAllByRole('group', { name: reason }).length).toBeGreaterThan(0));
   });
 });

@@ -61,8 +61,8 @@ interface PrepStep {
 
 /** Steps that make takes comparable. Trim steps clear what colours the measurements; Normalise brings every take to one level. */
 export const PREP_STEPS: readonly PrepStep[] = [
-  { id: 'trim-silence', label: 'Trim white space', kind: 'trim', why: 'Cuts the long pauses at the start, the end and inside the take.' },
-  { id: 'trim-breaths', label: 'Trim breaths', kind: 'trim', why: 'Turns the breaths down.' },
+  { id: 'trim-silence', label: 'Trim white space', kind: 'trim', why: 'Shortens the long pauses inside the take.' },
+  { id: 'trim-breaths', label: 'Trim breaths', kind: 'trim', why: 'Cuts the breaths inside the take.' },
   { id: 'normalise', label: 'Normalise', kind: 'level', why: 'Brings every take to the same level.' },
 ];
 
