@@ -1422,6 +1422,27 @@ describe('EditingPage', () => {
         vi.useRealTimers();
       }
     });
+    it('leaves the narrator their own word when they clicked before a slow first read answered (#5046)', async () => {
+      let answer = () => {};
+      const findingsGet = vi.fn(() => new Promise((resolve) => (answer = () => resolve(FINDING))));
+      mount({ findingId: FINDING.id, api: { findingsGet } as never });
+      await script();
+      await waitFor(() => expect(word('p1:1')).not.toBeNull());
+      fireEvent.pointerDown(word('p1:1'));
+      fireEvent.click(word('p1:1'));
+      const chosen = cursorKey();
+      await act(async () => answer());
+      expect(cursorKey()).toBe(chosen);
+    });
+    it('still opens the finding while a key held from opening the link repeats', async () => {
+      let answer = () => {};
+      const findingsGet = vi.fn(() => new Promise((resolve) => (answer = () => resolve(FINDING))));
+      mount({ findingId: FINDING.id, api: { findingsGet } as never });
+      await script();
+      fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
+      await act(async () => answer());
+      await waitFor(() => expect(cursorKey()).toBe('w-p1:3'));
+    });
     it('opens a finding on all the words it names: its expected text in its paragraph, not the first word', async () => {
       const named = { id: 'f-run', manuscript: { chapter_id: 'c1', expected: 'turned and walked', span: { paragraph_id: 'p2' } } };
       mount({ findingId: 'f-run', api: { findingsGet: async () => named } as never });
