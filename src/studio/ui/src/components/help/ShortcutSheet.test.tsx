@@ -159,6 +159,29 @@ describe('ShortcutSheet', () => {
     expect(screen.queryAllByText('Previous pickup')).toHaveLength(inSession ? 1 : 0);
   });
 
+  it('names the Companion’s keys by what they do there, and lists only those that run (#4995)', async () => {
+    function Companion() {
+      useCommand('reading.toggle', () => {});
+      useCommand('booth.exit', () => {});
+      return null;
+    }
+    const api = createMockApi();
+    const sheet = (open: boolean) => (
+      <ApiProvider api={api}>
+        <CommandRouter>
+          <Companion />
+          {open && <ShortcutSheet onClose={() => {}} onShowAll={() => {}} onPage="/companion" />}
+        </CommandRouter>
+      </ApiProvider>
+    );
+    const view = render(sheet(false));
+    view.rerender(sheet(true));
+    await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(screen.getByText('Play or pause')).toBeTruthy();
+    expect(screen.getByText('Full app (press twice)')).toBeTruthy();
+    for (const gone of ['Record or stop', 'Leave the Booth', 'Roll again']) expect(screen.queryByText(gone), gone).toBeNull();
+  });
+
   // The Pickups list's own keys are not commands, so the sheet lists them itself (#4395).
   it('lists the Pickups line keys on Pickups only', () => {
     renderSheet(vi.fn(), vi.fn(), { onPage: '/pickups' });

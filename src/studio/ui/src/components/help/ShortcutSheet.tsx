@@ -40,6 +40,9 @@ export function rowRunsOn(command: CommandDescriptor, onPage: string, has: (id: 
   return rowShowsOn(command, onPage) && (!onlyIfRun || has(command.id));
 }
 
+// The Companion's two Booth keys say what they do there, as its own Hotkeys list does: it does not record (#4995).
+const COMPANION_LABELS: Readonly<Record<string, string>> = { 'reading.toggle': 'Play or pause', 'booth.exit': 'Full app (press twice)' };
+
 // Keys a list handles itself, on the line that has the keyboard: not commands, so they cannot be changed in Settings. By the page that holds the list.
 const LIST_KEYS: Readonly<Record<string, { heading: string; rows: readonly { label: string; codes: readonly string[] }[] }>> = {
   '/pickups': {
@@ -154,7 +157,7 @@ export function ShortcutSheet({
                 <ul className="flex flex-col gap-2">
                   {groups[scope]!.map((command) => (
                     <li key={command.id} className={ROW_CLASS}>
-                      <span>{command.label}</span>
+                      <span>{(onPage === '/companion' && COMPANION_LABELS[command.id]) || command.label}</span>
                       <span className={KEYS_CLASS}>
                         {keymap[command.id]?.length ? <KeyAlternatives chords={keymap[command.id]!.map(gestureKeys)} /> : 'No key'}
                       </span>

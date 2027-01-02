@@ -375,6 +375,19 @@ describe('JumpMenu', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('stays on an off row rather than pass it to a line found in the text (#4995)', async () => {
+    const chosen = vi.fn();
+    provide({ ...command('t.undo', 'Edit', 'Undo'), disabledReason: 'Nothing to undo.' });
+    cleanups.push(registerSearchSource(() => [{ group: 'In the script', title: 'help to undo it', run: chosen }]));
+    const { open } = mount({ catalog: [] });
+    act(() => void open());
+    const user = userEvent.setup();
+    await user.type(field(), 'undo');
+    expect(field().getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: /^Undo/ }).id);
+    await user.keyboard('{Enter}');
+    expect(chosen).not.toHaveBeenCalled();
+  });
+
   // Alignment audit XSL-6: a reason several rows of one group share is drawn once, on the first; each row keeps it for a screen reader.
   it('draws a reason the rows of a group share once, and keeps it on every row for a screen reader', () => {
     const off = (id: string, label: string): ProvidedCommand => ({ ...command(id, 'Go to', label), disabledReason: 'Import a manuscript first.' });

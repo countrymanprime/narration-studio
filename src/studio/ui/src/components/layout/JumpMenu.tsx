@@ -206,12 +206,11 @@ function JumpMenu({
   // A long book lists thousands of chapters; drawing them all took seconds (#2961). Only the first rows are drawn and reachable by arrow;
   // typing narrows the list, and the footer says how many are left out.
   const entries = allEntries.slice(0, JUMP_MENU_MAX_ROWS);
-  // The highlight starts on the first row that is not off, so Enter does something; the arrows still reach an off row, to read why (#4995). A
-  // row still waiting for its answer is not off: Enter waits with it.
-  const first = Math.max(
-    0,
-    entries.findIndex((entry) => !entry.disabledReason),
-  );
+  // The highlight starts on the first row that is not off, so Enter does something; the arrows still reach an off row, to read why (#4995). It
+  // passes an off row only to a command, page, chapter or group, never to a line found in the text: Enter there would take the narrator from
+  // their place. A row still waiting for its answer is not off: Enter waits with it.
+  const runs = entries.findIndex((entry) => !entry.disabledReason);
+  const first = runs > 0 && entries[runs]!.source !== 'hit' ? runs : 0;
   const found = active.id === null ? first : entries.findIndex((entry) => entry.id === active.id);
   const activeIndex = Math.min(found >= 0 ? found : active.index, Math.max(0, entries.length - 1));
   const setActive = (index: number) => setActiveRow({ id: index === 0 && first === 0 ? null : (entries[index]?.id ?? null), index });
