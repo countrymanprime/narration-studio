@@ -755,6 +755,26 @@ describe('dictionary-download-in-place', () => {
   });
 });
 
+// #5046: a B pressed while the list is not read marks the line of the press once the press's own read works.
+describe('b-pressed-while-the-bookmarks-are-not-read', () => {
+  it('marks the selected line when its own read works', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const api = createMockApi();
+    const list = api.bookmarksList.bind(api);
+    let fails = true;
+    vi.spyOn(api, 'bookmarksList').mockImplementation(() => (fails ? Promise.reject(new Error('the project is locked')) : list()));
+    mount({ api });
+    await firstHeading();
+    await waitFor(() => expect(document.querySelector('p[data-pid="p-2"]')).not.toBeNull());
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    selectIn('p-1', 6, 9);
+    fails = false;
+    press('KeyB', 'b');
+    await waitFor(async () => expect(await list()).toHaveLength(1));
+    expect((await list())[0]).toMatchObject({ paragraphId: 'p-1', offset: 6 });
+  });
+});
+
 describe('bookmarks-from-the-jump-menu', () => {
   /** Makes one bookmark in the second paragraph with the keyboard, as a narrator would, and returns it. */
   async function bookmarked(api: NarrationApi) {

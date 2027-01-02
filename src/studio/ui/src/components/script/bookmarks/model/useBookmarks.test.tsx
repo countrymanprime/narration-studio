@@ -396,6 +396,14 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     expect(onHere).not.toHaveBeenCalled();
   });
 
+  it('carries out a step when its own read works', async () => {
+    const { onGoTo, answer } = await unread();
+    await api.bookmarksAdd(chapter.id, [...lines.keys()][1]!, 0);
+    act(() => keys.press('BracketRight', ['Alt']));
+    await answer(true);
+    await waitFor(() => expect(onGoTo).toHaveBeenCalledOnce());
+  });
+
   it('marks the line quietly, and drops a step, once the narrator has pressed something else', async () => {
     const first = await unread();
     act(() => keys.press('KeyB'));
