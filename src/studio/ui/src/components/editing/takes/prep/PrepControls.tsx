@@ -8,10 +8,10 @@ function Gated({ reason, children }: { reason?: string; children: React.ReactNod
 }
 
 /** One prep step the suggestion would be surer for. With a `reason` the DAW or the page cannot run it now. */
-export function PrepStepButton({ id, label, reason, onRun }: { id: string; label: string; reason?: string; onRun: () => void }) {
+export function PrepStepButton({ id, label, reason, busy, onRun }: { id: string; label: string; reason?: string; busy?: boolean; onRun: () => void }) {
   return (
     <Gated reason={reason}>
-      <Button variant="secondary" size="sm" disabled={reason !== undefined} data-prep={id} onClick={onRun}>
+      <Button variant="secondary" size="sm" disabled={reason !== undefined} pending={busy} data-prep={id} onClick={onRun}>
         {label}
       </Button>
     </Gated>
