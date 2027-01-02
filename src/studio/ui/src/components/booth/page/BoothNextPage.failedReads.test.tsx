@@ -291,6 +291,23 @@ describe('the cues are read again and cut the text elsewhere', () => {
   });
 });
 
+describe('voice samples that could not be read as the Booth opened', () => {
+  it('join the page’s one Retry, which reads them again', async () => {
+    let down = true;
+    const voiceSamplesList = vi.fn(async () => {
+      if (down) throw new Error('database is locked');
+      return createMockApi().voiceSamplesList();
+    });
+    open({ ...good, voiceSamplesList } as NarrationApi);
+    const button = await shownAgain();
+    const before = voiceSamplesList.mock.calls.length;
+    down = false;
+    fireEvent.click(button);
+    await waitFor(() => expect(again()).toBeNull());
+    expect(voiceSamplesList).toHaveBeenCalledTimes(before + 1);
+  });
+});
+
 describe('during a take nothing on the page comes or goes', () => {
   const stopTake = async () => {
     space();
