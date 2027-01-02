@@ -255,6 +255,7 @@ import {
   dawPreviewSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
+  chapterNewerTakeSchema,
   dawProjectStateSchema,
   dawGapPlacesSchema,
   dawResultSchema,
@@ -4230,6 +4231,14 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(dawProjectEditedSchema.safeParse({ changeCount: 1 }).success).toBe(false);
     expect(await api.workspaceWordTimes('c1')).toEqual({ available: false, version: '', changeCount: 0, items: [], words: [] });
 
+    // chapterNewerTake: the host golden parses, the key is required, and the mock says a take is unsaved only until the DAW saves (#3307).
+    expectMatches(chapterNewerTakeSchema, readGolden('chapter-newer-take.json'), 'chapter-newer-take.json');
+    expect(chapterNewerTakeSchema.safeParse({}).success).toBe(false);
+    const unsavedTake = createMockApi({}, { daw: { newerTake: true } });
+    expect(await unsavedTake.chapterNewerTake('c1')).toEqual({ newer: true });
+    await unsavedTake.dawSaveProject();
+    expect(await unsavedTake.chapterNewerTake('c1')).toEqual({ newer: false });
+
     const off = createMockApi({}, { daw: { reachable: false } });
     const refused = await off.dawTransportSync('play', 3);
     expectMatches(dawResultSchema, refused, 'mock transport sync, REAPER not answering');
@@ -5136,6 +5145,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'dawLastAction',
       'dawUndoLast',
       'dawSaveProject',
+      'chapterNewerTake',
       'dawOpenProject',
       'dawMonitorLevel',
       'dawMeters',

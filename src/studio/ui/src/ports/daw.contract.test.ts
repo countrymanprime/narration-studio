@@ -340,6 +340,7 @@ function hostApi(): DawHostApi {
       return Promise.resolve(read('daw-last-action-this.json', dawLastActionSchema));
     },
     dawSaveProject: () => Promise.resolve(read('daw-save-project-done.json', dawResultSchema)),
+    chapterNewerTake: () => Promise.resolve({ newer: false }),
     dawOpenProject: () => Promise.resolve(read('daw-open-project-done.json', dawResultSchema)),
     dawUndoLast: (kind, steps) => {
       if (kind === 'record_take') {
@@ -636,6 +637,7 @@ const cases: ReadonlyArray<ContractCase<DawClient>> = [
     },
   },
   { name: 'project-state-is-answered-alike', observe: (daw) => daw.projectState() },
+  { name: 'newer-take-is-answered-alike', observe: (daw) => daw.newerTake(DAW_PROJECT.chapterIds[0]) },
   { name: 'unknown-chapter-is-refused-alike', observe: (daw) => daw.recordStart('no-such-chapter') },
   { name: 'known-chapter-is-accepted-alike', observe: (daw) => daw.recordStart('chapter-1') },
   {

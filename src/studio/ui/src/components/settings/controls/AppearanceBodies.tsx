@@ -11,7 +11,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { RadioGroup } from '../../primitives/RadioGroup';
 import { Select } from '../../primitives/Select';
 import { InsetCard } from '../../primitives/InsetCard';
-import { Checkbox } from '../../primitives/Checkbox';
+import { OnOffSwitch } from '../row/OnOffSwitch';
 import { Slider } from '../../primitives/Slider';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import { READER_FONTS, READER_SIZES, READER_SPACING, READER_WIDTHS, fontStack, widthName } from '../../script/page/tools/text/readerText';
@@ -150,9 +150,7 @@ export function PlaybackBody() {
         value={prefs.volume}
         onValueChange={(volume) => change({ volume })}
       />
-      <Checkbox checked={prefs.muted} onChange={(muted) => change({ muted })}>
-        Silence playback
-      </Checkbox>
+      <OnOffSwitch name="Silence playback" showName checked={prefs.muted} onChange={(muted) => change({ muted })} />
       <DeviceRow prefs={prefs} devices={listing} onChange={change} onCheckDevices={refresh} heading={false} />
     </div>
   );

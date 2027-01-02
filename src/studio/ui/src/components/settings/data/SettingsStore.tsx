@@ -34,8 +34,8 @@ export type SettingsStore = {
    * host refused, and its Retry saves only those. `failed` is the question's title; `wanted` false stops the rest. Resolves with the changes that were saved.
    */
   writeAll: (changes: readonly SettingChange[], failed: string, wanted?: () => boolean) => Promise<ReadonlySet<SettingChange>>;
-  /** The row saved last, and a counter so the status is announced again for the same row. */
-  saved: { row: string; n: number } | null;
+  /** The row saved last, which of its values, and a counter so the status is announced again for the same row. */
+  saved: { row: string; scope: Scope; n: number } | null;
   /** Why a row's last save was not kept, by row id. */
   rowErrors: Record<string, string>;
   /** Keeps a row's reason, or clears it. Each reason set is also told in a toast, so a second refusal of the same row is said again. */
@@ -133,7 +133,7 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
           forgetSaveReports(overlay, [keyOf(change)]);
           setRowError(row.id, undefined);
           counter.current += 1;
-          setSaved({ row: row.id, n: counter.current });
+          setSaved({ row: row.id, scope, n: counter.current });
           announce(`${row.label} saved.`);
           await load(scope);
         }

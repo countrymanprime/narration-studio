@@ -383,6 +383,8 @@ const mockDawMetersUnarmed = mockParams.get('mockDawMeters') === 'unarmed';
 // `?mockDawUnsaved=1|never-saved`: REAPER holds changes its saved file lacks (`1`; with `?mockChapterLink=missing` Editing says a recording may be waiting
 // there and offers **Save in REAPER and read**), or a project that was never saved, whose save the host refuses (`never-saved`).
 const mockDawUnsaved = (['1', 'never-saved'] as const).find((seed) => seed === mockParams.get('mockDawUnsaved'));
+// `?mockNewerTake=1`: REAPER holds a take the saved project lacks, so Editing says so until it is saved.
+const mockNewerTake = mockParams.get('mockNewerTake') === '1';
 const mockDawDisconnected = mockParams.get('mockDawConnected') === '0';
 // `?mockDawCreate=off`: the DAW cannot add a track from the app, so the Link dialog's Create is off and its reason is on the button's tooltip.
 const mockDawCreateOff = mockParams.get('mockDawCreate') === 'off';
@@ -780,6 +782,7 @@ const mockInitial = {
     mockDawDisconnected ? { connected: false } : undefined,
     mockDawCreateOff ? { noTrackCreate: true } : undefined,
     mockDawUnsaved ? { savedAt: '2026-11-10T09:00', unsavedChanges: true, neverSaved: mockDawUnsaved === 'never-saved' } : undefined,
+    mockNewerTake ? { newerTake: true } : undefined,
     mockRollReplaces ? { depth: { punch: { destructive: true } } } : undefined,
     mockDawChoice ? (mockDawChoice === 'not-running' ? { connected: true, reachable: false } : { connected: false }) : undefined,
     Number.isFinite(mockDawPlayhead) ? { transport: { playing: true, recording: false, position: mockDawPlayhead } } : undefined,

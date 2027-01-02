@@ -157,7 +157,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
       // A panel row has no field of its own: it is in this project when the project layer holds a value for one of the fields it draws.
       const panel = PANEL_ROWS[row.id];
       if (panel && store.settings.project?.[panel.tool]?.some((field) => field.isSet && panel.wanted(field.key))) return true;
-      return (row.scope === 'project' && !row.field) || overrideValue(row, store.fieldsOf(row).project) !== undefined;
+      return row.scope === 'project' || overrideValue(row, store.fieldsOf(row).project) !== undefined;
     },
     [store],
   );

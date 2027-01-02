@@ -222,6 +222,8 @@ export type DawMockSeed = {
   unsavedChanges?: boolean;
   /** The project in REAPER was never saved, so `dawSaveProject` is refused with the host's sentence for it (`?mockDawUnsaved=never-saved`). */
   neverSaved?: boolean;
+  /** REAPER holds a take the saved project does not have (`chapterNewerTake`, `?mockNewerTake=1`), until the DAW saves. */
+  newerTake?: boolean;
 };
 
 function declarationFor(daw: DawKind): Record<string, DawCapabilityLevel> {
