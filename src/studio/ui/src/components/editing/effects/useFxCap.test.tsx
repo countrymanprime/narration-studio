@@ -52,11 +52,13 @@ describe('the effects coverage cap hook', () => {
     const hook = mount(api);
     await act(async () => {});
     expect(hook.current.ready).toBe(false);
-    expect(hook.current.error).toContain('could not read');
+    // The read's failure is the app's to say; the page's Retry is there until it works.
+    expect(hook.current.error).toBe('');
+    expect(hook.current.retry).toBeDefined();
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
     expect(hook.current.ready).toBe(true);
-    expect(hook.current.error).toBe('');
+    expect(hook.current.retry).toBeUndefined();
   });
 });

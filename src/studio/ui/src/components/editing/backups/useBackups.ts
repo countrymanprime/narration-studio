@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notifyCleanupChanged } from '../cleanup/cleanupChanged';
 import type { DawBackup, DawCapabilities, DawResult } from '../../../api/contracts/daw';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import type { DawClient } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
 import type { Command, Journal } from '../../../studio/journal/createJournal';
@@ -65,10 +64,10 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
   const [rows, setRows] = useState<readonly DawBackup[]>([]);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [version, setVersion] = useState(0);
-  const ownToasts = useOwnToasts();
   // Whether a read has ever answered, and whether one failed before any did.
   const read = useRef(false);
   const [unread, setUnread] = useState(false);
+  const [readError, setReadError] = useState('');
   // Only the newest read's answer counts.
   const reads = useRef(0);
 
@@ -78,7 +77,7 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
       (all) => {
         if (mine !== reads.current) return;
         setRows(all.filter((b) => b.chapterId === chapterId));
-        overlay.dismissTopic(ownToasts.topic);
+        setReadError('');
         const first = !read.current;
         read.current = true;
         setUnread(false);
@@ -86,16 +85,17 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
         if (first) notifyCleanupChanged();
       },
       (e) => {
-        if (mine !== reads.current || !ownToasts.alive.current) return;
+        if (mine !== reads.current) return;
         setUnread(!read.current);
-        // Reading the table changes nothing, so Retry reads it again (issue #2919).
-        overlay.toast(`The backups could not be read: ${why(e)}`, { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void load()) });
+        setReadError(why(e));
       },
     );
-  }, [daw, chapterId, ownToasts]);
+  }, [daw, chapterId]);
   useEffect(() => {
     void load();
   }, [load, version]);
+  // Reading the table changes nothing (issue #2919): a failed read is read again by the app, and said with no button if it keeps failing (#5046).
+  const again = useReadAgain(Boolean(readError), load, { name: 'the backups', why: readError });
 
   const gate = gateOf(caps);
   const dawName = caps?.daw ?? 'the DAW';
@@ -121,5 +121,5 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
-  return { list: rows, gate, missing, restore, reload, reread: unread ? load : undefined };
+  return { list: rows, gate, missing, restore, reload, reread: unread ? again.press : undefined };
 }

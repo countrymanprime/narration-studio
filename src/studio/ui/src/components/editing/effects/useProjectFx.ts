@@ -4,7 +4,7 @@ import { useDawSession, useDawState } from '../../../daw/useDawSession';
 
 export interface ProjectFxState extends DawFxState {
   /** Reads the DAW's FX again (the visible Check again). */
-  checkAgain: () => void;
+  checkAgain: () => Promise<void>;
 }
 
 /**
@@ -15,6 +15,6 @@ export interface ProjectFxState extends DawFxState {
 export function useProjectFx(): ProjectFxState {
   const session = useDawSession();
   const fx = useDawState((state) => state.fx);
-  const checkAgain = useCallback(() => void session.refreshFx(), [session]);
+  const checkAgain = useCallback(() => session.refreshFx(), [session]);
   return { ...fx, checkAgain };
 }

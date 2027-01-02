@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -13,10 +13,11 @@ import { useBackups } from './useBackups';
 
 afterEach(() => vi.restoreAllMocks());
 
-// Issue #2919: reading the DAW's table of backups changes nothing, so a failed read is an error toast with Retry, which reads it again.
+// Issue #2919: reading the DAW's table of backups changes nothing, so a failed read is read again by the app (#5046).
 describe('a failed read of the backups table', () => {
-  it('is an error toast with Retry, which reads the table again', async () => {
-    const reads = vi.fn().mockRejectedValueOnce(new Error('the DAW did not answer')).mockResolvedValue([]);
+  it('is read again by the app, which says so with no button', async () => {
+    vi.useFakeTimers();
+    const reads = vi.fn().mockRejectedValue(new Error('the DAW did not answer'));
     const daw = { ...createMockDawClient(DAW_SETUPS.audacity), backups: reads };
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const journal = createJournal({ dawName: () => 'Audacity', dawLastAction: async () => 'unknown' });
@@ -26,12 +27,14 @@ describe('a failed read of the backups table', () => {
       </ApiProvider>
     );
     renderHook(() => useBackups(journal, 'chapter-1'), { wrapper });
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    const [text, options] = toast.mock.calls[0];
+    await act(async () => {});
+    expect(toast).not.toHaveBeenCalled();
+    for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+    expect(reads).toHaveBeenCalledTimes(3);
+    const [text, options] = toast.mock.calls[0]!;
     expect(text).toContain('did not answer');
-    expect(options).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
-    expect(reads).toHaveBeenCalledTimes(1);
-    options!.action!.onAction();
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    expect(options).toMatchObject({ tone: 'error' });
+    expect(options).not.toHaveProperty('action');
+    vi.useRealTimers();
   });
 });
