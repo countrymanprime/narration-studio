@@ -55,6 +55,7 @@ Storybook title: `Primitives/Dialog`. Source: `src/components/primitives/Dialog.
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsDialog.tsx`
 - `src/components/recordingcheck/background/BackgroundChecksNotice.tsx`
+- `src/components/sameWords/SameWordsDialog.tsx`
 - `src/components/script/page/tools/select/MarkComposer.tsx`
 - `src/components/script/page/tools/select/MarksDialog.tsx`
 - `src/components/settings/DeliveryProfileEditor.tsx`

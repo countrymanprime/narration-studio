@@ -415,6 +415,12 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Chapters share the processors and the memory, so more chapters at once means fewer transcriptions for each.',
     class: 'overlay',
   },
+  {
+    file: 'components/sameWords/SameWordsDialog.tsx',
+    text: 'Checks of this project do not flag these. A pair you remove is flagged again the next time a chapter is checked.',
+    class: 'overlay',
+  },
+  { file: 'components/sameWords/SameWordsDialog.tsx', text: 'No words yet. On Proof, the equals button on a misread adds them.', class: 'empty' },
   { file: 'components/schedule/MilestoneTable.tsx', text: 'No other milestones yet. Add one with +.', class: 'empty' },
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {

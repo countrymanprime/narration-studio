@@ -888,17 +888,6 @@ func (h *Host) TranscriptLastCompleted() (string, error) {
 	return encodeBinding(service.LastCompleted(), nil)
 }
 
-// TranscriptAddEquivalence makes later comparisons count a one-word misread as a match, by adding its script word and heard word as
-// one group to TranscriptCompare/equivalences.csv. id is the note's finding id (Proof's note inspector) or a row id of this
-// session's run. A pair the file already holds is not written again; anything but a one-word misread is refused.
-func (h *Host) TranscriptAddEquivalence(id string) (string, error) {
-	service := h.services().transcript
-	if service == nil {
-		return "", fmt.Errorf("the Transcript Compare service is unavailable")
-	}
-	message, err := service.AddEquivalence(id)
-	return encodeBinding(map[string]any{"message": message}, err)
-}
 func (h *Host) TranscriptExportMarkers() (string, error) {
 	service := h.services().transcript
 	if service == nil {

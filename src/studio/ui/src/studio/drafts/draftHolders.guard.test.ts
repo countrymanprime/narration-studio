@@ -43,6 +43,7 @@ const EXEMPT: Record<string, string> = {
   'proof/ProoferSheet.tsx': 'a file chooser, no text',
   'proof/inspector/Inspector.tsx': KEPT,
   'proof/notes/NotesPanel.tsx': FILTER,
+  'sameWords/SameWordsDialog.tsx': KEPT,
   'schedule/ContractPanel.tsx': BLUR,
   'schedule/MilestoneDialog.tsx': MODAL_ASKS,
   'schedule/MilestoneTable.tsx': BLUR,

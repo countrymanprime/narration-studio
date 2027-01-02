@@ -15,6 +15,7 @@ const base = (): ShellCommandsInput => ({
   importManuscript: vi.fn(),
   darkTheme: false,
   toggleTheme: vi.fn(),
+  openSameWords: vi.fn(),
   zoomPercent: 100,
   setZoom: vi.fn(),
   undoLabel: 'Mark chapter 3 as ready',
@@ -57,6 +58,17 @@ describe('useShellCommands (the jump menu rows the mock has and the app lacked)'
     expect(rows.filter((row) => row.disabledReason).map((row) => row.label)).toEqual(['Set zoom to 125%']);
     rows[1].run();
     expect(input.setZoom).toHaveBeenCalledWith(ZOOM_STEPS[1]);
+  });
+
+  it('opens the words treated as the same, and is off with a reason while no project is open', () => {
+    const input = base();
+    const { unmount } = renderHook(() => useShellCommands(input));
+    expect(find('Words treated as the same')?.disabledReason).toBeUndefined();
+    find('Words treated as the same')?.run();
+    expect(input.openSameWords).toHaveBeenCalledOnce();
+    unmount();
+    renderHook(() => useShellCommands({ ...base(), hasProject: false }));
+    expect(find('Words treated as the same')?.disabledReason).toBe('Open a project first');
   });
 
   it('names the change Undo reverses, and is off with a reason when there is none', () => {

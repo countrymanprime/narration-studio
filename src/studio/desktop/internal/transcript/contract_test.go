@@ -33,3 +33,23 @@ func TestContractCompletedStateWithRowsAndAMarkerExport(t *testing.T) {
 	service.Handle([]string{"COMPARE_INSPECTED", "run-1", "2 discrepancies found.", "2", "0"})
 	contractfile.Check(t, "transcript-success", stable(service.Snapshot()))
 }
+
+// The words treated as the same (#2808): the list, and what an add and a removal answer.
+func TestEquivalenceContracts(t *testing.T) {
+	service, _ := testService(t)
+	added, err := service.AddEquivalenceWords("Dinah", "Dina")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs, err := service.Equivalences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, err := service.RemoveEquivalence("Dinah", []string{"Dina"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contractfile.Check(t, "transcript-equivalence-added", added)
+	contractfile.Check(t, "transcript-equivalences", map[string]any{"pairs": pairs})
+	contractfile.Check(t, "transcript-equivalence-removed", removed)
+}

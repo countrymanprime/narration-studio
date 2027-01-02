@@ -1,22 +1,10 @@
-import { useCallback, useSyncExternalStore } from 'react';
 import { equivalencePair } from '../../../api/equivalenceWords';
-import { apiErrorMessage } from '../../../api/errorMessage';
-import { overlay } from '../../../overlay/overlayService';
+import type { Journal } from '../../../studio/journal/createJournal';
 import type { Finding, NarrationApi } from '../../../types';
+import { addSameWords, type SameWordsApi } from '../../sameWords/sameWords';
 
-/** What "Treat these as the same" asks of the host. */
-export type EquivalenceApi = Pick<NarrationApi, 'transcriptAddEquivalence'>;
-
-/** How long a press waits for the host before the button is free again. The host writes one short line, so this is a host that hung. */
-export const EQUIVALENCE_WAIT_MS = 15_000;
-
-/** The off button's reason once the host has the pair (walkthrough 4 on #2807): it is not a toggle, so it does not stay looking pressed. */
-export const ALREADY_TREATED = 'Already treated as the same';
-
-/** What comes next, after the host's answer (walkthrough 1 on #2807): the note itself stays as the narrator decided it. */
-const NEXT = 'Later checks count them as one word, so this note can be marked Fine as read.';
-
-const NO_ANSWER = `The app did not answer in ${EQUIVALENCE_WAIT_MS / 1000} s, so the two words may not have been added. Press again to try: a pair already added is not added twice.`;
+/** What the equals button asks of the host. */
+export type EquivalenceApi = SameWordsApi & Pick<NarrationApi, 'transcriptAddEquivalence'>;
 
 /**
  * A Transcript Compare note that read one word as one or two other words that the host can write: the notes the host's transcript.OneWordMisread
@@ -31,80 +19,18 @@ export function oneWordMisread(finding: Finding): boolean {
   );
 }
 
-// The requests in flight, by finding id, each with its own token, and the pairs the host has (by `pairKey`). They live outside the
-// Inspector, so selecting another note and coming back, or leaving Proof, neither loses a request, nor lets a second one start, nor shows a
-// pair the host has as if it could be added again.
-const inFlight = new Map<string, number>();
-const treated = new Set<string>();
-const listeners = new Set<() => void>();
-let lastToken = 0;
-const notify = () => listeners.forEach((listener) => listener());
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-/** The two words of a note, in either order and any case: the host treats `Dinah = Dina` and `DINA = dinah` as one pair. */
-const pairKey = (finding: Finding): string =>
-  [finding.manuscript?.expected ?? '', finding.manuscript?.recorded ?? '']
-    .map((word) => word.toLowerCase())
-    .sort()
-    .join('\u0000');
-
-/** Whether the note's add is waiting for the host. */
-export function useEquivalencePending(findingId: string): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    useCallback(() => inFlight.has(findingId), [findingId]),
-  );
-}
-
-/** Whether the host has said, since the app started, that it has the note's two words. */
-export function useEquivalenceTreated(finding: Finding): boolean {
-  const key = pairKey(finding);
-  return useSyncExternalStore(
-    subscribe,
-    useCallback(() => treated.has(key), [key]),
-  );
-}
-
-/** Forgets every request and every pair (tests). */
-export function resetEquivalenceRequests(): void {
-  inFlight.clear();
-  treated.clear();
-  notify();
-}
-
 /**
- * Asks the host to treat the note's word and what was heard for it as the same in later checks. A press while the note's request runs is ignored. The host's
- * answer, with what comes next, is an information toast (the words it names say which note it was), the button is then off with
- * `ALREADY_TREATED` as its reason, and the note's decision is left as it was. A refusal or a failure is the host's sentence in an error
- * toast, and `onReadAgain` has the page read its notes again, since the refusal usually means a re-check changed this one. With no answer in `EQUIVALENCE_WAIT_MS` the button is free again and a late answer is
- * dropped.
+ * Adds the note's word and what was heard for it; the note's decision is left as it was. A refusal usually means a re-check changed the
+ * note, so `onReadAgain` has the page read its notes again.
  */
-export async function addEquivalence(api: EquivalenceApi, finding: Finding, onReadAgain: () => void): Promise<void> {
-  const findingId = finding.id;
-  if (inFlight.has(findingId)) return;
-  const token = ++lastToken;
-  inFlight.set(findingId, token);
-  notify();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<'timeout'>((resolve) => {
-    timer = setTimeout(() => resolve('timeout'), EQUIVALENCE_WAIT_MS);
-  });
-  try {
-    const answer = await Promise.race([api.transcriptAddEquivalence(findingId).then((message) => ({ message })), timedOut]);
-    if (answer === 'timeout') overlay.toast(NO_ANSWER, { tone: 'error' });
-    else {
-      treated.add(pairKey(finding));
-      overlay.toast(`${answer.message}. ${NEXT}`, { topic: 'equivalence' });
-    }
-  } catch (error) {
-    overlay.toast(apiErrorMessage(error), { tone: 'error' });
-    onReadAgain();
-  } finally {
-    clearTimeout(timer);
-    if (inFlight.get(findingId) === token) inFlight.delete(findingId);
-    notify();
-  }
+export async function addFromNote(journal: Journal, api: EquivalenceApi, finding: Finding, onReadAgain: () => void): Promise<void> {
+  const words = { written: finding.manuscript?.expected ?? '', heard: finding.manuscript?.recorded ?? '' };
+  let refused = false;
+  await addSameWords(journal, api, finding.id, words, () =>
+    api.transcriptAddEquivalence(finding.id).catch((error: unknown) => {
+      refused = true;
+      throw error;
+    }),
+  );
+  if (refused) onReadAgain();
 }

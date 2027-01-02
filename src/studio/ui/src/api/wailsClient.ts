@@ -171,7 +171,15 @@ import {
 } from './schemas/teleprompter';
 import type { TeleprompterStartOptions } from './contracts/teleprompter';
 import type { ExportRequest } from './contracts/renderEncodeMaster';
-import { equivalenceSchema, hintSuggestionsSchema, hintsSchema, lastCompletedSchema, transcriptStateSchema } from './schemas/transcript';
+import {
+  equivalenceAddedSchema,
+  equivalenceRemovedSchema,
+  equivalencesSchema,
+  hintSuggestionsSchema,
+  hintsSchema,
+  lastCompletedSchema,
+  transcriptStateSchema,
+} from './schemas/transcript';
 import { lineIdentityStartResultSchema, lineIdentityStateSchema } from './schemas/lineidentity';
 import { pickupListSchema, pickupsImportResultSchema, pickupsOpenCountSchema, pickupsStartResultSchema, pickupsStateSchema } from './schemas/pickups';
 import { renderConfigStartResultSchema, renderConfigStateSchema, renderConfigSuggestedFolderSchema } from './schemas/renderconfig';
@@ -444,7 +452,13 @@ export const wailsClient: NarrationApi = {
   transcriptCancel: () => decode(voidResult, 'TranscriptCancel', host.TranscriptCancel()),
   transcriptReset: () => decode(voidResult, 'TranscriptReset', host.TranscriptReset()),
   transcriptLastCompleted: () => decode(lastCompletedSchema, 'TranscriptLastCompleted', host.TranscriptLastCompleted()),
-  transcriptAddEquivalence: (id) => decode(equivalenceSchema, 'TranscriptAddEquivalence', host.TranscriptAddEquivalence(id)).then((value) => value.message),
+  transcriptAddEquivalence: (id) => decode(equivalenceAddedSchema, 'TranscriptAddEquivalence', host.TranscriptAddEquivalence(id)),
+  transcriptEquivalences: () => decode(equivalencesSchema, 'TranscriptEquivalences', host.TranscriptEquivalences()).then((value) => value.pairs),
+  transcriptAddEquivalenceWords: (written, heard) =>
+    decode(equivalenceAddedSchema, 'TranscriptAddEquivalenceWords', host.TranscriptAddEquivalenceWords(written, heard)),
+  transcriptRemoveEquivalence: (pair) =>
+    decode(equivalenceRemovedSchema, 'TranscriptRemoveEquivalence', host.TranscriptRemoveEquivalence(pair.written, pair.heard)),
+  transcriptUndoEquivalence: (change) => decode(voidResult, 'TranscriptUndoEquivalence', host.TranscriptUndoEquivalence(change)),
   transcriptExportMarkers: () => decode(voidResult, 'TranscriptExportMarkers', host.TranscriptExportMarkers()),
   transcriptSuggestHints: () => decode(hintSuggestionsSchema, 'TranscriptSuggestHints', host.TranscriptSuggestHints()),
   transcriptHints: () => decode(hintsSchema, 'TranscriptHints', host.TranscriptHints()),

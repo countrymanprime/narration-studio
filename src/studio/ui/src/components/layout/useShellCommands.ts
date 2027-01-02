@@ -15,6 +15,8 @@ export type ShellCommandsInput = {
   importManuscript: () => void;
   darkTheme: boolean;
   toggleTheme: () => void;
+  /** Opens the "Words treated as the same" dialog (#2808). */
+  openSameWords: () => void;
   zoomPercent: number;
   setZoom: (factor: number) => void;
   /** The journal's newest entry label; absent when there is nothing to undo. */
@@ -37,8 +39,20 @@ export function useShellCommands(input: ShellCommandsInput): void {
   useEffect(
     () =>
       registerCommandProvider(() => {
-        const { hasProject, hasManuscript, openSettings, importManuscript, darkTheme, toggleTheme, zoomPercent, setZoom, undoLabel, undo, undoKey } =
-          latest.current;
+        const {
+          hasProject,
+          hasManuscript,
+          openSettings,
+          importManuscript,
+          darkTheme,
+          toggleTheme,
+          openSameWords,
+          zoomPercent,
+          setZoom,
+          undoLabel,
+          undo,
+          undoKey,
+        } = latest.current;
         const commands: ProvidedCommand[] = [
           ...CATEGORIES.map((category) => ({
             id: `settings.category.${category.id}`,
@@ -61,6 +75,13 @@ export function useShellCommands(input: ShellCommandsInput): void {
             disabledReason: !hasProject ? NO_PROJECT : hasManuscript ? undefined : 'There is no manuscript to replace: use Import manuscript…',
             // Replace lives in Settings' Project category, with the confirmation of what it clears.
             run: () => openSettings('project'),
+          },
+          {
+            id: 'transcript.sameWords',
+            group: 'Manuscript',
+            label: 'Words treated as the same',
+            disabledReason: hasProject ? undefined : NO_PROJECT,
+            run: openSameWords,
           },
           { id: 'view.theme', group: 'View', label: 'Toggle dark theme', hint: darkTheme ? 'dark now' : 'light now', run: toggleTheme },
           ...ZOOM_STEPS.map((factor) => {

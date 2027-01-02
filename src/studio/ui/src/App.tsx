@@ -29,6 +29,8 @@ import { RunningMark, stopLeftTakeAndSave } from './components/layout/RunningMar
 import { openJumpMenu } from './components/layout/JumpMenu';
 import { HISTORY_TITLE, openHistoryPanel } from './components/layout/HistoryPanel';
 import { useGoToCommands } from './components/layout/useGoToCommands';
+import { openSameWords } from './components/sameWords/openSameWords';
+import { forgetTypedWords } from './components/sameWords/sameWords';
 import { useShellCommands } from './components/layout/useShellCommands';
 import { useJournalEntries } from './components/layout/useJournalEntries';
 import { OverlayProvider, useOverlay } from './overlay/OverlayProvider';
@@ -947,7 +949,10 @@ function AppRoutes() {
     if (before === data?.projectFolder || (before !== undefined && data?.projectFolder !== undefined && isSameProject(before, data.projectFolder))) return;
     shownProject.current = data?.projectFolder;
     // The first bootstrap names a project; it is not a change from one (a layer the narrator opened while the app was still loading, the jump menu, is still theirs).
-    if (before !== undefined) closeProjectDialogs();
+    if (before !== undefined) {
+      closeProjectDialogs();
+      forgetTypedWords();
+    }
   }, [data?.projectFolder, closeProjectDialogs]);
 
   // The address of a page names a chapter of the project it was written under (`?chapter=`, `/editing/:chapterId`, `#file=`). After a project change it is cut back to the page
@@ -1323,6 +1328,7 @@ function AppRoutes() {
     importManuscript: () => jumpTo('/'),
     darkTheme: theme.resolved === 'dark',
     toggleTheme,
+    openSameWords,
     zoomPercent: zoom.percent,
     setZoom: (factor) => void zoom.setLevel(factor),
     undoLabel: journalRows?.[0]?.label,

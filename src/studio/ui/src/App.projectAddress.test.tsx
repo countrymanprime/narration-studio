@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { projectStorageKey } from './projectFolder';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { typedDraft } from './components/sameWords/sameWords';
 import { contextItemsFor } from './registries/context';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
@@ -164,6 +165,17 @@ const dismissNotLinked = async () => {
 };
 
 describe('the chapter in the address is not carried into another project (#4059)', () => {
+  // #2808: words typed in the Words treated as the same dialog and not added are the open project's.
+  it('forgets the words typed and not added when the project changes', async () => {
+    const { api } = await openAt('/booth?chapter=chapter-9');
+    await onChapter(/^Chapter: Chapter 9:/);
+    typedDraft.written = 'mad';
+    typedDraft.heard = 'made';
+
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    await waitFor(() => expect(typedDraft).toEqual({ written: '', heard: '' }));
+  });
+
   it('the Booth: A to B to A opens each project on its own chapter, and B never keeps A\u2019s', async () => {
     const { api, first } = await openAt('/booth?chapter=chapter-9');
     await onChapter(/^Chapter: Chapter 9:/);

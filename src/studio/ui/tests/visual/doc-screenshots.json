@@ -224,6 +224,13 @@
     "caption": "Proof - the equals button, Treat these as the same in later checks, on a one-word misread"
   },
   {
+    "page": "proof",
+    "state": "same-words",
+    "viewport": "desktop",
+    "docName": "proof-same-words",
+    "caption": "Proof - Words treated as the same, with one pair"
+  },
+  {
     "page": "production",
     "state": "stage-suggestion-options",
     "viewport": "desktop",

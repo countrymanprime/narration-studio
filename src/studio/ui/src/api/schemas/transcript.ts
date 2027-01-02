@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Discrepancy, HintSuggestions, MarkerExport, TranscriptState } from '../contracts/transcript';
+import type { Discrepancy, EquivalenceAdded, EquivalenceRemoved, HintSuggestions, SameWordPair, MarkerExport, TranscriptState } from '../contracts/transcript';
 import { listFromNull, optionalFromNull } from './base';
 
 const discrepancySchema = z.object({
@@ -60,4 +60,16 @@ export const hintSuggestionsSchema = z.object({ terms: listFromNull(z.string()),
 /** The saved vocabulary hints. */
 export const hintsSchema = listFromNull(z.string());
 
-export const equivalenceSchema = z.object({ message: z.string() });
+/** The words treated as the same (#2808): the groups of the project's equivalences file. */
+export const equivalencesSchema = z.object({
+  pairs: listFromNull(z.object({ written: z.string(), heard: listFromNull(z.string()) })),
+}) satisfies z.ZodType<{ pairs: SameWordPair[] }>;
+
+export const equivalenceAddedSchema = z.object({
+  added: z.boolean(),
+  written: z.string(),
+  heard: z.string(),
+  change: z.string(),
+}) satisfies z.ZodType<EquivalenceAdded>;
+
+export const equivalenceRemovedSchema = z.object({ removed: z.boolean(), change: z.string() }) satisfies z.ZodType<EquivalenceRemoved>;

@@ -48,6 +48,19 @@ var homophonesCSV string
 
 var homophoneCanon = BuildCanon(LoadEquivalenceGroups(homophonesCSV))
 
+// EquivalenceWords is the words of one line of an equivalences file as the file holds them: the comment is cut, the line split
+// at its commas and each word stripped, as LoadEquivalenceGroups reads it before lowercasing.
+func EquivalenceWords(line string) []string {
+	line, _, _ = strings.Cut(line, "#")
+	var words []string
+	for _, word := range strings.Split(line, ",") {
+		if word = PyStrip(word); word != "" {
+			words = append(words, word)
+		}
+	}
+	return words
+}
+
 // LoadEquivalenceGroups is compare.py's load_equivalence_groups over text
 // already read: one comma-separated group per line, '#' starts a comment,
 // words are stripped and lowercased as Python does, and a group of fewer than
@@ -57,16 +70,9 @@ func LoadEquivalenceGroups(text string) [][]string {
 	text = strings.ReplaceAll(text, "\r", "\n") // Python's universal newlines
 	var groups [][]string
 	for _, line := range strings.Split(text, "\n") {
-		line, _, _ = strings.Cut(line, "#")
-		line = PyStrip(line)
-		if line == "" {
-			continue
-		}
 		var words []string
-		for _, word := range strings.Split(line, ",") {
-			if word = PyStrip(word); word != "" {
-				words = append(words, PyLower(word))
-			}
+		for _, word := range EquivalenceWords(line) {
+			words = append(words, PyLower(word))
 		}
 		if len(words) >= 2 {
 			groups = append(groups, words)

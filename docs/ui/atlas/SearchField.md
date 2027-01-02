@@ -13,6 +13,7 @@ Storybook title: `Primitives/SearchField`. Source: `src/components/primitives/Se
 - `src/components/primitives/SearchList.tsx`
 - `src/components/primitives/TreeSelect.tsx`
 - `src/components/proof/notes/NotesPanel.tsx`
+- `src/components/sameWords/SameWordsDialog.tsx`
 - `src/components/settings/controls/ShortcutsBody.tsx`
 - `src/components/settings/page/SettingsPage.tsx`
 - `src/components/storybible/Guide.tsx`

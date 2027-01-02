@@ -24,7 +24,7 @@ for (const [width, height] of [
 ] as const) {
   test(`a toast holding an unbreakable word stays inside a ${width}x${height} window`, async ({ page }) => {
     await pressTreatAsSame(page, width, height);
-    const toast = page.locator('[data-toast-stack] [data-tone]').filter({ hasText: /Added equivalence: Pneumono/ });
+    const toast = page.locator('[data-toast-stack] [data-tone]').filter({ hasText: /Later checks treat “Pneumono/ });
     await toast.waitFor();
     const box = await toast.boundingBox();
     expect(box).not.toBeNull();

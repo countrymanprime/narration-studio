@@ -64,6 +64,7 @@ import { kindColour } from '../../kinds/kindMap';
 import { inBookOrder, NOTE_KIND, noteRow, queryFor, type NoteSort } from './notes/noteRows';
 import { openPickupsBeyondNotes, proofProgress } from './proof.selectors';
 import { ProoferSheet } from './ProoferSheet';
+import { SAME_WORDS_TITLE, openSameWords } from '../sameWords/openSameWords';
 import { appHasMoved } from '../../hooks/useAppHistory';
 import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, rememberSelection, showUndone, onUndone } from './proofMemory';
 import { SurroundingText } from './around/SurroundingText';
@@ -743,7 +744,15 @@ export function ProofPage({
   takenBackRef.current = takenBack;
   useEffect(() => onUndone((before, back) => takenBackRef.current(before, back)), []);
   const inspectorApi = useMemo(
-    () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
+    () => ({
+      ...findingsApi,
+      findingsReview: journalledReview,
+      transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence,
+      transcriptAddEquivalenceWords: transcriptApi.transcriptAddEquivalenceWords,
+      transcriptEquivalences: transcriptApi.transcriptEquivalences,
+      transcriptRemoveEquivalence: transcriptApi.transcriptRemoveEquivalence,
+      transcriptUndoEquivalence: transcriptApi.transcriptUndoEquivalence,
+    }),
     [findingsApi, journalledReview, transcriptApi],
   );
   /** `id`, with the row asked for when the jump menu made the move: inside the guard, so after any question about typed text is answered. */
@@ -1252,7 +1261,12 @@ export function ProofPage({
               // Over all chapters there is no check card, so the notes panel carries the one Check recordings (the dialog opens with the unchecked chapters ticked);
               // on one chapter the card has it, so a second never shows (#2833).
               lead={all ? <CheckRecordingsButton variant="icon" chapterIds={[]} /> : undefined}
-              actions={<ProoferSheet />}
+              actions={
+                <>
+                  <IconButton action="treatAsSame" label={SAME_WORDS_TITLE} aria-haspopup="dialog" onClick={openSameWords} />
+                  <ProoferSheet />
+                </>
+              }
               badge={(row) => {
                 const count = spots.counts.get(row.id);
                 return count ? <TakesBadge count={count} /> : null;

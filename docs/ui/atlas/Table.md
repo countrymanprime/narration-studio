@@ -37,6 +37,7 @@ Storybook title: `Primitives/Table`. Source: `src/components/primitives/Table.ts
 - `src/components/production/pipeline/PipelineTable.tsx`
 - `src/components/proof/PreviewPanel.tsx`
 - `src/components/proof/notes/NotesTable.tsx`
+- `src/components/sameWords/SameWordsDialog.tsx`
 - `src/components/schedule/MilestoneTable.tsx`
 - `src/components/script/page/rail/InThisChapter.tsx`
 - `src/components/settings/DeliveryProfileEditor.tsx`

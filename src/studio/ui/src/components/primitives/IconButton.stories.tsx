@@ -48,6 +48,13 @@ export const Pressed: Story = {
     await expect(buttons[1]).toHaveAttribute('aria-expanded', 'true');
   },
 };
+// The pressed look with no `aria-pressed`: the button's name says which way a press goes (Proof's equals button).
+export const Tinted: Story = {
+  args: { label: 'Stop treating these as the same', tinted: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('button')).not.toHaveAttribute('aria-pressed');
+  },
+};
 export const Primary: Story = { args: { variant: 'primary', label: 'Save changes' } };
 export const Danger: Story = { args: { variant: 'danger', label: 'Delete entry', children: <FontAwesomeIcon icon={faTrash} /> } };
 // 28 px, beside a small Button in a dense row.

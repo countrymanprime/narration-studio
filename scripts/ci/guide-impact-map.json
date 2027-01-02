@@ -12,6 +12,7 @@
     { "id": "keys", "paths": ["src/studio/ui/src/components/keys/**"], "guide": ["booth.md"] },
     { "id": "editing", "paths": ["src/studio/ui/src/components/editing/**", "src/studio/ui/src/components/connection/**"], "guide": ["editing.md"] },
     { "id": "proof", "paths": ["src/studio/ui/src/components/proof/**"], "guide": ["proof.md"] },
+    { "id": "same-words", "paths": ["src/studio/ui/src/components/sameWords/**"], "guide": ["proof.md", "settings.md"] },
     { "id": "pickups", "paths": ["src/studio/ui/src/components/pickups/**"], "guide": ["pickups.md"] },
     { "id": "master-and-qc", "paths": ["src/studio/ui/src/components/master/**", "src/studio/ui/src/components/masterqc/**"], "guide": ["master-and-qc.md"] },
     { "id": "delivery", "paths": ["src/studio/ui/src/components/delivery/**"], "guide": ["delivery.md"] },

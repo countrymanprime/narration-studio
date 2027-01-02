@@ -167,6 +167,7 @@ The notes panel lists the notes in view, **Notes · 14** for example, with:
   serious first);
 - **Check recordings**, over all chapters only (on one chapter the check card has it): the same check, starting with the chapters not checked as of the last save;
 - **Find in notes**, which keeps only the notes whose text matches what you type; Esc closes it;
+- **Words treated as the same**, the equals button, which opens [the list of those words](#the-same-word-said-your-way);
 - **Import proofer sheet** and **Export for proofer** (the sort, Check recordings, Find and these two sit at the right of the
   panel; the sort and Find are left out while there are no notes): the proofer's CSV sheet. Import adds each row as a pickup marker in
   the DAW and, when the DAW has answered, says how many pickups it added, how many were there already and how many rows
@@ -263,13 +264,27 @@ says why), **Reopen**, **Show in** your DAW, **Add marker in** your DAW, **Trim 
 When the check hears one word as another every time, a name you say your own way or a word your accent changes, the equals button
 on that note, **Treat these as the same in later checks**, stops the next comparisons flagging it. It shows on a recording
 check note where one word was heard as one other word, or as two (a name like Dormouse heard as "door mouse"). The pair is added to the project's word equivalences
-(`TranscriptCompare/equivalences.csv`), and a message says which, "Added equivalence: Dinah = Dina", and that later checks count
-them as one word. A pair already there is not added again, and the message says so. Either way the button is then off, with "Already
-treated as the same" as its tooltip. The note itself keeps whatever you decided about it: mark it **Fine as read** too if this reading
-is right. It shows only for words the equivalences file can hold: not for a word with a comma, a # or a space in it (the heard side may be two words), nor for the same
-word in another case.
+(`TranscriptCompare/equivalences.csv`), and a message says **Later checks treat “Dinah” and “Dina” as the same. Notes you already
+have stay.** with **Undo**. The note itself keeps whatever you decided about it: mark it **Fine as read** too if this reading is
+right. The button is then tinted and named **Stop treating these as the same**, also after you restart the app: press it to flag the
+word again. It shows only for words the equivalences file can hold: not for a word with a comma, a # or a space in it (the heard
+side may be two words), nor for the same word in another case. A pair the checks would still flag is not added, and the
+message says so: a hyphenated name heard as two words, for example. Add only the part that was heard wrong.
 
 ![Proof - the equals button, Treat these as the same in later checks, on a one-word misread](../../images/ui/proof-treat-as-same.webp)
+
+To see all of them, open **Words treated as the same**: the equals button above the notes, **Show the list** in
+**Settings > Speech to text > Recording check**, or **Words treated as the same** in **Jump to or run…**. Then:
+
+- Add a pair: type the script's word under **Script** and what was heard for it (one word or two) under **Heard as**, then press
+  Enter or the plus button.
+- Find one: type in **Find a word**, which looks at both columns.
+- Remove one: press the trash button on its row. A group of several words written in the file by hand is one row and goes as one.
+
+A removal does not ask first. Its message has **Undo**, and Ctrl+Z and History take an add or a removal back too. A word you
+remove is flagged again the next time its chapter is checked; the notes you already have do not change.
+
+![Proof - Words treated as the same, with one pair](../../images/ui/proof-same-words.webp)
 
 ## Notes on a finding
 

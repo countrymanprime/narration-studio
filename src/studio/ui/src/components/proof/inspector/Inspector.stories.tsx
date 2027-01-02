@@ -10,6 +10,7 @@ import { PortOverrides } from '../../../ports/usePort';
 import type { Finding } from '../../../types';
 import { Inspector, type InspectorHostApi } from './Inspector';
 import { inspectorFinding } from './testFinding';
+import { createEquivalenceMock } from '../../../api/mockHost/equivalences';
 
 const placed = (overrides: Partial<Finding> = {}) =>
   inspectorFinding({
@@ -21,7 +22,7 @@ const placed = (overrides: Partial<Finding> = {}) =>
 
 const api: InspectorHostApi = {
   findingsGet: async (id) => inspectorFinding({ id }),
-  transcriptAddEquivalence: async () => 'Added equivalence: Dinah = Dina',
+  ...createEquivalenceMock(async (id) => inspectorFinding({ id, manuscript: { expected: 'Dinah', recorded: 'Dina' }, evidence: { kind: 'MISREAD' } })),
   findingsReview: async (request) => inspectorFinding({ id: request.id, review: { status: request.status, note: request.note } }),
   findingsLoop: async () => ({ outcome: 'looping', loopStart: 131.6, loopEnd: 139 }),
   findingsStopLoop: async () => ({ outcome: 'stopped', restored: 3, kept: 0 }),

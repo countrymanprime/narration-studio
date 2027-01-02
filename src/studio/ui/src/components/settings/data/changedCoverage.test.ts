@@ -38,17 +38,17 @@ describe('Changed covers every row', () => {
 
   // The list shrinks as rows get probes. A new entry needs this number raised in the same change, which a reviewer sees.
   it('the exemption list does not grow silently', () => {
-    expect(Object.keys(CHANGED_EXEMPT).length).toBeLessThanOrEqual(8);
+    expect(Object.keys(CHANGED_EXEMPT).length).toBeLessThanOrEqual(9);
   });
 
   // Closed list (issue 2605): what the narrator entered is not a value with a default, so Changed does not count it and the header Reset does not
   // delete it. Each is removed in its own row. A new kind of entry here is the owner's decision, not a test edit.
-  it('the data exemptions are exactly the Voices assignments, the narrator’s own delivery profiles and the Merriam-Webster key', () => {
+  it('the data exemptions are exactly the Voices assignments, the words treated as the same, the narrator’s own delivery profiles and the Merriam-Webster key', () => {
     const data = Object.entries(CHANGED_EXEMPT)
       .filter(([, { kind }]) => kind === 'data')
       .map(([id]) => id)
       .sort();
-    expect(data).toEqual(['daw.voices', 'delivery.custom', 'voice.mwKey']);
+    expect(data).toEqual(['daw.voices', 'delivery.custom', 'stt.sameWords', 'voice.mwKey']);
   });
 
   it('a probe or a window reader names a row that exists', () => {

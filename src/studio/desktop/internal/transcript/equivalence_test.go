@@ -35,13 +35,13 @@ func groupLines(text string) []string {
 // no answer) leaves the file as it was.
 func TestAddEquivalencePairDoesNotRepeatAGroupTheFileHolds(t *testing.T) {
 	service, _ := testService(t)
-	if message, err := service.AddEquivalencePair("Alice", "Alyss"); err != nil || message != "Added equivalence: Alice = Alyss" {
-		t.Fatalf("first = %q, %v", message, err)
+	if message, err := service.AddEquivalencePair("Alice", "Alyss"); err != nil || !message.Added {
+		t.Fatalf("first = %+v, %v", message, err)
 	}
 	for _, pair := range [][2]string{{"Alice", "Alyss"}, {"alyss", "ALICE"}} {
 		message, err := service.AddEquivalencePair(pair[0], pair[1])
-		if err != nil || message != "Already treated as the same: "+pair[0]+" = "+pair[1] {
-			t.Fatalf("again %v = %q, %v", pair, message, err)
+		if err != nil || message.Added || message.Change != "" {
+			t.Fatalf("again %v = %+v, %v", pair, message, err)
 		}
 	}
 	if lines := groupLines(equivalencesFile(t, service)); len(lines) != 1 || lines[0] != "Alice, Alyss" {
@@ -59,11 +59,11 @@ func TestAddEquivalencePairReadsGroupsWrittenByHand(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# mine\r\ncolour, color, colur # spellings\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if message, err := service.AddEquivalencePair("Color", "colur"); err != nil || !strings.HasPrefix(message, "Already treated as the same") {
-		t.Fatalf("hand group = %q, %v", message, err)
+	if message, err := service.AddEquivalencePair("Color", "colur"); err != nil || message.Added {
+		t.Fatalf("hand group = %+v, %v", message, err)
 	}
-	if message, err := service.AddEquivalencePair("colour", "kolor"); err != nil || message != "Added equivalence: colour = kolor" {
-		t.Fatalf("new pair = %q, %v", message, err)
+	if message, err := service.AddEquivalencePair("colour", "kolor"); err != nil || !message.Added {
+		t.Fatalf("new pair = %+v, %v", message, err)
 	}
 }
 
@@ -80,8 +80,8 @@ func TestAddEquivalencePairStartsANewLineWhenTheFileDoesNotEndInOne(t *testing.T
 			if err := os.WriteFile(path, []byte(last), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if message, err := service.AddEquivalencePair("Dinah", "Dina"); err != nil || message != "Added equivalence: Dinah = Dina" {
-				t.Fatalf("add = %q, %v", message, err)
+			if message, err := service.AddEquivalencePair("Dinah", "Dina"); err != nil || !message.Added {
+				t.Fatalf("add = %+v, %v", message, err)
 			}
 			groups := compare.LoadEquivalenceGroups(equivalencesFile(t, service))
 			if !reflect.DeepEqual(groups, [][]string{{"alice", "alyss"}, {"dinah", "dina"}}) {
@@ -102,16 +102,16 @@ func TestAddEquivalencePairRefusesWordsThatAreNotOneWord(t *testing.T) {
 		{"Dinah", "dinah"}, {"DINAH", "Dinah"},
 	} {
 		if message, err := service.AddEquivalencePair(pair[0], pair[1]); err == nil {
-			t.Errorf("%q was accepted: %q", pair, message)
+			t.Errorf("%q was accepted: %+v", pair, message)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(service.config.Project, "TranscriptCompare", "equivalences.csv")); !os.IsNotExist(err) {
 		t.Fatalf("a refused pair created the file: %v", err)
 	}
-	// Emoji joined by a zero-width joiner, and right-to-left words, are words like any other.
+	// Emoji and Hebrew words have no word the comparison reads (#2808), so a pair of them would do nothing and is refused.
 	for _, pair := range [][2]string{{"👨\u200d👩\u200d👧", "👪"}, {"שָׁלוֹם", "שלם"}} {
-		if _, err := service.AddEquivalencePair(pair[0], pair[1]); err != nil {
-			t.Errorf("%q was refused: %v", pair, err)
+		if added, err := service.AddEquivalencePair(pair[0], pair[1]); err == nil {
+			t.Errorf("%q was accepted: %+v", pair, added)
 		}
 	}
 }
@@ -184,8 +184,8 @@ func TestAddEquivalenceByFindingID(t *testing.T) {
 	if _, err := store.SaveAnalyzerFindings(AnalyzerName, "chapter-1", []findings.Finding{note, several}); err != nil {
 		t.Fatal(err)
 	}
-	if message, err := service.AddEquivalence("note-1"); err != nil || message != "Added equivalence: Dinah = Dina" {
-		t.Fatalf("by finding id = %q, %v", message, err)
+	if message, err := service.AddEquivalence("note-1"); err != nil || !message.Added {
+		t.Fatalf("by finding id = %+v, %v", message, err)
 	}
 	if _, err := service.AddEquivalence("note-2"); err == nil || err.Error() != errNotOneWordMisread.Error() {
 		t.Fatalf("several words = %v", err)
@@ -241,8 +241,8 @@ func TestAddEquivalencePairKnowsAPairWithAnEdgeApostrophe(t *testing.T) {
 	if _, err := service.AddEquivalencePair("them", "'em"); err != nil {
 		t.Fatal(err)
 	}
-	if message, err := service.AddEquivalencePair("them", "'em"); err != nil || !strings.HasPrefix(message, "Already treated as the same") {
-		t.Fatalf("again = %q, %v", message, err)
+	if message, err := service.AddEquivalencePair("them", "'em"); err != nil || message.Added {
+		t.Fatalf("again = %+v, %v", message, err)
 	}
 }
 
@@ -255,8 +255,8 @@ func TestAddEquivalencePairTakesAWordHeardAsTwo(t *testing.T) {
 	if _, err := service.AddEquivalencePair("dormouse", "door mouse"); err != nil {
 		t.Fatal(err)
 	}
-	if message, err := service.AddEquivalencePair("Dormouse", "door mouse"); err != nil || !strings.HasPrefix(message, "Already treated as the same") {
-		t.Fatalf("again = %q, %v", message, err)
+	if message, err := service.AddEquivalencePair("Dormouse", "door mouse"); err != nil || message.Added {
+		t.Fatalf("again = %+v, %v", message, err)
 	}
 	if lines := groupLines(equivalencesFile(t, service)); len(lines) != 1 || lines[0] != "dormouse, door mouse" {
 		t.Fatalf("lines = %#v", lines)
