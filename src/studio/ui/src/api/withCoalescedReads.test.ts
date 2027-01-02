@@ -157,6 +157,22 @@ describe('withCoalescedReads', () => {
     expect(calls).toEqual(['pickupsList', 'pickupsList']);
   });
 
+  it('keeps a kept answer through the state a subscribe call hands a handler of a dropping event (#3715)', async () => {
+    const settingsForScope = vi.fn(async () => ({ General: [] }));
+    const api = {
+      settingsForScope,
+      subscribeProjectState: (handler: () => void) => {
+        handler();
+        return () => undefined;
+      },
+    } as unknown as NarrationApi;
+    const wrapped = withCoalescedReads(api);
+    await wrapped.settingsForScope('global');
+    wrapped.subscribeProjectState(() => undefined);
+    await wrapped.settingsForScope('global');
+    expect(settingsForScope).toHaveBeenCalledTimes(1);
+  });
+
   it('pins the list of coalesced reads: a new entry is a deliberate edit', () => {
     expect([...COALESCED_READS].sort()).toEqual(
       [

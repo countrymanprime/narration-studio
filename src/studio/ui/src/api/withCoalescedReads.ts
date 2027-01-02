@@ -2,7 +2,7 @@ import type { NarrationApi } from '../types';
 import { trackHostCall } from './hostIdle';
 
 /**
- * The host reads that may share one answer while it is on its way: each is a question about the project, the DAW or the settings that changes nothing a repeat would not (`pickupsList` flushes waiting marker states to the DAW and the list file, which is idempotent and done by the first call), so two
+ * The host reads that may share one answer while it is on its way: each is a question about the project, the DAW or the settings that changes nothing a repeat would not (`pickupsList` flushes waiting marker states to the DAW and the list file, and `marksList` saves the one-time migration of old notes; both are idempotent and done by the first call), so two
  * identical calls made while the first is still unanswered get the first's answer (#3560). Measured on a 17 h book, 118 of the 505 host calls
  * of the eleven pages' cold loads were such repeats (the same read, the same arguments, issued by several components that mounted together).
  * The list is also what tells a read from a write: every call that is not on it may have changed the host's state, so it stops later reads joining one in

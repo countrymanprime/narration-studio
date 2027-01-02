@@ -60,6 +60,10 @@ function measure({ slot, neighbour }: { slot?: string; neighbour?: string }): { 
   {
     // The motion styles stop CSS animations; one started from script (the Web Animations API) is run to its end.
     for (const animation of document.getAnimations()) animation.finish();
+    // An off-screen line with `content-visibility: auto` keeps the height it had when it was last drawn, so two drawings whose reads answered in
+    // another order would differ by what it remembers and not by what is on the page: every line is measured at its own height.
+    const drawn = document.head.appendChild(document.createElement('style'));
+    drawn.textContent = '* { content-visibility: visible !important }';
     // Boxes in the page's own coordinates: a scroll that a shorter page could not make is not a move.
     window.scrollTo(0, 0);
     for (const el of document.querySelectorAll('*')) if (el.scrollTop > 0 || el.scrollLeft > 0) el.scrollTo(0, 0);
