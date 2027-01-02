@@ -143,3 +143,28 @@ test('at 150 % of the smallest window the shortcuts list offers no guide', async
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show the guide for this page' })).toHaveCount(0);
 });
+
+test('Proof: the keyboard is in the guide as it opens, and Tab stays there', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, 'Proof');
+  const gotIt = guide(page).getByRole('button', { name: 'Got it' });
+  await expect(gotIt).toBeFocused();
+  for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null), key).toBe(true);
+  }
+  await page.keyboard.press('Enter');
+  await expect(guide(page)).toHaveCount(0);
+});
+
+test('Booth: the shortcuts list offers no guide during a take', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, 'Booth');
+  await expect(guide(page)).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('Shift+Slash');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show the guide for this page' })).toHaveCount(0);
+});

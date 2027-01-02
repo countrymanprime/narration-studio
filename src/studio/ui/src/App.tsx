@@ -136,7 +136,7 @@ import { apiErrorMessage, describeApiError } from './api/errorMessage';
 import { useCommand } from './input/useCommand';
 import { useSaveShortcut } from './components/editing/page/useSaveInDaw';
 import { useRecordingEngine } from './components/booth/useRecorder';
-import { guideFits } from './tips/PageGuide';
+import { guideCanShow } from './tips/PageGuide';
 import { guideOf } from './tips/tips.catalog';
 import { useTips } from './tips/useFirstUseTip';
 
@@ -1917,8 +1917,8 @@ function AppRoutes() {
       onPage={pageOfPath(location.pathname)}
       onClose={() => setShortcutsOpen(false)}
       onShowGuide={
-        // Where the window has no room for a guide the button would do nothing.
-        pageGuide && guideFits()
+        // Offered only where it would show now: in a take or a small window it would do nothing.
+        pageGuide && guideCanShow(pageGuide)
           ? () => {
               setShortcutsOpen(false);
               void forgetTip(pageGuide).then((problem) => {

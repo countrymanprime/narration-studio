@@ -18,8 +18,13 @@ const SETTLED_MS = 500;
 /** A guide is about to be read under a held Alt: it closes before the keys are due (`HOLD_ALT_MS`), and a tapped Alt does nothing. */
 const HELD_ALT_MS = HOLD_ALT_MS - 100;
 
-/** Whether the window has room for a guide; without it none is drawn, and the shortcuts sheet offers none. */
-export const guideFits = () => window.innerWidth >= ROOM.width && window.innerHeight >= ROOM.height;
+const guideFits = () => window.innerWidth >= ROOM.width && window.innerHeight >= ROOM.height;
+
+/** For each page that is up with a guide, whether its guide could open now. */
+const showable = new Map<TipId, () => boolean>();
+
+/** Whether asking for the guide now would show it: the shortcuts sheet offers it only then (not in a take, a small window or a covered page). */
+export const guideCanShow = (id: TipId): boolean => showable.get(id)?.() ?? false;
 
 /** What says the narrator is at work on the page: from then on the guide waits for the next visit. */
 const AT_WORK = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
@@ -69,6 +74,10 @@ export function PageGuide({
   const { visible, dismissed, dismiss } = useFirstUseTip(id);
   const [open, setOpen] = useState(false);
   const wanted = visible && ready;
+  useEffect(() => {
+    showable.set(id, () => ready && guideFits() && guideCards(id, keymap).some(litOf));
+    return () => void showable.delete(id);
+  }, [id, ready, keymap]);
   // It opens when the page is ready, or not on this visit: never over the narrator's work.
   const working = useRef(false);
   // Brought back from the shortcuts sheet: asked for, whatever the narrator has done here.
@@ -87,8 +96,14 @@ export function PageGuide({
       for (const name of AT_WORK) window.removeEventListener(name, at, true);
     };
   }, [open]);
+  // A take, or anything else that covers the page, is not the moment to come back to: the guide waits for the next visit.
+  const wasReady = useRef(ready);
   useLayoutEffect(() => {
-    if (!wanted) return setOpen(false);
+    if (wasReady.current && !ready) working.current = true;
+    wasReady.current = ready;
+  }, [ready]);
+  useLayoutEffect(() => {
+    if (!wanted || working.current) return setOpen(false);
     // The page's own content can arrive after it is ready: look as it changes, and once it has stopped changing take whatever is in view.
     let frame = 0;
     let settled = 0;
@@ -151,6 +166,13 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
     );
     setPlaces(next);
   }, [lit, layer]);
+
+  // The keyboard goes to "Got it" once its card stands: a hidden button takes no focus, and the dialog's body none at all.
+  const gotIt = useRef<HTMLButtonElement>(null);
+  const placed = places.length > 0;
+  useLayoutEffect(() => {
+    if (placed) gotIt.current?.focus();
+  }, [placed]);
 
   // Holding Alt is what the guide says to do: it closes, and the keys show.
   useEffect(() => {
@@ -219,7 +241,7 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
               <p className="m-0">{card.text}</p>
               {i === shown.length - 1 && (
                 <div className="mt-1 flex justify-end">
-                  <Button size="sm" onClick={onClose}>
+                  <Button ref={gotIt} size="sm" onClick={onClose}>
                     Got it
                   </Button>
                 </div>

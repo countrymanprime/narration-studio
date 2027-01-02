@@ -28,7 +28,8 @@ export function useFirstUseTip(id: TipId): { visible: boolean; dismissed: boolea
       if (problem) overlay.toast(`The guide could not be saved as read: ${problem}`, { tone: 'error' });
     });
   }, [store, id]);
-  return { visible: seen !== null && !seen.has(id), dismissed: seen?.has(id) ?? false, dismiss };
+  const dismissed = (seen?.has(id) ?? false) || store.closedThisRun.has(id);
+  return { visible: seen !== null && !dismissed, dismissed, dismiss };
 }
 
 /** The dismissed tips (`null` until the host has said, or when it could not be read: `failed`), read live, with a way to show them all again or read again. The Settings row and its Changed mark use it. */

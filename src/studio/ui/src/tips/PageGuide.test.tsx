@@ -29,8 +29,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const mount = (api: NarrationApi, ready = true) =>
-  render(
+/** The places a Booth's guide explains, and the guide. */
+function Page({ api, ready }: { api: NarrationApi; ready: boolean }) {
+  return (
     <ApiProvider api={api}>
       <div data-booth-text="">
         <span data-current="">word</span>
@@ -42,8 +43,11 @@ const mount = (api: NarrationApi, ready = true) =>
       <CommandRouter>
         <PageGuide id="guide.booth" ready={ready} keymap={keymap} />
       </CommandRouter>
-    </ApiProvider>,
+    </ApiProvider>
   );
+}
+
+const mount = (api: NarrationApi, ready = true) => render(<Page api={api} ready={ready} />);
 
 const guide = () => screen.queryByRole('dialog', { name: 'Guide for this page' });
 const seen = async (api: NarrationApi) => (await api.settingsForScope('global')).Tips?.find((field) => field.key === 'seen')?.effectiveValue;
@@ -83,12 +87,32 @@ describe('a page’s first-time guide', () => {
     expect(guide()).toBeNull();
   });
 
-  it('comes back and says so when closing cannot be saved', async () => {
+  // The guide covers the page: a settings file that cannot be written must not lock the narrator out.
+  it('stays closed for this run, and says so, when closing cannot be saved', async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     mount({ ...createMockApi(), saveSettings: () => Promise.reject(new Error('disk is read-only')) } as NarrationApi);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Got it' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('The guide could not be saved as read: disk is read-only', { tone: 'error' }));
-    await waitFor(() => expect(guide()).toBeTruthy());
+    await wait();
+    expect(guide()).toBeNull();
+  });
+
+  // A take started in the DAW covers the page: the guide goes, unseen, and does not come back over the work when the take ends.
+  it('waits for the next visit when the page stops being ready under it', async () => {
+    const api = createMockApi();
+    const view = render(<Page api={api} ready />);
+    await screen.findByRole('dialog', { name: 'Guide for this page' });
+    view.rerender(<Page api={api} ready={false} />);
+    await waitFor(() => expect(guide()).toBeNull());
+    view.rerender(<Page api={api} ready />);
+    await wait();
+    expect(guide()).toBeNull();
+    expect(await seen(api)).toBe('');
+  });
+
+  it('takes the keyboard as it opens', async () => {
+    mount(createMockApi());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Got it' })));
   });
 });
 

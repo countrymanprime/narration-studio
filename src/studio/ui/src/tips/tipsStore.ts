@@ -20,6 +20,8 @@ export type TipsStore = {
   reset(): Promise<string | null>;
   /** Forgets one dismissed tip, so it shows again. Same return as `dismiss`. */
   forget(id: string): Promise<string | null>;
+  /** Tips closed in this run of the app. A tip that blocks the page stays closed by this even when saving it fails. */
+  closedThisRun: ReadonlySet<string>;
   /** Whether the host's list could not be read: the snapshot is `null` for that as it is while loading. `load()` tries again. */
   failed(): boolean;
 };
@@ -49,6 +51,7 @@ export function createTipsStore(system: SystemPort): TipsStore {
   let queue: Promise<unknown> = Promise.resolve();
   const pending: Change[] = [];
   const listeners = new Set<() => void>();
+  const closedThisRun = new Set<string>();
   const refresh = () => {
     shown = pending.length === 0 ? confirmed : pending.reduce<ReadonlySet<string>>(apply, confirmed ?? new Set<string>());
     listeners.forEach((listener) => listener());
@@ -97,8 +100,18 @@ export function createTipsStore(system: SystemPort): TipsStore {
       return () => listeners.delete(listener);
     },
     load,
-    dismiss: (id) => change({ id }),
-    reset: () => change(null),
-    forget: (id) => change({ id, forget: true }),
+    closedThisRun,
+    dismiss: (id) => {
+      closedThisRun.add(id);
+      return change({ id });
+    },
+    reset: () => {
+      closedThisRun.clear();
+      return change(null);
+    },
+    forget: (id) => {
+      closedThisRun.delete(id);
+      return change({ id, forget: true });
+    },
   };
 }
