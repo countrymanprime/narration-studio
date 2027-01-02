@@ -148,7 +148,9 @@ describe('sentence and as-of', () => {
 });
 
 describe('why it is out of date', () => {
-  it('names the text, the recording or the save', () => {
+  it('names the text, the recording, the update to the check or the save', () => {
+    expect(staleWhy(result('stale', ['analyzer_changed', 'params_changed']))).toBe('update');
+    expect(staleWhy(result('stale', ['analyzer_changed', 'item_moved']))).toBe('recording');
     expect(staleWhy(result('stale', ['manuscript_changed']))).toBe('text');
     expect(staleWhy(result('stale', ['item_trimmed']))).toBe('recording');
     expect(staleWhy(result('stale', ['take_switched', 'manuscript_changed']))).toBe('text');

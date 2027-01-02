@@ -13,6 +13,8 @@ import (
 
 // parity is tests/fixtures/compare-parity/cases.json: Python's own answers,
 // which compare.py wrote before its tokenizer was deleted; the file is frozen.
+// One answer is no longer Python's: a token has no apostrophes at its edges
+// (#5200), which unquoted and unquotedPairs apply to the frozen ones.
 type parity struct {
 	Texts           []string             `json:"texts"`
 	Tokenize        [][]string           `json:"tokenize"`
@@ -69,13 +71,36 @@ func same(t *testing.T, what string, got, want any) {
 	}
 }
 
+// unquoted is Python's tokens as this tokenizer gives them.
+func unquoted(tokens []string) []string {
+	out := []string{}
+	for _, token := range tokens {
+		// A possessive was folded after Python saw the quote: 's' stayed "'s'".
+		if word := FoldToken(strings.Trim(token, "'")); word != "" {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
+// unquotedPairs is unquoted for tokenize_with_raw's tokens and their words.
+func unquotedPairs(pair [2][]string) [2][]string {
+	out := [2][]string{{}, {}}
+	for k, token := range pair[0] {
+		for _, word := range unquoted([]string{token}) {
+			out[0], out[1] = append(out[0], word), append(out[1], pair[1][k])
+		}
+	}
+	return out
+}
+
 func TestTheTokenizerSplitsAndSentencesArePythons(t *testing.T) {
 	cases := loadParity(t)
 	var tokenizer Tokenizer
 	for k, text := range cases.Texts {
-		same(t, "tokenize "+text, tokenizer.Tokenize(text), cases.Tokenize[k])
+		same(t, "tokenize "+text, tokenizer.Tokenize(text), unquoted(cases.Tokenize[k]))
 		tokens, raw := tokenizer.TokenizeWithRaw(text)
-		same(t, "tokenize_with_raw "+text, [2][]string{tokens, raw}, cases.TokenizeWithRaw[k])
+		same(t, "tokenize_with_raw "+text, [2][]string{tokens, raw}, unquotedPairs(cases.TokenizeWithRaw[k]))
 		same(t, "split_sentences "+text, tokenizer.SplitSentences(text), cases.SplitSentences[k])
 		same(t, "str.split "+text, PySplit(text), cases.Split[k])
 		same(t, "str.strip "+text, PyStrip(text), cases.Strip[k])
@@ -101,9 +126,10 @@ func TestTheChapterUnitsArePythons(t *testing.T) {
 		want[k] = SentenceUnit{unit[0].(string), int(unit[1].(float64))}
 	}
 	same(t, "units", units.Sentences, want)
-	same(t, "tokens", units.Tokens, cases.Chapter.Tokens)
+	wantTokens := unquotedPairs([2][]string{cases.Chapter.Tokens, cases.Chapter.RawWords})
+	same(t, "tokens", units.Tokens, wantTokens[0])
 	same(t, "unit_idx", units.UnitIdx, cases.Chapter.UnitIdx)
-	same(t, "raw_words", units.RawWords, cases.Chapter.RawWords)
+	same(t, "raw_words", units.RawWords, wantTokens[1])
 }
 
 func TestTheEquivalenceListAndLowercasingArePythons(t *testing.T) {
@@ -183,4 +209,20 @@ func TestThePythonJSONWriterSortsKeysAndEscapesOnlyWhatPythonEscapes(t *testing.
 	same(t, "compact", DumpPy(value, true), `{"a":"é\"\\\n\u0001`+"\u2028"+`<>&","b":[1,2.5,null,true],"c":{},"d":{"x":1}}`)
 	same(t, "default", DumpPy([]any{1, PyObject{"k": "v"}}, false), `[1, {"k": "v"}]`)
 	same(t, "indent", DumpPyIndent(PyObject{"a": []any{}, "b": []any{1, PyObject{"c": nil}}}, 1), "{\n \"a\": [],\n \"b\": [\n  1,\n  {\n   \"c\": null\n  }\n ]\n}")
+}
+
+// A single quotation mark is not part of the word beside it; an apostrophe
+// inside a word is (#5200).
+func TestQuoteMarksAtAWordsEdgeAreNotTheWord(t *testing.T) {
+	var tokenizer Tokenizer
+	for text, want := range map[string][]string{
+		"‘and what is the use,’ thought Alice": {"and", "what", "is", "the", "use", "thought", "alice"},
+		"‘ — ’ '' '":                           {},
+		"don't, she’ll":                        {"don't", "she'll"},
+		"the dogs' bones, ’tis said":           {"the", "dogs", "bones", "tis", "said"},
+		"‘Alice’s!’":                           {"alices"},
+	} {
+		same(t, "tokenize "+text, tokenizer.Tokenize(text), want)
+	}
+	same(t, "a listed word with an apostrophe", NewTokenizer([][]string{{"them", "'em"}}).Tokenize("get ’em"), []string{"get", "them"})
 }

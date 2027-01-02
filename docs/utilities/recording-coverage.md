@@ -180,7 +180,8 @@ and it stays unreported with the other words after the last audio.
   [Checking a chapter's recording](../guides/using-the-app/production.md#checking-a-chapters-recording)).
 - **A result is current, stale or never.** The check reads the same tracks the run did (the linked track, or for a folder of voices the tracks inside it less one marked as not a voice), so marking a music bed moves it between current and stale only if the run had read the bed. It goes stale when the saved project changes under it: an item added,
   removed, trimmed, moved, muted or switched to another take, or an audio file changed. It also goes stale when the
-  chapter's text, the equivalences, the vocabulary hints or an alignment setting changes. A different Whisper model or
+  chapter's text, the equivalences, the vocabulary hints or an alignment setting changes, and when an app update changes
+  what the check measures (`coverage.AnalyzerVersion`); the words already transcribed are reused. A different Whisper model or
   language keeps it current and labelled with the model (Q13).
 - **Three readers.** Check recordings' result view (`recordingcheck/CheckResult.tsx`) and Proof's Recording check card (`proof/checkcard/CheckCard.tsx`) show the stored report. The `CoverageResult` payload also
   carries `judgement`: met or not met by the narrator's thresholds, with the gap that fails first. It comes from
@@ -198,7 +199,7 @@ and it stays unreported with the other words after the last audio.
 ### What counts as read
 
 - **Body tokens** are the chapter's paragraph words after `compare.py`'s tokenizing: homophones, number words,
-  equivalences and hyphen fusing all apply. The title and subtitle are optional heading tokens. They are never in the
+  equivalences and hyphen fusing all apply, and a quotation mark beside a word is not part of it. The title and subtitle are optional heading tokens. They are never in the
   denominator and never extra (Q11). Nor is anything said before the chapter's first word heard: that is the heading in
   the narrator's own words ("Chapter two" for "Chapter II"), so it is never an extra run or a pickup (#2251 item 7). A
   script with no heading, such as the credits, has no such words.

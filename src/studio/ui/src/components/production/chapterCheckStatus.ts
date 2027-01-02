@@ -57,9 +57,16 @@ export function chapterCheckStatus(
     case 'renamed':
       // A confirmed track: the check's own freshness is what the row shows now.
       if (!sync || sync.freshness === 'never') return { kind: 'never', changedAt: sync?.lastChanged ?? null };
-      if (sync.freshness === 'stale') return { kind: 'stale', reason: sync.reasons[0] ?? '', changedAt: sync.lastChanged };
+      if (sync.freshness === 'stale') return { kind: 'stale', reason: shownReason(sync.reasons), changedAt: sync.lastChanged };
       return { kind: 'current', checkedAt: sync.checkedAt ?? '' };
   }
+}
+
+/** The one reason a row names. The host lists an app update to the check first (`analyzer_changed`, and the parameters it
+ * changes with it), so a change to the text or the recording is named over it, as Proof's card does. */
+export function shownReason(reasons: readonly string[]): string {
+  if (!reasons.includes('analyzer_changed')) return reasons[0] ?? '';
+  return reasons.find((reason) => reason !== 'analyzer_changed' && reason !== 'params_changed') ?? 'analyzer_changed';
 }
 
 const SHORT_REASON: Record<string, string> = {
@@ -116,7 +123,9 @@ export function chapterCheckStatusText(
       return { label: 'Current', detail, name: `Recording check for ${chapterTitle}: current, ${detail}` };
     }
     case 'stale': {
-      const parts = [status.reason && shortReasonText(status.reason), status.changedAt && relativeTime(status.changedAt, now)].filter(Boolean);
+      // The age is the last change to the audio: beside an app update to the check it would read as the update's age.
+      const changed = status.reason === 'analyzer_changed' ? null : status.changedAt;
+      const parts = [status.reason && shortReasonText(status.reason), changed && relativeTime(changed, now)].filter(Boolean);
       const detail = parts.join(' · ') || undefined;
       return { label: 'Out of date', detail, name: `Recording check for ${chapterTitle}: out of date${detail ? `, ${detail}` : ''}` };
     }

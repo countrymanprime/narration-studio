@@ -54,6 +54,14 @@ func (h *Host) gapReview() (*gapreview.Service, error) {
 		Project:  svc.config.projectFolder,
 		Findings: svc.findings,
 		Reporter: h.persist,
+		Previous: func(recordID string) ([]coverage.GapLine, bool) {
+			report, ok := svc.coverage.Outdated(recordID)
+			if !ok {
+				return nil, false
+			}
+			gaps, _ := coverage.ClassifyGaps(report)
+			return gaps, true
+		},
 		Current: func(chapterID string) (gapreview.Current, error) {
 			result, err := svc.coverage.Result(chapterID, alignment)
 			if err != nil {
