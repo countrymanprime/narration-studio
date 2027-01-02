@@ -30,6 +30,8 @@ link), the page keeps what it shows and the app reads them again by itself (afte
 stays until the read works: **Read the notes again** at the end of the **Sources** line above the notes (in the bar over an empty list), and **Read again what could not be
 read** beside the title for the chapters and the pickups. Until the pickups are read, the ring stays below 100%.
 
+The first time you open the page, a guide dims it and shows the note you are on, the decision keys and the **Keys** button ([First-time guides](script.md#first-time-guides)).
+
 ## Work through a note
 
 This page is a reference to everything Proof shows. Here is one note from finding to decision, as an example; the

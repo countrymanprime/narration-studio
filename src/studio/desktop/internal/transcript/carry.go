@@ -9,12 +9,16 @@ import (
 	"desktop/internal/findings"
 )
 
-// quoteMarks carries reviews over from a comparison made before quote marks stopped being part of a word (#5200).
-var quoteMarks = findings.Carry{Written: marked, Match: unquoted}
+// rewritten carries reviews over from a comparison that wrote a flag's words another way: with quote marks, before they
+// stopped being part of a word (#5200), or in a spelling since folded into another (#3779).
+var rewritten = findings.Carry{Written: writtenBefore, Match: unquoted}
 
-// marked reports whether a flag's words carry a quote mark, as only an earlier comparison wrote them.
-func marked(f findings.Finding) bool {
-	return f.Manuscript != nil && (hasEdgeQuote(f.Manuscript.Expected) || hasEdgeQuote(f.Manuscript.Recorded))
+// writtenBefore reports whether a flag's words are not the ones a comparison writes for them now.
+func writtenBefore(f findings.Finding) bool {
+	differs := func(text string) bool {
+		return strings.Join(compare.CanonicalTokens(text), " ") != strings.TrimSuffix(text, " ...")
+	}
+	return f.Manuscript != nil && (differs(f.Manuscript.Expected) || differs(f.Manuscript.Recorded))
 }
 
 // unquoted reports whether next is prior as written now: the same words without their marks or, for a marked prior, the
@@ -33,7 +37,7 @@ func unquoted(prior, next findings.Finding) (apart float64, ok bool) {
 	if sameWords(a.Expected, b.Expected) && sameWords(a.Recorded, b.Recorded) {
 		return apart, true
 	}
-	return apart + partPenalty, marked(prior) && keptWords(a.Expected, b.Expected) && keptWords(a.Recorded, b.Recorded)
+	return apart + partPenalty, hasMark(prior) && keptWords(a.Expected, b.Expected) && keptWords(a.Recorded, b.Recorded)
 }
 
 // partPenalty puts a whole match before a part match at the same time.
@@ -46,6 +50,11 @@ func sameWords(prior, next string) bool {
 		b = b[:len(a)]
 	}
 	return slices.Equal(a, b)
+}
+
+// hasMark reports whether a flag's words carry a quote mark, as only a comparison before #5200 wrote them.
+func hasMark(f findings.Finding) bool {
+	return hasEdgeQuote(f.Manuscript.Expected) || hasEdgeQuote(f.Manuscript.Recorded)
 }
 
 func hasEdgeQuote(text string) bool {

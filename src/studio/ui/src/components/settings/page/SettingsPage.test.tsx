@@ -2,7 +2,7 @@
 import { clearToasts, findToast, toastTexts, fakeClock, failTwiceMore, findQuestion, clearQuestions, questions } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
@@ -13,6 +13,12 @@ import { SettingsPage } from './SettingsPage';
 import { ROWS } from '../registry/rows';
 import { brand } from '../../../brand.gen';
 import { projectStorageKey } from '../../../projectFolder';
+import { mockGuides } from '../../../api/mockGuides';
+
+// The Settings page as a new narrator finds it: no guide closed, so "First-use tips" is not marked changed.
+beforeEach(() => {
+  mockGuides.closed = false;
+});
 
 afterEach(() => act(() => clearQuestions()));
 afterEach(() => {

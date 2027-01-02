@@ -61,7 +61,7 @@ The UI reads and decides every analyzer's findings through six bindings in `src/
 
 A change to how an analyzer writes a finding can change its `id` or evidence version. `findings.CarryReviews` then
 appends the decision, the type and the thread under the new `id` and drops the stored copy under the old one; Transcript
-Compare uses it for flags written before quote marks stopped being part of a word.
+Compare uses it for flags whose words it now writes another way (without quote marks, or in one spelling).
 
 The finding itself crosses the boundary in this document's snake_case; the envelopes around it are camelCase like every other binding. The UI's schema is `src/studio/ui/src/api/schemas/findings.ts`, the golden payloads are `tests/fixtures/contracts/findings-{list,review,summary,retype,thread}.json`.
 

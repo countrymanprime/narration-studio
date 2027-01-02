@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { mockGuides } from '../../../api/mockGuides';
 import { DEFAULT_PROJECT_FOLDER } from '../../../api/mockHost/project';
 import { projectStorageKey } from '../../../projectFolder';
 import { READ_GIVES_UP_MS } from '../../../studio/store/createStudioStore';
@@ -711,19 +712,20 @@ describe('the keys over the reader', () => {
   });
 });
 
-describe('first-use-tip-for-the-selection-tools', () => {
-  it('tells the narrator once, over the reader, how to use a selection, and Got it keeps it away', async () => {
+describe('the first-time guide of the Script', () => {
+  it('tells the narrator once how to use the text, and closing it is kept', async () => {
+    // jsdom lays nothing out: give every element a place, so the guide finds what it explains.
+    const laid = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 200, 40));
+    mockGuides.closed = false;
     const api = createMockApi();
     mount({ api });
     await firstHeading();
-    const tip = await screen.findByRole('complementary', { name: 'Tip' });
-    expect(tip.textContent).toContain('Select text in the reader to mark it, add a note, or look it up.');
-    expect(document.getElementById('reader')!.contains(tip)).toBe(true);
-    // First in the reader, so Tab reaches Got it before the book's own controls.
-    expect(tip.compareDocumentPosition(document.querySelector('p[data-pid]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(within(tip).getByRole('button', { name: 'Got it' }));
-    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Tip' })).toBeNull());
-    await waitFor(async () => expect((await api.settingsForScope('global')).Tips?.[0]?.effectiveValue).toBe('script.select-text'));
+    const guide = await screen.findByRole('dialog', { name: 'Guide for this page' });
+    expect(guide.textContent).toContain('Select words to mark them, add a note or look them up');
+    fireEvent.click(within(guide).getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Guide for this page' })).toBeNull());
+    await waitFor(async () => expect((await api.settingsForScope('global')).Tips?.[0]?.effectiveValue).toBe('guide.script'));
+    laid.mockRestore();
   });
 });
 

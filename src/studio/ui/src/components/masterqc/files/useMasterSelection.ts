@@ -48,7 +48,10 @@ export function useMasterSelection({
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Alt with an arrow is the page's (Alt+Up and Alt+Down step the chapter, #4703).
     if (event.altKey) return;
-    const index = rows.findIndex((row) => row.id === current);
+    const drawnRows = [...(container.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
+    // A step counts from the row that has the keyboard: with a selection that names no row, that is the first one, not "none" (#4984).
+    const focused = drawnRows.indexOf((event.target as Element).closest<HTMLElement>('tr[data-row]')!);
+    const index = focused >= 0 ? focused : rows.findIndex((row) => row.id === current);
     const last = rows.length - 1;
     const next =
       event.key === 'ArrowDown'
@@ -64,8 +67,7 @@ export function useMasterSelection({
     event.preventDefault();
     const id = rows[next]!.id;
     onSelect(id);
-    const target = [...(container.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])][next];
-    target?.focus();
+    drawnRows[next]?.focus();
   };
 
   return { current, bind, onKeyDown };

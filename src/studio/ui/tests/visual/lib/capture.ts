@@ -400,7 +400,10 @@ export async function captureAcrossViewports(page: Page, entry: StateEntry, shar
           await current.addInitScript(() => {
             try {
               if (!window.sessionStorage.getItem('__visualFresh')) {
+                // The suite's own switch stays: the first-time guides are closed (`playwright.config.ts`).
+                const guides = window.localStorage.getItem('mock.guides');
                 window.localStorage.clear();
+                if (guides) window.localStorage.setItem('mock.guides', guides);
                 window.sessionStorage.setItem('__visualFresh', '1');
               }
             } catch {

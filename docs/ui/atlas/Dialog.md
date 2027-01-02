@@ -66,3 +66,4 @@ Storybook title: `Primitives/Dialog`. Source: `src/components/primitives/Dialog.
 - `src/components/storybible/voicesamples/MoveVoiceSampleDialog.tsx`
 - `src/overlay/OverlayHost.tsx`
 - `src/overlay/overlayService.ts`
+- `src/tips/PageGuide.tsx`

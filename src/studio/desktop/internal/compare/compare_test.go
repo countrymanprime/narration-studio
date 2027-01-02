@@ -292,3 +292,15 @@ func TestAListedPairMatchesHoweverItsWordsAreFolded(t *testing.T) {
 		}
 	}
 }
+
+// The same word in British and American spelling is one word; words that only look alike are not (#3779).
+func TestBritishAndAmericanSpellingsCompareAsOneWord(t *testing.T) {
+	var tokenizer Tokenizer
+	same(t, "spellings", tokenizer.Tokenize("Colour, centre, travelled, grey, realised, favourite"), tokenizer.Tokenize("color center traveled gray realized favorite"))
+	same(t, "a possessive of a listed plural", tokenizer.Tokenize("the neighbours’ flavours"), tokenizer.Tokenize("the neighbors flavors"))
+	for _, pair := range [][2]string{{"learnt", "learned"}, {"whilst", "while"}, {"mum", "mom"}, {"aeroplane", "airplane"}, {"toward", "towards"}, {"colour", "collar"}} {
+		if tokenizer.Tokenize(pair[0])[0] == tokenizer.Tokenize(pair[1])[0] {
+			t.Errorf("%q and %q compare as one word", pair[0], pair[1])
+		}
+	}
+}

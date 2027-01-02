@@ -7,10 +7,11 @@ const reader = (page: Page) => page.getByRole('region', { name: /^Script reader/
 const scrolled = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-reader]')!.parentElement!.scrollTop));
 const lineFocused = (page: Page) => expect(reader(page).locator('[data-para]:focus')).toHaveCount(1);
 
-async function open(page: Page): Promise<void> {
-  await page.goto('/script');
+async function open(page: Page, path = '/script'): Promise<void> {
+  await page.goto(path);
   await expect(page.locator('[data-para="p-10"]')).toBeAttached({ timeout: 15_000 });
-  await reader(page).focus();
+  if (path.includes('mockGuide')) await expect(page.getByRole('button', { name: 'Got it' })).toBeVisible();
+  else await reader(page).focus();
   await page.keyboard.press('PageDown');
   await page.waitForTimeout(400);
 }
@@ -159,7 +160,7 @@ test.describe('by keyboard at 960x640', () => {
   };
 
   test('Got it puts the keyboard on the line in view, and the text stays', async ({ page }) => {
-    await open(page);
+    await open(page, '/script?mockGuide=1');
     const before = await scrolled(page);
     await page.getByRole('button', { name: 'Got it' }).press('Enter');
     await lineFocused(page);
@@ -363,11 +364,13 @@ test.describe('in a tiny window the line that gets the keyboard is in sight (#46
       return el === el.closest('[data-tab-in-view]') || (box.top < view.bottom && box.bottom > view.top);
     });
 
-  test('after Got it and after Delete bookmark', async ({ page }) => {
+  // No guide is drawn in a window this small, so there is no Got it to press.
+  test('after Delete bookmark', async ({ page }) => {
     await page.goto('/script');
     await expect(page.locator('[data-para="p-10"]')).toBeAttached({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Got it' }).press('Enter');
-    await expect.poll(() => inSight(page)).toBe(true);
+    await reader(page).focus();
+    await page.keyboard.press('PageDown');
+    await page.waitForTimeout(400);
     await page.keyboard.press('b');
     await page.getByRole('button', { name: 'Delete bookmark' }).press('Enter');
     await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(0);
