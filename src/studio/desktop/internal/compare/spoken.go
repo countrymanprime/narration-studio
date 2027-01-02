@@ -76,12 +76,13 @@ func LoadEquivalenceGroups(text string) [][]string {
 
 // BuildCanon is spoken_forms.build_canon: every word of every group mapped to
 // the group's first member; a word in several groups takes the last group's,
-// as the Python dict comprehension does.
+// as the Python dict comprehension does. A word's edge apostrophes are dropped,
+// as RawTokens drops them, so a listed "'em" still matches.
 func BuildCanon(groups [][]string) map[string]string {
 	canon := map[string]string{}
 	for _, group := range groups {
 		for _, word := range group {
-			canon[word] = group[0]
+			canon[strings.Trim(word, "'")] = strings.Trim(group[0], "'")
 		}
 	}
 	return canon
@@ -102,10 +103,18 @@ func isTokenRune(r rune) bool {
 }
 
 // RawTokens is spoken_forms.TOKEN_RE.findall over the text with quotes
-// folded: the runs of [A-Za-z0-9'], as written.
+// folded: the runs of [A-Za-z0-9'], as written, without the apostrophes at a
+// run's edges. Those are mostly single quotation marks, which are not spoken, so
+// a run of nothing else is no token (#5200).
 func RawTokens(text string) []string {
 	out := []string{}
 	var token []byte
+	keep := func() {
+		if word := strings.Trim(string(token), "'"); word != "" {
+			out = append(out, word)
+		}
+		token = token[:0]
+	}
 	for _, r := range text {
 		if folded, ok := quoteFold[r]; ok {
 			r = folded
@@ -114,14 +123,9 @@ func RawTokens(text string) []string {
 			token = utf8.AppendRune(token, r)
 			continue
 		}
-		if len(token) > 0 {
-			out = append(out, string(token))
-			token = token[:0]
-		}
+		keep()
 	}
-	if len(token) > 0 {
-		out = append(out, string(token))
-	}
+	keep()
 	return out
 }
 
