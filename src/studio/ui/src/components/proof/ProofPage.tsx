@@ -1133,7 +1133,7 @@ export function ProofPage({
               progress={progress}
               // The Retry takes its width from the picker, so a failed read adds no line to the row.
               chapterBar={
-                <div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[23.5rem]' : 'max-w-max min-w-0 grow basis-[15rem]'}>
+                <div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[15rem]' : 'max-w-max min-w-0 grow basis-[15rem]'}>
                   {stepper}
                 </div>
               }
