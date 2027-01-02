@@ -506,7 +506,7 @@ toggle at the top of the panel. Editing happens on items, so items stay the defa
 render is an explicit second check, and the render check needs a rendered file already chosen for the
 chapter (see [Proof](proof.md#delivery-checks) for choosing one). If the render changes, or
 becomes older than a later edit to the chapter's items, the render's own check reads "Can't tell
-yet" until you check it again. A choice reads "Saving the source choice…" until the app answers. If it has not answered
+yet" until you check it again. While your saved choice cannot be read, neither is shown as chosen. A choice reads "Saving the source choice…" until the app answers. If it has not answered
 in 15 seconds the panel stops waiting and says the choice could not be saved. A save that fails after you have closed
 the panel says so in a message, with **Retry**. While another chapter is being checked, **Check editing** comes back
 on its own when that check finishes.

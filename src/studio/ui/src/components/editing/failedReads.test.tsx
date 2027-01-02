@@ -234,6 +234,9 @@ describe('the Editing check’s own reads', () => {
     await act(async () => {});
     await readTwiceMore();
     expect(said(sentence)[0]![1]).not.toHaveProperty('action');
+    // While the saved source choice is not read, no chip looks chosen: the check uses the saved one.
+    const chosen = () => screen.queryByRole('button', { name: /^(Track items|Rendered file)$/, pressed: true });
+    if (read === 'editingSourceChoice') expect(chosen()).toBeNull();
     fail = false;
     const before = asked.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(60_000));
