@@ -50,8 +50,8 @@ export const scriptStates: StateEntry[] = [
   railTab('rail-notes', "Script, the rail on its Notes tab: the chapter's notes, each with where it is"),
   {
     page: 'script',
-    state: 'first-use-tip',
-    description: 'Script, the first time it opens: the one-time tip over the reader about selecting text, with Got it',
+    state: 'first-time-guide',
+    description: 'Script, the first time it opens: the page dimmed, a card by the text and one by the Keys button, with Got it',
   },
   {
     page: 'script',

@@ -13,6 +13,8 @@ the first chapter with text when none is remembered.
 With no manuscript imported yet, the page says so and offers **Import manuscript**, which goes to
 [Production](production.md#importing-the-manuscript).
 
+The first time you open the page, a guide dims it and shows the words you picked, the play and step buttons and the **Keys** button ([First-time guides](script.md#first-time-guides)).
+
 ## The keys
 
 Hold **Alt** for a moment, or click **Keys** in the bar under the script, and each key shows with its name where it acts: a button's key over or under that button (the buttons of selected words all in their toolbar, or all in the bar where the toolbar has no room), the keys that select more words by the line you are on, the keys of that line's takes beside its takes button, and **Esc** with **All shortcuts** at the lower right. Nothing moves, and nothing lies on the line you are on or the one after it; where a label has no room it is left out, and **All shortcuts** (**Shift** **/**) has the whole list. While **Alt** is down, a key you see does what its label says (**←** is the word back, not the app's Back). Let go of **Alt** and they are gone; after a click on **Keys** they stay until **Esc** or **Keys** again. A menu or dialog that opens closes them, and they do not show while the drawer lies over the script.

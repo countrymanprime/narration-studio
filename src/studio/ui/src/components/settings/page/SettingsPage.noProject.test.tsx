@@ -2,7 +2,7 @@
 // Settings with no project open (issue 3024): every category draws, the rows that are this computer's work, and the rows that need a project
 // say so and stay where they are, disabled. Nothing throws, nothing is blank, nothing asks the host for a project's data.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
@@ -12,6 +12,12 @@ import { CATEGORIES } from '../registry/categories';
 import { ROWS } from '../registry/rows';
 import { needsProject, NEEDS_PROJECT_REASON } from '../registry/projectNeeds';
 import { SettingsPage } from './SettingsPage';
+import { mockGuides } from '../../../api/mockGuides';
+
+// The Settings page as a new narrator finds it: no guide closed, so "First-use tips" is not marked changed.
+beforeEach(() => {
+  mockGuides.closed = false;
+});
 
 afterEach(() => {
   cleanup();

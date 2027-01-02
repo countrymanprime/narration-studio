@@ -160,7 +160,7 @@ export async function openWithoutManuscript(page: Page, name: AppPage): Promise<
   await page.getByText('This project has no manuscript yet. Import one to begin.').waitFor();
 }
 
-export async function goToPage(page: Page, name: AppPage, options: { keepTips?: boolean } = {}): Promise<void> {
+export async function goToPage(page: Page, name: AppPage): Promise<void> {
   await clickNav(page, name);
   // includeHidden: a dialog that opens by itself on arrival (the Booth's connect dialog, Editing's link dialog) hides the page from the accessibility tree.
   await page.getByRole('heading', { level: 1, name: PAGE_HEADING[name], exact: true, includeHidden: true }).waitFor();
@@ -168,20 +168,6 @@ export async function goToPage(page: Page, name: AppPage, options: { keepTips?: 
   // The nav's item left the page with the click, so a key within `SAME_GESTURE_MS` (echoGuard.ts) of it is taken for that click's own and ignored (#4268, #4898).
   // A test reaches its first key within 80 ms of that click, which a narrator does not; 150 ms of real time is past it on a page clock at 70% too.
   if (name === 'Booth') await page.waitForTimeout(150);
-  // A first-use tip floats over the page the first time it is opened; every state but the tip's own is a picture of the page without it.
-  if (name === 'Script' && !options.keepTips) await dismissTip(page);
-}
-
-/** Presses Got it on the first-use tip once it has loaded, and waits for it to go. A page whose tip was already dismissed has none. */
-async function dismissTip(page: Page): Promise<void> {
-  const tip = page.getByRole('complementary', { name: 'Tip' });
-  try {
-    await tip.waitFor({ timeout: 2000 });
-  } catch {
-    return;
-  }
-  await tip.getByRole('button', { name: 'Got it' }).click();
-  await tip.waitFor({ state: 'detached' });
 }
 
 // Opens Proof's chapter view (`/proof/:chapterId`) with no track linked. Nothing on Proof links to it (the engine panel's
@@ -669,4 +655,12 @@ export async function closeDawDialogOnArrival(page: Page, name: AppPage): Promis
     .getByText(/not connected/)
     .first()
     .waitFor();
+}
+
+/** A page as it opens the first time, with its guide up: the suites start with the guides closed (`playwright.config.ts`). */
+export async function openWithGuide(page: Page, name: AppPage): Promise<void> {
+  await page.goto('/?mockGuide=1');
+  await settlePage(page);
+  await goToPage(page, name);
+  await page.getByRole('dialog', { name: 'Guide for this page' }).getByRole('button', { name: 'Got it' }).waitFor();
 }
