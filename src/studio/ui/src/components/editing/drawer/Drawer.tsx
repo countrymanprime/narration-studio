@@ -55,8 +55,10 @@ export function Drawer({ doc, chapterId, tab, tabs, counts = {}, onTab, onClose,
     <aside
       id="drawer"
       aria-label="Clean up and effects"
+      // Focusable, so opening it over the text puts the keyboard on the drawer itself.
+      tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]"
+      className="flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] outline-none"
     >
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <h2 className="m-0 flex-1 font-['Barlow_Condensed',sans-serif] text-xl font-semibold">Clean up and effects</h2>

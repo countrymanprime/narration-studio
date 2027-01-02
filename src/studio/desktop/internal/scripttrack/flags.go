@@ -46,13 +46,23 @@ type gap struct {
 
 func sameKey(heard, written string) bool {
 	key := compare.SpokenKey(heard)
-	return key != "" && key == compare.SpokenKey(written)
+	return key != "" && key == compare.SpokenKey(written) || splitOrJoined(heard, written)
+}
+
+// splitOrJoined reports whether one side is a single word the other side says in pieces ("no body" for "nobody"), by the
+// letters as written: SpokenKey folds each piece on its own, which can keep them apart (#5226).
+func splitOrJoined(heard, written string) bool {
+	a, b := compare.RawTokens(heard), compare.RawTokens(written)
+	letters := func(words []string) string {
+		return strings.ToLower(strings.ReplaceAll(strings.Join(words, ""), "'", ""))
+	}
+	return len(a) != len(b) && (len(a) == 1 || len(b) == 1) && letters(a) == letters(b)
 }
 
 // soundsLike is _sounds_like: the same spoken key, or a key within the tracker's spelling tolerance.
 func soundsLike(heard, written string) bool {
 	heardKey, writtenKey := compare.SpokenKey(heard), compare.SpokenKey(written)
-	return heardKey != "" && WordsMatch(heardKey, writtenKey)
+	return heardKey != "" && WordsMatch(heardKey, writtenKey) || splitOrJoined(heard, written)
 }
 
 // saidRight is _said_right: the gap's heard words are the written words between its matches said right, also

@@ -50,9 +50,9 @@ for (const [bar, name] of [
     await open(page);
     await selectAtTheRight(page);
     await page.locator('#drawertoggle').click();
-    await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+    await expect(page.locator('#drawer')).toBeFocused();
     await page.locator(`[role="toolbar"][aria-label="${bar}"]`).getByRole('button', { name }).first().click();
-    await expect(page.locator('[data-drawer-slot]')).toBeFocused();
+    await expect(page.locator('#drawer')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#drawer')).toHaveCount(0);
   });
@@ -63,7 +63,7 @@ test('Editing: with the drawer over the text, Play on the bar and then Space pau
   await open(page);
   await words(page).nth(9).click();
   await page.locator('#drawertoggle').click();
-  await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+  await expect(page.locator('#drawer')).toBeFocused();
   const transport = page.locator('[role="toolbar"][aria-label="Playback and selection"]');
   await transport.getByRole('button', { name: /^Play/ }).click();
   await expect(transport.getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -71,6 +71,27 @@ test('Editing: with the drawer over the text, Play on the bar and then Space pau
   await expect(transport.getByRole('button', { name: 'Pause' })).toHaveCount(0);
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => !!document.activeElement?.closest('#drawer'))).toBe(true);
+});
+
+test('Editing: right after the drawer opens over the text Space plays, and on its chosen tab too, and Tab goes to its first control', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page);
+  await words(page).nth(9).click();
+  await page.locator('#drawertoggle').click();
+  await expect(page.locator('#drawer')).toBeFocused();
+  const pause = page.locator('[role="toolbar"][aria-label="Playback and selection"]').getByRole('button', { name: 'Pause' });
+  await page.keyboard.press('Space');
+  await expect(pause).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(pause).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#drawerclose')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(pause).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(pause).toHaveCount(0);
 });
 
 test('Editing: "Takes of this line" with the drawer over the text shows takes that can be pressed', async ({ page }) => {
@@ -129,3 +150,12 @@ for (const size of [
     await expect(waveform).toBeFocused();
   });
 }
+
+test('Editing: the timeline key still works from where opening it left the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page);
+  await page.keyboard.press('Control+Shift+C');
+  await expect(page.locator('#drawer')).toBeFocused();
+  await page.keyboard.press('s');
+  await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toHaveText(/Timeline/);
+});

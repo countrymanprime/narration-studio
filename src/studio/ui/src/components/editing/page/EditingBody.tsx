@@ -358,7 +358,8 @@ export function EditingBody(props: EditingBodyProps) {
     drawer: panels.drawer.open ? 'drawer' : null,
     overText: compact,
     panel: drawerSlot,
-    first: '[role="tab"][aria-selected="true"]',
+    // The drawer itself, not one of its tabs: Space and Enter stay the page's (#5211).
+    first: '#drawer',
     fallback: () => document.getElementById('drawertoggle'),
   });
   const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);

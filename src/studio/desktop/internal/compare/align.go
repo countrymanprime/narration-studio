@@ -28,13 +28,14 @@ type Alignment struct {
 // transcript's tokens without fillers, both sides' number words merged, and
 // SequenceMatcher's opcodes (autojunk off) with the hyphen-split fuse.
 func (t Tokenizer) Align(chapter ChapterUnits, transcript []Word) Alignment {
-	filtered, indexMap := []string{}, []int{}
+	filtered, indexMap, heard := []string{}, []int{}, []string{}
 	for i, word := range transcript {
-		for _, token := range t.Tokenize(word.Text) {
+		raw := RawTokens(word.Text)
+		for k, token := range t.Tokenize(word.Text) {
 			if IsFiller(token) {
 				continue
 			}
-			filtered = append(filtered, token)
+			filtered, heard = append(filtered, token), append(heard, raw[k])
 			indexMap = append(indexMap, i)
 		}
 	}
@@ -43,7 +44,16 @@ func (t Tokenizer) Align(chapter ChapterUnits, transcript []Word) Alignment {
 		identity[k] = k
 	}
 	doc, chapterIndexMap := MergeNumberWords(chapter.Tokens, identity)
-	filtered, indexMap = MergeNumberWords(filtered, indexMap)
+	positions := make([]int, len(filtered))
+	for k := range positions {
+		positions[k] = k
+	}
+	filtered, positions = MergeNumberWords(filtered, positions)
+	words := indexMap
+	indexMap = make([]int, len(positions))
+	for k, position := range positions {
+		indexMap[k] = words[position]
+	}
 	unitIdx := make([]int, len(chapterIndexMap))
 	for k, original := range chapterIndexMap {
 		if original < len(chapter.UnitIdx) {
@@ -51,6 +61,7 @@ func (t Tokenizer) Align(chapter ChapterUnits, transcript []Word) Alignment {
 		}
 	}
 	opcodes := t.FuseSplits(NewSequenceMatcher(doc, filtered, false).Opcodes(), doc, filtered)
+	fuseUnfolded(opcodes, unfolded(chapter), heard, chapterIndexMap, positions)
 	return Alignment{
 		Opcodes: opcodes, DocTokens: doc, AudioTokens: filtered, UnitIdx: unitIdx,
 		IndexMap: indexMap, ChapterIndexMap: chapterIndexMap, ChapterRawWords: chapter.RawWords,
@@ -75,4 +86,50 @@ func (t Tokenizer) FuseSplits(opcodes []Opcode, doc, audio []string) []Opcode {
 		fixed = append(fixed, op)
 	}
 	return fixed
+}
+
+// unfolded is each of the chapter's tokens as written, before any folding: the run of its word it was made from.
+func unfolded(chapter ChapterUnits) []string {
+	out := make([]string, len(chapter.Tokens))
+	var runs []string
+	run := 0
+	for k := range out {
+		// A word's tokens stand side by side, one for each of its runs, so a word said twice starts again at the first.
+		if k == 0 || chapter.RawWords[k] != chapter.RawWords[k-1] || run+1 >= len(runs) {
+			runs, run = RawTokens(chapter.RawWords[k]), 0
+		} else {
+			run++
+		}
+		if run < len(runs) {
+			out[k] = runs[run]
+		}
+	}
+	return out
+}
+
+// fuseUnfolded makes equal each replace that is only a word split or joined, judged on the words as written and heard:
+// folding each half on its own can keep them apart ("no body" for "nobody" reads "knowbody"), and an apostrophe can
+// ("o clock" for "o'clock") (#5226). The sides must differ in their number of words, so one word heard as another is
+// never forgiven here. written and heard are the unfolded words before numbers were merged, and docAt and heardAt say
+// where each merged token starts among them.
+func fuseUnfolded(opcodes []Opcode, written, heard []string, docAt, heardAt []int) {
+	span := func(words []string, at []int, from, to int) []string {
+		end := len(words)
+		if to < len(at) {
+			end = at[to]
+		}
+		return words[at[from]:end]
+	}
+	letters := func(words []string) string {
+		return strings.ToLower(strings.ReplaceAll(strings.Join(words, ""), "'", ""))
+	}
+	for i, op := range opcodes {
+		if op.Tag != "replace" {
+			continue
+		}
+		doc, audio := span(written, docAt, op.I1, op.I2), span(heard, heardAt, op.J1, op.J2)
+		if len(doc) != len(audio) && (len(doc) == 1 || len(audio) == 1) && letters(doc) == letters(audio) {
+			opcodes[i].Tag = "equal"
+		}
+	}
 }
