@@ -513,7 +513,7 @@ describe('D10 Check again and the host events', () => {
     expect(await screen.findByText('4 of 4')).toBeTruthy();
     fail = true;
     act(() => jobEnded());
-    expect((await keptFailing()).text).toContain('Reason: The list below may be out of date. gone quiet');
+    expect((await keptFailing()).text).toContain('Reason: gone quiet. The list below may be out of date.');
     expect(screen.getByText('4 of 4')).toBeTruthy();
     vi.useRealTimers();
   });

@@ -1,3 +1,4 @@
+import { reasonSentence } from '../../../api/errorMessage';
 import { withdrawPlayNotice } from '../../../playback/appAudio';
 import { chapterTrackOf } from '../../../api/chapterTrackItems';
 import type { ShownLayout } from '../../engine/voiceLayout';
@@ -29,6 +30,8 @@ const RESET_MARGIN_MS = 300;
 const NO_PLACE = 'This line has no place in the recording yet.';
 /** The recording is in the project but the app's player could not play it. */
 const CLIP_FAILED = 'The recording for this line could not be played.';
+/** Nothing played: the DAW passed the line to the app, and the app's clip then failed, so both are said. */
+const clipFailed = (dawWhy: string): string => (dawWhy ? `${dawWhy} In the app, the recording for this line could not be played.` : CLIP_FAILED);
 const NO_AUDIO = 'The recording of this chapter is not in the project, so the original cannot be played.';
 
 /** Why a pickup of a chapter in this link state has no recording to play. */
@@ -83,6 +86,9 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
   const newest = useNewestPlay(ORIGINAL_TOPIC);
   // The press that is playing (or last played) and its place in the newest-press count, for a Retry after the app's clip failed.
   const lastPlay = useRef<{ pickup: PickupItem; ask: number } | null>(null);
+  // Why the DAW passed that press on to the app, and the press whose app clip has failed.
+  const passed = useRef({ ask: 0, why: '' });
+  const failedClip = useRef(0);
   const live = useRef({ onRefused, onNotice, playingId, inDaw });
   const shared = useRef(trackState);
   shared.current = trackState;
@@ -221,7 +227,11 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
       reread();
       const wanted = (): boolean => asked.current === mine;
       setPendingId(pickup.id);
-      const { by, notice } = await playThrough([transport, app], pickup, {
+      const {
+        by,
+        notice,
+        passed: whys,
+      } = await playThrough([transport, app], pickup, {
         stillWanted: wanted,
         keepQuiet: quietWhileRecording(() => daw.projectState(), name),
         // A click that plays is never silent for long: a DAW that has not answered passes the line to the app.
@@ -238,8 +248,11 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
       if (by !== name) dawPlayOwner.release(token);
       if (!wanted() || !notice) return;
       // Retry only when nothing played: a line that fell back to the app and plays is not offered a Retry, which would stop it.
-      if (by === null) live.current.onRefused(notice, retry);
-      else live.current.onNotice(notice);
+      if (by === null) return live.current.onRefused(notice, retry);
+      if (by === APP) passed.current = { ask, why: whys.map(reasonSentence).join(' ') };
+      // The app's clip may have failed before this press was answered: then nothing played, and "played in the app" would be untrue.
+      if (by === APP && failedClip.current === ask) return live.current.onRefused(clipFailed(passed.current.why), retry);
+      live.current.onNotice(notice);
     },
     [daw, player, stop, stopDaw, sync, layout, newest],
   );
@@ -262,7 +275,11 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
     setPlayingId(null);
     if (loadError) {
       const last = lastPlay.current;
-      live.current.onRefused(CLIP_FAILED, last ? () => (newest.current(last.ask) ? void beginRef.current(last.pickup) : undefined) : undefined);
+      if (last) failedClip.current = last.ask;
+      live.current.onRefused(
+        clipFailed(last && passed.current.ask === last.ask ? passed.current.why : ''),
+        last ? () => (newest.current(last.ask) ? void beginRef.current(last.pickup) : undefined) : undefined,
+      );
     }
   }, [isPlaying, loadError, newest]);
 

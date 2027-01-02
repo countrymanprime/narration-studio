@@ -59,7 +59,7 @@ export function Preflight({
   const unread = useReadAgain(Boolean(problem), async () => onCheckAgain(), {
     // A measurement that is running says its own (`useMeasureErrors`).
     name: !run.running && 'which chapters pass',
-    why: known ? `The list below may be out of date. ${problem}` : problem,
+    why: known && problem ? `${problem.replace(/\.?$/, '.')} The list below may be out of date.` : problem,
   });
   const shown = all ? states : states.slice(0, FIRST_ROWS);
   return (
