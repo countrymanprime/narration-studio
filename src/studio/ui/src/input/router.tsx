@@ -7,7 +7,18 @@ import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
 import { SCOPE_PRIORITY, type Scope } from './scopes';
-import { EDITABLE, fieldKeepsUndo, isGuardedTarget, isSlider, SLIDER_KEYS, keyLayerOpen, OWNS_KEYS, ownsKeysByRole, watchTyping } from './targets';
+import {
+  EDITABLE,
+  fieldKeepsUndo,
+  isGuardedTarget,
+  isSlider,
+  SLIDER_KEYS,
+  keyLayerOpen,
+  modalLayerOpen,
+  OWNS_KEYS,
+  ownsKeysByRole,
+  watchTyping,
+} from './targets';
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
@@ -40,6 +51,8 @@ type Registry = {
   catalog: readonly CommandDescriptor[];
   /** Runs what is registered for a command, as its key would: a page's button for a command another part of the app handles. */
   run(id: CommandId): void;
+  /** Whether something mounted runs the command now: one offered only for a while (a pickup session) is registered only then. */
+  has(id: CommandId): boolean;
 };
 const RegistryContext = createContext<Registry | undefined>(undefined);
 
@@ -201,7 +214,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         !(KEY_ROLE_TARGET(event.target) && !isSlider(event.target)) &&
         !BUTTON_KEYS.includes(event.gesture.code);
       // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
-      const guarded = isGuardedTarget(event.target, event.gesture.code) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
+      const ownedByTarget = isGuardedTarget(event.target, event.gesture.code) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
+      // Pressing a tab that is already chosen does nothing, so Space and Enter on one are the page's (#5211, #4339).
+      const chosenTab =
+        event.target instanceof Element && event.target.matches('[role="tab"][aria-selected="true"]') && BUTTON_KEYS.includes(event.gesture.code);
+      const guarded = ownedByTarget && !chosenTab;
       // A row that reaches past every layer (`throughLayers`: F6 to the toasts) is not a key a menu or a list uses, so it runs from one; a text field still keeps it (#4253).
       const typing = event.target instanceof Element && (event.target.closest(EDITABLE) !== null || TYPED_ROLES.has(event.target.getAttribute('role') ?? ''));
       const reachesPast =
@@ -218,8 +235,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       if (isSlider(event.target) && SLIDER_KEYS.has(event.gesture.code) && event.gesture.modifiers.every((modifier) => modifier === 'Shift')) return;
 
       // A popup that owns the keyboard (a popover, a menu, a dialog) is on top of the page: a key meant for it, a foot pedal's Space
-      // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs.
-      const behindLayer = (event.context?.layerOpen ?? keyLayerOpen()) && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
+      // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs; of
+      // those, a page's own command does not run behind a dialog or a question, only beside a menu or a popover (#4995).
+      const layerOpen = event.context?.layerOpen ?? keyLayerOpen();
+      const behindLayer = layerOpen && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
+      const behindQuestion = layerOpen && !behindLayer && modalLayerOpen();
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
         // A `global` row that reaches past every layer (`throughLayers`) runs while a dialog scope shuts the other global rows off.
@@ -230,6 +250,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         if (!active.has(scope) && !command.throughLayers) continue;
         // Behind a popup only a `dialog` row runs, or one that reaches past every layer (`throughLayers`: F6 to the toasts).
         if (behindLayer && scope !== 'dialog' && !command.throughLayers) continue;
+        if (behindQuestion && scope === 'page' && !command.throughLayers) continue;
         // A held key runs only a command that steps through text; any other is press-only, so its repeats are left alone as they always were.
         // A repeat of a Ctrl, Alt or Meta chord still stops the webview's own action (Ctrl+S would otherwise save the page on every repeat).
         if (event.repeat && !command.repeats) {
@@ -257,7 +278,8 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   }, [source]);
 
   const run = useCallback<Registry['run']>((id) => handlers.current.get(id)?.({ target: null }), []);
-  const registry = useMemo<Registry>(() => ({ register, catalog, run }), [register, catalog, run]);
+  const has = useCallback<Registry['has']>((id) => handlers.current.has(id), []);
+  const registry = useMemo<Registry>(() => ({ register, catalog, run, has }), [register, catalog, run, has]);
   return (
     <ScopeStackContext.Provider value={push}>
       <RegistryContext.Provider value={registry}>{children}</RegistryContext.Provider>

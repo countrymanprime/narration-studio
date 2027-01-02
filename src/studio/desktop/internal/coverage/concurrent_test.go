@@ -1,6 +1,8 @@
 package coverage
 
 import (
+	"desktop/internal/creditsid"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -86,6 +88,64 @@ func TestTwoChaptersRunAtOnceWhenTheStartsAskForIt(t *testing.T) {
 	}
 	if service.Busy() || len(service.States()) != 0 {
 		t.Fatal("nothing must be running afterwards")
+	}
+}
+
+// The id names the run's folder, and Windows' clock can give two starts the same time (issue 5227).
+func TestTwoRunsStartedAtTheSameClockReadingGetTheirOwnIds(t *testing.T) {
+	service, _, release := twoChapters(t)
+	at := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return at }
+	first, err := service.Start(request(testChapter, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.Start(request(testSecondChapter, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.RunID == second.RunID || len(service.States()) != 2 {
+		t.Fatalf("ids %s and %s, %d runs listed: want two runs, each with its own id", first.RunID, second.RunID, len(service.States()))
+	}
+
+	release()
+	service.Wait()
+
+	for _, chapter := range []string{testChapter, testSecondChapter} {
+		result, err := service.Result(chapter, DefaultAlignmentParams)
+		if err != nil || result.Result == nil {
+			t.Fatalf("%s has no stored result: %+v, %v", chapter, result, err)
+		}
+	}
+}
+
+// The sidecar reads its chapter from the credits stand-in manuscript while the run goes, so the opening and closing credits
+// checked at once must not write the same file.
+func TestBothCreditsCheckedAtOnceKeepTheirOwnStandInManuscript(t *testing.T) {
+	gate := make(chan struct{})
+	p := newTestProject(t)
+	p.addSecondChapter()
+	p.setCredits(creditsid.Opening, "Opening credits", "A book, read by a narrator.")
+	p.setCredits(creditsid.Closing, "Closing credits", "The end.")
+	p.confirm(testDocument, testTrack, creditsid.OpeningID)
+	p.confirm(testDocument, testSecondTrack, creditsid.ClosingID)
+	service := p.service(&fakeSidecar{during: func() { <-gate }})
+	t.Cleanup(func() {
+		close(gate)
+		service.Wait()
+	})
+	both := []string{creditsid.OpeningID, creditsid.ClosingID}
+	for _, id := range both {
+		if _, err := service.Start(request(id, 2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, id := range both {
+		raw, err := os.ReadFile(creditsManuscriptPath(p.dir, id))
+		if err != nil || !strings.Contains(string(raw), `"`+id+`"`) {
+			t.Fatalf("%s's stand-in manuscript holds %s, %v", id, raw, err)
+		}
 	}
 }
 

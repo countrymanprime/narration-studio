@@ -109,6 +109,7 @@ import { ScriptNotesProvider } from '../script/paragraphNotes';
 import { useChapterCues, useEntries, useMarks, useSpeakers } from '../../script/page/data/useScriptData';
 import { useLines } from './useLines';
 import type { DawRead } from '../../../playback/providers';
+import { PageGuide } from '../../../tips/PageGuide';
 
 /** The page state a chapter change keeps: the strip and the drawer stay as the narrator left them. */
 export interface PanelsState {
@@ -357,7 +358,8 @@ export function EditingBody(props: EditingBodyProps) {
     drawer: panels.drawer.open ? 'drawer' : null,
     overText: compact,
     panel: drawerSlot,
-    first: '[role="tab"][aria-selected="true"]',
+    // The drawer itself, not one of its tabs: Space and Enter stay the page's (#5211).
+    first: '#drawer',
     fallback: () => document.getElementById('drawertoggle'),
   });
   const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);
@@ -393,13 +395,18 @@ export function EditingBody(props: EditingBodyProps) {
   // The word menu: play and copy, marks, takes.
   useEditingWordMenu(playback.playFrom);
   useMarkMenuSections(chapterId);
-  const latest = useRef({ lines, gate, keep, setLineOpen, keymap });
-  latest.current = { lines, gate, keep, setLineOpen, keymap };
+  // Takes open under their line, which is behind the dim where the drawer lies over the text: asking for them closes the drawer (#5001).
+  const showTakes = (id: string): void => {
+    if (compact && panels.drawer.open) panels.drawer.close();
+    setLineOpen(id, true);
+  };
+  const latest = useRef({ lines, gate, keep, showTakes, keymap });
+  latest.current = { lines, gate, keep, showTakes, keymap };
   useEffect(
     () =>
       registerTakesMenuSection({
         passageOf: (sel) => lineOfKey(sel.doc, latest.current.lines.byId, sel.keys[0]),
-        show: (line) => latest.current.setLineOpen(line.id, true),
+        show: (line) => latest.current.showTakes(line.id),
         keep: (line, take) => void latest.current.keep.keep(line, take),
         gate: () => latest.current.gate,
         keymap: () => latest.current.keymap,
@@ -431,12 +438,7 @@ export function EditingBody(props: EditingBodyProps) {
           const line = lineOfKey(d, latest.current.lines.byId, keys[0]);
           if (!line || line.takes.length < 1) return null;
           return (
-            <SelectionActionButton
-              icon="showTakes"
-              label="Takes of this line"
-              command="editing.takes.next"
-              onClick={() => latest.current.setLineOpen(line.id, true)}
-            />
+            <SelectionActionButton icon="showTakes" label="Takes of this line" command="editing.takes.next" onClick={() => latest.current.showTakes(line.id)} />
           );
         },
       }),
@@ -651,7 +653,12 @@ export function EditingBody(props: EditingBodyProps) {
   const save = useSaveInDaw(reread);
 
   return (
-    <div ref={root} className="relative flex min-h-0 flex-1 flex-col">
+    // Over the text the drawer is the top layer, so Escape from the bars it leaves usable closes it too (#5001).
+    <div
+      ref={root}
+      className="relative flex min-h-0 flex-1 flex-col"
+      onKeyDown={compact && drawerOpen ? escapeClosesPanel(panels.drawer.close, () => null) : undefined}
+    >
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
         <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>
@@ -720,6 +727,7 @@ export function EditingBody(props: EditingBodyProps) {
               playback={playback}
               end={total}
               narrow={compact}
+              drawerOpen={drawerOpen}
               {...(playUnavailable ? { unavailable: playUnavailable } : {})}
               output={<EditingOutput prefs={output} onChange={changeOutput} caps={caps} />}
               keys={
@@ -734,6 +742,7 @@ export function EditingBody(props: EditingBodyProps) {
           </div>
         </DrawerLayout>
       </div>
+      <PageGuide id="guide.editing" ready={!panelOver} keymap={keymap} />
       <KeysLayer
         page={root}
         places={EDITING_KEY_PLACES}
@@ -743,7 +752,7 @@ export function EditingBody(props: EditingBodyProps) {
         onShowAll={() => commands.run('help.shortcuts')}
       />
       <InHost root={root} selector="[data-script]" name="toolbar" watch={doc}>
-        <SelToolbar host={scriptBox} playback={playback} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
+        <SelToolbar host={scriptBox} playback={playback} drawerOpen={drawerOpen} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
       </InHost>
       {[...underLines].map((pid) => {
         const line = lines.byId.get(pid);

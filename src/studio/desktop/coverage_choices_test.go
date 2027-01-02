@@ -460,16 +460,25 @@ func TestTwoChaptersStartTogetherOnlyWhenTheRunAsksForIt(t *testing.T) {
 	}()
 
 	// The launcher blocks inside Start's own sidecar launch, so each start runs in its own goroutine, as the dialog's do.
-	answers := make(chan map[string]any, 2)
+	// A goroutine only sends what the start returned: t.Fatal in it would end it without an answer and leave the test waiting (issue 5227).
+	type started struct {
+		raw string
+		err error
+	}
+	answers := make(chan started, 2)
 	start := func(chapter string, options map[string]string) {
-		go func() { answers <- decodeAnswer(t)(host.CoverageStart(chapter, options)) }()
+		go func() {
+			raw, err := host.CoverageStart(chapter, options)
+			answers <- started{raw, err}
+		}()
 	}
 	start("c-0001", map[string]string{"chapters": "2"})
 	waitUntil(t, func() bool { return host.services().coverage.Busy() })
 	start("c-0002", map[string]string{"chapters": "2"})
 	release()
 	for range 2 {
-		if answer := <-answers; answer["status"] != "started" {
+		got := <-answers
+		if answer := decodeAnswer(t)(got.raw, got.err); answer["status"] != "started" {
 			t.Fatalf("answer = %v, want both chapters started", answer)
 		}
 	}

@@ -221,7 +221,7 @@
     "state": "treat-as-same",
     "viewport": "desktop",
     "docName": "proof-treat-as-same",
-    "caption": "Proof - the equals button, Treat these two words as the same in later checks, on a one-word misread"
+    "caption": "Proof - the equals button, Treat these as the same in later checks, on a one-word misread"
   },
   {
     "page": "production",
@@ -383,6 +383,13 @@
     "viewport": "desktop",
     "docName": "booth-voices-who-is-in",
     "caption": "The Booth - Who is in Num 7?: the chapter's characters to tick, a new track's name and key, an existing track or the Narrator"
+  },
+  {
+    "page": "booth",
+    "state": "first-time-guide",
+    "viewport": "desktop",
+    "docName": "booth-first-time-guide",
+    "caption": "Booth - the first time it opens: the page dimmed, cards by the current word, Record and the Keys button, with Got it"
   },
   {
     "page": "booth",
@@ -1548,10 +1555,10 @@
   },
   {
     "page": "script",
-    "state": "first-use-tip",
+    "state": "first-time-guide",
     "viewport": "desktop",
-    "docName": "script-first-use-tip",
-    "caption": "Script - the first time it opens: a tip over the reader about selecting text, with Got it"
+    "docName": "script-first-time-guide",
+    "caption": "Script - the first time it opens: the page dimmed, a card by the text and one by the Keys button, with Got it"
   },
   {
     "page": "script",

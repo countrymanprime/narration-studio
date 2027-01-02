@@ -1,5 +1,7 @@
 import { currentPageContext, type PageItem } from '../../input/pageCommands';
 // @vitest-environment jsdom
+import { Fragment, useEffect, type ComponentType, type ReactNode } from 'react';
+import { UnsavedDraftsProvider, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { STALE_DECISION_SENTENCE } from './inspector/useShownEvidence';
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -90,7 +92,10 @@ function renderPage({
   trackState = false,
   shared = null,
   keymap,
+  drafts: Drafts = Fragment,
 }: {
+  /** `UnsavedDraftsProvider` where a test is about the question on unsaved text; without it every move goes ahead. */
+  drafts?: ComponentType<{ children: ReactNode }>;
   api?: NarrationApi;
   at?: string;
   before?: string[];
@@ -112,15 +117,26 @@ function renderPage({
     <MemoryRouter initialEntries={[...before, at]} initialIndex={before.length}>
       <ApiProvider api={api}>
         <StudioProvider journal={journal}>
-          <CommandRouter {...(keymap ? { keymap } : {})}>
-            <TooltipProvider>
-              <Routes>
-                <Route path="/pickups" element={<p>The pickups page</p>} />
-                <Route
-                  path="/proof"
-                  element={
-                    trackState ? (
-                      <ProjectTrackProviders projectFolder="/p" enabled notify={() => {}}>
+          <Drafts>
+            <CommandRouter {...(keymap ? { keymap } : {})}>
+              <TooltipProvider>
+                <Routes>
+                  <Route path="/pickups" element={<p>The pickups page</p>} />
+                  <Route
+                    path="/proof"
+                    element={
+                      trackState ? (
+                        <ProjectTrackProviders projectFolder="/p" enabled notify={() => {}}>
+                          <ProofPage
+                            hasManuscript={hasManuscript}
+                            projectFolder="/p"
+                            transcript={WIRE_TRANSCRIPT}
+                            notify={() => {}}
+                            dawFileLinked
+                            {...handlers}
+                          />
+                        </ProjectTrackProviders>
+                      ) : (
                         <ProofPage
                           hasManuscript={hasManuscript}
                           projectFolder="/p"
@@ -129,20 +145,18 @@ function renderPage({
                           dawFileLinked
                           {...handlers}
                         />
-                      </ProjectTrackProviders>
-                    ) : (
-                      <ProofPage hasManuscript={hasManuscript} projectFolder="/p" transcript={WIRE_TRANSCRIPT} notify={() => {}} dawFileLinked {...handlers} />
-                    )
-                  }
-                />
-              </Routes>
-              <Where />
-              <Back />
-              <Forward />
-              <Nav />
-              <OverlayHost />
-            </TooltipProvider>
-          </CommandRouter>
+                      )
+                    }
+                  />
+                </Routes>
+                <Where />
+                <Back />
+                <Forward />
+                <Nav />
+                <OverlayHost />
+              </TooltipProvider>
+            </CommandRouter>
+          </Drafts>
         </StudioProvider>
       </ApiProvider>
     </MemoryRouter>,
@@ -580,6 +594,62 @@ describe('proof-route-draws-the-mock-page', () => {
     document.body.dispatchEvent(space);
     // Space used to be left alone (no Play ±3 s); it is now Hear it on the selected note (research note A1).
     expect(space.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    ['all notes', false],
+    ['a filtered list', true],
+  ])('takes Home and End from a note’s row to the first and last listed note of %s', async (_what, filtered) => {
+    renderPage();
+    await noteRows();
+    if (filtered) await userEvent.click(screen.getByRole('button', { name: /^To review/ }));
+    const rows = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
+    const selected = () => rows().findIndex((row) => row.getAttribute('aria-current') === 'true');
+    await waitFor(() => expect(selected()).toBe(0));
+    expect(rows().length).toBeGreaterThan(2);
+    const middle = rows()[1]!;
+    fireEvent.click(middle);
+    middle.focus();
+    const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name, code: name });
+    await waitFor(() => expect(selected()).toBe(1));
+    expect(key('End')).toBe(false); // taken: the list does not also scroll
+    await waitFor(() => expect(selected()).toBe(rows().length - 1));
+    await waitFor(() => expect(document.activeElement).toBe(rows()[rows().length - 1]));
+    key('Home');
+    await waitFor(() => expect(selected()).toBe(0));
+    await waitFor(() => expect(document.activeElement).toBe(rows()[0]));
+  });
+
+  // The app shell raises the question on unsaved text; this stand-in holds every move it is asked about, as Keep editing does.
+  it('asks before End moves off a note, as J and K do', async () => {
+    const ask = vi.fn();
+    function Shell() {
+      const { setShell } = useUnsavedDrafts();
+      useEffect(() => setShell({ ask, go: () => {} }), [setShell]);
+      return null;
+    }
+    const Held = ({ children }: { children: ReactNode }) => (
+      <UnsavedDraftsProvider>
+        <Shell />
+        {children}
+      </UnsavedDraftsProvider>
+    );
+    renderPage({ drafts: Held });
+    const rows = await noteRows();
+    await waitFor(() => expect(rows[0]!.getAttribute('aria-current')).toBe('true'));
+    rows[0]!.focus();
+    fireEvent.keyDown(rows[0]!, { key: 'End', code: 'End' });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(rows[0]!.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('leaves Home and End alone away from a note’s row', async () => {
+    renderPage();
+    const rows = await noteRows();
+    await waitFor(() => expect(rows[0]!.getAttribute('aria-current')).toBe('true'));
+    // Inside the list's box, where the handler hears it, but not a row: End stays the control's (a text field's too).
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: /^To review/ }), { key: 'End', code: 'End' })).toBe(true);
+    expect(rows[0]!.getAttribute('aria-current')).toBe('true');
   });
 
   it('a click on a note in All chapters opens its chapter; a key move does not', async () => {
@@ -1525,7 +1595,7 @@ describe('ProofPage later read failures', () => {
     renderPage({ api, at: '/proof?chapter=chapter-1' });
     await noteRows();
     notes.mode = 'fail';
-    await userEvent.click(screen.getByRole('button', { name: 'Treat these two words as the same in later checks' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Treat these as the same in later checks' }));
     await findToast('This note changed.');
     await waitFor(() => expect(button(LIST)).toBeTruthy());
     notes.mode = 'ok';

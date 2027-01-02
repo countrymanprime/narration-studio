@@ -111,16 +111,13 @@ describe('production-page-commands', () => {
     await waitFor(() => expect(reason('check.recordings')).toBe('REAPER is not reachable.'));
   });
 
-  it('start-session-is-off-with-the-reason-the-header-gives-and-goes-to-the-Booth-when-it-can', async () => {
-    const { goToBooth } = await renderPage();
-    await pipelineRows();
-    const button = screen.getByRole('button', { name: /Start session/ }) as HTMLButtonElement;
-    await waitFor(() => expect(Boolean(reason('action.session'))).toBe(button.disabled));
-    if (button.disabled) expect(reason('action.session')).toBeTruthy();
-    else {
-      act(() => byId('action.session').run());
-      expect(goToBooth).toHaveBeenCalled();
-    }
+  it('start-session-goes-to-the-Booth-with-the-DAW-not-running (#5217)', async () => {
+    const caps: DawCapabilities = { daw: 'REAPER', reachable: false, capabilities: {} };
+    const { goToBooth } = await renderPage({ overrides: { dawCapabilities: async () => caps, subscribeDawCapabilities: () => () => undefined } });
+    await screen.findByRole('table', { name: 'Chapter pipeline', hidden: true });
+    expect(reason('action.session')).toBeUndefined();
+    act(() => byId('action.session').run());
+    expect(goToBooth).toHaveBeenCalled();
   });
 
   it('the-timer-can-be-stopped-only-while-one-runs', async () => {

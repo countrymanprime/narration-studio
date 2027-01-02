@@ -117,24 +117,100 @@ describe('withCoalescedReads', () => {
     expect(calls).toEqual(['read', 'read']);
   });
 
+  it.each(['pickupsOpenCount', 'coverageState', 'voiceTracksGet', 'packageState', 'guideEntities', 'dawMeters'] as const)(
+    'still joins identical reads when %s is asked between them, since a read changes nothing (#3715)',
+    (between) => {
+      const calls: string[] = [];
+      const read = (name: string) => () => {
+        calls.push(name);
+        return new Promise(() => undefined);
+      };
+      const wrapped = withCoalescedReads({ pickupsList: read('pickupsList'), [between]: read(between) } as unknown as NarrationApi);
+      void wrapped.pickupsList();
+      void (wrapped[between] as () => unknown)();
+      void wrapped.pickupsList();
+      expect(calls).toEqual(['pickupsList', between]);
+    },
+  );
+
+  it('counts no change for the state a subscribe call hands its handler, and one for an event after it (#3715)', () => {
+    let emit: () => void = () => undefined;
+    const calls: string[] = [];
+    const api = {
+      pickupsList: () => {
+        calls.push('pickupsList');
+        return new Promise(() => undefined);
+      },
+      subscribePickups: (handler: () => void) => {
+        emit = handler;
+        handler();
+        return () => undefined;
+      },
+    } as unknown as NarrationApi;
+    const wrapped = withCoalescedReads(api);
+    void wrapped.pickupsList();
+    wrapped.subscribePickups(() => undefined);
+    void wrapped.pickupsList();
+    expect(calls).toEqual(['pickupsList']);
+    emit();
+    void wrapped.pickupsList();
+    expect(calls).toEqual(['pickupsList', 'pickupsList']);
+  });
+
+  it('keeps a kept answer through the state a subscribe call hands a handler of a dropping event (#3715)', async () => {
+    const settingsForScope = vi.fn(async () => ({ General: [] }));
+    const api = {
+      settingsForScope,
+      subscribeProjectState: (handler: () => void) => {
+        handler();
+        return () => undefined;
+      },
+    } as unknown as NarrationApi;
+    const wrapped = withCoalescedReads(api);
+    await wrapped.settingsForScope('global');
+    wrapped.subscribeProjectState(() => undefined);
+    await wrapped.settingsForScope('global');
+    expect(settingsForScope).toHaveBeenCalledTimes(1);
+  });
+
   it('pins the list of coalesced reads: a new entry is a deliberate edit', () => {
     expect([...COALESCED_READS].sort()).toEqual(
       [
+        'assetsList',
         'bookmarksList',
         'chapterSyncState',
+        'chapterTrackMapList',
+        'coverageState',
         'dawCapabilities',
         'dawChoice',
+        'dawMeters',
+        'deliveryProfiles',
+        'exportState',
+        'findingsList',
         'findingsSummary',
+        'guideDialogueCues',
+        'guideEntities',
+        'guideTypes',
         'manuscriptChapters',
         'manuscriptParagraphIds',
+        'manuscriptParagraphs',
+        'marksList',
         'measureState',
+        'packageMultiState',
+        'packageState',
         'pickupsList',
+        'pickupsOpenCount',
         'productionOverview',
         'productionPlan',
         'readAloudReaperState',
         'recorderState',
         'settingsForScope',
+        'teleprompterState',
+        'tracksList',
+        'tracksStamp',
+        'voiceTracksGet',
         'workspaceAlignment',
+        'workspaceProjectFx',
       ].sort(),
     );
   });

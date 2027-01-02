@@ -18,6 +18,10 @@ export type TipsStore = {
   dismiss(id: string): Promise<string | null>;
   /** Forgets every dismissed tip at once and saves the empty list, so each tip shows again. Same return as `dismiss`. */
   reset(): Promise<string | null>;
+  /** Forgets one dismissed tip, so it shows again. Same return as `dismiss`. */
+  forget(id: string): Promise<string | null>;
+  /** Tips closed in this run of the app. A tip that blocks the page stays closed by this even when saving it fails. */
+  closedThisRun: ReadonlySet<string>;
   /** Whether the host's list could not be read: the snapshot is `null` for that as it is while loading. `load()` tries again. */
   failed(): boolean;
 };
@@ -25,8 +29,13 @@ export type TipsStore = {
 const parse = (value: unknown): Set<string> => new Set((typeof value === 'string' ? value : '').split(/\s+/).filter(Boolean));
 
 /** A change not yet confirmed by the host: one tip dismissed, or `null` for every tip forgotten. */
-type Change = { id: string } | null;
-const apply = (base: ReadonlySet<string>, change: Change): Set<string> => (change === null ? new Set() : new Set([...base, change.id]));
+type Change = { id: string; forget?: true } | null;
+const apply = (base: ReadonlySet<string>, change: Change): Set<string> => {
+  if (change === null) return new Set();
+  const next = new Set(base).add(change.id);
+  if (change.forget) next.delete(change.id);
+  return next;
+};
 
 /**
  * One store for each host, so every tip on a page shares one read and writes merge instead of overwriting each other. The list the host
@@ -42,6 +51,7 @@ export function createTipsStore(system: SystemPort): TipsStore {
   let queue: Promise<unknown> = Promise.resolve();
   const pending: Change[] = [];
   const listeners = new Set<() => void>();
+  const closedThisRun = new Set<string>();
   const refresh = () => {
     shown = pending.length === 0 ? confirmed : pending.reduce<ReadonlySet<string>>(apply, confirmed ?? new Set<string>());
     listeners.forEach((listener) => listener());
@@ -90,7 +100,18 @@ export function createTipsStore(system: SystemPort): TipsStore {
       return () => listeners.delete(listener);
     },
     load,
-    dismiss: (id) => change({ id }),
-    reset: () => change(null),
+    closedThisRun,
+    dismiss: (id) => {
+      closedThisRun.add(id);
+      return change({ id });
+    },
+    reset: () => {
+      closedThisRun.clear();
+      return change(null);
+    },
+    forget: (id) => {
+      closedThisRun.delete(id);
+      return change({ id, forget: true });
+    },
   };
 }

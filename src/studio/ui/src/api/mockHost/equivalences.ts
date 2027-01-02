@@ -2,7 +2,7 @@
 import type { Finding } from '../../types';
 import { equivalencePair } from '../equivalenceWords';
 
-const NOT_ONE_WORD = 'Only a note where one word was read as one other word can be treated as the same word in later checks.';
+const NOT_ONE_WORD = 'Only a note where one word was read as one or two other words can be treated as the same word in later checks.';
 
 /**
  * The add: `get` reads a note by its finding id, and a one-word Transcript Compare misread's two words become one group. A pair a group

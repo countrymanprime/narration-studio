@@ -5,7 +5,7 @@ import { openProduction } from './drivers/shared';
 
 // The Production board's grid, checked from the DOM at the widths the alignment audit found it broken at
 // (docs/research/alignment-audit/findings/production.md): one right-hand column for both rows, two columns that end together, the stage
-// card's band on its foot, short cards side by side at the tablet width, the header on screen at 390 px and its reason said once.
+// card's band on its foot, short cards side by side at the tablet width, the header on screen at 390 px.
 
 async function board(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
@@ -45,15 +45,20 @@ test('Production / This week and Recording check share a row at the tablet width
   expect(week.width).toBeLessThan(400);
 });
 
-test('Production / the header stays on screen at 390 px and says why Start session is off once / 390', async ({ page }) => {
-  // XPR2-2: Start session ran off the right edge while the timer runs; XPR2-9: the same reason in the header and in Next up.
-  // REAPER not connected, so Start session is off with the DAW's own sentence.
+test('Production / the header stays on screen at 390 px and Start session opens the Booth with REAPER off / 390', async ({ page }) => {
+  // XPR2-2: Start session ran off the right edge while the timer runs. #5217: it only opens the Booth, so it stays on with REAPER off.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.install({ time: new Date(2026, 8, 26, 9, 0, 0) });
   await openProduction(page, '?mockProduction=on-pace&mockDawConnected=0');
-  const start = (await page.getByRole('button', { name: 'Start session' }).boundingBox())!;
+  const button = page.getByRole('button', { name: 'Start session' });
+  const start = (await button.boundingBox())!;
   expect(start.x + start.width).toBeLessThanOrEqual(390 - 16 + 1);
-  await expect(page.getByText('REAPER is not connected to this app.', { exact: false })).toHaveCount(1);
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+  await button.click();
+  await expect(page).toHaveURL(/\/booth\b/);
+  // No take started: the Booth offers Record, not Stop.
+  await expect(page.getByRole('button', { name: /^Stop/ })).toHaveCount(0);
 });
 
 for (const width of [1440, 1920]) {

@@ -8,7 +8,7 @@ Storybook title: `Production/PageHeader`. Source: `src/components/production/pip
 - Due Soon
 - Finished
 - No Due Date
-- Cannot Record And Timer Running
+- Timer Running
 
 ## Used by
 
