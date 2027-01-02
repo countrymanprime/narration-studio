@@ -85,6 +85,25 @@ describe('rollPlan', () => {
 });
 
 describe('useRoll', () => {
+  it('ignores a second R a busy page handles after the pause, and takes one made after it (#5206)', async () => {
+    const { hook, actions } = setup(SETUPS.reaper);
+    await act(() => hook.result.current.punchAndRoll());
+    const rolledAt = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const press = async (madeMs: number, handledMs: number) => {
+      clock.mockReturnValue(rolledAt + handledMs);
+      const key = new KeyboardEvent('keydown', { code: 'KeyR' });
+      Object.defineProperty(key, 'timeStamp', { value: performance.now() - (handledMs - madeMs) });
+      window.dispatchEvent(key);
+      await act(() => hook.result.current.punchAndRoll());
+    };
+    await press(100, 1600);
+    expect(actions.roll).toHaveBeenCalledTimes(1);
+    await press(800, 1600);
+    expect(actions.roll).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
+  });
+
   it('reaper: rolls without a confirm, moves, and logs the punch', async () => {
     const { hook, actions, dialog } = setup(SETUPS.reaper);
     await act(() => hook.result.current.punchAndRoll());

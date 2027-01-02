@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Voice } from '../../engine/voices';
+import { pressMadeAt } from '../../primitives/echoGuard';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
 import { Dialog } from '../../primitives/Dialog';
@@ -235,7 +236,7 @@ export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, o
         onSubmit={(event) => {
           event.preventDefault();
           // The Enter that picked the character can arrive twice (a double press): the second one is not an answer to a dialog nobody has read yet.
-          if (Date.now() - openedAt.current < SETTLE_MS) return;
+          if (pressMadeAt() - openedAt.current < SETTLE_MS) return;
           void press();
         }}
       >
