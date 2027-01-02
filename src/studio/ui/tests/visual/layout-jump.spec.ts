@@ -133,6 +133,35 @@ for (const { name, path } of [
   });
 }
 
+// #5240: whether an entry can speak comes from the types read. Answered late, it must not push a line in above what is already drawn.
+for (const written of [false, true]) {
+  test(`arriving at Story Bible with the entry types late moves nothing: talk fields ${written ? 'written' : 'not written'}`, async ({ page }) => {
+    // Before the app starts: the mock's overrides answer through its unpatched copy, late.
+    await page.addInitScript((talk) => {
+      type Calls = Record<string, () => Promise<unknown>>;
+      const host = window as unknown as { __NARRATION_MOCK_OVERRIDES__?: Calls; __NARRATION_MOCK_BASE__?: Calls };
+      const base = () => host.__NARRATION_MOCK_BASE__!;
+      host.__NARRATION_MOCK_OVERRIDES__ = {
+        guideTypes: () => new Promise((resolve) => setTimeout(() => resolve(base().guideTypes!()), 300)),
+        guideEntities: async () => {
+          const rows = (await base().guideEntities!()) as { properties: { key: string; value: string }[] }[];
+          return talk ? rows.map((row) => ({ ...row, properties: [...row.properties, { key: 'says', value: 'Politely.' }] })) : rows;
+        },
+      };
+    }, written);
+    await page.goto('/');
+    await settlePage(page);
+    await page.waitForTimeout(500);
+    await startWatch(page);
+    await arrive(page, '/story-bible');
+    await page.waitForTimeout(ARRIVAL_MS + 300);
+    expectStill(await stopWatch(page));
+    // The late types did answer, and the held part of the entry is drawn.
+    await expect(page.getByText(written ? 'How they talk' : 'Not written yet:').first()).toBeVisible();
+    await expect(page.getByText('Properties', { exact: true })).toBeVisible();
+  });
+}
+
 /** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, the app's smallest window (960x640, desktop/main.go), and a window 400 px tall (where the toast waits, read out, when no spot is clear of the controls). */
 const WINDOWS = [
   { name: '1440', width: 1440, height: 900 },
