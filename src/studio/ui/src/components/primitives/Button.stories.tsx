@@ -9,6 +9,7 @@ const meta = {
   argTypes: {
     variant: { control: 'radio', options: ['primary', 'secondary', 'ghost', 'danger', 'inverse', 'link'] },
     size: { control: 'radio', options: ['lg', 'md', 'sm'] },
+    pending: { control: 'boolean' },
   },
 } satisfies Meta<typeof Button>;
 
@@ -16,6 +17,11 @@ export default meta;
 
 const isLaidOut = (element: HTMLElement) => element.getBoundingClientRect().width > 0;
 type Story = StoryObj<typeof meta>;
+// How far the spinner's middle is from its button's, in pixels: a button that is not the spinner's containing block leaves it over another box.
+const spinnerOffCentre = (button: HTMLElement) => {
+  const [box, mark] = [button, button.querySelector('svg')!].map((element) => element.getBoundingClientRect());
+  return Math.max(Math.abs(mark.x + mark.width / 2 - (box.x + box.width / 2)), Math.abs(mark.y + mark.height / 2 - (box.y + box.height / 2)));
+};
 
 // The measured spec: 36 px (`md`, the default) or 32 px (`sm`), 12 px each side, Barlow Condensed at `--font-size-sm`,
 // uppercase, tracked 0.06 em. Primary is filled `--accent`; secondary is outlined and filled `--surface`.
@@ -139,3 +145,36 @@ export const DisabledIsInert: Story = {
 
 // The 40 px size (`--button-height-lg`): the Inspector's decision buttons.
 export const SecondaryLarge: Story = { args: { variant: 'secondary', size: 'lg', children: 'Needs pickup' } };
+
+// Every variant and size is as wide and as tall while it works as it was before the press, so nothing beside it moves (#5192). The label
+// keeps its room and its name and is not painted; the spinner stands over it.
+export const PendingKeepsItsSize: Story = {
+  render: () => (
+    <div className="flex flex-col gap-2">
+      {(['primary', 'secondary', 'ghost', 'danger', 'danger-solid', 'inverse', 'link'] as const).map((variant) => (
+        <div key={variant} className={`flex flex-wrap items-center gap-2 ${variant === 'inverse' ? 'bg-[var(--text)] text-[var(--surface)]' : ''}`}>
+          {(['lg', 'md', 'sm'] as const).flatMap((size) =>
+            [false, true].map((pending) => (
+              <span key={`${size} ${pending}`}>
+                <Button variant={variant} size={size} pending={pending} data-pair={`${variant} ${size}`}>
+                  <span aria-hidden="true">●</span> Trim {size}
+                </Button>
+              </span>
+            )),
+          )}
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const buttons = within(canvasElement).getAllByRole('button', { name: /^Trim/ });
+    for (const button of buttons.filter((one) => one.hasAttribute('aria-busy'))) await expect(button.textContent).toContain('Trim');
+    // Measured in the atlas's browser; the unit run's jsdom lays nothing out.
+    if (!isLaidOut(canvasElement)) return;
+    for (let i = 0; i < buttons.length; i += 2) {
+      const [still, busy] = [buttons[i], buttons[i + 1]].map((button) => button.getBoundingClientRect());
+      await expect([busy.width, busy.height]).toEqual([still.width, still.height]);
+      await expect(spinnerOffCentre(buttons[i + 1])).toBeLessThan(1);
+    }
+  },
+};
