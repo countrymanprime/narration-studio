@@ -7,7 +7,8 @@ import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { EditorKeysContext } from '../../../input/editorKeys';
 import { editorPlace } from '../reading/editorPlace';
 import { isolatedIfRtl, shortened } from '../../../visibleText';
-import { useReadAgain } from '../../layout/useReadAgain';
+import { AFTER_TAKE_MS } from '../record/takeWords';
+import { holdUnreadReports, useReadAgain } from '../../layout/useReadAgain';
 import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
 import { cantTell } from '../record/useRecordControl';
 import { checkedText } from '../../primitives/CheckedStamp';
@@ -991,6 +992,8 @@ function BoothSession({
     setHush(hush);
     return () => setHush(false);
   }, [setHush, hush]);
+  // The app shell's own reads (the voice setup) know nothing of a take: their message waits for it too (#5247).
+  useLayoutEffect(() => (hush ? holdUnreadReports(AFTER_TAKE_MS) : undefined), [hush]);
   // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
   const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
