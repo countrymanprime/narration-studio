@@ -57,7 +57,7 @@ export function SpeakerChip({ phraseKey, speaker, narration = false, confirmed, 
 
   return (
     <TooltipTarget text={open ? '' : withPressKey('Change speaker', pressKey)} keyboardOnly inline>
-      <Popover trigger={trigger} label="Speaker" align="start" fitToWindow closeOutOfView open={open} onOpenChange={setOpen}>
+      <Popover trigger={trigger} label="Speaker" align="start" fitToWindow open={open} onOpenChange={setOpen}>
         <SpeakerPickList
           id={id}
           speakers={speakers}

@@ -29,6 +29,8 @@ test('the colour swatches close when a scroll takes their box out of view, and t
   await page.mouse.move(700, 800);
   await page.mouse.wheel(0, 4000);
   await expect(swatches(page)).toBeHidden();
+  // The keyboard goes back to the colour box, and the page is not scrolled back to it.
+  await expect(box(page)).toBeFocused();
   await expect(box(page)).not.toBeInViewport();
 });
 
