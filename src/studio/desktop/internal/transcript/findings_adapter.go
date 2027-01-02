@@ -34,6 +34,10 @@ import (
 
 const analyzerName = "transcript-compare"
 
+// evidenceMatched is the evidence key holding a flag's script words as the comparison matched them, where Expected quotes
+// them another way.
+const evidenceMatched = "matched"
+
 // AnalyzerName is the analyzer Transcript Compare's findings are saved under,
 // for readers that roll them up (src/studio/desktop/internal/proofing).
 const AnalyzerName = analyzerName
@@ -132,7 +136,8 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	}
 	// The id keys on the words as the comparison matched them, so showing the author's own (#5214) leaves it, and the
 	// decision made on it, as it was. A results file with no such field holds them as docText.
-	if matched := evidence[rowID(itemIndex, srcpos)].matched[kind+"|"+docText]; matched != "" {
+	matched := evidence[rowID(itemIndex, srcpos)].matched[kind+"|"+docText]
+	if matched != "" {
 		spanText = matched
 	}
 	ordinalKey := strings.Join([]string{chapterID, strconv.Itoa(paragraph), kind, spanText}, "\x1f")
@@ -163,6 +168,9 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	evidenceMap := map[string]any{
 		"kind": kind, "marker_state": markerState,
 		"script_context": scriptContext, "audio_context": audioContext,
+	}
+	if matched != "" {
+		evidenceMap[evidenceMatched] = matched
 	}
 	if existingMarkerName != "" {
 		evidenceMap["existing_marker_name"] = existingMarkerName

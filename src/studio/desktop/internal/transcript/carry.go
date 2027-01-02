@@ -13,12 +13,25 @@ import (
 // stopped being part of a word (#5200), or in a spelling since folded into another (#3779).
 var rewritten = findings.Carry{Written: writtenBefore, Match: unquoted}
 
-// writtenBefore reports whether a flag's words are not the ones a comparison writes for them now.
+// writtenBefore reports whether a flag's words are not the ones a comparison writes for them now. A flag that quotes the
+// author (#5214) holds the matched words beside the quote, and those are what is looked at: the quote itself is not
+// folded, and reading it as old would move reviews between ordinary runs. A second take's Expected is the chapter's text
+// as written, so only what was heard is looked at there.
 func writtenBefore(f findings.Finding) bool {
 	differs := func(text string) bool {
 		return strings.Join(compare.CanonicalTokens(text), " ") != strings.TrimSuffix(text, " ...")
 	}
-	return f.Manuscript != nil && (differs(f.Manuscript.Expected) || differs(f.Manuscript.Recorded))
+	if f.Manuscript == nil {
+		return false
+	}
+	script, quoted := f.Evidence[evidenceMatched].(string)
+	switch {
+	case f.Category == findings.CategoryDuplicateRead:
+		script = ""
+	case !quoted:
+		script = f.Manuscript.Expected
+	}
+	return differs(script) || differs(f.Manuscript.Recorded)
 }
 
 // unquoted reports whether next is prior as written now: the same words without their marks or, for a marked prior, the
