@@ -14,16 +14,16 @@ function withRetake(): LinePassage {
   const first = passage.takes[0]!;
   return {
     ...passage,
-    takes: [first, { ...first, id: 'after:f1', label: 'Retake after the last audio', active: false, useReason: REASON, evidence: undefined }],
+    takes: [first, { ...first, id: 'after:f1', label: 'Retake after the last audio', active: false, retake: 'f1', useReason: REASON, evidence: undefined }],
   };
 }
 
 describe('a retake after the last audio in the takes list', () => {
-  it('is listed last, playable, with Keep off and its reason, on a line with one take of its own', () => {
+  it('is listed last, playable, with Use the new read off and its reason, on a line with one take of its own', () => {
     const onKeep = vi.fn();
     render(<TakeLines passage={withRetake()} onTake={null} keptId={null} playingId={null} gate={{ ok: true }} onKeep={onKeep} onPlay={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Play Retake after the last audio' })).toBeTruthy();
-    const keep = screen.getByRole('button', { name: 'Keep Retake after the last audio' });
+    const keep = screen.getByRole('button', { name: 'Use the new read…' });
     expect(keep.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(keep);
     expect(onKeep).not.toHaveBeenCalled();

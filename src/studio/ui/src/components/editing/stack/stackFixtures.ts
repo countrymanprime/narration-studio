@@ -1,53 +1,25 @@
-import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { EditStackRecordRequest, EditStacksApi, PassageStack, RetryLevel, RetryMode, RetryModeAnswer } from '../../../api/contracts/editStacks';
-import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { StackLine } from './types';
 
 export const CHAPTER = 'chapter-1';
 
 const take = (id: string, start: number, len: number) => ({ id, start, len });
 
-/** A line of the script with the reads the stack works on. `p-1` has three reads, `p-2` two, `p-3` one. */
+/** A line of the script with the reads the un-stack works on. */
 export const stackLine = (id: string, takes: ReturnType<typeof take>[], over: Partial<StackLine> = {}): StackLine => ({
   id,
   chapterId: CHAPTER,
   kept: false,
-  keptId: null,
-  hidden: [],
   script: `The words of ${id}.`,
-  firstToken: 1,
-  lastToken: 9,
   takes,
   ...over,
 });
 
-/** Two retry groups and a line read once, in the order of the chapter: the first moves the second up when stacked. */
+/** Two stacked lines and a line read once, in the order of the chapter: putting the first back moves the second out. */
 export function chapterLines(): StackLine[] {
-  return [
-    stackLine('p-1', [take('t-1', 10, 4), take('t-2', 20, 4), take('t-3', 30, 4)]),
-    stackLine('p-2', [take('t-4', 50, 5), take('t-5', 60, 5)]),
-    stackLine('p-3', [take('t-6', 80, 3)]),
-  ];
-}
-
-/** Audacity as it would be once stacking is built: several edits, and backups on or off. */
-export function stepsCaps(backups: boolean): DawCapabilities {
-  const audacity = DAW_SETUPS.audacity;
-  return {
-    ...audacity,
-    capabilities: {
-      ...audacity.capabilities,
-      stack_takes: { level: 'experimental', available: true, mode: 'steps' },
-      backups: backups
-        ? { level: 'experimental', available: true }
-        : { level: 'not_yet_available', available: false, reason: 'not_yet', message: 'Audacity keeps backups only when you turn them on.' },
-    },
-  };
-}
-
-/** The recorder as it would be once stacking is built: the app makes the change itself. */
-export function recorderCaps(): DawCapabilities {
-  return DAW_SETUPS.builtin;
+  const onSpot = (id: string, at: number, later: string) =>
+    stackLine(id, [take(`${later}-first`, at, 5), take(later, at, 5)], { stack: { base: `${later}-first`, offsets: { [later]: 10 } } });
+  return [onSpot('p-1', 10, 't-2'), onSpot('p-2', 40, 't-4'), stackLine('p-3', [take('t-6', 80, 3)])];
 }
 
 /** The Editing records for stacks and retry choices, in memory, with every call recorded. */

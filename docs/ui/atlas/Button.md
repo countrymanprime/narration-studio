@@ -31,7 +31,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/booth/CompanionShell.tsx`
 - `src/components/booth/ResumePrompt.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
-- `src/components/booth/page/BackToTop.tsx`
 - `src/components/booth/page/BoothUnavailable.tsx`
 - `src/components/booth/record/RecordSetup.tsx`
 - `src/components/booth/side/VoicesInChapter.tsx`
@@ -65,11 +64,11 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/editing/range/fx/FxDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
 - `src/components/editing/range/replace/ReplacementMark.tsx`
-- `src/components/editing/stack/RetryBar.tsx`
 - `src/components/editing/stack/StackControls.tsx`
 - `src/components/editing/stack/StackDialog.tsx`
 - `src/components/editing/takes/TakeChip.tsx`
 - `src/components/editing/takes/TakeCompare.tsx`
+- `src/components/editing/takes/TakeLines.tsx`
 - `src/components/editing/takes/prep/PrepControls.tsx`
 - `src/components/editing/takes/split/SplitButton.tsx`
 - `src/components/editing/voicesample/SampleMark.tsx`
@@ -84,8 +83,11 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/engine/EnginePanelContext.tsx`
 - `src/components/engine/LinkChaptersDialog.tsx`
 - `src/components/engine/NestedChaptersNotice.tsx`
+- `src/components/engine/OtherProjectCard.tsx`
 - `src/components/engine/RenderConfigDialog.tsx`
 - `src/components/help/ShortcutSheet.tsx`
+- `src/components/keys/KeysButton.tsx`
+- `src/components/keys/KeysLayer.tsx`
 - `src/components/layout/AddressGate.tsx`
 - `src/components/layout/CheckLine.tsx`
 - `src/components/layout/HistoryPanel.tsx`
@@ -134,6 +136,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/inspector/FindingThread.tsx`
 - `src/components/proof/inspector/Inspector.tsx`
 - `src/components/proof/inspector/InspectorActions.tsx`
+- `src/components/proof/inspector/PutOldReadBack.tsx`
 - `src/components/proof/notes/NotesTable.tsx`
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
@@ -189,7 +192,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/storybible/VoiceDataPanel.tsx`
 - `src/components/storybible/VoiceReferencesSection.tsx`
 - `src/components/storybible/source/PronSourceTag.tsx`
-- `src/components/storybible/source/PronunciationCandidates.tsx`
 - `src/components/storybible/source/SourceMenu.tsx`
 - `src/components/storybible/suggested/import/ImportDialog.tsx`
 - `src/components/storybible/suggested/panel/ScanStatus.tsx`

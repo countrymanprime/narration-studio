@@ -39,7 +39,7 @@ func (f *fakeSplitter) SplitTake(_ context.Context, itemGUID, takeGUID string, a
 
 // splitInREAPER is what dawport/reaper's takes role answers for a cut: one undo step.
 func splitInREAPER() dawport.Result {
-	return dawport.OK("Split the take into 2 takes in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	return dawport.OK("Split the take into 2 takes in REAPER.", true).WithUndoSteps(1)
 }
 
 // splitTrack is chapter c-0001's track now: the take that reads its line twice at 10 s for 10 s, and a later item.
@@ -151,7 +151,7 @@ func TestDawSplitTakeRefusesWithTheResolversSentenceAndSendsNothing(t *testing.T
 				t.Fatalf("takes support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawSplitTake("c-0001", splitTake, 15.5))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.sent) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.sent) != 0 {
 				t.Fatalf("DawSplitTake = %+v, sent %v; want Refused(%q)", got, role.sent, support.Message)
 			}
 		})

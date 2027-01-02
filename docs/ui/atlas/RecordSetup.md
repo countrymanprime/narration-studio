@@ -2,7 +2,7 @@
 
 Storybook title: `Booth/RecordSetup`. Source: `src/components/booth/record/RecordSetup.stories.tsx`.
 
-![RecordSetup, Turn On Record, light theme](../images/recordsetup.webp)
+![RecordSetup, Connect Reaper, light theme](../images/recordsetup.webp)
 
 ## Stories
 
@@ -10,6 +10,9 @@ Storybook title: `Booth/RecordSetup`. Source: `src/components/booth/record/Recor
 - Reaper Not Answering
 - No Project Linked
 - Other Project Open
+- Other Project Recording
+- Other Project File Missing
+- Other Project Asking
 
 ## Used by
 

@@ -76,14 +76,9 @@ describe('rec-shows-only-while-recording', () => {
 });
 
 describe('no-exit-button-on-top', () => {
-  it('has no exit button on the top bar; Esc Exit is a reminder in the footer', () => {
+  it('has no exit button on the top bar: Esc leaves, and the keys name it', () => {
     top();
     expect(screen.queryByRole('button', { name: /exit|close|leave/i })).toBeNull();
-    cleanup();
-    footer(api());
-    const keys = screen.getByRole('note', { name: 'Keyboard shortcuts' });
-    expect(keys.textContent).toContain('Exit');
-    expect(keys.querySelector('button')).toBeNull();
   });
 });
 
@@ -326,17 +321,12 @@ describe('levels-are-read-without-a-second-capture', () => {
   });
 });
 
-describe('the-footer-hints-come-from-the-catalogue', () => {
-  it('draws the catalogue hints with the right-click extra, and the timer', () => {
-    footer(api(), { seconds: 402 });
-    const keys = screen.getByRole('note', { name: 'Keyboard shortcuts' });
-    for (const label of ['Record / stop', 'Phrase', 'Word', 'Full screen', 'Exit']) expect(keys.textContent).toContain(label);
-    expect(keys.textContent).not.toContain('Next pickup');
+describe('the footer', () => {
+  it('has the timer, the Keys button it is given beside the meter, and no strip of keys (#5144)', () => {
+    footer(api(), { seconds: 402, keys: <button>Keys</button> });
     expect(document.getElementById('btimer')?.textContent).toBe('06:42');
-  });
-  it('adds Next pickup in a pickup session', () => {
-    footer(api(), { pickupSession: true });
-    expect(screen.getByRole('note', { name: 'Keyboard shortcuts' }).textContent).toContain('Next pickup');
+    expect(screen.getByRole('button', { name: 'Keys' })).toBeTruthy();
+    expect(screen.queryByRole('note', { name: 'Keyboard shortcuts' })).toBeNull();
   });
 });
 
@@ -477,19 +467,6 @@ describe('the record bar is one split button, the timer, then the voice', () => 
     footer(api());
     await userEvent.click(screen.getByRole('button', { name: 'Record options' }));
     expect(await screen.findByRole('dialog', { name: 'Record options' })).toBeTruthy();
-  });
-});
-
-describe('roll-again-hint', () => {
-  it('lists the R hint only while a take runs', () => {
-    const { container, rerender } = footer(api());
-    expect(container.textContent).not.toContain('Roll again');
-    rerender(
-      <ApiProvider api={api().value}>
-        <BoothFooter record={<button>Record</button>} seconds={0} recording mic={mic} roomTone="Room tone −58 dBFS" keymap={defaultKeymap()} />
-      </ApiProvider>,
-    );
-    expect(container.textContent).toContain('Roll again');
   });
 });
 

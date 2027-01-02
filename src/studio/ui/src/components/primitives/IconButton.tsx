@@ -5,7 +5,7 @@ import { nameFor, tooltipWithKey, CATALOG, type CatalogRow, type IconName } from
 import { useCommandKey } from '../../input/commandKey';
 import { Icon } from './Icon';
 import { TooltipTarget } from './Tooltip';
-import { useEchoGuard } from './echoGuard';
+import { useEchoGuard, useTakesFocus } from './echoGuard';
 
 // `ghost` has no border or fill until hovered: a quiet control inside another control's box (the clear button inside a SearchField).
 type IconButtonVariant = 'default' | 'primary' | 'danger' | 'ghost';
@@ -88,15 +88,18 @@ export function IconButton({
   onKeyDown,
   repeats = false,
   children,
+  ref,
   ...rest
 }: Props) {
   const echo = useEchoGuard(replacesPressed);
+  const taking = useTakesFocus(replacesPressed, ref);
   // The key of the action's own command, as it is now; a button with its own `label` names none.
   const key = useCommandKey(label === undefined && action !== undefined ? (CATALOG[action] as CatalogRow).command : undefined);
   const gated = pending || Boolean(disabledReason);
   const name = label ?? (action === undefined ? undefined : nameFor(action));
   const button = (
     <button
+      ref={taking}
       type={type}
       aria-label={name}
       aria-keyshortcuts={key.aria}

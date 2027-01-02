@@ -64,28 +64,28 @@ describe('footerHints', () => {
     }
   });
 
-  it('footer-spec-is-the-mocks: the Booth footer follows the mock, from the keymap, with pickups off', () => {
-    expect(footerHints('booth', keymap)).toEqual([
-      { keys: ['Space'], also: [['Enter'], ['Num Enter']], label: 'Record / stop', id: 'hint-reading.toggle' },
-      { keys: ['↑', '↓'], label: 'Phrase', id: 'hint-booth.phrase.prev' },
-      { keys: ['←', '→'], label: 'Word', id: 'hint-booth.word.prev' },
-      { keys: ['B'], label: 'Bookmark', id: 'hint-bookmark.here' },
-      { keys: ['Alt', '[', ']'], label: 'Bookmarks', id: 'hint-bookmark.prev' },
-      { keys: ['F11'], label: 'Full screen', id: 'hint-booth.fullscreen' },
-      { keys: ['Shift', 'Enter'], label: 'Press the focused control', id: 'hint-booth.focused.press' },
-      { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts' },
-      { keys: ['Esc'], label: 'Exit to Script', id: 'hint-booth.exit', pin: true },
+  it('booth-keys-say-where-they-act (#5144): each label the Booth shows, from the keymap, with its place and pickups off', () => {
+    const where = footerHints('booth', keymap).map((hint) => [hint.label, hint.keys.join('+'), hint.place]);
+    expect(where).toEqual([
+      ['Word back', '←', 'line'],
+      ['Next word', '→', 'line'],
+      ['Phrase back', '↑', 'line'],
+      ['Next phrase', '↓', 'line'],
+      ['Bookmark', 'B', 'line'],
+      ['Exit to Script', 'Esc', 'top'],
+      ['Full screen', 'F11', 'top'],
+      ['Back to top', 'Home', 'top'],
+      ['Record', 'Space', 'record'],
+      ['All shortcuts', 'Shift+/', 'keys'],
     ]);
   });
 
-  it('roll-again-shows-only-during-a-take: R is Record before a take, so its hint is listed only while one runs', () => {
-    const labels = (active: ReadonlySet<'take'>) => footerHints('booth', keymap, undefined, undefined, active).map((hint) => hint.label);
-    expect(labels(new Set())).not.toContain('Roll again');
-    expect(labels(new Set(['take' as const]))).toContain('Roll again');
-  });
-
-  it('the-footer-does-not-grow: the Booth footer lists no Ctrl+Alt+Space row, so it keeps the room it had (the key is in the shortcut sheet and Settings)', () => {
-    expect(footerHints('booth', keymap).map((hint) => hint.id)).not.toContain('hint-booth.mode.switch');
+  it('a label about something the chapter has not got is not shown', () => {
+    const all = (active: ReadonlySet<'bookmarks' | 'recordingEnd'>) => footerHints('booth', keymap, undefined, undefined, active).map((hint) => hint.label);
+    expect(all(new Set())).not.toContain('Bookmark before');
+    expect(all(new Set(['bookmarks' as const, 'recordingEnd' as const]))).toEqual(
+      expect.arrayContaining(['Bookmark before', 'Bookmark after', 'Where the recording ends']),
+    );
   });
 
   it('the-voice-hints-are-struck-in-a-cold-read: with voice folders the voice hints are listed, off (with a reason) while the cold read condition holds, and not otherwise', () => {
@@ -93,47 +93,19 @@ describe('footerHints', () => {
     const cold = new Set(['voiceFolders' as const, 'coldRead' as const]);
     const voice = (active: ReadonlySet<'voiceFolders' | 'coldRead'>) =>
       footerHints('booth', keymap, undefined, undefined, active).filter((hint) => hint.id?.startsWith('hint-booth.voice'));
-    expect(voice(folders).map((hint) => hint.label)).toEqual(['Narrator', 'Voice', 'Voices']);
+    expect(voice(folders).map((hint) => hint.label)).toEqual(['Voices', 'Record the Narrator', 'Record previous voice', 'Record next voice']);
     expect(voice(folders).every((hint) => !hint.off)).toBe(true);
-    expect(voice(cold).map((hint) => hint.label)).toEqual(['Narrator', 'Voice', 'Voices']);
+    expect(voice(cold).map((hint) => hint.label)).toEqual(['Voices', 'Record the Narrator', 'Record previous voice', 'Record next voice']);
     expect(voice(cold).every((hint) => hint.off === true && hint.offReason === COLD_READ_NO_VOICE_REASON)).toBe(true);
     // The take key is labelled for what it does there (#4210); the other hints stay as they were, and a cold read with no voice folders adds nothing.
     expect(footerHints('booth', keymap, undefined, undefined, new Set(['coldRead' as const]))).toEqual(
-      footerHints('booth', keymap).map((hint) => (hint.id === 'hint-reading.toggle' ? { ...hint, label: 'Cold read / stop' } : hint)),
+      footerHints('booth', keymap).map((hint) => (hint.id === 'hint-reading.toggle' ? { ...hint, label: 'Cold read' } : hint)),
     );
-  });
-
-  it('the roll hint alone is struck for a take the DAW started (#5052): Stop works from here, rolling waits for the take to end', () => {
-    const held = footerHints('booth', keymap, undefined, undefined, new Set(['take' as const, 'takeInDaw' as const]), 'REAPER');
-    expect(held.find((hint) => hint.id === 'hint-booth.roll')).toMatchObject({ off: true, offReason: 'Stop this take first, then roll again.' });
-    expect(held.find((hint) => hint.id === 'hint-reading.toggle')?.off).toBeUndefined();
-    expect(footerHints('booth', keymap).filter((hint) => hint.off)).toEqual([]);
   });
 
   it('the Narrator hint alone is struck when the Narrator track is marked as not a voice (#3581)', () => {
     const struck = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'narratorOff' as const])).filter((hint) => hint.off);
     expect(struck).toMatchObject([{ id: 'hint-booth.voice.0', offReason: 'The Narrator track is turned off as not a voice' }]);
-  });
-
-  it('the voice hints are struck for a take REAPER started too, as their keys refuse it (#3666)', () => {
-    const held = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'takeInDaw' as const]), 'REAPER');
-    const voice = held.filter((hint) => hint.id?.startsWith('hint-booth.voice'));
-    expect(voice).toHaveLength(3);
-    // Num . still opens the list during a followed take (only picking a voice is refused), so its hint is not struck through.
-    for (const hint of voice.filter((each) => each.label !== 'Voices'))
-      expect(hint).toMatchObject({ off: true, offReason: 'Stop this take first, then change the voice.' });
-    expect(voice.find((hint) => hint.label === 'Voices')?.off).toBeUndefined();
-    // A cold read says its own reason, and wins when both hold: it is the first condition listed.
-    const both = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'takeInDaw' as const, 'coldRead' as const]));
-    expect(both.find((hint) => hint.id === 'hint-booth.voice.0')).toMatchObject({ offReason: COLD_READ_NO_VOICE_REASON });
-  });
-
-  it('the-bookmark-keys-list-in-the-footer: B, and the previous and next keys as one chord that names a shared modifier once', () => {
-    const hints = footerHints('booth', keymap);
-    expect(hints.find((hint) => hint.label === 'Bookmark')?.keys).toEqual(['B']);
-    expect(hints.find((hint) => hint.label === 'Bookmarks')?.keys).toEqual(['Alt', '[', ']']);
-    const plain = { ...keymap, 'bookmark.prev': [gesture('keyboard', 'BracketLeft')], 'bookmark.next': [gesture('keyboard', 'BracketRight')] };
-    expect(footerHints('booth', plain).find((hint) => hint.label === 'Bookmarks')?.keys).toEqual(['[', ']']);
   });
 
   it('the-pickup-hint-is-conditional: "Next pickup" shows only while a pickup session is active', () => {
@@ -161,25 +133,18 @@ describe('footerHints', () => {
   });
 
   it("remapped-keys-show-in-the-footer: the cap follows the narrator's keymap", () => {
-    const remapped = { ...keymap, 'booth.roll': [gesture('keyboard', 'KeyG', ['Ctrl'])], 'booth.fullscreen': [gesture('keyboard', 'KeyF', ['Ctrl'])] };
-    const hints = footerHints('booth', remapped, undefined, undefined, new Set(['take' as const]));
-    expect(hints.find((hint) => hint.id === 'hint-booth.roll')?.keys).toEqual(['Ctrl', 'G']);
+    const remapped = { ...keymap, 'booth.exit': [gesture('keyboard', 'KeyG', ['Ctrl'])], 'booth.fullscreen': [gesture('keyboard', 'KeyF', ['Ctrl'])] };
+    const hints = footerHints('booth', remapped);
+    expect(hints.find((hint) => hint.id === 'hint-booth.exit')?.keys).toEqual(['Ctrl', 'G']);
     expect(hints.find((hint) => hint.id === 'hint-booth.fullscreen')?.keys).toEqual(['Ctrl', 'F']);
   });
 
   it('unbound-command-drops-out-of-a-footer: a command with no gesture is omitted, not drawn empty', () => {
-    const unbound = { ...keymap, 'reading.toggle': [], 'booth.phrase.next': [] };
-    const labels = footerHints('booth', unbound).map((hint) => hint.label);
-    expect(labels).not.toContain('Record / stop');
-    expect(labels).toContain('Word');
-    // One key of a pair taken away: the other is still listed under the same word (#4857).
-    expect(footerHints('booth', unbound).find((hint) => hint.label === 'Phrase')?.keys).toEqual(
-      footerHints('booth', keymap)
-        .find((hint) => hint.label === 'Phrase')
-        ?.keys.slice(0, -1),
-    );
-    const neither = { ...unbound, 'booth.phrase.prev': [] };
-    expect(footerHints('booth', neither).map((hint) => hint.label)).not.toContain('Phrase');
+    const unbound = { ...keymap, 'reading.toggle': [], 'booth.voice.next': [] };
+    const labels = footerHints('booth', unbound, undefined, undefined, new Set(['voiceFolders' as const]));
+    expect(labels.map((hint) => hint.label)).not.toContain('Record');
+    expect(labels.map((hint) => hint.label)).not.toContain('Record next voice');
+    expect(labels.map((hint) => hint.label)).toContain('Record previous voice');
   });
 
   it('a spec naming an id that is not in the catalogue is caught by the catalogue check', () => {

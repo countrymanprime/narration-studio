@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// #3850: the Story Bible's reads that say their failure in a message. The message goes after a while; one Retry stays in the entries panel until every
-// read of it works, busy while a read is out, with the keyboard kept on it when it fails again.
+// #3850, #5046: the Story Bible's failed reads are read again by the app; if they keep failing, one message with no button says so. One Retry stays in the
+// entries panel until every read of it works, busy while a read is out, with the keyboard kept on it when it fails again.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import type { ExtractionScanJob } from '../../api/contracts/extraction';
 import { createMockApi } from '../../api/mockApi';
+import { fakeClock, failTwiceMore } from '../../fixtures/toasts';
 import { CommandRouter } from '../../input/router';
 import { overlay } from '../../overlay/overlayService';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
@@ -19,16 +20,17 @@ import { entryRows, rowName } from './entryTableTestKit';
 import { Guide } from './Guide';
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
 });
 
 type Read = 'guideEntities' | 'extractionList' | 'extractionSources' | 'extractionScanState' | 'guideTypes' | 'manuscriptChapters';
 const READS: { method: Read; says: string }[] = [
-  { method: 'guideEntities', says: 'The Story Bible entries could not be read: the file is locked' },
-  { method: 'extractionList', says: 'The suggestions could not be read: the file is locked' },
-  { method: 'extractionSources', says: 'The names of the suggestions’ sources could not be read: the file is locked' },
-  { method: 'extractionScanState', says: 'The state of the scan could not be read: the file is locked' },
+  { method: 'guideEntities', says: 'The Story Bible entries could not be read. The app keeps trying. Reason: the file is locked' },
+  { method: 'extractionList', says: 'The suggestions could not be read. The app keeps trying. Reason: the file is locked' },
+  { method: 'extractionSources', says: 'The names of the suggestions’ sources could not be read. The app keeps trying. Reason: the file is locked' },
+  { method: 'extractionScanState', says: 'The state of the scan could not be read. The app keeps trying. Reason: the file is locked' },
 ];
 const RETRY = { name: 'Read again what could not be read' };
 const retry = () => screen.findByRole('button', RETRY);
@@ -42,6 +44,7 @@ const clearToasts = () => act(() => overlay.getSnapshot().toasts.forEach((toast)
 
 /** The page over a host whose `methods` work, fail, or wait for the test's word. The entries are read well once first: only a later read of them is a message. */
 async function page(methods: Read[], overrides: Partial<NarrationApi> = {}, state?: object) {
+  fakeClock();
   window.localStorage.clear();
   const base = createMockApi();
   const mode = new Map<Read, 'works' | 'fails' | 'held'>(methods.map((method) => [method, method === 'guideEntities' ? 'works' : 'fails']));
@@ -116,41 +119,33 @@ async function page(methods: Read[], overrides: Partial<NarrationApi> = {}, stat
 const rowOf = (name: string) => entryRows().find((row) => rowName(row) === name)!;
 
 describe.each(READS)('$method that fails', ({ method, says }) => {
-  it('is said by name, and its Retry outlasts the message, keeps the keyboard on a second failure and goes when it is read', async () => {
+  it('is read again by the app and said by name only if that fails; its Retry keeps the keyboard on a second failure and goes when it is read', async () => {
     const host = await page([method]);
+    const before = host.count(method);
+    await failTwiceMore();
+    expect(host.count(method)).toBe(before + 2);
     await waitFor(() => expect(errors()).toEqual([says]));
+    expect(toastSaying(says).action).toBeUndefined();
     clearToasts();
     const button = await retry();
     host.set('held');
-    const before = host.count(method);
+    const pressed = host.count(method);
     button.focus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
     await userEvent.keyboard('{Enter}');
-    expect(host.count(method)).toBe(before + 1);
+    expect(host.count(method)).toBe(pressed + 1);
     await host.settle('reject');
     await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
     expect(document.activeElement).toBe(button);
-    expect(errors()).toEqual([says]);
+    expect(errors()).toEqual([]);
 
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
     await host.settle('resolve');
     await waitFor(() => expect(button.isConnected).toBe(false));
-    await waitFor(() => expect(errors()).toEqual([]));
     await waitFor(() => expect(document.activeElement?.closest('tbody')).toBeTruthy());
     expect(screen.getByRole('region', { name: 'Entries' }).contains(document.activeElement)).toBe(true);
-  });
-
-  it("the message's Retry and the page's are one read", async () => {
-    const host = await page([method]);
-    const button = await retry();
-    host.set('held');
-    const before = host.count(method);
-    act(() => toastSaying(says).action!.onAction());
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
-    await userEvent.click(button);
-    expect(host.count(method)).toBe(before + 1);
   });
 
   it('says nothing once the page has gone (another project, another page)', async () => {
@@ -164,24 +159,24 @@ describe.each(READS)('$method that fails', ({ method, says }) => {
   });
 });
 
-const PARTS = 'Parts of the Story Bible could not be read: the file is locked';
+const PARTS = 'Parts of the Story Bible could not be read. The app keeps trying. Reason: the file is locked';
 
 it('several failed reads share one Retry and one message, which is rewritten as they work and goes with the last', async () => {
   const host = await page(['extractionList', 'extractionSources', 'guideTypes', 'manuscriptChapters']);
   const panel = within(screen.getByRole('region', { name: 'Entries' }));
+  await failTwiceMore();
   await waitFor(() => expect(errors()).toEqual([PARTS]));
   expect(panel.getAllByRole('button', { name: /Retry|Read again/ })).toHaveLength(1);
   const button = await retry();
 
-  // The message's Retry is the page's: every read that failed.
   host.set('held', ['extractionList']);
   const before = { list: host.count('extractionList'), sources: host.count('extractionSources'), types: host.count('guideTypes') };
-  await act(async () => toastSaying(PARTS).action!.onAction());
+  await userEvent.click(button);
   expect(host.count('extractionList')).toBe(before.list + 1);
   expect(host.count('extractionSources')).toBe(before.sources + 1);
   expect(errors()).toEqual([PARTS]);
   // One read that is out swallows no press for the others.
-  expect(button.getAttribute('aria-busy')).not.toBe('true');
+  await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
   host.set('works', ['extractionSources', 'guideTypes', 'manuscriptChapters']);
   await userEvent.click(button);
   await waitFor(() => expect(errors()).toEqual([READS[1]!.says]));
@@ -194,53 +189,32 @@ it('several failed reads share one Retry and one message, which is rewritten as 
   expect(errors()).toEqual([]);
 });
 
-it('a further failure is said again when the one message was closed and its sentence is the same', async () => {
-  let fail = (_: Error) => {};
-  await page([], {
-    extractionList: () => Promise.reject(new Error('the file is locked')),
-    extractionSources: () => Promise.reject(new Error('the file is locked')),
-    extractionScanState: () => new Promise((_, reject) => (fail = reject)),
-  });
+it('a Retry that fails again says no more than the message already up', async () => {
+  const host = await page(['extractionList', 'extractionSources']);
+  await failTwiceMore();
   await waitFor(() => expect(errors()).toEqual([PARTS]));
   clearToasts();
-  await act(async () => fail(new Error('the file is locked')));
-  expect(errors()).toEqual([PARTS]);
-});
-
-it('one press is said once, when the last of its reads has answered', async () => {
-  const host = await page(['extractionList', 'extractionSources', 'extractionScanState']);
-  await waitFor(() => expect(errors()).toEqual([PARTS]));
-  clearToasts();
-  host.set('held');
-  await userEvent.click(await retry());
   const toast = vi.spyOn(overlay, 'toast');
-  await host.settle('reject', ['extractionList']);
-  await host.settle('reject', ['extractionSources']);
+  const button = await retry();
+  host.set('held');
+  await userEvent.click(button);
+  await host.settle('reject');
+  await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
   expect(toast).not.toHaveBeenCalled();
-  await host.settle('reject', ['extractionScanState']);
-  await waitFor(() => expect(errors()).toEqual([PARTS]));
-  expect(toast).toHaveBeenCalledTimes(1);
-
-  // A message rewritten while the press was out is not said a second time for the press.
-  await userEvent.click(await retry());
-  toast.mockClear();
-  await host.settle('resolve', ['extractionList']);
-  await host.settle('resolve', ['extractionSources']);
-  await host.settle('reject', ['extractionScanState']);
-  await waitFor(() => expect(errors()).toEqual([READS[3]!.says]));
-  expect(toast.mock.calls.filter(([text]) => text === READS[3]!.says)).toHaveLength(1);
   toast.mockRestore();
 });
 
 it('the one message gives the reason of the read that failed first', async () => {
+  fakeClock();
   let fail = (_: Error) => {};
   await page([], {
     extractionList: () => new Promise((_, reject) => (fail = reject)),
     extractionSources: () => Promise.reject(new Error('the first reason')),
   });
-  await waitFor(() => expect(errors()).toEqual(['The names of the suggestions’ sources could not be read: the first reason']));
+  await failTwiceMore();
+  await waitFor(() => expect(errors()).toEqual(['The names of the suggestions’ sources could not be read. The app keeps trying. Reason: the first reason']));
   await act(async () => fail(new Error('the second reason')));
-  expect(errors()).toEqual(['Parts of the Story Bible could not be read: the first reason']);
+  await waitFor(() => expect(errors()).toEqual(['Parts of the Story Bible could not be read. The app keeps trying. Reason: the first reason']));
 });
 
 it("the panel's Retry reads the types for the open entry too", async () => {
@@ -271,7 +245,9 @@ it('a running scan is asked again by itself, so its failed state keeps no Retry 
   await page([], { extractionScanState: async () => (fails ? Promise.reject(new Error('no answer')) : running) });
   await screen.findByRole('button', { name: 'Cancel scan' });
   fails = true;
-  await waitFor(() => expect(errors()).toEqual(['The state of the scan could not be read: no answer']), { timeout: 3000 });
+  await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+  await failTwiceMore();
+  await waitFor(() => expect(errors()).toEqual(['The state of the scan could not be read. The app keeps trying. Reason: no answer']));
   expect(screen.queryByRole('button', RETRY)).toBeNull();
   fails = false;
   await waitFor(() => expect(errors()).toEqual([]), { timeout: 3000 });

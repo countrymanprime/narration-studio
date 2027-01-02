@@ -31,12 +31,19 @@ const refusedAs = (reason: 'standalone' | 'not_running' | 'no_item' | 'stale' | 
 
 let play: ReturnType<typeof vi.fn>;
 let toast: ReturnType<typeof vi.spyOn>;
-/** The last toast's text, and whether it offers Retry (the only way a play that did not happen is said: never a line in the row). */
+/** The last message or question: its text, and its Retry (a play that did not happen is asked about in a dialog, never a line in the row, #5046). */
 const toasted = () => toast.mock.calls.at(-1) as [string, { tone?: string; action?: { label: string; onAction: () => void } } | undefined];
 let currentTimes: number[];
 beforeEach(() => {
   dawPlayOwner.forget();
   toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+  // A question stands in the same log as its body and its Retry.
+  vi.spyOn(overlay, 'confirm').mockImplementation(
+    (spec) =>
+      new Promise<boolean>((resolve) => {
+        overlay.toast(String(spec.body), { tone: 'error', action: { label: String(spec.confirmLabel), onAction: () => resolve(true) } });
+      }),
+  );
   play = vi.fn(async () => undefined);
   currentTimes = [];
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play as never);

@@ -1,0 +1,13 @@
+{
+  "lastParagraph": 0,
+  "paragraph": 0,
+  "result": {
+    "changed": false,
+    "message": "This retake is already in the old read's place.",
+    "ok": false,
+    "refused": "This retake is already in the old read's place.",
+    "undoSteps": 0
+  },
+  "shift": 0,
+  "stopsAt": ""
+}

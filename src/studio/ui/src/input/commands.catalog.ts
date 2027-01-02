@@ -556,6 +556,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     repeats: true,
     surfaces: ['help', 'settings'],
   },
+  // #5144: the key strip's place. Holding Alt shows the keys with no command; this one keeps them shown, for a narrator who gives it a key or a pedal.
+  { id: 'booth.keys', label: 'Show or hide the keys', scope: 'booth', defaults: [], group: 'Booth', surfaces: ['help', 'settings'] },
   { id: 'booth.top', label: 'Back to top', scope: 'booth', defaults: [key('Home')], group: 'Booth', surfaces: ['help', 'settings'] },
   { id: 'booth.end', label: 'Go to where the recording ends', scope: 'booth', defaults: [key('End')], group: 'Booth', surfaces: ['help', 'settings'] },
   {

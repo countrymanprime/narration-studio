@@ -67,6 +67,8 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/editing/cleanup/cleanupApply.ts#1':
+    'Where a stretch is now could not be read: the listed place is trimmed, and the host refuses it if the audio is not there.',
   'src/components/storybible/useToldRead.ts#1':
     'Only the limit on the wait of a Retry ends here: a read that fails is said by the read itself, and at the limit the Retry is free again with what was not read still said.',
   'src/components/booth/leave/askTakeBeforeClose.ts#1':

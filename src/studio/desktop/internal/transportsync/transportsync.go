@@ -54,7 +54,7 @@ const (
 // dawport.TransportSyncer); "" plays the project as it is. A refusal is a Result with one sentence in Refused and Message.
 func Do(ctx context.Context, name string, support dawport.Support, syncer dawport.TransportSyncer, sameProject func() bool, action string, seconds, until float64, trackGUID string) dawport.Result {
 	if !support.Available {
-		return dawport.Refused(support.Message)
+		return dawport.RefusedSupport(support)
 	}
 	switch action {
 	case ActionCursor, ActionPlay, ActionPlayRange, ActionStop, ActionStopOwn, ActionWatch:
@@ -95,10 +95,25 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 		return dawport.RefusedRecording(refusal(name, err))
 	}
 	if err != nil {
-		return dawport.Refused(refusal(name, err))
+		result := dawport.Refused(refusal(name, err))
+		if off(err) {
+			result.Code = dawport.CodeDawOff
+		}
+		return result
 	}
 	// Moving a cursor or the transport is not an edit: no undo step, whatever it changed.
 	return dawport.OK("", action != ActionWatch).WithUndoSteps(0)
+}
+
+// off reports an error that says the DAW is not connected or not answering.
+func off(err error) bool {
+	if refused, ok := dawport.RefusedFrom(err); ok {
+		return refused.Code == dawport.CodeDawOff
+	}
+	if errors.Is(err, bridge.ErrAnswerLate) {
+		return false // REAPER took the command: it is there.
+	}
+	return errors.Is(err, bridge.ErrNoAnswer) || errors.Is(err, bridge.ErrUnavailable)
 }
 
 // refusal words an error the role returned rather than answered.

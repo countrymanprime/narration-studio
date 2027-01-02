@@ -98,6 +98,8 @@ var declares = map[dawport.Capability]dawport.Level{
 	// save_project is save_project's (#3262, narration_save_project.lua): Experimental until the QA pass (#1495) sees it on the
 	// narrator's own project; REAPER 7.82 on Linux saved a take recorded onto a new voice (scenario save_project).
 	dawport.CapSaveProject: dawport.Experimental,
+	// open_project is open_project's (#5053, narration_open_project.lua): Experimental until it is run in a real REAPER.
+	dawport.CapOpenProject: dawport.Experimental,
 	// monitor_level is monitor_level's (narration_levels.lua): the master track's first hardware output send. Experimental until the QA
 	// pass (#1495) sees the call read and set a real send. input_level is Unsupported, not NotYetAvailable: ReaScript has no call that
 	// sets an audio interface's input gain, so no later version of this app can add one.
@@ -169,6 +171,7 @@ var commandCapability = map[string]dawport.Capability{
 	"last_action":                dawport.CapUndoLast,
 	"undo_last":                  dawport.CapUndoLast,
 	"save_project":               dawport.CapSaveProject,
+	"open_project":               dawport.CapOpenProject,
 	"monitor_level":              dawport.CapMonitorLevel,
 	"punch_preroll":              dawport.CapPunchPreroll,
 	"daw_meters":                 dawport.CapDawMeters,
@@ -312,6 +315,7 @@ func New(client *bridge.Client, allowed func(dawport.Capability) error) (*Adapte
 			dawport.CapClickRepair:       clickRepairer{actions, allowed},
 			dawport.CapUndoLast:          lastActionUndoer{actions, allowed},
 			dawport.CapSaveProject:       projectSaver{actions, allowed},
+			dawport.CapOpenProject:       projectOpener{actions, allowed},
 			dawport.CapMonitorLevel:      monitorLeveler{actions, allowed},
 			dawport.CapPunchPreroll:      prerollReader{actions, allowed},
 			dawport.CapDawMeters:         meterReader{actions, allowed},
@@ -442,7 +446,7 @@ func (t takeSelector) SplitTake(ctx context.Context, itemGUID, takeGUID string, 
 	case err != nil:
 		return dawport.Result{}, err
 	}
-	return dawport.OK("Split the take into 2 takes in REAPER. Undo it there in one step.", true).WithUndoSteps(got.UndoPoints), nil
+	return dawport.OK("Split the take into 2 takes in REAPER.", true).WithUndoSteps(got.UndoPoints), nil
 }
 
 const messageRollStopped = "REAPER stopped recording for the roll but did not record again. The earlier audio is kept; press record to go on."
@@ -614,7 +618,7 @@ func gainMessage(stretches int, db float64) string {
 	if stretches != 1 {
 		what = fmt.Sprintf("%d stretches", stretches)
 	}
-	return fmt.Sprintf("Lowered %s by %s dB in REAPER. Undo it there in one step.", what, strconv.FormatFloat(db, 'f', -1, 64))
+	return fmt.Sprintf("Lowered %s by %s dB in REAPER.", what, strconv.FormatFloat(db, 'f', -1, 64))
 }
 
 // clickRepairer is the click_repair role over bridge's repair_click, answering a dawport.Result.
@@ -668,7 +672,7 @@ func clickMessage(clicks int) string {
 	if clicks != 1 {
 		what = fmt.Sprintf("%d clicks", clicks)
 	}
-	return fmt.Sprintf("Repaired %s in REAPER. Undo it there in one step.", what)
+	return fmt.Sprintf("Repaired %s in REAPER.", what)
 }
 
 // rangeFXApplier is the fx_range role over bridge's apply_fx_range and remove_fx_range, answering a dawport.Result,
@@ -807,7 +811,7 @@ func (r rangeFXApplier) SetFXRangeParam(ctx context.Context, target dawport.FXRa
 	if got.UndoPoints == 0 {
 		return dawport.OK("That setting of "+target.ChainName+" is already "+got.Formatted+" in REAPER, so nothing changed.", false), nil
 	}
-	return dawport.OK("Set "+target.ChainName+" to "+got.Formatted+" in REAPER. Undo it there in one step.", true).WithUndoSteps(got.UndoPoints), nil
+	return dawport.OK("Set "+target.ChainName+" to "+got.Formatted+" in REAPER.", true).WithUndoSteps(got.UndoPoints), nil
 }
 
 // BypassFXRange bypasses every effect of the chain on the target's piece, or turns them back on, in one undo step (bridge's
@@ -829,9 +833,9 @@ func (r rangeFXApplier) BypassFXRange(ctx context.Context, target dawport.FXRang
 		return dawport.OK(target.ChainName+" is already "+state+" in REAPER, so nothing changed.", false), nil
 	}
 	if bypass {
-		return dawport.OK(target.ChainName+" bypassed in REAPER. Undo it there in one step.", true).WithUndoSteps(got.UndoPoints), nil
+		return dawport.OK(target.ChainName+" bypassed in REAPER.", true).WithUndoSteps(got.UndoPoints), nil
 	}
-	return dawport.OK(target.ChainName+" turned back on in REAPER. Undo it there in one step.", true).WithUndoSteps(got.UndoPoints), nil
+	return dawport.OK(target.ChainName+" turned back on in REAPER.", true).WithUndoSteps(got.UndoPoints), nil
 }
 
 // CompareFXRange plays the target's piece in REAPER with the chain on, then bypassed, and puts it back (bridge's

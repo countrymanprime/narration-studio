@@ -28,7 +28,7 @@ func (h *Host) MasterPlayQuietest(fileID string) (string, error) {
 	resolver, _ := h.dawResolverFor(svc)
 	support := resolver.Support(dawport.CapFilePreview)
 	if !support.Available {
-		return encodeBinding(dawport.Refused(support.Message), nil)
+		return encodeBinding(dawport.RefusedSupport(support), nil)
 	}
 	file, ok := h.lastRunFile(fileID)
 	if !ok {
@@ -57,7 +57,7 @@ func (h *Host) MasterOpenInDaw(fileID string) (string, error) {
 	resolver, _ := h.dawResolverFor(svc)
 	support := resolver.Support(dawport.CapFileReveal)
 	if !support.Available {
-		return encodeBinding(dawport.Refused(support.Message), nil)
+		return encodeBinding(dawport.RefusedSupport(support), nil)
 	}
 	file, ok := h.lastRunFile(fileID)
 	if !ok {

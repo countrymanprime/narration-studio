@@ -1,9 +1,9 @@
-import { askFocus } from '../../../../hooks/focusIsLost';
+import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import { menuKey, useKeymapInView } from '../../../../input/commandKey';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawResult } from '../../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../../api/errorMessage';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { DawClient } from '../../../../ports/daw';
 import { dawUndoRefusal, type Command, type Journal, type Result } from '../../../../studio/journal/createJournal';
@@ -102,6 +102,17 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
   const dawName = dawCaps ? (dawCaps.daw === 'none' ? 'the built-in recorder' : dawCaps.daw) : 'the DAW';
   const canUndo = dawCaps?.capabilities.undo_last?.available === true;
 
+  // The focus a hide or its Undo asked for, until the page has drawn the button that takes the removed one's place.
+  const focusAfter = useRef<{ ask: AskedFocus; from: Element | null; button: string } | null>(null);
+  useLayoutEffect(() => {
+    const asked = focusAfter.current;
+    if (!asked) return;
+    focusAfter.current = null;
+    // Judged on the page as now drawn: a keyboard whose control is still there and on stays, or goes back there when the question closes.
+    if (hasNoPlace(asked.from)) asked.ask.give(() => takeButton(asked.button));
+    asked.ask.cancel();
+  }, [hidden]);
+
   const hiddenIds = useCallback((id: string): readonly string[] => hidden[id] ?? [], [hidden]);
   const othersOf = (passage: LinePassage): string[] => {
     const keptId = kept[passage.id];
@@ -120,6 +131,8 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
 
   const hideAsked = useCallback(
     async (passage: LinePassage, keptTake: LineTake, others: string[]) => {
+      // Read before the question takes the keyboard: from the script, the question gives it back there.
+      const from = document.activeElement;
       const yes = await overlay.confirm({
         title: 'Hide the other takes?',
         body: <HideOthersConfirmBody keptLabel={keptTake.label} count={others.length} dawName={dawName} canUndo={canUndo} />,
@@ -128,19 +141,20 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       if (!yes) return;
       // The button that was pressed goes with the takes it hides, so focus is asked for here and given to what takes its place.
       const ask = askFocus();
-      const showAgain = () => setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
+      const showAgain = () => {
+        // The look-at button goes with the hide; Hide the other takes stands in its place.
+        const look = takeButton(`${passage.id}-look`);
+        if (look && document.activeElement === look) focusAfter.current = { ask: askFocus(), from: look, button: passage.id };
+        setHidden((h) => ({ ...h, [passage.id]: (h[passage.id] ?? []).filter((id) => !others.includes(id)) }));
+      };
       const result = await journal.act(hideCommand(daw, passage, keptTake.id, others.length, canUndo, showAgain));
       if (!result.ok) {
         ask.cancel();
-        return void overlay.toast(result.refusal.reason, { tone: 'error' });
+        return void overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       }
+      focusAfter.current = { ask, from, button: `${passage.id}-look` };
       setHidden((h) => ({ ...h, [passage.id]: [...(h[passage.id] ?? []), ...others] }));
       setRevealed((r) => ({ ...r, [passage.id]: false }));
-      // It goes to the look-at button that took its place.
-      setTimeout(() => {
-        ask.give(() => document.querySelector<HTMLElement>(`[data-thide="${passage.id}-look"]`));
-        ask.cancel();
-      }, 0);
       const { id, value } = result.value;
       // The DAW's own sentence alone: two lines beside Undo, and one count.
       if (canUndo) overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
@@ -156,6 +170,8 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
       if (!keptTake) return void overlay.toast(KEEP_FIRST);
       const others = othersOf(passage);
       if (others.length === 0) return void overlay.toast(NO_OTHERS);
+      // Before the question: a DAW that cannot do it says so now, and one that is off opens its dialog (#5053).
+      if (!gate.ok) return void overlay.toast(gate.reason, pressError(gate.code));
       const doing = busy.get(passage.id);
       if (doing) {
         // The same Hide pressed again is already on its way; a Keep still pending would change which take the others are the others of.
@@ -171,7 +187,7 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
     },
     // `othersOf` reads `kept` and `hidden`, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kept, hidden, busy, hideAsked],
+    [kept, hidden, busy, hideAsked, gate],
   );
 
   const toggle = useCallback(
@@ -248,6 +264,12 @@ export function useHideOthers({ journal, kept, current, passageOf, busy: shared 
 
   return { hiddenIds, shown, hideOthers, toggle, handlers: { hideOthers: hideKey } };
 }
+
+/** Whether the keyboard asked from `from` has no place to stay: it was nowhere or in a menu, or its control has gone or is off. */
+const hasNoPlace = (from: Element | null): boolean =>
+  !from || from === document.body || !from.isConnected || from.matches('main, :disabled') || from.closest('[role="menu"], [hidden], [inert]') !== null;
+
+const takeButton = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-thide="${id}"]`);
 
 /** Why Hide the others is off now: the DAW cannot mute, or no take is kept. */
 function reasonToHold(gate: TakesGate, keptId: string | undefined): string | undefined {

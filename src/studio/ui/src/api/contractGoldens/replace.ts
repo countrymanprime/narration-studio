@@ -9,9 +9,15 @@ import {
   replacePlanSchema,
   replacementsChangeSchema,
   replacementsSchema,
+  retakeAnswerSchema,
+  retakePlanSchema,
 } from '../schemas/replace';
 
 export const replaceGoldens: Record<string, z.ZodType> = {
+  'retake-plan-ok.json': retakePlanSchema,
+  'retake-plan-refused.json': retakePlanSchema,
+  'retake-used.json': retakeAnswerSchema,
+  'retake-restored.json': retakeAnswerSchema,
   'replace-narrators.json': narratorsSchema,
   'replace-narrators-change.json': narratorsChangeSchema,
   'replace-file-refused.json': replaceFileAnswerSchema,

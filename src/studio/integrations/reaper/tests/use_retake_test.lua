@@ -85,7 +85,8 @@ H.test('restore_retake puts both reads back where they were', function()
   s:send('use_retake', 'r1', item.guid, '5', '8', retake.guid, '30|' .. retake.guid .. '|34|10|' .. ID)
   H.eq(s:events()[1][1], 'RETAKE_USED')
   s:send('restore_retake', 'r2', ID)
-  H.eq(s:events()[1][1], 'RETAKE_RESTORED')
+  local back = s:events()[1]
+  H.eq({ back[1], back[5], back[6] }, { 'RETAKE_RESTORED', '1', '30.000000' })
   -- The splits stay: the pieces play what the whole item played.
   H.eq(layout(track), {
     { 'ch1.wav', 0, 5 },

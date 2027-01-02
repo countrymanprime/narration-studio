@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fakeClock } from '../../fixtures/toasts';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterSyncPreview } from '../../api/contracts/chapterSync';
@@ -12,7 +13,10 @@ import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, wireLink } from '../../api/mockFixtures';
 import { headingName } from '../../chapterHeading';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 // The default fixture's tracks (Chapter 1, Chapter 2, Click Track) never land in Needs you, so the Needs-you tests
 // below override chapterSyncPreview directly to construct the ambiguous case the mockup depicts (chapterTrackSet is
@@ -342,27 +346,32 @@ describe('a failed read of the sync preview', () => {
   it('never says nobody is needed: it says the list was not read and keeps a Retry, with the keyboard, until it is', async () => {
     let answer!: { resolve: (preview: ChapterSyncPreview) => void; reject: (reason: Error) => void };
     const chapterSyncPreview = vi.fn(() => new Promise<ChapterSyncPreview>((resolve, reject) => (answer = { resolve, reject })));
+    fakeClock();
     draw(chapterSyncPreview);
     await waitFor(() => expect(chapterSyncPreview).toHaveBeenCalledTimes(1));
-    act(() => answer.reject(new Error('the DAW did not answer')));
+    await act(async () => answer.reject(new Error('the DAW did not answer')));
     const retry = await screen.findByRole('button', { name: RETRY });
     expect(screen.getByText('Needs you').nextSibling?.textContent).toBe('Could not be read');
-    // The message is raised by an effect, after the render that drew the Retry.
-    await waitFor(() => expect(said()).toEqual([expect.stringMatching(/^What chapter sync found could not be read: the DAW did not answer/)]));
+    expect(said()).toEqual([]);
+    // The app reads again by itself; only when that fails twice is it said, with no button.
+    for (const wait of [2000, 10_000]) {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(wait)));
+      await act(async () => answer.reject(new Error('the DAW did not answer')));
+    }
+    await waitFor(() => expect(said()).toEqual(['What chapter sync found could not be read. The app keeps trying. Reason: the DAW did not answer']));
+    expect(overlay.getSnapshot().toasts[0].action).toBeUndefined();
     // The message goes; the Retry stays.
     act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0].id));
     retry.focus();
     fireEvent.click(retry);
     expect(retry.getAttribute('aria-busy')).toBe('true');
     fireEvent.click(retry);
-    expect(chapterSyncPreview).toHaveBeenCalledTimes(2);
+    expect(chapterSyncPreview).toHaveBeenCalledTimes(4);
     await act(async () => answer.reject(new Error('the DAW did not answer')));
     expect(document.activeElement).toBe(retry);
     expect(retry.getAttribute('aria-busy')).not.toBe('true');
-    await waitFor(() => expect(said()).toHaveLength(1));
-    // The message's Retry is the card's: one run, and the card's button is busy with it.
-    act(() => overlay.getSnapshot().toasts[0].action!.onAction());
-    expect(chapterSyncPreview).toHaveBeenCalledTimes(3);
+    fireEvent.click(retry);
+    expect(chapterSyncPreview).toHaveBeenCalledTimes(5);
     expect(retry.getAttribute('aria-busy')).toBe('true');
     await act(async () => answer.resolve(needsYouPreview()));
     await screen.findByText('Needs you (1)');

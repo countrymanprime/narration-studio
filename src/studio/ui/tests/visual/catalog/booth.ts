@@ -172,7 +172,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'record-other-project',
     description:
-      'Booth after REAPER was started from its connect notice and answered with another project open (?mockDaw=different, Record turned on and the project linked first): the "REAPER has a different project open" dialog opens by itself, saying a take would not land in the linked project, with Link the open project and its caption, DAW settings on its own line, what it waits for and when it last checked, and Check again; behind it the chip on the top bar, the top bar\'s setup chip warning "REAPER · other project", Record off and no repeat of the reason in the footer',
+      'Booth after REAPER was started from its connect notice and answered with another project open (?mockDaw=different, Record turned on and the project linked first): the "REAPER has a different project open" dialog opens by itself, saying a take would not land in this book\'s project, with Open this book\'s project, Link the open project and its caption, DAW settings on its own line, and what it waits for and when it last checked; behind it the chip on the top bar, the top bar\'s setup chip warning "REAPER · other project", Record off and no repeat of the reason in the footer',
     ...REFLOW,
   },
   {
@@ -328,7 +328,8 @@ export const boothStates: StateEntry[] = [
   {
     page: 'booth',
     state: 'back-to-top-button',
-    description: 'Booth with the chapter read past its first screen: Back to top floats at the lower right of the text, with its Home key',
+    description:
+      'Booth with the keys shown by the Keys button (#5144): each key with its name where it acts, the other lines faded, and Back to top at the top edge of the text',
     ...REFLOW,
   },
   {

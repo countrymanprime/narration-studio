@@ -1,10 +1,10 @@
-import { useRef, type MouseEvent } from 'react';
+import { useCallback, useRef, type MouseEvent, type Ref } from 'react';
 
 /** The OS double-click interval: a second press this soon after a click on something else is the echo of that click. */
 export const ECHO_WINDOW_MS = 500;
 
 /** `began`: when the first click of the sequence this one belongs to was made. */
-type Click = { at: number; began: number; target: EventTarget | null; path: EventTarget[] };
+type Click = { at: number; began: number; target: EventTarget | null; path: EventTarget[]; keyed: boolean };
 /** Whether a click was on a control that has since left the page (the old button of a button that takes its place; the control that opened the Booth). */
 const wentAway = (click: Click | undefined): click is Click => !!click && click.target instanceof Node && !click.target.isConnected;
 let current: Click | undefined;
@@ -55,7 +55,8 @@ if (typeof window !== 'undefined') {
     // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
     // The path is kept from the click itself: what was pressed may have left the page by the next one, and could no longer say where it was.
     const at = Date.now() - pressAgeMs();
-    current = { at, began: at, target: event.target, path: event.composedPath() };
+    // A click with no count is a key's (Enter or Space on a button), or a screen reader's.
+    current = { at, began: at, target: event.target, path: event.composedPath(), keyed: detail === 0 };
     sequence = detail >= 2 && sequence ? { ...sequence, at } : current;
   };
   window.addEventListener('click', note, true);
@@ -69,6 +70,8 @@ if (typeof window !== 'undefined') {
  * (from the browser's own edge), so the Tab that took focus out, the last thing the page heard, counts however long ago it was.
  */
 export const tabIsMovingFocus = (fromNowhere: boolean): boolean => handling?.tab === true && (fromNowhere || tabMoving);
+/** How long ago, in ms, Tab was the last thing pressed here; Infinity when something else was pressed since. For focus that arrives after the Tab's own task (a frame in its own process). */
+export const msSinceTab = (): number => (handling?.tab ? performance.now() - handling.seen : Infinity);
 /** Whether the Tab moving focus now is Shift+Tab. Meaningful only while `tabIsMovingFocus` holds. */
 export const tabGoesBack = (): boolean => handling?.shift === true;
 /** The longest a press can have waited to be handled and still be believed: a page frozen for longer than this is not a page a narrator is working in. */
@@ -201,6 +204,26 @@ export function useEchoGuard(enabled: boolean | undefined): (event: MouseEvent) 
     event.preventDefault();
     return true;
   };
+}
+
+/**
+ * The keyboard of a button that takes another's place (#3318): the one pressed with a key has left the page and taken focus with it, so the button that
+ * appears where it was gets it, and the next Enter reaches Cancel or Resume without tabbing back from the page's start. "Where it was": inside the
+ * nearest of the pressed button's holders still on the page, and only while nothing else has focus. A pointer's press moves nothing. Returns the ref to
+ * give the button, which keeps the caller's own.
+ */
+export function useTakesFocus(enabled: boolean | undefined, ref: Ref<HTMLButtonElement> | undefined): Ref<HTMLButtonElement> {
+  return useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (node && enabled && current?.keyed && wentAway(current) && (document.activeElement ?? document.body) === document.body) {
+        const holder = current.path.find((step): step is Element => step instanceof Element && step.isConnected);
+        if (holder && holder !== document.body && holder !== document.documentElement && holder.contains(node)) handFocusAfterPress(node);
+      }
+      if (typeof ref === 'function') return ref(node);
+      if (ref) ref.current = node;
+    },
+    [enabled, ref],
+  );
 }
 
 /** Forgets the clicks seen so far: a test's last click is not the echo of the next test's first. */

@@ -3834,7 +3834,7 @@
   {
     "name": "save_project saves whatever project is open, not the one the app is linked to",
     "file": "narration_save_project.lua",
-    "find": "  if not same_path(path, expected) then",
+    "find": "  if not core.same_path(path, expected) then",
     "replace": "  if false then"
   },
   {
@@ -3857,7 +3857,7 @@
   },
   {
     "name": "save_project compares paths with slashes unfolded",
-    "file": "narration_save_project.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    path = path:gsub('\\\\', '/')",
     "replace": "    path = path"
   },
@@ -3869,13 +3869,13 @@
   },
   {
     "name": "save_project folds case on Linux, where two spellings are two files",
-    "file": "narration_save_project.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  local fold_case = os_name:match('^Win') ~= nil or os_name:match('^OS') ~= nil or os_name:match('^mac') ~= nil",
     "replace": "  local fold_case = true"
   },
   {
     "name": "save_project never folds case, refusing the same file on Windows and macOS",
-    "file": "narration_save_project.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  local fold_case = os_name:match('^Win') ~= nil or os_name:match('^OS') ~= nil or os_name:match('^mac') ~= nil",
     "replace": "  local fold_case = false"
   },
@@ -4772,6 +4772,54 @@
     "file": "narration_transport.lua",
     "find": "  if record.taken_over and found and record.last_play",
     "replace": "  if false and found and record.last_play"
+  },
+  {
+    "name": "open_project switches while REAPER records",
+    "file": "narration_open_project.lua",
+    "find": "if math.floor(state / 4) % 2 == 1 then",
+    "replace": "if false then"
+  },
+  {
+    "name": "open_project switches while REAPER plays",
+    "file": "narration_open_project.lua",
+    "find": "if state % 2 == 1 then",
+    "replace": "if false then"
+  },
+  {
+    "name": "open_project loads into the tab in front when no new tab was made",
+    "file": "narration_open_project.lua",
+    "find": "if made == front or (made_path or '') ~= '' then",
+    "replace": "if false then"
+  },
+  {
+    "name": "open_project opens a file that is not there",
+    "file": "narration_open_project.lua",
+    "find": "if not core.file_exists(expected) then",
+    "replace": "if false then"
+  },
+  {
+    "name": "open_project opens a second copy of a project a tab holds",
+    "file": "narration_open_project.lua",
+    "find": "  if tab then\n",
+    "replace": "  if false then\n"
+  },
+  {
+    "name": "open_project reports a project REAPER did not open",
+    "file": "narration_open_project.lua",
+    "find": "if not now or not core.same_path(now, expected) then",
+    "replace": "if false then"
+  },
+  {
+    "name": "open_project runs without the APIs it needs",
+    "file": "narration_open_project.lua",
+    "find": "if not reaper.APIExists(name) then",
+    "replace": "if false then"
+  },
+  {
+    "name": "open_project runs with no project path from the app",
+    "file": "narration_open_project.lua",
+    "find": "if type(expected) ~= 'string' or expected == '' then",
+    "replace": "if false then"
   },
   {
     "name": "restore_retake takes a copy of a piece for the piece",

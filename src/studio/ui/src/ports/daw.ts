@@ -1,4 +1,6 @@
 import type {
+  DawGap,
+  DawGapPlaces,
   DawActionKind,
   DawBackup,
   DawCapabilities,
@@ -14,7 +16,7 @@ import type {
   DawResult,
   DawTransport,
 } from '../api/contracts/daw';
-import { DAW_CHOSEN_CHAIN } from '../api/contracts/daw';
+import { DAW_CHOSEN_CHAIN, dawOffCode } from '../api/contracts/daw';
 import type { PickupMarker, PickupMarkerState, PickupsState } from '../api/contracts/pickups';
 import {
   backupLabelOk,
@@ -209,6 +211,8 @@ export interface DawClient {
    * words. A trim splits its item, so a caller trims a chapter's gaps latest first. The DAW refuses an item that is gone or a gap outside
    * it (code `stale`). */
   trimRange(request: RangeTrimRequest): Promise<DawResult>;
+  /** Where the audio of listed gaps is now, one answer per gap in order; null is audio no one item holds whole. It changes nothing. */
+  locateGaps(chapterId: string, gaps: DawGap[]): Promise<DawGapPlaces>;
   /** Put one of the narrator's saved chains on the request's words: the DAW splits the item at both ends and the chain goes on the middle
    * piece. The chain must be one `fxChains()` listed. */
   applyFxToRange(request: FxRangeRequest): Promise<DawResult>;
@@ -261,6 +265,9 @@ export interface DawClient {
    * `save_project` capability's own, no linked project file, the DAW not answering, a project that was never saved, another project open, a
    * recording in progress, a file the DAW could not write. */
   saveProject(): Promise<DawResult>;
+  /** Bring the linked project in front in the DAW (#5053), on the narrator's click; nothing open is saved, closed or changed. Refused in a
+   * sentence, with code `file_missing` or `no_answer` where the page has its own next step. */
+  openProject(): Promise<DawResult>;
   /** Clone the audio around the request's words before an edit, so it can be put back. It changes no audio (`changed: false`). */
   backupAround(request: BackupRequest): Promise<DawResult>;
   /** Put a backup's audio back over the window it came from. Refused when the DAW has no backup with that id. */
@@ -302,6 +309,7 @@ export type DawHostApi = Pick<
   | 'dawRoll'
   | 'dawDeleteRange'
   | 'dawTrimRange'
+  | 'dawLocateGaps'
   | 'dawApplyFxToRange'
   | 'dawRemoveFxFromRange'
   | 'dawFxRangeParams'
@@ -320,6 +328,7 @@ export type DawHostApi = Pick<
   | 'dawLastAction'
   | 'dawUndoLast'
   | 'dawSaveProject'
+  | 'dawOpenProject'
   | 'dawBackupAround'
   | 'dawRestoreBackup'
   | 'dawBackups'
@@ -431,11 +440,18 @@ const done = (changed: boolean, undoSteps: number, message = ''): DawResult => (
 /** The three pickup marker calls over the host's pickups bindings, each refused first with the `pickups` capability's own sentence. */
 function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' | 'setPickupMarkerDone' | 'readPickupMarkers'> {
   const refs = new PickupRefs();
-  const unavailableNow = async (call: string) => unavailable(await api.dawCapabilities(), 'pickups', call);
+  /** The pickups capability's refusal when it cannot be used now, coded as the host codes a DAW that is off. */
+  const unavailableNow = async (call: string): Promise<DawResult | null> => {
+    const capabilities = await api.dawCapabilities();
+    const sentence = unavailable(capabilities, 'pickups', call);
+    if (!sentence) return null;
+    const code = dawOffCode(capabilities.capabilities.pickups?.reason);
+    return code ? { ...refused(sentence, call), code } : refused(sentence, call);
+  };
   return {
     async addPickupMarkers(items) {
-      const sentence = await unavailableNow('addPickupMarkers');
-      if (sentence) return refused(sentence, 'addPickupMarkers');
+      const off = await unavailableNow('addPickupMarkers');
+      if (off) return off;
       if (items.length === 0) return done(false, 0);
       const state = await settledPickupsRun(api, () => api.pickupsImport(pickupsCsv(items)));
       if (state.phase === 'error') return refused(state.message, 'addPickupMarkers');
@@ -444,8 +460,8 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
       return done(added > 0, added > 0 ? 1 : 0, state.message);
     },
     async setPickupMarkerDone(ref, isDone) {
-      const sentence = await unavailableNow('setPickupMarkerDone');
-      if (sentence) return refused(sentence, 'setPickupMarkerDone');
+      const off = await unavailableNow('setPickupMarkerDone');
+      if (off) return off;
       const known = refs.get(ref);
       const want: PickupMarkerState = isDone ? 'done' : 'open';
       if (!known || known.state === want) return done(false, 0, NOTHING_TO_CHANGE);
@@ -455,8 +471,8 @@ function hostPickupMarkers(api: DawHostApi): Pick<DawClient, 'addPickupMarkers' 
       return done(true, 1, state.message);
     },
     async readPickupMarkers() {
-      const sentence = await unavailableNow('readPickupMarkers');
-      if (sentence) return { ...refused(sentence, 'readPickupMarkers'), markers: [] };
+      const off = await unavailableNow('readPickupMarkers');
+      if (off) return { ...off, markers: [] };
       const state = await settledPickupsRun(api, () => api.pickupsListMarkers());
       if (state.phase === 'error') return { ...refused(state.message, 'readPickupMarkers'), markers: [] };
       return { ...done(false, 0, state.message), markers: refs.read(state.markers ?? []) };
@@ -509,7 +525,11 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     },
     async useTake(chapterId, firstToken, lastToken, candidateId) {
       const result = await api.workspaceUseTake(chapterId, firstToken, lastToken, candidateId);
-      if (result.outcome === 'refused') return refused(result.message, 'useTake', result.reason === 'stale');
+      if (result.outcome === 'refused') {
+        const answer = refused(result.message, 'useTake', result.reason === 'stale');
+        const off = dawOffCode(result.reason);
+        return off ? { ...answer, code: off } : answer;
+      }
       return done(result.changed, result.changed ? 1 : 0, result.message);
     },
     /** The binding answers a DawResult already, with code `stale` for a kept take it no longer offers (the #1164 mapping). */
@@ -525,6 +545,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
       api.dawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said),
     /** The binding answers a DawResult already: it looks the item up on the chapter's track and checks the gap is inside it. */
     trimRange: ({ chapterId, itemId, start, end, fadeMs }) => api.dawTrimRange(chapterId, itemId, start, end, fadeMs),
+    locateGaps: (chapterId, gaps) => api.dawLocateGaps(chapterId, gaps),
     /** The bindings answer a DawResult already: they resolve the range on the host and check the chain against the DAW's list. */
     applyFxToRange: ({ chapterId, firstToken, lastToken, chainName, fadeMs }) => api.dawApplyFxToRange(chapterId, firstToken, lastToken, chainName, fadeMs),
     removeFxFromRange: ({ chapterId, firstToken, lastToken, chainName }) => api.dawRemoveFxFromRange(chapterId, firstToken, lastToken, chainName),
@@ -567,6 +588,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     undoLast: (action, steps) => api.dawUndoLast(action, steps),
     /** The binding answers a DawResult already and takes nothing: the host sends the project file it is linked to. */
     saveProject: () => api.dawSaveProject(),
+    openProject: () => api.dawOpenProject(),
     /** The bindings answer a DawResult already and take ids only: the host resolves the window and the track itself. */
     backupAround: ({ chapterId, firstToken, lastToken, label, said = [] }) => api.dawBackupAround(chapterId, firstToken, lastToken, label, said),
     restoreBackup: (backupId) => api.dawRestoreBackup(backupId),
@@ -624,7 +646,26 @@ export function createMockDawClient(
 ): DawClient {
   const history = new MockUndoHistory();
   const client = mockDawCalls(setup, project, projectState);
-  return { ...client, ...recordingUndo(client, history), ...mockUndoLast(setup, history) };
+  return codedOff(setup, { ...client, ...recordingUndo(client, history), ...mockUndoLast(setup, history) });
+}
+
+/** As the host does (`dawport.RefusedSupport`): a refusal in the sentence of a capability that is off because the DAW is carries `daw_off`. */
+function codedOff(setup: DawCapabilities, client: DawClient): DawClient {
+  const off = new Set(Object.values(setup.capabilities).flatMap((support) => (dawOffCode(support.reason) ? [support.message] : [])));
+  if (off.size === 0) return client;
+  const coded = (answer: unknown): unknown => {
+    const held = answer as (Partial<DawResult> & { result?: unknown }) | null;
+    if (held?.result) return { ...held, result: coded(held.result) };
+    return held?.refused && off.has(held.refused) ? { ...held, code: 'daw_off' } : answer;
+  };
+  const wrapped = Object.entries(client).map(([name, call]) => [
+    name,
+    (...args: never[]) => {
+      const answer: unknown = (call as (...a: never[]) => unknown)(...args);
+      return answer instanceof Promise ? answer.then(coded) : answer;
+    },
+  ]);
+  return Object.fromEntries(wrapped) as DawClient;
 }
 
 /** The mock's calls, each answering as the host does; createMockDawClient adds the undo history over them. */
@@ -649,6 +690,10 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
     async saveProject() {
       const sentence = unavailable(setup, 'save_project', 'saveProject');
       return sentence ? refused(sentence, 'saveProject') : { ...done(false, 0), message: DAW_ANSWERS.projectSaved };
+    },
+    async openProject() {
+      const sentence = unavailable(setup, 'open_project', 'openProject');
+      return sentence ? refused(sentence, 'openProject') : { ...done(false, 0), message: DAW_ANSWERS.projectOpened };
     },
     async recordStop() {
       const sentence = unavailable(setup, 'record', 'recordStop');
@@ -693,6 +738,10 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
       if (sentence) return refused(sentence, 'trimRange');
       const answer = trimRangeAnswerOf(setup, project, chapterId, itemId, start, end, fadeMs);
       return 'refused' in answer ? refused(answer.refused, 'trimRange', answer.stale) : answer.result;
+    },
+    // The mock reads no track, so each gap is where it was asked.
+    async locateGaps(_chapterId, gaps) {
+      return { places: gaps.map((gap) => ({ ...gap })) };
     },
     async applyFxToRange({ chapterId, firstToken, lastToken, chainName, fadeMs }) {
       const sentence = unavailable(setup, 'fx_range', 'applyFxToRange');

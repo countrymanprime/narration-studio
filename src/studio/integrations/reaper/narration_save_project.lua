@@ -34,18 +34,6 @@ local NOT_SAVED = 'REAPER could not save the project. Its file may be read-only 
 local CANNOT = 'This REAPER version cannot save the project from the app.'
 local NO_PATH = 'The app did not say which project to save.'
 
--- Windows and macOS file systems ignore case (macOS by default); on Linux two names differing in case are two files, and saving the
--- wrong one would tell the narrator it saved the file the app reads.
-local function same_path(a, b)
-  local os_name = reaper.GetOS and reaper.GetOS() or ''
-  local fold_case = os_name:match('^Win') ~= nil or os_name:match('^OS') ~= nil or os_name:match('^mac') ~= nil
-  local function fold(path)
-    path = path:gsub('\\', '/')
-    return fold_case and path:lower() or path
-  end
-  return fold(a) == fold(b)
-end
-
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end
@@ -68,7 +56,7 @@ local function save_project(registry, session_dir, run_id, expected)
     event(session_dir, 'ERROR', run_id, NEVER_SAVED)
     return
   end
-  if not same_path(path, expected) then
+  if not core.same_path(path, expected) then
     event(session_dir, 'ERROR', run_id, OTHER_PROJECT)
     return
   end

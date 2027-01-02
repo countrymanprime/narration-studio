@@ -168,7 +168,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await toRecordReady(page);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(page.getByText(/has a different project open than the one linked here/)).toBeVisible();
+    await expect(page.getByText(/has a different project open than this book's/)).toBeVisible();
     await expect(record(page)).toBeDisabled();
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('linked'));
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -243,7 +243,7 @@ test.describe('Booth with a moving mock DAW', () => {
   // It opens by itself as a dialog (a take would land in the wrong project); the chip stays above the footer behind it.
   const differentNotice = (page: Page) => page.getByRole('dialog', { name: 'REAPER has a different project open' });
 
-  test('another project open: the notice says so with a way to link the open one and to check again, and the right project clears it', async ({ page }) => {
+  test("another project open: the notice offers to open this book's project or link the open one, and one press opens it", async ({ page }) => {
     await openLive(page, 'different');
     await connectStepsShown(page);
     await linkProject(page);
@@ -254,11 +254,13 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(differentNotice(page).getByRole('button', { name: 'DAW settings' })).toBeVisible();
     await expect(differentNotice(page).getByText(/Last checked \d+ s ago/)).toBeVisible();
     await expect(record(page)).toBeDisabled();
-    // The narrator opens the linked project in REAPER, then presses Check again.
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('linked'));
-    await differentNotice(page).getByRole('button', { name: 'Check again' }).click();
+    // The narrator never goes to REAPER: the app opens it, and no take starts by itself.
+    await differentNotice(page).getByRole('button', { name: "Open this book's project" }).click();
+    await expect(page.getByText('Opened Alice.rpp in REAPER.').first()).toBeVisible();
     await expect(notice(page)).toHaveCount(0);
     await expect(record(page)).toBeEnabled();
+    await expect(record(page)).toBeFocused();
+    expect((await dawState(page))?.recording).toBe(false);
   });
 
   test('link the open project: one press opens the picker once, says it linked, and the notice goes', async ({ page }) => {
@@ -274,7 +276,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(record(page)).toBeEnabled();
   });
 
-  test('the DAW opens another project while Record is ready: focus and Check again find it too, and the notice clears by itself once it is the linked one again', async ({
+  test('the DAW opens another project while Record is ready: focus finds it, and the notice clears by itself once it is the linked one again', async ({
     page,
   }) => {
     await toRecordReady(page);
@@ -282,13 +284,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(differentNotice(page)).toBeVisible();
     await expect(record(page)).toBeDisabled();
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('linked'));
-    await differentNotice(page).getByRole('button', { name: 'Check again' }).click();
-    await expect(notice(page)).toHaveCount(0);
-    // And with no press at all: the Booth reads again by itself while the notice is up.
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(differentNotice(page)).toBeVisible();
+    // With no press at all: the Booth reads again by itself while the notice is up.
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('linked'));
     await expect(notice(page)).toHaveCount(0, { timeout: 12_000 });
   });
@@ -318,7 +314,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(stop(page)).toBeVisible();
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(page.locator('#brec-why')).toContainText('has a different project open than the one linked here', { timeout: 12_000 });
+    await expect(page.locator('#brec-why')).toContainText("has a different project open than this book's", { timeout: 12_000 });
     await expect(stop(page)).toBeVisible();
     expect((await dawState(page))?.recording).toBe(true);
     await pastStartGuard(page);
@@ -372,7 +368,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await toRecordReady(page);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
     await page.keyboard.press('Space');
-    await expect(page.getByText(/has a different project open than the one linked here/).first()).toBeVisible();
+    await expect(page.getByText(/has a different project open than this book's/).first()).toBeVisible();
     expect((await dawState(page))?.recording).toBe(false);
     await expect(record(page)).toBeVisible();
   });

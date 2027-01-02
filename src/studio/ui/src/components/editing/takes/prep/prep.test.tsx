@@ -24,10 +24,12 @@ import { useTakesGate } from '../useTakesGate';
 import type { LinePassage } from '../types';
 import { HideOthersConfirmBody } from './HideOthersConfirm';
 import { HIDE_STAYS } from './useHideOthers';
-import { evidenceOf, longPausePassage, ONE_PAUSE, withPause } from './prepFixtures';
+import { evidenceOf, longPausePassage, ONE_PAUSE, TWO_PAUSES, withPause } from './prepFixtures';
 import { PrepConfirmBody } from './PrepConfirm';
 import { useHideOthers } from './useHideOthers';
-import type { RangesOf } from './prepSteps';
+import type { Trims } from './useTrims';
+import { useCleanupDeps } from '../../cleanup/useCleanupDeps';
+import type { EditCut } from '../../../../api/contracts/editCuts';
 import { usePrepSteps } from './usePrepSteps';
 
 let journal: Journal;
@@ -37,7 +39,7 @@ let hideTakes: ReturnType<typeof vi.fn>;
 /** While set, the host's useTake and hideTakes wait for it: a call on its way. */
 let holdKeep: Promise<void> | null = null;
 let holdHide: Promise<void> | null = null;
-let deleteRange: ReturnType<typeof vi.fn>;
+let trimRange: ReturnType<typeof vi.fn>;
 let evidence: ReturnType<typeof vi.fn>;
 let levelMatchPreview: Mock<NarrationApi['levelMatchPreview']>;
 let levelMatchApply: Mock<NarrationApi['levelMatchApply']>;
@@ -46,10 +48,15 @@ let toast: ReturnType<typeof vi.spyOn>;
 let toastUndo: ReturnType<typeof vi.spyOn>;
 let hide: ReturnType<typeof useHideOthers>;
 let nextEvidence: TakeEvidenceResult | Error;
-let rangesOf: Mock<RangesOf>;
+let stretches: Mock<Trims['stretches']>;
 
 function makeDaw(setup: DawSetupId, refuse?: string): DawClient {
-  const base = createMockDawClient(DAW_SETUPS[setup], { chapterIds: ['5'], candidateIds: ['t-7', 't-8', 't-9'], findingIds: [] });
+  const base = createMockDawClient(DAW_SETUPS[setup], {
+    chapterIds: ['5'],
+    candidateIds: ['t-7', 't-8', 't-9'],
+    findingIds: [],
+    trimItems: { '{ITEM}': { start: 0, length: 100 } },
+  });
   hideTakes = vi.fn(async (...a: Parameters<DawClient['hideTakes']>) => {
     await holdHide;
     return base.hideTakes(...a);
@@ -58,10 +65,10 @@ function makeDaw(setup: DawSetupId, refuse?: string): DawClient {
     await holdKeep;
     return base.useTake(...a);
   });
-  deleteRange = vi.fn(async (...a: Parameters<DawClient['deleteRange']>) =>
-    refuse ? { ok: false, changed: false, message: refuse, undoSteps: 0, refused: refuse } : base.deleteRange(...a),
+  trimRange = vi.fn(async (...a: Parameters<DawClient['trimRange']>) =>
+    refuse ? { ok: false, changed: false, message: refuse, undoSteps: 0, refused: refuse } : base.trimRange(...a),
   );
-  const wrapped = { ...base, hideTakes, deleteRange, useTake: useTakeHeld } as DawClient;
+  const wrapped = { ...base, hideTakes, trimRange, useTake: useTakeHeld } as DawClient;
   return new Proxy(wrapped, {
     get: (t, k: keyof DawClient) =>
       typeof t[k] === 'function' && k !== 'capabilities' ? (...a: unknown[]) => (dawCalls.push(String(k)), (t[k] as (...x: unknown[]) => unknown)(...a)) : t[k],
@@ -75,7 +82,10 @@ function Page({ passage }: { passage: LinePassage }) {
   const gate = useTakesGate();
   const [, setTick] = useState(0);
   hide = useHideOthers({ journal, kept, current: () => passage, passageOf: () => passage, busy });
-  const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, rangesOf });
+  const [cuts, setCuts] = useState<EditCut[]>([]);
+  const deps = useCleanupDeps({ cuts, onCuts: setCuts });
+  const trims = useMemo<Trims>(() => ({ hold: () => (deps ? undefined : 'Checking what the DAW can do.'), stretches, deps }), [deps]);
+  const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, trims });
   const shown = hide.shown(prep.prepared(passage));
   return (
     <main>
@@ -98,7 +108,15 @@ function Page({ passage }: { passage: LinePassage }) {
 function mount(passage: LinePassage = longPausePassage(), setup: DawSetupId = 'reaper', refuse?: string, wrap: (n: ReactNode) => ReactNode = (n) => n) {
   daw = makeDaw(setup, refuse);
   const takes: TakesPort = { evidence: evidence as TakesPort['evidence'] };
-  const api = { ...createMockApi(), levelMatchPreview, levelMatchApply };
+  // The chapter's cuts records: this passage's chapter is the fixture's own, which the mock's manuscript does not hold.
+  const api = {
+    ...createMockApi(),
+    levelMatchPreview,
+    levelMatchApply,
+    editingCutCheck: async () => {},
+    editingCutRecord: async () => ({ cuts: [], changed: ['cut-1'] }),
+    editingCutRemove: async () => ({ cuts: [], changed: [] }),
+  } as unknown as NarrationApi;
   return render(
     <ApiProvider api={api}>
       <PortOverrides clients={{ daw, takes }}>{wrap(<Page passage={passage} />)}</PortOverrides>
@@ -126,7 +144,7 @@ beforeEach(() => {
   confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
   toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
   toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => {});
-  rangesOf = vi.fn<RangesOf>(async () => ONE_PAUSE);
+  stretches = vi.fn<Trims['stretches']>(async () => [...ONE_PAUSE]);
   levelMatchPreview = vi.fn<NarrationApi['levelMatchPreview']>(async () => ({ candidates: [{ itemGuid: '{1}', deltaDb: 2.4 }] }));
   levelMatchApply = vi.fn<NarrationApi['levelMatchApply']>(async () => ({ changed: [{ itemGuid: '{1}', beforeVolume: 1, afterVolume: 1.3 }], stale: [] }));
   nextEvidence = evidenceOf(withPause(longPausePassage(), 1.0));
@@ -186,7 +204,7 @@ describe('hide-others-needs-a-kept-take-first', () => {
 
   it('leaves a retake after the last audio where it is: it is not one of the other takes', async () => {
     const passage = longPausePassage();
-    const retake = { ...passage.takes[0]!, id: 'after:f1', label: 'Retake after the last audio', active: false, useReason: 'Not yet.' };
+    const retake = { ...passage.takes[0]!, id: 'after:f1', label: 'Retake after the last audio', active: false, retake: 'f1', useReason: 'Not yet.' };
     mount({ ...passage, takes: [...passage.takes, retake] });
     await flush();
     await keepT8();
@@ -253,6 +271,75 @@ describe('hide-others-needs-a-kept-take-first', () => {
     holdHide = null;
     await flush();
     await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
+  it('gives that focus even when a zero-delay timer runs before the page has drawn the button', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    let release!: () => void;
+    holdHide = new Promise<void>((r) => (release = r));
+    const hide = button(/^Hide the other \d+ takes?$/);
+    hide.focus();
+    await act(async () => hide.click());
+    const real = window.setTimeout.bind(window);
+    // A busy machine: the timer wins against the draw, every time.
+    vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...rest: unknown[]) =>
+      ms ? real(run, ms, ...rest) : (queueMicrotask(run), 0)) as typeof window.setTimeout);
+    release();
+    holdHide = null;
+    await flush();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
+  it('leaves the keyboard where it was when the hide was asked from elsewhere (H in the script)', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    const elsewhere = document.querySelector<HTMLElement>('[data-h]')!;
+    elsewhere.focus();
+    await pressH();
+    expect(button(/^Look at \d+ hidden takes?$/)).toBeTruthy();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('takes the keyboard to Look at hidden takes when H is pressed on a take that gets hidden', async () => {
+    mount();
+    await flush();
+    await keepT8();
+    for (const index of [0, 1]) {
+      const play = () => [...document.querySelectorAll<HTMLElement>('[data-take]')].filter((row) => !row.textContent!.includes('T-8'))[index]!;
+      play().querySelector('button')!.focus();
+      expect(document.activeElement?.closest('[data-take]')).toBe(play());
+      await pressH();
+      await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+      cleanup();
+      mount();
+      await flush();
+      await keepT8();
+    }
+  });
+
+  it('takes the keyboard to Look at hidden takes when a control under the takes goes with the hide (Normalise)', async () => {
+    mount(unevenPassage());
+    await flush();
+    await keepT8();
+    button('Normalise').focus();
+    await pressH();
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Look at \d+ hidden takes?$/)));
+  });
+
+  it('gives the keyboard back to Hide the other takes when Undo removes the look-at button under it (#5150)', async () => {
+    journal = onlyAHide();
+    mount();
+    await flush();
+    vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid 1.', undoSteps: 0 });
+    await keepT8();
+    await pressH();
+    button(/^Look at \d+ hidden takes?$/).focus();
+    const [entry] = await journal.entries();
+    await act(async () => expect(await journal.undo(entry!.id)).toMatchObject({ ok: true }));
+    expect(document.activeElement).toBe(button(/^Hide the other \d+ takes?$/));
   });
 
   it('a hide the host rejects shows an error toast and hides nothing', async () => {
@@ -359,7 +446,7 @@ describe('prep-steps-are-offered-never-run-by-themselves', () => {
     mount();
     await flush();
     expect(dawCalls).toEqual([]);
-    expect(deleteRange).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
     expect(levelMatchPreview).not.toHaveBeenCalled();
     expect(levelMatchApply).not.toHaveBeenCalled();
     expect(button('Trim white space')).toBeTruthy();
@@ -374,7 +461,7 @@ describe('prep-steps-are-offered-never-run-by-themselves', () => {
     fireEvent.click(button('Trim white space'));
     await flush();
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(deleteRange).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
     expect(evidence).not.toHaveBeenCalled();
     expect(await journal.entries()).toHaveLength(0);
   });
@@ -387,8 +474,9 @@ describe('a-prep-step-is-one-undo-and-rescores', () => {
     const before = confidence();
     fireEvent.click(button('Trim white space'));
     await flush();
-    expect(deleteRange).toHaveBeenCalledTimes(1);
-    expect(deleteRange).toHaveBeenCalledWith({ chapterId: '5', firstToken: 12, lastToken: 13, mode: 'close', fadeMs: 10 });
+    expect(trimRange).toHaveBeenCalledTimes(1);
+    // Clean up's gap trim: the pause down to the gap it leaves, latest first.
+    expect(trimRange).toHaveBeenCalledWith({ chapterId: '5', itemId: '{ITEM}', start: 13.2, end: 14.4, fadeMs: 6 });
     const entries = await journal.entries();
     expect(entries).toHaveLength(1);
     expect(entries[0].label).toMatch(/Trimmed white space/);
@@ -420,7 +508,7 @@ describe('normalise-uses-the-item-gain-path', () => {
     expect(asked.container.textContent).toContain('replacing a volume you set on it by hand');
     asked.unmount();
     expect(levelMatchApply).toHaveBeenCalledTimes(1);
-    expect(deleteRange).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
     expect((await journal.entries())[0].label).toMatch(/Normalised/);
   });
 
@@ -440,7 +528,15 @@ describe('normalise-uses-the-item-gain-path', () => {
 describe('normalise-is-not-sent-while-a-level-match-is-out', () => {
   it('a second Normalise on a page drawn while the first is still out sends nothing and says why', async () => {
     levelMatchApply.mockImplementation(() => new Promise(() => {}));
-    const api = { ...createMockApi(), levelMatchPreview, levelMatchApply };
+    // The chapter's cuts records: this passage's chapter is the fixture's own, which the mock's manuscript does not hold.
+    const api = {
+      ...createMockApi(),
+      levelMatchPreview,
+      levelMatchApply,
+      editingCutCheck: async () => {},
+      editingCutRecord: async () => ({ cuts: [], changed: ['cut-1'] }),
+      editingCutRemove: async () => ({ cuts: [], changed: [] }),
+    } as unknown as NarrationApi;
     daw = makeDaw('reaper');
     const takes: TakesPort = { evidence: evidence as TakesPort['evidence'] };
     const page = (
@@ -479,12 +575,12 @@ describe('refusal-changes-nothing', () => {
   });
 
   it('a trim with no pauses located is refused with a sentence and cuts nothing', async () => {
-    rangesOf.mockResolvedValue([]);
+    stretches.mockResolvedValue([]);
     mount();
     await flush();
     fireEvent.click(button('Trim white space'));
     await flush();
-    expect(deleteRange).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
     expect(toast.mock.calls.at(-1)![0]).toMatch(/Nothing to trim/);
     expect(await journal.entries()).toHaveLength(0);
   });
@@ -534,9 +630,83 @@ describe('stale-evidence-is-never-shown-as-current', () => {
     await flush();
     fireEvent.click(button('Trim white space'));
     await flush();
-    expect(deleteRange).toHaveBeenCalledTimes(1);
+    expect(trimRange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-evidence]')).toBeNull();
     expect(document.querySelector('[data-takes-footer] [data-prep-status="stale"]')!.textContent).toBe('Figures not measured');
+    const text = 'Trimmed white space, but the figures could not be measured again: Error: The host could not measure.';
+    expect(toastUndo).toHaveBeenCalledWith(text, expect.any(Function), { entry: expect.any(Number), tone: 'error' });
+  });
+
+  it('a Normalise that cannot be measured again still has its Undo', async () => {
+    nextEvidence = new Error('The host could not measure.');
+    mount(unevenPassage());
+    await flush();
+    fireEvent.click(button('Normalise'));
+    await flush();
+    expect(toastUndo.mock.calls[0]?.[0]).toMatch(/, but the figures could not be measured again: Error: The host could not measure\.$/);
+  });
+});
+
+describe('the Undo of a prep step on the page (#5053)', () => {
+  const press = async (name: string) => {
+    fireEvent.click(button(name));
+    await flush();
+  };
+  const undoIt = async () => {
+    const undo = toastUndo.mock.calls[0]![1] as () => Promise<unknown>;
+    await act(async () => void (await undo()));
+  };
+
+  it.each([
+    ['Trim white space', longPausePassage, 'cut_range'],
+    ['Normalise', unevenPassage, 'level_match'],
+  ])('%s: the message Undo takes the DAW step back, offers the step again and measures again', async (label, passage, kind) => {
+    mount(passage());
+    await flush();
+    const undoLast = vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid.', undoSteps: 0 });
+    await press(label);
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    expect(evidence).toHaveBeenCalledTimes(1);
+    // Taken back, the DAW reads the figures as they were before the step.
+    nextEvidence = evidenceOf(passage());
+    await undoIt();
+    expect(undoLast.mock.calls).toEqual([[kind, 1]]);
+    expect(evidence).toHaveBeenCalledTimes(2);
+    expect(button(label)).toBeTruthy();
+  });
+
+  it('a trim refused part way keeps an entry with its Undo, and stays offered', async () => {
+    stretches.mockResolvedValue([...TWO_PAUSES]);
+    nextEvidence = evidenceOf(longPausePassage());
+    mount();
+    await flush();
+    const no = 'REAPER is recording.';
+    trimRange
+      .mockResolvedValueOnce({ ok: true, changed: true, message: 'Cut.', undoSteps: 1 })
+      .mockResolvedValueOnce({ ok: false, changed: false, message: no, undoSteps: 0, refused: no });
+    await press('Trim white space');
+    const [entry] = await journal.entries();
+    expect(entry?.label).toBe('Trimmed white space: 1 of 2 stretches');
+    expect(toastUndo.mock.calls[0]?.[0]).toBe(`Trimmed 1 of 2 stretches. ${no}`);
+    expect(toastUndo.mock.calls[0]?.[2]).toEqual({ entry: entry?.id, tone: 'error' });
+    expect(button('Trim white space')).toBeTruthy();
+  });
+
+  it('says nothing for a step undone while its figures were still being read, and keeps the newer figures', async () => {
+    mount();
+    await flush();
+    vi.spyOn(daw, 'undoLast').mockResolvedValue({ ok: true, changed: true, message: 'Undid.', undoSteps: 0 });
+    let answerFirst!: (e: TakeEvidenceResult) => void;
+    evidence.mockImplementationOnce(() => new Promise<TakeEvidenceResult>((done) => (answerFirst = done)));
+    nextEvidence = evidenceOf(longPausePassage());
+    const before = confidence();
+    await press('Trim white space');
+    const [entry] = await journal.entries();
+    await act(async () => void (await journal.undo(entry!.id)));
+    await act(async () => answerFirst(evidenceOf(withPause(longPausePassage(), 1.0))));
+    expect(confidence()).toBe(before);
+    expect(toastUndo).not.toHaveBeenCalled();
+    expect(button('Trim white space')).toBeTruthy();
   });
 });
 

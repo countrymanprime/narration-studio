@@ -72,9 +72,9 @@ var eventSpecs = map[string]eventSpec{
 	"REPLACEMENT_RESTORED": {required: []fieldSpec{text("run"), text("item"), number("shift"), count("undoPoints")}},
 	// use_retake and restore_retake (narration_replace.lua): the first item now in the old read's place, the old read's piece on
 	// the Cuts track, the seconds the audio between the two reads moved and the undo points (1); for a put-back, the old read back
-	// in its place, the shift and the undo points (1).
+	// in its place, the shift, the undo points (1) and the project second the new read starts at now.
 	"RETAKE_USED":     {required: []fieldSpec{text("run"), text("item"), text("cut"), number("shift"), count("undoPoints")}},
-	"RETAKE_RESTORED": {required: []fieldSpec{text("run"), text("item"), number("shift"), count("undoPoints")}},
+	"RETAKE_RESTORED": {required: []fieldSpec{text("run"), text("item"), number("shift"), count("undoPoints"), number("at")}},
 	// import_audio_track (narration_replace.lua): the new muted track holding the other narrator's file, its one item, the file's
 	// length in seconds and the undo points (1).
 	"AUDIO_TRACK_ADDED": {required: []fieldSpec{text("run"), text("track"), text("item"), number("length"), count("undoPoints")}},
@@ -273,6 +273,8 @@ var eventSpecs = map[string]eventSpec{
 	"UNDONE_LAST": {required: []fieldSpec{text("run"), text("kind"), count("steps"), count("undone")}},
 	// save_project (narration_save_project.lua): the tracks and media items of the project REAPER just saved to its own file.
 	"SAVED": {required: []fieldSpec{text("run"), count("tracks"), count("items")}},
+	// open_project (narration_open_project.lua): where the linked project was found: front, tab or new.
+	"OPENED": {required: []fieldSpec{text("run"), text("where")}},
 	// monitor_level (narration_levels.lua): the monitor level now held, a whole number from 0 to 100, read back after a set.
 	"MONITOR_LEVEL": {required: []fieldSpec{text("run"), count("level")}},
 	// punch_preroll (narration_preroll.lua): REAPER's pre-roll on record (0 or 1), its length in measures and one measure in seconds.

@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/KeyCap`. Source: `src/components/primitives/KeyCap.tsx`.
 
-![KeyCap, Glyph, light theme](../images/keycap.webp)
-
 ## Stories
 
 - Glyph
@@ -15,9 +13,10 @@ Storybook title: `Primitives/KeyCap`. Source: `src/components/primitives/KeyCap.
 ## Used by
 
 - `src/components/booth/leave/stopRecordingSpec.ts`
-- `src/components/booth/page/BackToTop.tsx`
 - `src/components/engine/VoicesCard.tsx`
 - `src/components/help/ShortcutSheet.tsx`
+- `src/components/keys/KeysButton.tsx`
+- `src/components/keys/KeysLayer.tsx`
 - `src/components/layout/AppShell.tsx`
 - `src/components/layout/HistoryPanel.tsx`
 - `src/components/layout/JumpMenu.tsx`

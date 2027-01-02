@@ -2,8 +2,6 @@
 
 Storybook title: `Layout/UnreadLine`. Source: `src/components/layout/UnreadLine.tsx`.
 
-![UnreadLine, Reading, light theme](../images/unreadline.webp)
-
 ## Stories
 
 - Reading
@@ -33,3 +31,4 @@ Storybook title: `Layout/UnreadLine`. Source: `src/components/layout/UnreadLine.
 - `src/components/settings/page/MarksPanel.tsx`
 - `src/components/settings/page/ModelsPane.tsx`
 - `src/components/settings/page/StoryBibleTypesPanel.tsx`
+- `src/components/storybible/source/NamePronunciation.tsx`

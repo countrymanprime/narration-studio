@@ -8,7 +8,7 @@ import { DawSessionContext } from '../../daw/useDawSession';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService } from '../../overlay/overlayService';
 import { useDawAwayTracker } from './useDawAwayTracker';
-import { noteAnswered, useDawToast } from './useDawToast';
+import { noteAnswered, useDawToast, useHoldDawDialog } from './useDawToast';
 
 afterEach(() => {
   cleanup();
@@ -262,5 +262,88 @@ describe('the app tracker (#4060)', () => {
     });
     await wait(2_000);
     expect(texts()).toEqual([OFF]);
+  });
+});
+
+describe('a press refused because the DAW is off (#5046, #5053)', () => {
+  const REFUSED = 'REAPER is not connected to this app.';
+  const off = { tone: 'error' as const, code: 'daw_off' };
+
+  function Page({ open, dialog = false, reading = false }: { open: () => void; dialog?: boolean; reading?: boolean }) {
+    useHoldDawDialog(reading);
+    useDawToast(OFF, true, open, dialog);
+    return null;
+  }
+
+  function page(props: { dialog?: boolean; reading?: boolean } = {}) {
+    const service = createOverlayService();
+    const open = vi.fn();
+    const view = render(
+      <OverlayProvider service={service}>
+        <Page open={open} {...props} />
+      </OverlayProvider>,
+    );
+    const errors = () => service.getSnapshot().toasts.filter((toast) => toast.tone === 'error');
+    return { service, open, view, errors };
+  }
+
+  it('opens the dialog in place of the message', () => {
+    const { service, open, errors } = page();
+    act(() => service.toast(REFUSED, off));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(errors()).toEqual([]);
+  });
+
+  it.each([
+    ['a failure that carries no code', { tone: 'error' as const }],
+    ['another refusal', { tone: 'error' as const, code: 'recording' }],
+  ])('only says %s', (_name, options) => {
+    const { service, open, errors } = page();
+    act(() => service.toast(REFUSED, options));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors().map((toast) => [toast.text, toast.action])).toEqual([[REFUSED, undefined]]);
+  });
+
+  it.each([
+    ['typing', () => document.body.appendChild(document.createElement('textarea'))],
+    [
+      'another question',
+      () => {
+        const question = document.body.appendChild(document.createElement('div'));
+        question.setAttribute('role', 'alertdialog');
+        question.tabIndex = -1;
+        return question;
+      },
+    ],
+  ])('only says it, with no button, over %s', (_name, make) => {
+    const { service, open, errors } = page();
+    const over = make();
+    over.focus();
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors().map((toast) => toast.action)).toEqual([undefined]);
+    over.remove();
+  });
+
+  it('only says it while the text is being read (a take or a cold read)', () => {
+    const { service, open, errors } = page({ reading: true });
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors()).toHaveLength(1);
+  });
+
+  it('says nothing beside a dialog that is already up', () => {
+    const { service, open, errors } = page({ dialog: true });
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors()).toEqual([]);
+  });
+
+  it('is only said once no page has the dialog', () => {
+    const { service, open, view, errors } = page();
+    view.unmount();
+    act(() => service.toast(REFUSED, off));
+    expect(open).not.toHaveBeenCalled();
+    expect(errors()).toHaveLength(1);
   });
 });

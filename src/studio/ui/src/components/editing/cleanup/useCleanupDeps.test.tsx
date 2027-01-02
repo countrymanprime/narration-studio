@@ -56,6 +56,16 @@ const gapCut = (guid: string): EditCut =>
   }) as EditCut;
 
 describe('useCleanupDeps', () => {
+  // #5053: the Clean up tab offers Undo for a lowered stretch or a repaired click only where the DAW can take its own step back.
+  it.each<[DawSetupId, boolean]>([
+    ['reaper', true],
+    ['audacity', false],
+  ])('%s: canUndo is %s', async (setup, canUndo) => {
+    const { wrapper } = wrapperFor(setup, undefined, ['5'], { ...createMockApi(), dawCapabilities: async () => DAW_SETUPS[setup] });
+    const { result } = renderHook(() => useCleanupDeps(NO_CUTS), { wrapper });
+    await waitFor(() => expect(result.current?.takeBack?.canUndo).toBe(canUndo));
+  });
+
   it('knows a gap the chapter’s cuts already trimmed: same item, the trim starting inside the gap', async () => {
     const { wrapper } = wrapperFor('reaper');
     const cuts = { cuts: [gapCut('5/item-1@11.2')], onCuts: () => undefined };

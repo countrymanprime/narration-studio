@@ -7,7 +7,7 @@ import { SpokenFigure } from '../../primitives/SpokenFigure';
 import { hm } from '../../schedule/dates';
 import { rankNextUp, type NextItem, type NextUpInputs } from './nextUpRanking';
 import type { GoTarget } from './pipelineRows';
-import { nameList, plural } from '../../../plural';
+import { plural, shortNameList } from '../../../plural';
 import { ChapterNames } from '../ChapterNames';
 import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { isolatedIfRtl } from '../../../visibleText';
@@ -27,10 +27,8 @@ type Props = {
   timer: { running: boolean; unavailable?: string; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
 };
 
-/** The Pickup session row spells chapters out only while they are at most this many and read in one line (this many characters); past either it says a count that opens the list. */
+/** The Pickup session row spells chapters out only while they are at most this many and read in one line (`shortNameList`); past either it says a count that opens the list. */
 const NAMES_SHOWN = 3;
-const NAMES_FIT = 40;
-const AMBIGUOUS = /\sand\s|\s&\s|,|،|\sو\s/i;
 
 /**
  * The chapters a pickup session covers: named in a sentence while that reads in one line, otherwise a count ("6 chapters") that opens the full headings.
@@ -40,12 +38,9 @@ function PickupChapters({ chapters, titles }: { chapters: readonly string[]; tit
   // One name for each chapter in the sentence: a blank heading is called what the Script page calls it, and two chapters that would read the same make it a count.
   const spoken = (name: string) => (hasVisibleText(name) ? name.trim() : UNTITLED_CHAPTER);
   const distinct = [...new Set(chapters.map(spoken))];
-  const named = nameList(distinct, 'chapter', NAMES_SHOWN);
-  // Among two or more, a name that holds the joiner of a list (" and ", a comma, the Arabic "و" and "،") makes "War and Peace and Pride and Prejudice" read as 2, 3 or 4 chapters: that is a count.
   // The sentence names every chapter once: when two chapters would read the same ("Chapter 1" for "Chapter 1 — Part Two" and "Part Three"), it is the count.
-  const unambiguous = distinct.length === chapters.length && (chapters.length === 1 || !distinct.some((name) => AMBIGUOUS.test(name)));
-  const short = Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
-  if (unambiguous && short && distinct.length <= NAMES_SHOWN) return <>{named}</>;
+  const named = distinct.length === chapters.length ? shortNameList(distinct, 'chapter', NAMES_SHOWN) : null;
+  if (named !== null) return <>{named}</>;
   const full = titles && titles.length === chapters.length ? titles : chapters;
   const alone = chapters.length === 1;
   return (

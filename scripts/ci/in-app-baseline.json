@@ -43,6 +43,9 @@
     "src/studio/ui/src/components/connection/SaveInDawButton.tsx": {
       "Save in ${caps.daw} ${then}": "The label of a button that does the thing from the app; the narrator is not sent anywhere.",
       "Save in ${caps.daw}": "The label of a button that does the thing from the app; the narrator is not sent anywhere."
+    },
+    "src/studio/desktop/internal/dawport/reaper/open_project.go": {
+      "The app's script in REAPER is older than this app and cannot open a project, so nothing was opened. Import the script again from this app's REAPER folder.": "REAPER runs its own copy of the script, and an old copy cannot be told to open anything; only REAPER can import the new one."
     }
   },
   "todo": {
@@ -207,19 +210,13 @@
       "REAPER's FX window is open for %s. Choose an effect there, then come back here."
     ],
     "src/studio/desktop/internal/dawport/reaper/reaper.go": [
-      "Lowered %s by %s dB in REAPER. Undo it there in one step.",
       "REAPER is not answering. Check that REAPER is open, then try again; the app reconnects by itself.",
       "REAPER is not connected to this app. Open REAPER; the app connects to it by itself.",
-      "Repaired %s in REAPER. Undo it there in one step.",
-      "Split the take into 2 takes in REAPER. Undo it there in one step.",
       "The app's script in REAPER is older than this app and cannot lower a stretch, so nothing was changed. Import the script again from this app's REAPER folder.",
       "The app's script in REAPER is older than this app and cannot move every voice of a folder, so nothing was changed. Import the script again from this app's REAPER folder.",
       "The app's script in REAPER is older than this app and cannot pad a cut or fill it with room tone, so nothing was cut. Import the script again from this app's REAPER folder.",
       "The app's script in REAPER is older than this app and cannot read or change an effect on words, so nothing was changed. Import the script again from this app's REAPER folder.",
-      "The app's script in REAPER is older than this app and cannot repair a click, so nothing was changed. Import the script again from this app's REAPER folder.",
-      "bypassed in REAPER. Undo it there in one step.",
-      "in REAPER. Undo it there in one step.",
-      "turned back on in REAPER. Undo it there in one step."
+      "The app's script in REAPER is older than this app and cannot repair a click, so nothing was changed. Import the script again from this app's REAPER folder."
     ],
     "src/studio/desktop/internal/dawport/reaper/replace_range.go": [
       "Put your audio back for %d words in REAPER.",
@@ -443,6 +440,9 @@
     "src/studio/ui/src/components/editing/effects/ProjectFx.tsx": [
       "To put a plug-in on words, select them and use Choose in ${dawName}… under Add an effect, or save it in ${dawName} as an FX chain; saved chains are listed there too."
     ],
+    "src/studio/ui/src/components/editing/levelMatchCommand.ts": [
+      "Undo the level change in ${dawName}."
+    ],
     "src/studio/ui/src/components/editing/levelMatchWords.ts": [
       "No level was changed: ${plural(unchecked + silent, 'item')} could not be checked. Save the project in REAPER and try again."
     ],
@@ -474,24 +474,16 @@
       "${plan.dawName} splits the item at both ends and puts the chain on the middle piece only. Nothing else moves. It is one undo step in ${plan.dawName}: Edit > Undo there takes it off, and Remove joins the pieces again."
     ],
     "src/studio/ui/src/components/editing/stack/stackCommand.ts": [
-      "${why(e)} ${how.dawName} stacked the takes: undo it there (Edit > Undo).",
-      "Undo it in ${how.dawName}.",
       "Undo it in ${how.dawName}."
     ],
     "src/studio/ui/src/components/editing/stack/stackPlan.ts": [
-      "${how.dawName} cannot do this as one action, so it is ${plural(how.steps.length, 'undo step')}. A backup of the audio around the takes is made first, and Undo in ${how.dawName} puts them back.",
       "${how.dawName} does this as one action, so it is one undo step. Edit > Undo in ${how.dawName} puts the takes back."
     ],
     "src/studio/ui/src/components/editing/takes/prep/PrepConfirm.tsx": [
       "It is one undo step in DAWNAME. Undo it in DAWNAME; the figures are measured again afterwards.",
       "Undo it in DAWNAME: …. The figures are measured again afterwards."
     ],
-    "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
-      "Undo the level change in ${dawName}.",
-      "Undo the trim in ${dawName}."
-    ],
     "src/studio/ui/src/components/editing/takes/prep/usePrepSteps.tsx": [
-      "Undo it in ${dawName}.",
       "Undo it in ${dawName}."
     ],
     "src/studio/ui/src/components/editing/takes/split/SplitConfirm.tsx": [
@@ -513,7 +505,6 @@
       "Open a repair tool in REAPER on the items you have selected there. The app changes nothing itself: you apply or cancel the repair in the tool’s own window."
     ],
     "src/studio/ui/src/components/engine/EnginePanel.tsx": [
-      "REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.",
       "This project folder doesn’t contain a .rpp file. Save your REAPER project into the folder, then open this panel again."
     ],
     "src/studio/ui/src/components/engine/RenderConfigDialog.tsx": [

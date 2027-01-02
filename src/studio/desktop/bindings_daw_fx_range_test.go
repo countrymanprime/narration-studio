@@ -203,7 +203,7 @@ func TestDawFxRangeRefusesWithTheResolversSentenceAndSendsNothing(t *testing.T) 
 			applied := decodeDawResult(t)(host.DawApplyFxToRange("c-0001", 0, 0, fxRangeChain, 0))
 			removed := decodeDawResult(t)(host.DawRemoveFxFromRange("c-0001", 0, 0, fxRangeChain))
 
-			want := dawport.Refused(support.Message)
+			want := dawport.RefusedSupport(support)
 			if !reflect.DeepEqual(applied, want) || !reflect.DeepEqual(removed, want) || role.sent() != 0 {
 				t.Fatalf("apply %+v, remove %+v, sent %d; want Refused(%q) and nothing sent", applied, removed, role.sent(), support.Message)
 			}
@@ -217,11 +217,11 @@ func TestDawFxRangeAnswersAnEnginesOwnFxRangeReason(t *testing.T) {
 	support := dawport.Support{Message: "Turn on backups before adding an effect to words in Audacity."}
 	role := &fakeRangeFX{answer: chainOnInREAPER()}
 	applied, err := dawApplyFxToRangeIn(t.Context(), host.services(), support, role, host.rangeRead, listing(fxRangeChain), "c-0001", 0, 0, fxRangeChain, 0)
-	if err != nil || !reflect.DeepEqual(applied, dawport.Refused(support.Message)) {
+	if err != nil || !reflect.DeepEqual(applied, dawport.RefusedSupport(support)) {
 		t.Fatalf("apply %+v, %v", applied, err)
 	}
 	removed, err := dawRemoveFxFromRangeIn(t.Context(), host.services(), support, role, "c-0001", 0, 0, fxRangeChain)
-	if err != nil || !reflect.DeepEqual(removed, dawport.Refused(support.Message)) || role.sent() != 0 {
+	if err != nil || !reflect.DeepEqual(removed, dawport.RefusedSupport(support)) || role.sent() != 0 {
 		t.Fatalf("remove %+v, %v; sent %d", removed, err, role.sent())
 	}
 }
@@ -437,11 +437,11 @@ func TestDawFxRangeEditsSendTheResolvedRangeAndChainAndAnswer(t *testing.T) {
 	if !reflect.DeepEqual(got, gainSetting()) {
 		t.Fatalf("DawFxRangeParams = %+v, want %+v", got, gainSetting())
 	}
-	editor.answer = dawport.OK("Set Podcast Voice.RfxChain to -3 dB in REAPER. Undo it there in one step.", true)
+	editor.answer = dawport.OK("Set Podcast Voice.RfxChain to -3 dB in REAPER.", true)
 	if got := decodeDawResult(t)(host.DawSetFxRangeParam("c-0001", 0, 0, fxRangeChain, 0, 0, -3)); !reflect.DeepEqual(got, editor.answer) || got.UndoSteps != 1 {
 		t.Fatalf("DawSetFxRangeParam = %+v", got)
 	}
-	editor.answer = dawport.OK("Podcast Voice.RfxChain bypassed in REAPER. Undo it there in one step.", true)
+	editor.answer = dawport.OK("Podcast Voice.RfxChain bypassed in REAPER.", true)
 	if got := decodeDawResult(t)(host.DawBypassFxRange("c-0001", 0, 0, fxRangeChain, true)); !reflect.DeepEqual(got, editor.answer) {
 		t.Fatalf("DawBypassFxRange = %+v", got)
 	}
@@ -460,7 +460,7 @@ func TestDawFxRangeEditsRefuseWithTheResolversSentenceAndSendNothing(t *testing.
 		editor := &fakeRangeFXEditor{settings: gainSetting()}
 		host := fxRangeHost(t, "REAPER", daw.NewReachability(nil), editor)
 		support := fxRangeSupport(t, host)
-		want := dawport.Refused(support.Message)
+		want := dawport.RefusedSupport(support)
 		params := decodeFxSettings(t)(host.DawFxRangeParams("c-0001", 0, 0, fxRangeChain))
 		set := decodeDawResult(t)(host.DawSetFxRangeParam("c-0001", 0, 0, fxRangeChain, 0, 0, 1))
 		bypass := decodeDawResult(t)(host.DawBypassFxRange("c-0001", 0, 0, fxRangeChain, true))
@@ -552,11 +552,11 @@ func TestDawFxRangeEditsContractGoldenIsCurrent(t *testing.T) {
 			return decodeFxSettings(t)(fxRangeHost(t, "REAPER", daw.NewReachability(nil), &fakeRangeFXEditor{settings: gainSetting()}).DawFxRangeParams("c-0001", 0, 0, fxRangeChain))
 		},
 		"daw-fx-range-params-set-done": func(t *testing.T) any {
-			editor := &fakeRangeFXEditor{fakeRangeFX: fakeRangeFX{answer: dawport.OK("Set Podcast Voice.RfxChain to -3 dB in REAPER. Undo it there in one step.", true)}}
+			editor := &fakeRangeFXEditor{fakeRangeFX: fakeRangeFX{answer: dawport.OK("Set Podcast Voice.RfxChain to -3 dB in REAPER.", true)}}
 			return decodeDawResult(t)(fxEditHost(t, editor).DawSetFxRangeParam("c-0001", 0, 0, fxRangeChain, 0, 0, -3))
 		},
 		"daw-fx-range-bypass-done": func(t *testing.T) any {
-			editor := &fakeRangeFXEditor{fakeRangeFX: fakeRangeFX{answer: dawport.OK("Podcast Voice.RfxChain bypassed in REAPER. Undo it there in one step.", true)}}
+			editor := &fakeRangeFXEditor{fakeRangeFX: fakeRangeFX{answer: dawport.OK("Podcast Voice.RfxChain bypassed in REAPER.", true)}}
 			return decodeDawResult(t)(fxEditHost(t, editor).DawBypassFxRange("c-0001", 0, 0, fxRangeChain, true))
 		},
 		"daw-fx-range-bypass-refused-stale": func(t *testing.T) any {

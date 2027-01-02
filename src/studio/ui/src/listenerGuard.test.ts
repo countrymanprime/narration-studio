@@ -19,6 +19,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/primitives/ChapterStepper.tsx': {
     note: 'Home and End on the chapter control do not scroll the page (#4386): it only stops the browser’s own scroll, on the window so that a command bound to the key has run first, not a command',
   },
+  'src/components/layout/typingRested.ts': {
+    note: 'only notes the time of the last key or pointer press while a question waits for them to rest (#5046), then removes itself. It runs no action and prevents nothing, not a command',
+  },
   'src/components/primitives/inputModality.ts': { note: 'tracks the last input modality (keyboard vs pointer), not a command' },
   'src/components/primitives/Tooltip.tsx': { note: 'Escape closes the tooltip (WCAG 1.4.13), a widget key owned by the primitive, not a command' },
   'src/components/script/page/tools/select/SelectionTool.tsx': {
@@ -200,6 +203,7 @@ describe('command listeners stay inside src/input/', () => {
       'src/components/primitives/Toast.tsx':
         "its capture-phase keydown (F6's menu return) only cancels a pending refocus on any key and handles no Escape, closes nothing and prevents nothing: there is nothing to yield; the Escape that closes a toast is the toast's own React handler",
       'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
+      'src/input/useKeysShown.ts': 'returns while `keyLayerOpen()`: a popup over the kept keys takes the Escape, and opening one closes them anyway',
       'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
     };
     const found = sourceFiles(srcRoot)

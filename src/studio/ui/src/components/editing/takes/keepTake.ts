@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { isolatedIfRtl } from '../../../visibleText';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../api/contracts/daw';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import type { DawClient } from '../../../ports/daw';
 import type { Command, Journal, Result } from '../../../studio/journal/createJournal';
@@ -32,7 +32,7 @@ async function choose(daw: DawClient, passage: LinePassage, take: LineTake): Pro
   }
   if (result.ok) return { ok: true, value: result };
   const sentence = (result.refused ?? result.message ?? '').trim();
-  return { ok: false, refusal: { code: 'daw_refused', reason: sentence || `Could not keep ${isolatedIfRtl(take.label)}.` } };
+  return { ok: false, refusal: { code: result.code ?? 'daw_refused', reason: sentence || `Could not keep ${isolatedIfRtl(take.label)}.` } };
 }
 
 /**
@@ -75,7 +75,13 @@ const NO_LINES: ReadonlyMap<string, LinePassage> = new Map();
  * after a reload; a keep or an undo made here shows at once and gives way as soon as the lines read a different active take. A line with one
  * take has nothing to choose between and no kept take.
  */
-export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, LinePassage> = NO_LINES, shared?: LineBusy): KeepTakes {
+export function useKeepTakes(
+  journal: KeepJournal,
+  lines: ReadonlyMap<string, LinePassage> = NO_LINES,
+  shared?: LineBusy,
+  /** What choosing a retake after the last audio does: it takes the old read's place (useNewRead). */
+  onRetake?: (passage: LinePassage, take: LineTake) => Promise<void>,
+): KeepTakes {
   const daw = usePort('daw');
   const [pending, setPending] = useState<Record<string, Pending>>({});
   const entries = useRef<Record<string, number>>({});
@@ -105,7 +111,7 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
       if (id === undefined) return;
       const undone = await journal.undo(id);
       if (!undone.ok) {
-        overlay.toast(undone.refusal.reason, { tone: 'error' });
+        overlay.toast(undone.refusal.reason, pressError(undone.refusal.code));
         return;
       }
       delete entries.current[passageId];
@@ -125,7 +131,7 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
       const before = activeOf(passage);
       const result = await journal.act(keepTakeCommand(daw, passage, take));
       if (!result.ok) {
-        overlay.toast(result.refusal.reason, { tone: 'error' });
+        overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         return;
       }
       choose(passage.id, take.id, before);
@@ -152,8 +158,21 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
   const busy = shared ?? own.current;
   const keep = useCallback(
     async (passage: LinePassage, take: LineTake) => {
-      // The keys reach every take: one that cannot be chosen yet says why.
-      if (take.useReason) return void overlay.toast(take.useReason);
+      // The keys and the menu reach every take: a retake is not kept, it takes the old read's place.
+      if (take.retake) {
+        if (take.useReason) return void overlay.toast(take.useReason);
+        const held = busy.get(passage.id);
+        // A second press of the same move sends nothing; a Hide still on its way says so.
+        if (held) return void (held === 'hide' && overlay.toast(LINE_BUSY));
+        // The line is held until the move has answered, so no Keep or Hide lands on takes that are about to change.
+        busy.set(passage.id, 'keep');
+        try {
+          await onRetake?.(passage, take);
+        } finally {
+          busy.delete(passage.id);
+        }
+        return;
+      }
       const doing = busy.get(passage.id);
       if (doing) {
         if (doing === 'hide') overlay.toast(LINE_BUSY);
@@ -166,7 +185,7 @@ export function useKeepTakes(journal: KeepJournal, lines: ReadonlyMap<string, Li
         busy.delete(passage.id);
       }
     },
-    [keepNow, busy],
+    [keepNow, busy, onRetake],
   );
   return { kept, undoable, keep, undoKeep };
 }

@@ -232,9 +232,9 @@ const SETTINGS_PANE: Replacer[] = [
 ];
 const PROOF_MOVES: Replacer[] = [
   { file: 'proof/ProofPage.tsx', control: 'another note', asks: /if \(id !== selectedRef\.current\) guarded\(\(\) => select\(id\)\)/ },
-  { file: 'proof/ProofPage.tsx', control: 'another chapter', asks: /guarded\(\(\) => choose\(next\)\)/ },
-  { file: 'proof/ProofPage.tsx', control: 'a chapter on the strip', asks: /guarded\(\(\) => choose\(atOnce \? next : followed\(next\)\)\)/ },
-  { file: 'proof/ProofPage.tsx', control: 'the chapter step', asks: /guarded\(\(\) => \{\s*step\(direction\);/ },
+  { file: 'proof/ProofPage.tsx', control: 'another chapter', asks: /guarded\(\(\) => \{\s*pressedFrom\.current = place;\s*choose\(next\);/ },
+  { file: 'proof/ProofPage.tsx', control: 'a chapter on the strip', asks: /guarded\(\(\) => choose\(atOnce && !byKey \? next : followed\(next\)\)\)/ },
+  { file: 'proof/ProofPage.tsx', control: 'the chapter step', asks: /guarded\(\(\) => \{\s*step\(direction, place\);/ },
   { file: 'proof/ProofPage.tsx', control: 'Undo of a decision (it returns to the note)', asks: /else guardedRef\.current\(move\)/ },
   { file: 'proof/ProofPage.tsx', control: 'a clicked row in the notes list', asks: /guarded\(\(\) => \{\s*select\(id\)/ },
 ];
@@ -280,8 +280,9 @@ const PROOF_UNASKED: Record<string, string> = {
     'a cleared filter going back: only with nothing typed in the Note panel, and without the question, which would take the Find box the keyboard (#4672)',
   'select(to)':
     'a filter hid the selected note, or the waveform was moved off it: only with nothing typed in the Note panel, and neither must ever ask (#4672, #4761)',
-  'select(request.id)': "in Undo's `move`, which asks unless the narrator is already on that note and chapter (the Replacer above pins it)",
-  'choose(home)': "in Undo's `move`, together with select(request.id) (the Replacer above pins it)",
+  'select(before.id)': "in Undo's `move`, which asks unless the narrator is already on that note and chapter (the Replacer above pins it)",
+  'choose(home)': "in Undo's `move`, together with select(before.id) (the Replacer above pins it)",
+  'choose(next)': 'in the guarded closure of a chapter chosen from a list, which the Replacer above pins',
   'select(id)': 'in the guarded closure of a clicked row, which the Replacer below pins',
   'choose(chapterOf(note))': 'in the guarded closure of a clicked row of another chapter, which the Replacer below pins',
   'choose(fallback.id)': 'inside step(), which every caller reaches through guarded',

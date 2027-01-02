@@ -5,6 +5,7 @@ import (
 	"desktop/internal/creditsid"
 	"fmt"
 	"strings"
+	"sync"
 
 	"desktop/internal/bridge"
 	"desktop/internal/dawport"
@@ -188,16 +189,27 @@ func (h *Host) retakesAfterAudio(svc hostServices, chapterID string) []passageta
 		_ = h.log.Report("retakes_unreadable", err.Error())
 		return nil
 	}
+	// Asked only once there is a retake to list: it reads the chapter's links and the DAW's tracks, and this runs for every line.
+	folder := sync.OnceValue(func() string { return chapterFolderTrack(svc, chapterID) })
 	var out []passagetakes.Retake
 	for _, finding := range listed {
 		first, firstOK := finding.Evidence["paragraph"].(float64)
 		last, lastOK := finding.Evidence["last_paragraph"].(float64)
 		at := finding.TimeRange
-		if !firstOK || !lastOK || at == nil || at.SourceStart == nil || at.SourceEnd == nil {
+		// A used retake stands in the old read's place now: it is the line's own take, not one after the last audio.
+		if !firstOK || !lastOK || at == nil || at.SourceStart == nil || at.SourceEnd == nil || retakeUsed(finding) {
 			continue
 		}
+		why := ""
+		if _, ok := number(finding, "first_token"); !ok {
+			why = retakeOldCheckSentence
+		}
+		if folder() != "" {
+			why = retakeFolderSentence
+		}
 		out = append(out, passagetakes.Retake{
-			ID: finding.ID, ItemGUID: finding.Source.ItemGUID, TakeGUID: finding.Source.TakeGUID,
+			UseReason: why,
+			ID:        finding.ID, ItemGUID: finding.Source.ItemGUID, TakeGUID: finding.Source.TakeGUID,
 			FirstParagraph: int(first), LastParagraph: int(last), SourceStart: *at.SourceStart, SourceEnd: *at.SourceEnd,
 		})
 	}

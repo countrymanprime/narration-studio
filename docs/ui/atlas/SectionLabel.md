@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/SectionLabel`. Source: `src/components/primitives/SectionLabel.tsx`.
 
-![SectionLabel, Default, light theme](../images/sectionlabel.webp)
-
 ## Stories
 
 - Default
@@ -36,8 +34,6 @@ Storybook title: `Primitives/SectionLabel`. Source: `src/components/primitives/S
 - `src/components/editing/range/common/Strips.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
-- `src/components/editing/stack/RetryBar.tsx`
-- `src/components/editing/stack/StackDialog.tsx`
 - `src/components/engine/ChapterSyncConsentDialog.tsx`
 - `src/components/engine/ChapterSyncPanel.tsx`
 - `src/components/engine/ChapterTagsDialog.tsx`

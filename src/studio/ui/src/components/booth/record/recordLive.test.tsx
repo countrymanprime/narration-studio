@@ -636,7 +636,7 @@ describe('another project opened in the DAW while Record is ready or a take runs
     await act(() => daw.result.current.toggle());
     expect(started).not.toHaveBeenCalled();
     expect(daw.result.current.recording).toBe(false);
-    expect(daw.notify).toHaveBeenCalledWith(expect.stringMatching(/different project open than the one linked here/));
+    expect(daw.notify).toHaveBeenCalledWith(expect.stringMatching(/different project open than this book's/));
     await waitFor(() => expect(daw.result.current.facts.openProject).toBe('different'));
   });
 

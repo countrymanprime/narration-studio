@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/KeyHint`. Source: `src/components/primitives/KeyHint.tsx`.
 
-![KeyHint, Default, light theme](../images/keyhint.webp)
-
 ## Stories
 
 - Default
@@ -18,5 +16,6 @@ Storybook title: `Primitives/KeyHint`. Source: `src/components/primitives/KeyHin
 ## Used by
 
 - `src/components/booth/frame/TakeKeyHint.tsx`
+- `src/components/keys/KeysLayer.tsx`
 - `src/components/script/bookmarks/ui/BookmarkEditor.tsx`
 - `src/overlay/OverlayHost.tsx`

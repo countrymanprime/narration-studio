@@ -62,6 +62,38 @@ export class DawGainStretch {
 }
 
 /**
+ * DawGap is a stretch to shorten: an item's id and project seconds, as a finding listed it or as it is now.
+ */
+export class DawGap {
+    "itemId": string;
+    "start": number;
+    "end": number;
+
+    /** Creates a new DawGap instance. */
+    constructor($$source: Partial<DawGap> = {}) {
+        if (!("itemId" in $$source)) {
+            this["itemId"] = "";
+        }
+        if (!("start" in $$source)) {
+            this["start"] = 0;
+        }
+        if (!("end" in $$source)) {
+            this["end"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DawGap instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DawGap {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DawGap($$parsedSource as Partial<DawGap>);
+    }
+}
+
+/**
  * ExportItem is one rendered WAV to master and encode: its place in the eventual package (one of packager.Kind's own
  * values, kept a plain string on the wire so the UI's contract does not depend on a Go enum type) and, for a
  * chapter, its title (packager.Assemble needs it to name the file; ignored for the other kinds).

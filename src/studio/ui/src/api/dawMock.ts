@@ -74,6 +74,7 @@ const REAPER_DECLARATION: Record<DawCapabilityKey, DawCapabilityLevel> = {
   click_repair: 'experimental',
   undo_last: 'experimental',
   save_project: 'experimental',
+  open_project: 'experimental',
   monitor_level: 'experimental',
   // No DAW the app talks to can set an audio interface's input gain.
   input_level: 'unsupported',
@@ -120,6 +121,7 @@ const CAPABILITY_NEEDS: Record<DawCapabilityKey, DawMockNeeds> = {
   click_repair: 'running',
   undo_last: 'running',
   save_project: 'running',
+  open_project: 'running',
   monitor_level: 'running',
   input_level: 'running',
   punch_preroll: 'running',

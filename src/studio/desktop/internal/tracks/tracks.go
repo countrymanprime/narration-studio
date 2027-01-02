@@ -136,6 +136,16 @@ func (take Take) SectionStart() float64 {
 // is only comparable with them once this is added (#4521, #4553). The take is looked up by its GUID; one the saved project does
 // not have (the new piece of a split) takes the start every saved take of its file shares, or 0 when they differ.
 func (project Project) SectionStarts() func(takeGUID, sourceFile string) float64 {
+	known := project.KnownSectionStarts()
+	return func(takeGUID, sourceFile string) float64 {
+		start, _ := known(takeGUID, sourceFile)
+		return start
+	}
+}
+
+// KnownSectionStarts is SectionStarts that also says whether the start is known or only 0 for want of one, for a caller that
+// must not go by a guess.
+func (project Project) KnownSectionStarts() func(takeGUID, sourceFile string) (float64, bool) {
 	name := func(file string) string { return strings.ToLower(filepath.Base(strings.ReplaceAll(file, `\`, "/"))) }
 	guid := func(id string) string { return strings.ToUpper(strings.Trim(id, "{}")) }
 	byTake, byFile, mixed := map[string]float64{}, map[string]float64{}, map[string]bool{}
@@ -154,14 +164,15 @@ func (project Project) SectionStarts() func(takeGUID, sourceFile string) float64
 			}
 		}
 	}
-	return func(takeGUID, sourceFile string) float64 {
+	return func(takeGUID, sourceFile string) (float64, bool) {
 		if start, ok := byTake[guid(takeGUID)]; ok {
-			return start
+			return start, true
 		}
-		if file := name(sourceFile); !mixed[file] {
-			return byFile[file]
+		file := name(sourceFile)
+		if start, ok := byFile[file]; ok && !mixed[file] {
+			return start, true
 		}
-		return 0
+		return 0, false
 	}
 }
 

@@ -27,7 +27,7 @@ var realEvents = map[string][]string{
 	"RANGE_REPLACED":        {"RANGE_REPLACED", "r1", "{00000011-0000-4000-8000-000000000011}", "{00000009-0000-4000-8000-000000000009}", "{00000002-0000-4000-8000-000000000002}", "1.000000", "1"},
 	"REPLACEMENT_RESTORED":  {"REPLACEMENT_RESTORED", "p1", "{00000009-0000-4000-8000-000000000009}", "-1.000000", "1"},
 	"RETAKE_USED":           {"RETAKE_USED", "r1", "{00000007-0000-4000-8000-000000000007}", "{00000002-0000-4000-8000-000000000002}", "1.000000", "1"},
-	"RETAKE_RESTORED":       {"RETAKE_RESTORED", "r2", "{00000002-0000-4000-8000-000000000002}", "-1.000000", "1"},
+	"RETAKE_RESTORED":       {"RETAKE_RESTORED", "r2", "{00000002-0000-4000-8000-000000000002}", "-1.000000", "1", "30.000000"},
 	"AUDIO_TRACK_ADDED":     {"AUDIO_TRACK_ADDED", "i1", "{00000003-0000-4000-8000-000000000003}", "{00000004-0000-4000-8000-000000000004}", "796.500000", "1"},
 	"RANGE_FX_APPLIED":      {"RANGE_FX_APPLIED", "r1", "{00000009-0000-4000-8000-000000000009}", "{0000000A-0000-4000-8000-00000000000A}", "Voice/Radio.RfxChain", "1"},
 	"RANGE_FX_REMOVED":      {"RANGE_FX_REMOVED", "r2", "{00000002-0000-4000-8000-000000000002}", "Voice/Radio.RfxChain", "1"},
@@ -134,6 +134,8 @@ var realEvents = map[string][]string{
 	"UNDONE_LAST": {"UNDONE_LAST", "u1", "cut_range", "4", "2"},
 	// src/studio/integrations/reaper/tests/save_project_test.lua (save_project).
 	"SAVED": {"SAVED", "s1", "1", "1"},
+	// src/studio/integrations/reaper/tests/open_project_test.lua (open_project).
+	"OPENED": {"OPENED", "o1", "new"},
 	// src/studio/integrations/reaper/tests/levels_test.lua (monitor_level).
 	"MONITOR_LEVEL": {"MONITOR_LEVEL", "m1", "70"},
 	// src/studio/integrations/reaper/tests/preroll_test.lua (punch_preroll).

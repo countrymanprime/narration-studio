@@ -630,12 +630,18 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).not.toContain(COLD_READ_CHAPTER_CHANGED);
   });
 
-  it('the footer says what Space does in the chosen mode', async () => {
+  it('the keys say what Space does in the chosen mode', async () => {
     renderPage();
     await ready();
-    expect(document.getElementById('bkeys')!.textContent).toContain('Record / stop');
+    const keys = async () => {
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+      const text = document.querySelector('[data-keys-for="record"]')!.textContent;
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+      return text;
+    };
+    expect(await keys()).toContain('Record');
     await chooseCold();
-    expect(document.getElementById('bkeys')!.textContent).toContain('Cold read / stop');
+    expect(await keys()).toContain('Cold read');
   });
 
   it('a chapter change with only the mode chosen says nothing', async () => {
@@ -929,5 +935,31 @@ describe('a-cold-read-that-is-slow-to-start', () => {
     await release();
     await settle();
     await offAndQuiet(page);
+  });
+});
+
+describe('a press refused because REAPER is off never puts the dialog over a cold read (#5046)', () => {
+  it('opens the dialog before the cold read, and only says it while one runs', async () => {
+    const page = renderPage('reaper-off');
+    await screen.findByText('Nobody', { exact: false });
+    const press = () => act(async () => void page.overlay.toast('REAPER is not answering.', { tone: 'error', code: 'daw_off' }));
+    const closeDialog = async () => {
+      await act(async () => void fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' })));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    // A press opens the connect dialog while the narrator is not reading.
+    // The connect notice is up once its state is said.
+    await waitFor(() => expect(page.overlay.getSnapshot().toasts.some((toast) => toast.topic === 'daw-connection')).toBe(true), { timeout: 5000 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await press();
+    await screen.findByRole('dialog');
+    await closeDialog();
+    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Stop'));
+    await press();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('REAPER is not answering.');
   });
 });

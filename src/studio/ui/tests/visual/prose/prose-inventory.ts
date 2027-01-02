@@ -53,11 +53,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'The Booth reads narration chapters. Import a manuscript with at least one narration chapter first.',
     class: 'empty',
   },
-  {
-    file: 'components/booth/record/RecordSetup.tsx',
-    text: '…A take would not land in the project linked here. Open the linked project in …, or link the open project.',
-    class: 'error',
-  },
+  { file: 'components/booth/record/RecordSetup.tsx', text: '… is recording in the other project. Stop that take first.', class: 'error' },
   { file: 'components/booth/record/RecordSetup.tsx', text: 'Link the open project asks you to choose the project file … has open.', class: 'overlay' },
   {
     file: 'components/mapping/ChapterTrackLinkFix.tsx',
@@ -146,10 +142,25 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/editing/takes/prep/PrepConfirm.tsx',
-    text: ': cut … in this passage (…). The audio moves to the muted Cuts track; nothing is deleted.',
+    text: '; nothing is deleted.',
+    class: 'overlay',
+  },
+  {
+    file: 'components/editing/takes/prep/PrepConfirm.tsx',
+    text: 'One Undo takes it all back. The figures are measured again afterwards.',
+    class: 'overlay',
+  },
+  {
+    file: 'components/editing/takes/prep/PrepConfirm.tsx',
+    text: 'Shorten the … in this passage to … s…. What is cut moves to the muted Cuts track',
     class: 'overlay',
   },
   { file: 'components/editing/takes/prep/PrepConfirm.tsx', text: 'Undo it in …: …. The figures are measured again afterwards.', class: 'overlay' },
+  {
+    file: 'components/editing/takes/prep/PrepConfirm.tsx',
+    text: 'It is one undo step. Undo takes it back; the figures are measured again afterwards.',
+    class: 'overlay',
+  },
   {
     file: 'components/editing/takes/split/SplitConfirm.tsx',
     text: 'reads the line twice. Cut it at … , where the second read starts, so the line has two takes to choose between. Nothing is deleted.',
@@ -212,8 +223,13 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'empty',
   },
   {
-    file: 'components/engine/EnginePanel.tsx',
-    text: 'REAPER has a different project open than the one linked here. Link the open project, or switch REAPER to the linked file.',
+    file: 'components/engine/OtherProjectCard.tsx',
+    text: "REAPER has a different project open than this book's. Open this book's project, or link the open one.",
+    class: 'error',
+  },
+  {
+    file: 'components/engine/OtherProjectCard.tsx',
+    text: 'REAPER has a different project open than the one linked here. Link the open project to record and edit against it.',
     class: 'error',
   },
   {
@@ -356,6 +372,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   {
     file: 'components/proof/inspector/Inspector.tsx',
     text: 'Said twice. The second read is after the last audio, at the end of the chapter.',
+    class: 'state',
+  },
+  {
+    file: 'components/proof/inspector/PutOldReadBack.tsx',
+    text: 'The new read is in the old read’s place. The old read is on the Cuts track.',
     class: 'state',
   },
   {

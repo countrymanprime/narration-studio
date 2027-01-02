@@ -28,10 +28,15 @@ function sourceFiles(dir: string): string[] {
 type Site = { key: string; kind: 'notify' | 'toast' | 'hook'; hasRetry: boolean; owned: boolean };
 
 const isError = (node: ts.Node | undefined) => !!node && ts.isStringLiteral(node) && node.text === 'error';
-const toneIsError = (node: ts.Node | undefined, file: ts.SourceFile) =>
+/** `pressError(code)` is the error tone too (`overlayService.ts`). */
+const isPressError = (node: ts.Node, file: ts.SourceFile) => ts.isCallExpression(node) && node.expression.getText(file) === 'pressError';
+const toneIsError = (node: ts.Node | undefined, file: ts.SourceFile): boolean =>
   !!node &&
-  ts.isObjectLiteralExpression(node) &&
-  node.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(file) === 'tone' && isError(p.initializer));
+  (isPressError(node, file) ||
+    (ts.isObjectLiteralExpression(node) &&
+      node.properties.some((p) =>
+        ts.isSpreadAssignment(p) ? isPressError(p.expression, file) : ts.isPropertyAssignment(p) && p.name.getText(file) === 'tone' && isError(p.initializer),
+      )));
 const hasAction = (node: ts.Node | undefined, file: ts.SourceFile) =>
   !!node && ts.isObjectLiteralExpression(node) && node.properties.some((p) => p.name?.getText(file) === 'action');
 
@@ -110,7 +115,6 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/booth/suspected/SuspectedLines.tsx': 1,
   'src/components/booth/useSaidAfterTake.ts': 1,
   'src/components/booth/voices/useBoothVoices.ts': 1,
-  'src/components/chapterTracks/ChapterTrackState.tsx': 3,
   'src/components/credits/setupSaves.ts': 1,
   'src/components/delivery/page/OutputPanel.tsx': 1,
   'src/components/delivery/page/Preflight.tsx': 1,
@@ -118,7 +122,6 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/editing/EditingCheckPanel.tsx': 5,
   'src/components/editing/backups/BackupsInspector.tsx': 1,
   'src/components/editing/backups/useBackups.ts': 1,
-  'src/components/editing/bar/useScriptPlayback.ts': 1,
   'src/components/editing/cleanup/CleanupTab.tsx': 1,
   'src/components/editing/effects/AddEffect.tsx': 1,
   'src/components/editing/effects/CoverageStrip.tsx': 1,
@@ -128,10 +131,7 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/editing/page/useLines.ts': 2,
   'src/components/editing/range/cut/useCutWords.tsx': 1,
   'src/components/editing/range/replace/ReplaceDialog.tsx': 1,
-  'src/components/editing/stack/RetryBar.tsx': 1,
   'src/components/editing/takes/prep/usePrepSteps.tsx': 1,
-  'src/components/editing/takes/useTakeAudition.ts': 1,
-  'src/components/engine/useLiveTracks.ts': 1,
   'src/components/master/DiagnosticsSection.tsx': 1,
   'src/components/master/MasterToSpecPanel.tsx': 1,
   'src/components/master/MasteringChain.tsx': 1,
@@ -142,15 +142,10 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/production/ProductionPage.tsx': 1,
   'src/components/production/report/ReportDialog.tsx': 1,
   'src/components/production/useChapterTools.tsx': 1,
-  'src/components/proof/inspector/HearIt.tsx': 2,
   'src/components/script/bookmarks/model/useBookmarkCommands.ts': 1,
   'src/components/script/page/ScriptPage.tsx': 1,
   'src/components/script/page/rail/words/DefinitionBlock.tsx': 1,
   'src/components/script/scriptPageHost.ts': 1,
-  'src/components/storybible/source/NamePronunciation.tsx': 1,
-  'src/components/storybible/source/PronunciationCandidates.tsx': 1,
-  'src/components/storybible/useToldRead.ts': 1,
-  'src/components/storybible/voicesamples/VoiceSamplesBody.tsx': 1,
   'src/hooks/useStaleRecordedNotice.ts': 1,
 };
 
@@ -166,9 +161,6 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/booth/page/useBoothPage.ts#7': GONE_WITH_THE_BOOTH,
   'src/components/booth/record/useRecordControl.ts#2': GONE_WITH_THE_BOOTH,
   'src/components/booth/suspected/SuspectedLines.tsx#1': A_WRITE,
-  'src/components/chapterTracks/ChapterTrackState.tsx#1': SHELL_READ,
-  'src/components/chapterTracks/ChapterTrackState.tsx#2': SHELL_READ,
-  'src/components/chapterTracks/ChapterTrackState.tsx#3': SHELL_READ,
   'src/components/editing/CleanupAction.tsx#1': 'A press that could not list the changes, not a read of the page.',
   'src/components/editing/EditingCheckPanel.tsx#1': 'A save that failed after its panel closed: the Retry is what outlives it, on purpose.',
   'src/components/editing/EditingCheckPanel.tsx#2': 'A check that did not start, not a read of the page.',
@@ -177,7 +169,6 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/production/ProductionPage.tsx#1': A_WRITE,
   'src/components/production/report/ReportDialog.tsx#1': 'A folder that did not open, not a read.',
   'src/components/production/useChapterTools.tsx#2': SHELL_READ,
-  'src/components/proof/inspector/HearIt.tsx#1': 'A play that did not start, not a read.',
   'src/components/script/scriptPageHost.ts#1': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#3': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#6': A_WRITE,

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
+import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
 import { overlay } from '../../overlay/overlayService';
 import { projectStorageKey } from '../../projectFolder';
 import { LayoutToggle } from './VoicesCard';
@@ -14,6 +15,7 @@ const KEY = projectStorageKey(VOICE_LAYOUT_KEY, FOLDER);
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -64,7 +66,7 @@ describe('the layout before the host answers (#3295)', () => {
     expect(mount(api).last()).toEqual({ layout: 'unknown', held: true });
   });
 
-  it('is unknown and not held when the read fails, remembered or not, with one toast that offers Retry', async () => {
+  it('is unknown and not held when the read fails, remembered or not, read again by itself and said with no button if it keeps failing', async () => {
     window.localStorage.setItem(KEY, 'folders');
     const api = host();
     const read = api.voiceTracksGet.bind(api);
@@ -73,15 +75,21 @@ describe('the layout before the host answers (#3295)', () => {
       if (fail) throw new Error('the file is unreadable');
       return read();
     };
+    fakeClock();
     const run = mount(api);
     await waitFor(() => expect(run.last()).toEqual({ layout: 'unknown', held: false }));
-    expect(run.toast.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable']);
+    expect(run.toast).not.toHaveBeenCalled();
+    await failTwiceMore();
+    expect(run.toast.mock.calls.map(([message]) => message)).toEqual([
+      'The voice setup could not be read. The app keeps trying. Reason: the file is unreadable',
+    ]);
     const [, options] = run.toast.mock.calls[0]!;
-    expect(options).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
-    // Any read that works takes the message down, whichever Retry ran it.
+    expect(options).toMatchObject({ tone: 'error' });
+    expect(options!.action).toBeUndefined();
+    // The next read of its own works and takes the message down.
     fail = false;
     run.dismiss.mockClear();
-    await act(async () => options!.action!.onAction());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     await waitFor(() => expect(run.last()).toEqual({ layout: 'folders', held: false }));
     expect(run.dismiss).toHaveBeenCalledWith(options!.topic);
   });

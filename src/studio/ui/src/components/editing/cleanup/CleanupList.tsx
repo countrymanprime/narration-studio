@@ -65,7 +65,8 @@ export function CleanupList({
           {rows.map((r) => (
             <TableRow key={r.key} className={r.done ? 'opacity-60' : undefined}>
               <TableCell numeric align="left">
-                <Checkbox checked={!r.done && !skip.includes(r.key)} disabled={r.done} onChange={(c) => onToggle(r.key, c)}>
+                {/* A trimmed gap is gone from the chapter; a lowered or repaired sound can be chosen again by hand (#5163). */}
+                <Checkbox checked={!r.done && !skip.includes(r.key)} disabled={r.done && kind === 'gaps'} onChange={(c) => onToggle(r.key, c)}>
                   <span data-row={r.key}>{clock(r.sec, { full: true })}</span>
                 </Checkbox>
               </TableCell>

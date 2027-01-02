@@ -1,4 +1,4 @@
-import { isStacked, retryModeOf, type RetryMode, type RetrySettings } from '../model/stacking';
+import { isStacked } from '../model/stacking';
 import { KEPT_REASON, STACK_TEXT } from './stackText';
 import type { StackLine } from './types';
 
@@ -19,8 +19,5 @@ export function stackedView(line: Pick<StackLine, 'takes' | 'stack' | 'kept'>): 
   return { stacked, chip: STACK_TEXT.stacked, lanes: Object.fromEntries(ordered.map((t, i) => [t.id, i])) };
 }
 
-/** Why both stack actions are off for the line, or undefined when it can be stacked or un-stacked. */
+/** Why the un-stack is off for the line, or undefined. */
 export const keptReason = (line: Pick<StackLine, 'kept'>): string | undefined => (line.kept ? KEPT_REASON : undefined);
-
-/** The menu offers stacking only to a line that follows the stack choice. */
-export const stackModeOf = (line: StackLine, settings: RetrySettings): RetryMode => retryModeOf(settings, line);

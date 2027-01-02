@@ -41,9 +41,13 @@ export const DAW_RESULT_MAX_UNDO_STEPS = 12;
 
 /** The refusal codes a page branches on (dawport.CodeStale and CodeRecording in Go). `stale`: the call named an item, track or finding
  * the DAW no longer has where the app read it, so read the project again. `recording`: the DAW is recording, so a play is final and the
- * app stays quiet too. */
-export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed'] as const;
+ * app stays quiet too. `file_missing` and `no_answer`: Open this book's project opened nothing, and the page offers the file picker or a retry.
+ * `daw_off`: the DAW is not connected or not answering, so a press refused with it opens the DAW dialog (#5053). */
+export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed', 'file_missing', 'no_answer', 'daw_off'] as const;
 export type DawRefusalCode = (typeof DAW_REFUSAL_CODES)[number];
+
+/** `daw_off` for a capability or an outcome whose reason says the DAW is not connected or not answering, else nothing. */
+export const dawOffCode = (reason: string | undefined): 'daw_off' | undefined => (reason === 'standalone' || reason === 'not_running' ? 'daw_off' : undefined);
 
 /** What one call to the DAW answered (dawport.Result in Go). A refused call changed nothing, except one with code
  * `unconfirmed`, which may still land: `refused` holds the reason and `message` repeats it. `undoSteps` is 0 for a cursor move and 1 for one command; `steps` lists, in order, the
@@ -99,6 +103,7 @@ export type DawCapabilityKey =
   | 'click_repair'
   | 'undo_last'
   | 'save_project'
+  | 'open_project'
   | 'monitor_level'
   | 'input_level'
   | 'punch_preroll'
@@ -154,6 +159,7 @@ export const DAW_CAPABILITIES: ReadonlyArray<{ key: DawCapabilityKey; label: str
   { key: 'click_repair', label: 'Repair clicks in a take' },
   { key: 'undo_last', label: "Undo the app's last action" },
   { key: 'save_project', label: 'Save the project' },
+  { key: 'open_project', label: 'Open the linked project' },
   { key: 'monitor_level', label: 'Set the monitor level' },
   { key: 'input_level', label: 'Set the input level' },
   { key: 'punch_preroll', label: 'Punch pre-roll' },
@@ -318,6 +324,11 @@ export interface DawRollApi {
 /** A cut's mode as delete_range takes it: `close` moves the later audio up, `gap` keeps the length. */
 export type DawCutMode = 'close' | 'gap';
 
+/** A stretch to shorten: an item's id and project seconds, as a finding listed it or as it is now. */
+export type DawGap = { itemId: string; start: number; end: number };
+/** `unread`: the track should have been read and was not, so the places are only the ones asked about. */
+export type DawGapPlaces = { places: (DawGap | null)[]; unread?: boolean };
+
 /** DawDeleteRange (SND-6b; src/studio/desktop/bindings_daw_range.go): cut the words between the two tokens of the chapter's stored alignment, and the added
  * words `said` names by their index among its extras' words (`-1, -1` for those alone; a run of them beside the tokens, or one unbroken run),
  * together with their audio (docs/reference/daw/capabilities.md), with `fadeMs` (0 to 500) at each seam. `padMs` (0 to 500) cuts that much less at each end,
@@ -342,6 +353,10 @@ export interface DawDeleteRangeApi {
    * chapter's track as the DAW reports it now and sends the item it read. A capability refusal carries the capability's sentence; times or
    * a fade out of bounds are refused with a sentence; an item the track no longer holds or a gap outside it is code `stale`. */
   dawTrimRange(chapterId: string, itemId: string, start: number, end: number, fadeMs: number): Promise<DawResult>;
+  /** DawLocateGaps (bindings_daw_trim_moved.go, #5176): where the audio of listed gaps and breaths is now on the chapter's track, one
+   * answer per gap asked about, in order, so a trim after an earlier one cuts the right piece without a new check. It reads only. null is
+   * audio no one item holds whole; with no track to read, each gap is answered as asked. */
+  dawLocateGaps(chapterId: string, gaps: DawGap[]): Promise<DawGapPlaces>;
 }
 
 /** DawApplyFxToRange and DawRemoveFxFromRange (SND-6c; src/studio/desktop/bindings_daw_fx_range.go): put one of the narrator's saved FX chains
@@ -492,6 +507,8 @@ export type DawActionKind =
   | 'record_take'
   | 'replace_range'
   | 'restore_replacement'
+  | 'use_retake'
+  | 'restore_retake'
   | 'use_take'
   | 'hide_takes'
   | 'stack_takes'
@@ -501,7 +518,10 @@ export type DawActionKind =
   | 'remove_range_fx'
   | 'set_fx_param'
   | 'bypass_fx'
-  | 'enable_fx';
+  | 'enable_fx'
+  | 'level_match'
+  | 'range_gain'
+  | 'click_repair';
 
 /** The action kinds this build knows, in the order of DawActionKind. */
 export const DAW_ACTION_KINDS = [
@@ -509,6 +529,8 @@ export const DAW_ACTION_KINDS = [
   'record_take',
   'replace_range',
   'restore_replacement',
+  'use_retake',
+  'restore_retake',
   'use_take',
   'hide_takes',
   'stack_takes',
@@ -519,6 +541,9 @@ export const DAW_ACTION_KINDS = [
   'set_fx_param',
   'bypass_fx',
   'enable_fx',
+  'level_match',
+  'range_gain',
+  'click_repair',
 ] as const satisfies readonly DawActionKind[];
 
 /** What `dawLastAction` answers of the DAW's next undo point for a kind (dawport.LastAction): `this` when it is that kind's, `other`
@@ -552,6 +577,15 @@ export interface DawSaveProjectApi {
    * was never saved (a save would open the DAW's file dialog), another project open, a recording in progress, a file it could not write.
    * The host sends the file it is linked to, never one the page names. */
   dawSaveProject(): Promise<DawResult>;
+}
+
+/** DawOpenProject (#5053; src/studio/desktop/bindings_daw_open_project.go): the DAW brings the project this app is linked to in front, on
+ * the narrator's click. No open project is saved, closed or changed. */
+export interface DawOpenProjectApi {
+  /** Open the linked project in the DAW. Opened: `ok`, not `changed`, and the message names the file. Refused with nothing switched, in a
+   * sentence for the dialog to show; code `file_missing` when the linked file is gone (the sentence says where it was) and `no_answer` when
+   * the DAW did not answer. The host sends the file it is linked to, never one the page names. */
+  dawOpenProject(): Promise<DawResult>;
 }
 
 /** What `dawMonitorLevel` and `dawSetMonitorLevel` answer (src/studio/desktop/bindings_daw_levels.go): the DAW's monitor (output) level as the page's

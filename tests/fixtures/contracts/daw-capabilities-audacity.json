@@ -117,6 +117,12 @@
       "message": "Audacity isn't connected to this project. Choose Audacity under Record with in Settings, then follow its steps.",
       "reason": "standalone"
     },
+    "open_project": {
+      "available": false,
+      "level": "not_yet_available",
+      "message": "Open the linked project is not available with Audacity yet.",
+      "reason": "not_yet"
+    },
     "pickups": {
       "available": false,
       "level": "experimental",

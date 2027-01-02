@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { capitalised } from '../../../studio/dawNames';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
-import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { segmentAtElapsed, totalDuration, type PlaylistSegment } from '../../proof/playlist';
-import type { DawCapabilities } from '../../../api/contracts/daw';
+import { dawOffCode, type DawCapabilities } from '../../../api/contracts/daw';
 import { firstFrom, leadStart } from '../model';
 import type { SoundAt } from '../ribbon/useChapterSound';
 import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
 import { APP, playReadiness, playThrough, quietWhileRecording, recordingSentence, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
-import { registerAppAudio } from '../../../playback/appAudio';
+import { askToPlayAgain, registerAppAudio, withdrawPlayNotice } from '../../../playback/appAudio';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
 import { usePort } from '../../../ports/usePort';
 import { fadeOutAndPause, STOP_FADE_SECONDS } from './playbackStop';
@@ -57,7 +56,7 @@ export interface ScriptPlaybackOptions {
   playlist: PlaylistSegment[];
   mediaUrl: (sourceFile: string) => string;
   /** Says something to the narrator; `retry`, given when nothing played, plays again. */
-  notify?: (text: string, retry?: () => void, failed?: boolean) => void;
+  notify?: (text: string, retry?: () => void, failed?: boolean, code?: string) => void;
   /** The DAW to play through and follow, when there is one: the chapter's items as the alignment holds them, its closing cuts, and what the DAW can
    * do. Null `caps` (not answered yet) places nothing (no word table without them), so the app plays at once and says the DAW has not answered; a read that failed is said and asked again and the app plays; absent `sync` plays in the app. */
   sync?: {
@@ -87,13 +86,12 @@ export function useScriptPlayback({
   mediaUrl,
   // A play's own result (`failed` given) takes one topic, so "stopped playing" replaces the "Played in the app instead." still up; a passing
   // remark ("No later word with audio.") takes none, so it never removes a play error and its Retry.
-  notify = (text, retry, failed) =>
-    overlay.toast(
-      text,
-      retry || failed !== undefined
-        ? { topic: PLAY_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }
-        : undefined,
-    ),
+  notify = (text, retry, failed, code) => {
+    if (retry) return askToPlayAgain(PLAY_TOPIC, text, retry);
+    // A refusal the DAW dialog can answer takes an earlier play's question with it.
+    if (code) withdrawPlayNotice(PLAY_TOPIC);
+    overlay.toast(text, failed === undefined ? undefined : { topic: PLAY_TOPIC, ...(failed ? pressError(code) : {}) });
+  },
   sync,
   sound,
   output,
@@ -316,7 +314,10 @@ export function useScriptPlayback({
         if (!wanted()) return;
         // Nothing played and a DAW was asked: the notice says why and offers the play again (no DAW means nothing to ask again).
         // Retry plays the same second to the same end, only while this is still the newest play and the page is still here.
-        if (notice && by === null && now !== undefined) say(notice, () => newest.current(asked) && goAgain.current(t, stopsAt, word));
+        // Refused because the DAW is off: Retry cannot help, so the press goes to the DAW dialog with Start (#5053).
+        const off = by === null ? dawOffCode(now?.capabilities.transport_sync?.reason) : undefined;
+        if (notice && off) say(notice, undefined, true, off);
+        else if (notice && by === null && now !== undefined) say(notice, () => newest.current(asked) && goAgain.current(t, stopsAt, word));
         // The app played in the DAW's place: the notice takes the play's topic, so a later "stopped playing" replaces it.
         else if (notice && by !== null) say(notice, undefined, false);
         else if (notice) say(notice);

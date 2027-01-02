@@ -20,6 +20,8 @@ export interface KeyHintItem {
   off?: boolean;
   /** Why it does nothing now: the hint's tooltip and what a screen reader adds after it. */
   offReason?: string;
+  /** For a page that shows its keys where they act (#5144, `KeysLayer`), not in a strip: where this label goes. */
+  place?: 'line' | 'top' | 'bottom' | 'record' | 'voice' | 'keys';
   /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */
   pin?: boolean;
   /**

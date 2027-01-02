@@ -84,6 +84,7 @@ func NewFake(kind dawport.Kind, levels map[dawport.Capability]dawport.Level) *Fa
 		dawport.CapClickRepair:       clickRepairRole{r(dawport.CapClickRepair)},
 		dawport.CapUndoLast:          undoLastRole{r(dawport.CapUndoLast)},
 		dawport.CapSaveProject:       saveProjectRole{r(dawport.CapSaveProject)},
+		dawport.CapOpenProject:       openProjectRole{r(dawport.CapOpenProject)},
 		dawport.CapMonitorLevel:      monitorLevelRole{r(dawport.CapMonitorLevel)},
 		dawport.CapFollowPosition:    placeRole{r(dawport.CapFollowPosition)},
 		dawport.CapTransportSync:     transportSyncRole{r(dawport.CapTransportSync)},
@@ -417,6 +418,12 @@ func (r saveProjectRole) SaveProject(_ context.Context, _ string) (dawport.Resul
 	return r.result("SaveProject", "Saved the project.")
 }
 
+type openProjectRole struct{ role }
+
+func (r openProjectRole) OpenProject(_ context.Context, _ string) (dawport.Result, error) {
+	return r.result("OpenProject", "Opened the project.")
+}
+
 type placeRole struct{ role }
 
 // ReadPlace answers a project with nothing selected and the cursor at the start; GoTo accepts a named track and a time that is a number
@@ -624,6 +631,22 @@ func (r replaceRangeRole) RestoreReplacement(context.Context, dawport.RestoreReq
 		return got, err
 	}
 	return got.WithUndoSteps(1), nil
+}
+
+// UseRetake and RestoreRetake answer as REAPER's use_retake and restore_retake do: one undo step each.
+func (r replaceRangeRole) UseRetake(context.Context, dawport.UseRetakeRequest) (dawport.RetakeMoved, error) {
+	got, err := r.result("UseRetake", "Used the new read.")
+	if err != nil {
+		return dawport.RetakeMoved{}, err
+	}
+	return dawport.RetakeMoved{Result: got.WithUndoSteps(1)}, nil
+}
+func (r replaceRangeRole) RestoreRetake(context.Context, string) (dawport.RetakeMoved, error) {
+	got, err := r.result("RestoreRetake", "The old read is back in its place.")
+	if err != nil {
+		return dawport.RetakeMoved{}, err
+	}
+	return dawport.RetakeMoved{Result: got.WithUndoSteps(1), At: 30}, nil
 }
 
 type fxRangeRole struct{ role }

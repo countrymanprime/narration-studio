@@ -38,6 +38,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   }, [cuts, onCuts]);
   const reducible = caps ? available(caps, 'range_gain') : false;
   const repairable = caps ? available(caps, 'click_repair') : false;
+  const canUndo = caps ? available(caps, 'undo_last') : false;
   const dawName = caps?.daw ?? '';
   // A trim is recorded with the guid `<chapter>/<item>@<start>` (below): a gap is trimmed when a cut of its item starts inside it.
   // Read from the cuts themselves, so the lists that ask follow every undo, whatever made it (#4585).
@@ -54,7 +55,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   );
   return useMemo(() => {
     if (!caps) return undefined;
-    const cutOf = ({ chapterId, itemGuid, start, end }: RangeTrim, undoSteps: number) => {
+    const cutOf = ({ chapterId, itemGuid, start, end, listed }: RangeTrim, undoSteps: number) => {
       const a = r3(origRange(latest.current.cuts, start, end).a);
       const b = r3(a + (end - start));
       return {
@@ -68,7 +69,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         mode: 'close' as const,
         fadeMs: TRIM_FADE_MS,
         daw: dawName,
-        guid: `${chapterId}/${itemGuid}@${start}`,
+        guid: `${chapterId}/${listed?.itemGuid ?? itemGuid}@${listed?.start ?? start}`,
         undoSteps,
       };
     };
@@ -95,11 +96,13 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
       return change.changed;
     };
     const takeBack: NonNullable<CleanupDeps['takeBack']> = {
-      undoLast: (steps) => daw.undoLast('cut_range', steps),
+      undoLast: (kind, steps) => daw.undoLast(kind, steps),
+      canUndo,
       forget: async (chapterId, id) => show((await log.editingCutRemove(chapterId, id)).cuts),
     };
     return {
       trim,
+      locate: (chapterId: string, gaps) => daw.locateGaps(chapterId, gaps),
       checkTrim,
       record,
       takeBack,
@@ -107,5 +110,5 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
       ...(reducible ? { reduce: (request) => daw.reduceRangeGain(request) } : {}),
       ...(repairable ? { repair: (request) => daw.repairClick(request) } : {}),
     } satisfies CleanupDeps;
-  }, [daw, log, caps !== null, dawName, reducible, repairable, trimmed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [daw, log, caps !== null, dawName, reducible, repairable, canUndo, trimmed]); // eslint-disable-line react-hooks/exhaustive-deps
 }

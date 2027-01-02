@@ -4,22 +4,12 @@ import type { DawClient, StackGroup } from '../../../ports/daw';
 import { dawUndoRefusal, PROJECT_CHANGED, type Command, type Result } from '../../../studio/journal/createJournal';
 import type { StackPlan } from '../model/stacking';
 import type { StackActing } from './stackPlan';
-import { NO_BACKUP } from './stackText';
 import { plural } from '../../../plural';
 
 type PlanGroup = StackPlan['groups'][number];
 
-/** A step run before a `steps` DAW is asked, for the whole region at once; a refusal stops the stack with nothing changed. */
-export interface BeforeStackStep {
-  name: string;
-  run(context: { chapterId: string; region: { start: number; end: number }; label: string }): Promise<Result<{ backupId: string }>>;
-}
-
-/** The steps a DAW that stacks in several edits runs first. The backup slice appends its backup here; with none, such a stack is refused. */
-export const beforeStack: BeforeStackStep[] = [];
-
 export interface StackDeps {
-  daw: Pick<DawClient, 'stackTakes' | 'unstackTakes'> & Partial<Pick<DawClient, 'undoLast'>>;
+  daw: Pick<DawClient, 'unstackTakes'> & Partial<Pick<DawClient, 'undoLast'>>;
   /** Whether the DAW can take one of its own undo points back (`undo_last`). */
   canUndo?: boolean;
   log: Pick<EditStacksApi, 'editingStackRecord' | 'editingStackRemove'>;
@@ -47,80 +37,13 @@ export interface StackDone {
 }
 
 /**
- * Stacks the retries of the planned passages as one history entry. The DAW is asked first (a `steps` DAW after a backup; the built-in recorder
- * is not asked at all), and only a stack it accepted is recorded through the Editing records, one record for each passage. A refusal records
- * nothing. A stack is not undoable in the app (the undo-inverse table, row 43), so the entry refuses Undo with the DAW to undo it in.
+ * The inverse of an un-stack the DAW made as one undo point, where it can take it back (`deps.canUndo`): the DAW first, then the app's
+ * records (`records`). A retry after a refused record asks the DAW nothing more. Undefined where the app cannot undo it.
  */
-export function stackCommand(deps: StackDeps, how: StackActing, ask: StackAsk): Command<StackDone> {
-  const { chapterId, plan } = ask;
-  const records = async (res: Pick<DawResult, 'undoSteps' | 'steps'>, backupId?: string) => {
-    for (const g of plan.groups) {
-      await deps.log.editingStackRecord(chapterId, {
-        passageId: g.passage.id,
-        base: g.base.id,
-        takes: g.passage.takes.map((t) => t.id),
-        moves: g.moves.map((m) => ({ takeId: m.takeId, offset: round1(m.from - g.base.start) })),
-        mode: modeOf(how),
-        undoSteps: res.undoSteps,
-        ...(res.steps?.length ? { steps: [...res.steps] } : {}),
-        ...(backupId ? { backupId } : {}),
-      });
-    }
-  };
-  const undo = dawUndo(deps, how, 'stack_takes', () => forgetStack(deps, chapterId, plan));
-  return {
-    label: `Stacked ${plural(plan.takes, 'retry', 'retries')} as takes`,
-    touches: [`editing/${chapterId}/stacks`],
-    daw: how.kind !== 'recorder',
-    waiting: how.kind !== 'recorder' ? 'Stacking the takes' : undefined,
-    same: JSON.stringify(['stack', chapterId, plan.groups.map(groupOf), plan.shift]),
-    async run(stillOpen = () => true) {
-      let backupId: string | undefined;
-      if (how.kind === 'steps') {
-        if (!beforeStack.length || !plan.region) return refusal('no_backup', NO_BACKUP);
-        for (const step of beforeStack) {
-          const done = await step.run({ chapterId, region: plan.region, label: 'Stack retries as takes' });
-          if (!done.ok) return done;
-          backupId = done.value.backupId;
-          if (!(await stillOpen())) return PROJECT_CHANGED;
-        }
-      }
-      const res: DawResult =
-        how.kind === 'recorder'
-          ? { ok: true, changed: true, message: `Stacked ${plural(plan.takes, 'take', 'takes')} in the app.`, undoSteps: 0 }
-          : await deps.daw.stackTakes({ chapterId, groups: plan.groups.map(groupOf), shift: plan.shift }).catch(failed);
-      if (!(await stillOpen())) return PROJECT_CHANGED;
-      if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
-      try {
-        await records(res, backupId);
-      } catch (e) {
-        return refusal('record_failed', `${why(e)} ${how.dawName} stacked the takes: undo it there (Edit > Undo).`);
-      } finally {
-        deps.onChange();
-      }
-      return { ok: true, value: { message: res.message, takes: plan.takes } };
-    },
-    ...(undo ?? { notUndoableReason: how.kind === 'recorder' ? 'Un-stack the takes to put them back.' : `Undo it in ${how.dawName}.` }),
-  };
-}
-
-const forgetStack = async (deps: StackDeps, chapterId: string, plan: StackPlan) => {
-  for (const g of plan.groups) {
-    await deps.log.editingStackRemove(
-      chapterId,
-      g.passage.id,
-      g.moves.map((m) => m.takeId),
-    );
-  }
-};
-
-/**
- * The inverse of a stack or un-stack the DAW made as one undo point, where it can take it back (`deps.canUndo`): the DAW first, then the
- * app's records (`records`). A retry after a refused record asks the DAW nothing more. Undefined where the app cannot undo it.
- */
-function dawUndo(deps: StackDeps, how: StackActing, kind: 'stack_takes' | 'unstack_takes', records: () => Promise<void>) {
+function dawUndo(deps: StackDeps, how: StackActing, records: () => Promise<void>) {
   const undoLast = deps.canUndo ? deps.daw.undoLast : undefined;
   if (how.kind !== 'daw' || !undoLast) return undefined;
+  const kind = 'unstack_takes' as const;
   let dawUndone = false;
   return {
     dawAction: () => ({ kind, steps: 1 }),
@@ -158,7 +81,7 @@ export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk)
   // spot (`from`) to where the take was recorded (`to`), so the offset the record keeps is `to`'s. The host refuses a take recorded twice,
   // so a retry writes only the passages the last one did not.
   const written = new Set<string>();
-  const undo = dawUndo(deps, how, 'unstack_takes', async () => {
+  const undo = dawUndo(deps, how, async () => {
     for (const g of plan.groups) {
       if (written.has(g.passage.id)) continue;
       await deps.log.editingStackRecord(chapterId, {
@@ -200,6 +123,6 @@ export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk)
       }
       return { ok: true, value: { message: res.message, takes: plan.takes } };
     },
-    ...(undo ?? { notUndoableReason: how.kind === 'recorder' ? 'Stack the retries again to redo it.' : `Undo it in ${how.dawName}.` }),
+    ...(undo ?? { notUndoableReason: how.kind === 'recorder' ? 'The app cannot stack them again.' : `Undo it in ${how.dawName}.` }),
   };
 }

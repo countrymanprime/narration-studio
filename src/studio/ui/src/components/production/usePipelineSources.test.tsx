@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { failTwiceMore, fakeClock } from '../../fixtures/toasts';
 import { StudioProvider, useStoreHandle } from '../../studio/StudioProvider';
 import { useChapters } from '../../studio/useChapters';
 import { ApiProvider } from '../../api/ApiContext';
@@ -258,6 +259,8 @@ describe('usePipelineSources under the store (#3658)', () => {
   });
 
   it('says nothing of a read that fails after a project switch, nor of one that failed before it (#4906)', async () => {
+    fakeClock();
+    onTestFinished(() => void vi.useRealTimers());
     let project: 'a' | 'b' = 'a';
     let failNow = () => {};
     const api = {
@@ -275,7 +278,8 @@ describe('usePipelineSources under the store (#3658)', () => {
     );
     const { result } = renderHook(() => ({ pipeline: usePipelineSources(true, 'same'), store: useStoreHandle() }), { wrapper });
     const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
-    await waitFor(() => expect(said()).toEqual(['The chapters’ prep could not be read: locked']));
+    await failTwiceMore();
+    await waitFor(() => expect(said()).toEqual(['The chapters’ prep could not be read. The app keeps trying. Reason: locked']));
     project = 'b';
     act(() => result.current.store.reset());
     expect(result.current.pipeline.again).toBeUndefined();

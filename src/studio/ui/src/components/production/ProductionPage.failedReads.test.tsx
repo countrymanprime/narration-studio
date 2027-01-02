@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #3850, #5046: Production's reads that say their failure in a message. The message goes after a while; a Retry stays where the missing thing would be until the
-// read works, busy while it is out, with the keyboard kept on it when it fails again. The pickups and the credits are read again by the app itself, and say so
-// once, after the third failure, with no button in the message.
+// read works, busy while it is out, with the keyboard kept on it when it fails again. The app reads a failed read again by itself, and says so once, after the
+// third failure, with no button in the message.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +90,11 @@ const failTwiceMore = async () => {
 };
 const PICKUPS_SAID = 'The pickups could not be read. The app keeps trying.';
 const CREDITS_SAID = 'The credits could not be read. The app keeps trying.';
+const said = (what: string) => `${what} could not be read. The app keeps trying. Reason: the file is locked`;
+
+const LINKS_SAID = said('The track links');
+/** A press that fails is said at once. */
+const LINKS_PRESS_SAID = 'The chapters’ track links could not be read: the file is locked';
 
 const openCredits = async () => {
   const row = await screen.findByRole('row', { name: /Opening credits/ });
@@ -108,16 +113,27 @@ const READS = [
   {
     what: 'the track links',
     method: 'chapterTrackMapList',
+    quiet: LINKS_SAID,
+    pressed: LINKS_PRESS_SAID,
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   },
   {
     what: "the links' detail alone",
     method: 'chapterTrackLinks',
+    quiet: LINKS_SAID,
+    pressed: LINKS_PRESS_SAID,
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   },
-  ...(['findingsSummary', 'measureState', 'scriptPrepList'] as const).map((method) => ({
+  ...(
+    [
+      ['findingsSummary', 'The proof notes'],
+      ['measureState', 'The delivery check'],
+      ['scriptPrepList', 'The chapters’ prep'],
+    ] as const
+  ).map(([method, name]) => ({
     what: `the cells' ${method}`,
     method,
+    quiet: said(name),
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   })),
   {
@@ -158,8 +174,8 @@ describe.each(READS)('$what that cannot be read', ({ method, retry, ...rest }) =
     await host.settle('reject');
     await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
     expect(document.activeElement).toBe(button);
-    // No second message from a read the app makes by itself.
-    expect(messages()).toEqual(quiet ? [] : [expect.stringContaining('the file is locked')]);
+    // A press that fails says nothing more, except of the links: that press is said at once.
+    expect(messages()).toEqual('pressed' in rest ? [rest.pressed] : []);
 
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
@@ -223,23 +239,28 @@ it('the credits keep their Retry when only the chapter list could not be read af
   await waitFor(() => expect(button.isConnected).toBe(false));
 });
 
-it("the links message's Retry and the page's are one read", async () => {
+it("the links message has no button, and the page's Retry pressed twice is one read", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const host = heldRead('chapterTrackMapList');
   await page(host.overrides);
   const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-  const said = overlay.getSnapshot().toasts.find((toast) => toast.tone === 'error')!;
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([LINKS_SAID]));
+  expect(overlay.getSnapshot().toasts.find((entry) => entry.tone === 'error')!.action).toBeUndefined();
   host.hold();
   const before = host.read.mock.calls.length;
-  act(() => said.action!.onAction());
+  await userEvent.click(button);
   await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
   await userEvent.click(button);
   expect(host.read.mock.calls.length).toBe(before + 1);
 });
 
 it('links that cannot be read are said so, not said to be missing or loading', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   await page(heldRead('chapterTrackLinks').overrides);
   await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-  expect(messages()).toEqual(['The chapters’ track links could not be read: the file is locked']);
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([LINKS_SAID]));
   const row = rowNamed(/Chapter 1:/)!;
   const items = contextItemsFor(row)!;
   expect(items.find((item) => item.key === 'goto')?.unavailable).toBe('The chapters’ track links could not be read');
@@ -282,13 +303,15 @@ const cellsOf = (column: string) => card('Chapter pipeline').getAllByRole('butto
 const unreadCells = (column: string) => cellsOf(column).filter((cell) => /not read$/.test(cell.getAttribute('aria-label')!));
 
 it.each(CELL_READS)('$method that fails says "Not read" on its cells alone, and one press fills them', async ({ method, what, columns }) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const host = heldRead(method);
   const others = CELL_READS.filter((read) => read.method !== method);
   const base = createMockApi();
   const spies = others.map((read) => vi.fn(() => (base[read.method] as () => Promise<unknown>)()));
   await page({ ...host.overrides, ...Object.fromEntries(others.map((read, at) => [read.method, spies[at]])) });
   const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-  expect(messages()).toEqual([`${what} could not be read: the file is locked`]);
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([said(what)]));
   for (const column of columns) expect(unreadCells(column)).toHaveLength(cellsOf(column).length);
   for (const column of others.flatMap((read) => [...read.columns])) expect(unreadCells(column)).toEqual([]);
   await userEvent.hover(unreadCells(columns[0])[0]!);
@@ -306,10 +329,12 @@ it.each(CELL_READS)('$method that fails says "Not read" on its cells alone, and 
 });
 
 it('all three unread are one message and one Retry, which stays for the one that fails again and leaves the others alone', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const hosts = CELL_READS.map((read) => heldRead(read.method));
   await page(Object.assign({}, ...hosts.map((host) => host.overrides)));
   const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-  await waitFor(() => expect(messages()).toEqual(['Parts of the chapter pipeline could not be read: the file is locked']));
+  await failTwiceMore();
+  await waitFor(() => expect(messages()).toEqual([said('Parts of the chapter pipeline')]));
   hosts.forEach((host) => host.hold());
   await userEvent.click(button);
   expect(button.getAttribute('aria-busy')).toBe('true');
@@ -384,8 +409,8 @@ it.each(['chapterTrackLinks', 'creditsStatuses', 'pickupsList'] as const)(
     const notes = heldRead('findingsSummary');
     await page({ ...other.overrides, ...notes.overrides });
     const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
-    if (method !== 'chapterTrackLinks') await failTwiceMore();
-    await waitFor(() => expect(messages()).toHaveLength(2));
+    await failTwiceMore();
+    await waitFor(() => expect(messages().join(' ')).toMatch(/proof notes/i));
     other.hold();
     notes.hold();
     await userEvent.click(button);

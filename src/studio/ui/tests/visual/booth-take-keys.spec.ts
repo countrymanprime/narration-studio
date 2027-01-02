@@ -252,6 +252,49 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
   }
 }
 
+// A button of the panel the narrator tabbed to is no exception (#5145, owner rule #4175, #4339): the take keys start and stop the take there, and Shift+Enter presses it.
+const PANEL_BUTTONS = ['Close the engine panel', 'Show what each recording tool can do', 'Recording settings'];
+
+async function tabToPanelButton(page: Page, name: string): Promise<Locator> {
+  await engineChip(page).click();
+  const panel = page.locator('[data-slide-over]');
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => Promise.all((document.querySelector('[data-slide-over]')?.getAnimations() ?? []).map((animation) => animation.finished)));
+  const button = panel.getByRole('button', { name });
+  for (let step = 0; step < 60 && !(await button.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  return button;
+}
+
+for (const name of PANEL_BUTTONS) {
+  for (const key of KEYS) {
+    test(`${key} on the engine panel’s tabbed-to “${name}” starts the take, and again stops it`, async ({ page }) => {
+      await openBooth(page);
+      for (const recording of [true, false]) {
+        await tabToPanelButton(page, name);
+        await press(page, key);
+        await endExits(page);
+        await expect(page.locator('[data-slide-over]')).toHaveCount(0);
+        await expect.poll(() => dawRecording(page)).toBe(recording);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        if (recording) await pastStartGuard(page);
+      }
+    });
+  }
+
+  test(`Shift+Enter presses the engine panel’s tabbed-to “${name}” and starts no take`, async ({ page }) => {
+    await openBooth(page);
+    await tabToPanelButton(page, name);
+    await page.keyboard.press('Shift+Enter');
+    await endExits(page);
+    if (name === 'Close the engine panel') await expect(page.locator('[data-slide-over]')).toHaveCount(0);
+    else if (name === 'Recording settings') await expect(page.getByRole('heading', { level: 1, name: 'Settings', exact: true })).toBeVisible();
+    else await expect(page.getByRole('dialog', { name: 'What each tool can do' })).toBeVisible();
+    await quiet(page);
+    expect(await dawRecording(page)).toBeFalsy();
+  });
+}
+
 // A track or folder picker opened inside the engine panel (a popover with a search box over the panel): Space types in the box, and Enter is the picker's (#4339), so no take starts.
 test('Enter in the picker opened inside the engine panel starts no take; Space types', async ({ page }) => {
   await openBooth(page);
@@ -559,17 +602,6 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await page.keyboard.press('Enter');
     await expect(sheet).toHaveCount(0);
     await expect(stop(page)).toBeVisible();
-  });
-
-  // The key strip: Exit keeps the first row, and Shift+/ and Shift+Enter are on it.
-  test('the Booth key strip keeps Exit on the first row and names Shift+/ and Shift+Enter', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openBooth(page);
-    const strip = page.getByRole('note', { name: 'Keyboard shortcuts' });
-    await expect(strip.locator('#hint-help\\.shortcuts')).toBeVisible();
-    await expect(strip.locator('#hint-booth\\.focused\\.press')).toBeVisible();
-    const top = async (id: string) => (await strip.locator(`#${id.replace(/\./g, '\\.')}`).boundingBox())!.y;
-    expect(Math.abs((await top('hint-booth.exit')) - (await top('hint-reading.toggle')))).toBeLessThan(2);
   });
 
   // The question's text takes focus, but a ring on plain text reads as a field: no ring unless the body scrolls.

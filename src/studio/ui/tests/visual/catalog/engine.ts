@@ -75,7 +75,7 @@ export const engineStates: StateEntry[] = [
     page: 'engine',
     state: 'wrong-project',
     description:
-      'The engine panel with REAPER answering on a different project than the linked one (?mockDawMismatch=1): the REAPER project card’s warning callout says so, then "Waiting for REAPER to open the linked project.", "Last checked N s ago.", Link the open project… and Check again',
+      'The engine panel with REAPER answering on a different project than the linked one (?mockDawMismatch=1): the REAPER project card’s warning callout says so, then "Waiting for REAPER to open the linked project.", "Last checked N s ago.", Open this book\'s project, Link the open project… and Check again',
   },
   {
     page: 'engine',
@@ -193,7 +193,7 @@ export const engineStates: StateEntry[] = [
     page: 'engine',
     state: 'live-tracks-stale',
     description:
-      'The engine panel after a Refresh that REAPER did not answer (?mockLiveTracks=failing): Chapter links\' header says on one line "REAPER did not answer · last read N s ago", the tracks still listed, and the failure as a toast with Retry',
+      'The engine panel after a Refresh that REAPER did not answer (?mockLiveTracks=failing): Chapter links\' header says on one line "REAPER did not answer · last read N s ago", the tracks still listed, and the failure as a toast with no button (the app reads again by itself)',
     ...KEEPS_DESKTOP_SCROLL,
   },
   {

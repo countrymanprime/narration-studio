@@ -72,6 +72,7 @@ const REAPER_LEVELS: Record<DawCapabilityKey, DawCapabilitySupport['level']> = {
   click_repair: 'experimental',
   undo_last: 'experimental',
   save_project: 'experimental',
+  open_project: 'experimental',
   monitor_level: 'experimental',
   input_level: 'unsupported',
   punch_preroll: 'supported',
@@ -306,6 +307,8 @@ export const DAW_ANSWERS = {
   fileBadStretch: 'The stretch to play is not a usable number of seconds (up to 60).',
   /** src/studio/desktop/bindings_daw_save_project_test.go (#3262): what REAPER's save_project answers once it saved a project of 3 tracks and 12 items. */
   projectSaved: 'Saved the project in REAPER: 3 tracks and 12 items.',
+  /** src/studio/desktop/internal/dawport/reaper/open_project.go (#5053): what REAPER's open_project answers once the project is in front. */
+  projectOpened: 'Opened Alice.rpp in REAPER.',
   /** src/studio/desktop/bindings_daw_save_project_test.go (#3262): REAPER's script refuses to save a project that was never saved. */
   projectNeverSaved:
     'This REAPER project has never been saved, and saving it would open a file dialog in REAPER. Save it once in REAPER (File > Save project), then read again.',
@@ -536,7 +539,7 @@ export function stackOf(setup: DawCapabilities, takes: number, unstack = false):
 
 /** dawport/reaper's takes role: a take cut into two takes of one item in `daw`, one undo step there. */
 export function takeSplitAnswer(daw: string): string {
-  return `Split the take into 2 takes in ${daw}. Undo it there in one step.`;
+  return `Split the take into 2 takes in ${daw}.`;
 }
 
 /** bindings_daw_split.go: a take the chapter's track no longer holds, and a cut outside it, both answered with code stale. */
@@ -614,7 +617,7 @@ const stretchesWord = (count: number): string => (count === 1 ? '1 stretch' : `$
 
 /** dawport/reaper's range_gain role: `count` stretches lowered by `db` dB in `daw`, one undo step there. */
 export function rangeGainAnswer(daw: string, count: number, db: number): string {
-  return `Lowered ${stretchesWord(count)} by ${db} dB in ${daw}. Undo it there in one step.`;
+  return `Lowered ${stretchesWord(count)} by ${db} dB in ${daw}.`;
 }
 
 /** What lowering `count` stretches by `db` dB answers on one of DAW_SETUPS once `range_gain` is available, by its mode: one undo step
@@ -660,7 +663,7 @@ const clicksWord = (count: number): string => (count === 1 ? '1 click' : `${coun
 
 /** dawport/reaper's click_repair role: `count` clicks repaired in `daw`, one undo step there. */
 export function repairClickAnswer(daw: string, count: number): string {
-  return `Repaired ${clicksWord(count)} in ${daw}. Undo it there in one step.`;
+  return `Repaired ${clicksWord(count)} in ${daw}.`;
 }
 
 /** Whether every click is in the shape the host takes (bridge.ClickInShape): 1 to 500 clicks, each starting at or after 0, ending after
@@ -712,10 +715,10 @@ export function fxSettingsReadAnswer(chain: string, count: number, daw: string):
   return `Read ${count} setting${plural(count)} of ${chain} in ${daw}.`;
 }
 export function fxSettingSetAnswer(chain: string, formatted: string, daw: string): string {
-  return `Set ${chain} to ${formatted} in ${daw}. Undo it there in one step.`;
+  return `Set ${chain} to ${formatted} in ${daw}.`;
 }
 export function fxBypassAnswer(chain: string, bypass: boolean, daw: string): string {
-  return bypass ? `${chain} bypassed in ${daw}. Undo it there in one step.` : `${chain} turned back on in ${daw}. Undo it there in one step.`;
+  return bypass ? `${chain} bypassed in ${daw}.` : `${chain} turned back on in ${daw}.`;
 }
 
 /** DawFxRangeParams' answer after the capability, the range and the chain name (bindings_daw_fx_range.go): an engine that bakes the

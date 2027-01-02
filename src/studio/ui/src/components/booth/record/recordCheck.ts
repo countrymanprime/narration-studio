@@ -67,7 +67,7 @@ export function recordCheck(capabilities: DawCapabilities, chapter: ChapterRecor
     // A take running in it (the DAW recording in the other project) is part of what the narrator must know before fixing the project.
     return {
       code: 'wrong_project',
-      reason: `${wrongProjectReason(capabilities.daw)}${chapter.elsewhere ? ` ${recordingATakeNow(recorderNameCapital(capabilities.daw))}` : ''}`,
+      reason: `${wrongProjectReason(capabilities.daw, capabilities.capabilities.open_project?.available)}${chapter.elsewhere ? ` ${recordingATakeNow(recorderNameCapital(capabilities.daw))}` : ''}`,
     };
   }
   if (chapter.elsewhere) {

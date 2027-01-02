@@ -33,7 +33,7 @@ func (f *fakeClickRepairer) RepairClick(_ context.Context, request dawport.Click
 
 // clicksInREAPER is what dawport/reaper's click_repair role answers for two clicks repaired: one undo step.
 func clicksInREAPER() dawport.Result {
-	return dawport.OK("Repaired 2 clicks in REAPER. Undo it there in one step.", true).WithUndoSteps(1)
+	return dawport.OK("Repaired 2 clicks in REAPER.", true).WithUndoSteps(1)
 }
 
 var testDawClicks = []DawClick{{Start: 4, End: 4.003}, {Start: 8.5, End: 8.502}}
@@ -147,7 +147,7 @@ func TestDawRepairClickRefusesWithTheResolversSentenceAndSendsNothing(t *testing
 				t.Fatalf("click_repair support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawRepairClick("c-0001", splitTake, testDawClicks))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.sent) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.sent) != 0 {
 				t.Fatalf("DawRepairClick = %+v, sent %v; want Refused(%q)", got, role.sent, support.Message)
 			}
 		})

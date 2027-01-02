@@ -30,10 +30,14 @@ const (
 type fakeReplacer struct {
 	imported []string
 	replaced []dawport.ReplaceRangeRequest
-	restored []dawport.RestoreRequest
-	answer   dawport.RangeReplaced
-	restore  dawport.Result
-	err      error
+	used     []dawport.UseRetakeRequest
+	retake   dawport.RetakeMoved
+	// retakeRestored are the ids RestoreRetake was asked to put back.
+	retakeRestored []string
+	restored       []dawport.RestoreRequest
+	answer         dawport.RangeReplaced
+	restore        dawport.Result
+	err            error
 }
 
 func (f *fakeReplacer) ImportTheirAudio(_ context.Context, name, path string) (dawport.TheirAudio, error) {
@@ -48,6 +52,16 @@ func (f *fakeReplacer) ImportTheirAudio(_ context.Context, name, path string) (d
 func (f *fakeReplacer) ReplaceRange(_ context.Context, request dawport.ReplaceRangeRequest) (dawport.RangeReplaced, error) {
 	f.replaced = append(f.replaced, request)
 	return f.answer, f.err
+}
+
+func (f *fakeReplacer) UseRetake(_ context.Context, request dawport.UseRetakeRequest) (dawport.RetakeMoved, error) {
+	f.used = append(f.used, request)
+	return f.retake, f.err
+}
+
+func (f *fakeReplacer) RestoreRetake(_ context.Context, id string) (dawport.RetakeMoved, error) {
+	f.retakeRestored = append(f.retakeRestored, id)
+	return f.retake, f.err
 }
 
 func (f *fakeReplacer) RestoreReplacement(_ context.Context, request dawport.RestoreRequest) (dawport.Result, error) {
@@ -290,7 +304,7 @@ func TestDawReplaceRangeRefusesWithNothingSent(t *testing.T) {
 		{"a fade of 600", nil, 600, 0, "", replaceBadFadeSentence},
 		{"a level of 25", nil, 10, 25, "", replaceBadGainSentence},
 		{"a level not a number", nil, 10, math.NaN(), "", replaceBadGainSentence},
-		{"no DAW", func(f *replaceFixture) { f.deps.replacer = nil }, 10, 0, "", "REAPER is not connected to this app. Open REAPER; the app connects to it by itself."},
+		{"no DAW", func(f *replaceFixture) { f.deps.replacer = nil }, 10, 0, dawport.CodeDawOff, "REAPER is not connected to this app. Open REAPER; the app connects to it by itself."},
 		{"their track gone", func(f *replaceFixture) { f.file.Track = "x"; f.deps.theirs = staleTrack }, 10, 0, dawport.CodeStale, "Their audio is no longer on its track in REAPER as the app added it, so nothing changed. Add their file again."},
 		{"their item gone", func(f *replaceFixture) { f.deps.theirs = emptyTrack }, 10, 0, dawport.CodeStale, "Their audio is no longer on its track in REAPER as the app added it, so nothing changed. Add their file again."},
 		{"their item trimmed", func(f *replaceFixture) { f.deps.theirs = trimmedTrack(f.file.Path) }, 10, 0, dawport.CodeStale, "Their item in REAPER no longer plays that stretch of their file (it was trimmed or moved), so nothing changed."},

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ProductionReportExport, ProductionReportInclude, ProductionReportPreview } from '../../../api/contracts/production';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
+import { askFocus } from '../../../hooks/focusIsLost';
+import { msSinceTab } from '../../primitives/echoGuard';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -15,6 +17,8 @@ import { OVERLAY_TITLE_CLASS } from '../../primitives/panelStyles';
 
 const MUTED = { color: 'var(--text-muted)' };
 const DANGER = { color: 'var(--danger-text)' };
+/** How long after a Tab key the keyboard it moves may still be on its way into the preview. */
+const TAB_LANDS_MS = 500;
 const FORMATS = [
   { value: 'html', label: 'HTML' },
   { value: 'json', label: 'JSON' },
@@ -26,6 +30,50 @@ export type ReportDialogProps = {
   asOf: string;
   onClose: () => void;
 };
+
+/**
+ * The keys after a click in the preview (#4937). The preview is a page of its own that runs no script, so a key pressed in it never reaches the dialog:
+ * Escape did nothing. A click gives the keyboard to the box around it instead; Tab still goes in, for the arrow keys to scroll it, and out again.
+ */
+function useKeysBackFromFrame() {
+  const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  // The keyboard came into the preview by Tab and is still there: the box draws the focus ring, which no selector can for a frame in its own process.
+  const [inside, setInside] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The window loses the keyboard when a frame takes it: by a click, unless a Tab was just pressed. The pointer cannot say which, as the frame is a
+    // process of its own and the app need not hear the pointer on it; nor can `tabIsMovingFocus`, as its focus arrives after the Tab's task.
+    const taken = () => {
+      const byTab = msSinceTab() < TAB_LANDS_MS;
+      // A task later, as the frame is not yet the active element.
+      timer = setTimeout(() => {
+        if (document.activeElement !== frame.current) return;
+        if (byTab) return setInside(true);
+        const asked = askFocus();
+        asked.give(() => box.current, { quiet: true });
+        asked.cancel();
+      });
+    };
+    const back = () => setInside(false);
+    window.addEventListener('blur', taken);
+    window.addEventListener('focus', back);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('blur', taken);
+      window.removeEventListener('focus', back);
+    };
+  }, []);
+  // From the box, Tab goes on past the preview: the next stop in the page's order would be the frame inside it, where the keys are lost again.
+  const passFrame = (event: KeyboardEvent) => {
+    const held = frame.current;
+    if (event.key !== 'Tab' || event.shiftKey || event.target !== box.current || !held) return;
+    held.tabIndex = -1;
+  };
+  // Back as a stop once the keyboard has left the box, not on a timer: a key a few ms later would be handled first.
+  const restoreFrame = () => frame.current?.removeAttribute('tabindex');
+  return { box, frame, passFrame, restoreFrame, inside };
+}
 
 /**
  * "Export status report" (the mock's ReportDialog): two panes, the form (an Include checkbox per section, the format, the path an
@@ -45,6 +93,7 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
   const [writing, setWriting] = useState(false);
   const [opening, setOpening] = useState(false);
   const latest = useRef(0);
+  const keys = useKeysBackFromFrame();
 
   useEffect(() => {
     let live = true;
@@ -160,14 +209,32 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
               The report could not be previewed: {previewProblem}
             </p>
           ) : (
-            <div className="h-[min(34rem,58dvh)] overflow-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg)]">
+            // Only around the page: as text, the box scrolls and is a Tab stop of the browser's own, which a tabindex of -1 would take away.
+            <div
+              ref={keys.box}
+              {...(format === 'html' && {
+                tabIndex: -1,
+                role: 'group',
+                'aria-label': 'Preview of the report',
+                onKeyDown: keys.passFrame,
+                onBlur: keys.restoreFrame,
+              })}
+              className={`h-[min(34rem,58dvh)] overflow-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg)] ${format !== 'html' ? '' : keys.inside ? 'outline-2 outline-offset-2 outline-[var(--focus)]' : 'outline-none'}`}
+            >
               {preview === undefined ? (
                 <p className="p-3 text-sm" style={MUTED} aria-live="polite">
                   Building the preview…
                 </p>
               ) : format === 'html' ? (
+                // The body is made a Tab stop: a frame holding nothing that takes the keyboard is passed over by Tab, and the arrows never reach it.
                 // No fill of its own: the page draws its background, light or dark as the app's theme (the frame takes the root's color-scheme, XPR2-46).
-                <iframe title="Preview of the report" sandbox="" srcDoc={preview.html} className="size-full border-0" />
+                <iframe
+                  ref={keys.frame}
+                  title="Preview of the report"
+                  sandbox=""
+                  srcDoc={preview.html.replace('<body>', '<body tabindex="0">')}
+                  className="size-full border-0"
+                />
               ) : (
                 <pre aria-label="Preview of the report" className="p-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap">
                   {preview.json}

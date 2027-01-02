@@ -1,3 +1,4 @@
+import type { Finding } from '../../api/contracts/findings';
 import { folderKey } from '../../projectFolder';
 import { observeSharedChapterWrites, sharedChapterWrites } from '../../sharedChapter';
 
@@ -5,6 +6,8 @@ import { observeSharedChapterWrites, sharedChapterWrites } from '../../sharedCha
  * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters). Back from Booth, Script or Editing
  * opens the page again, and without this it would start on the first note. It lives for the session only; the page's own state stays the truth while it is
  * open. A decision note typed and not saved is kept with the app's other kept text (`studio/drafts/unsavedDrafts.tsx`, #4810).
+ *
+ * An Undo of a decision made before the page was left is shown by the page open when it is pressed (`onUndone`).
  *
  * It also keeps, per project, whether the narrator chose All chapters. Proof otherwise opens on the chapter it last showed (`sharedChapter.ts`, which holds a chapter
  * and cannot say "All"), so a narrator who stepped back to All chapters is not put back on a chapter (#4099).
@@ -53,6 +56,17 @@ export function chooseAll(projectFolder: string, all: boolean): void {
   if (all) allChosen.set(folderKey(projectFolder), observeSharedChapterWrites(projectFolder));
   else allChosen.delete(folderKey(projectFolder));
 }
+
+type Undone = (before: Finding, back: Finding) => void;
+let openPage: Undone | undefined;
+/** The Proof page that is open shows the Undo of a decision, whichever page made it (#4949). */
+export function onUndone(show: Undone): () => void {
+  openPage = show;
+  return () => {
+    if (openPage === show) openPage = undefined;
+  };
+}
+export const showUndone: Undone = (before, back) => openPage?.(before, back);
 
 /** Forgets everything: for tests. */
 export function forgetProofMemory(): void {

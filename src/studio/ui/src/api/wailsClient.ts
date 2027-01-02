@@ -54,6 +54,7 @@ import {
   dawPositionSchema,
   dawPreviewSchema,
   dawProjectStateSchema,
+  dawGapPlacesSchema,
   dawResultSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
@@ -199,6 +200,8 @@ import {
   narratorsChangeSchema,
   narratorsSchema,
   replaceAnswerSchema,
+  retakeAnswerSchema,
+  retakePlanSchema,
   replaceFileAnswerSchema,
   replaceFilePeaksSchema,
   replacePlanSchema,
@@ -574,6 +577,10 @@ export const wailsClient: NarrationApi = {
     decode(replaceAnswerSchema, 'DawReplaceRange', host.DawReplaceRange(chapterId, firstToken, lastToken, fileId, sourceStart, sourceEnd, fadeMs, gainDb)),
   dawRestoreReplacement: (chapterId, replacementId) =>
     decode(replaceAnswerSchema, 'DawRestoreReplacement', host.DawRestoreReplacement(chapterId, replacementId)),
+  retakePlan: (chapterId, findingId) => decode(retakePlanSchema, 'RetakePlan', host.RetakePlan(chapterId, findingId)),
+  dawUseRetake: (chapterId, findingId) => decode(retakeAnswerSchema, 'DawUseRetake', host.DawUseRetake(chapterId, findingId)),
+  dawRestoreRetake: (chapterId, findingId) => decode(retakeAnswerSchema, 'DawRestoreRetake', host.DawRestoreRetake(chapterId, findingId)),
+  retakeForget: (chapterId, findingId) => decode(retakeAnswerSchema, 'RetakeForget', host.RetakeForget(chapterId, findingId)),
   editingReplacementsList: (chapterId) => decode(replacementsSchema, 'EditingReplacementsList', host.EditingReplacementsList(chapterId)),
   editingReplacementRemove: (chapterId, id) => decode(replacementsChangeSchema, 'EditingReplacementRemove', host.EditingReplacementRemove(chapterId, id)),
   replaceFilePeaks: (fileId) => decode(replaceFilePeaksSchema, 'ReplaceFilePeaks', host.ReplaceFilePeaks(fileId)),
@@ -774,6 +781,7 @@ export const wailsClient: NarrationApi = {
   dawDeleteRange: (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said) =>
     decode(dawResultSchema, 'DawDeleteRange', host.DawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said)),
   dawTrimRange: (chapterId, itemId, start, end, fadeMs) => decode(dawResultSchema, 'DawTrimRange', host.DawTrimRange(chapterId, itemId, start, end, fadeMs)),
+  dawLocateGaps: (chapterId, gaps) => decode(dawGapPlacesSchema, 'DawLocateGaps', host.DawLocateGaps(chapterId, gaps)),
   dawApplyFxToRange: (chapterId, firstToken, lastToken, chainName, fadeMs) =>
     decode(dawResultSchema, 'DawApplyFxToRange', host.DawApplyFxToRange(chapterId, firstToken, lastToken, chainName, fadeMs)),
   dawRemoveFxFromRange: (chapterId, firstToken, lastToken, chainName) =>
@@ -800,6 +808,7 @@ export const wailsClient: NarrationApi = {
   dawLastAction: (kind) => decode(dawLastActionSchema, 'DawLastAction', host.DawLastAction(kind)),
   dawUndoLast: (kind, steps) => decode(dawResultSchema, 'DawUndoLast', host.DawUndoLast(kind, steps)),
   dawSaveProject: () => decode(dawResultSchema, 'DawSaveProject', host.DawSaveProject()),
+  dawOpenProject: () => decode(dawResultSchema, 'DawOpenProject', host.DawOpenProject()),
   dawMonitorLevel: () => decode(dawMonitorLevelSchema, 'DawMonitorLevel', host.DawMonitorLevel()),
   dawSetMonitorLevel: (level) => decode(dawMonitorLevelSchema, 'DawSetMonitorLevel', host.DawSetMonitorLevel(level)),
   dawPunchPreroll: () => decode(dawPunchPrerollSchema, 'DawPunchPreroll', host.DawPunchPreroll()),

@@ -938,6 +938,18 @@ export function DawLinkFound(): $CancellablePromise<string> {
 }
 
 /**
+ * DawLocateGaps answers where the audio of listed gaps and breaths is now on chapterID's linked track as the DAW reports it,
+ * so that a trim after an earlier one cuts the right piece at the right time without a new check (#5176). It reads only. A
+ * place is null when no one item holds all of that audio (it was cut, or nothing says what it was). Where there is nothing to
+ * follow (no live track read, an engine whose items the saved project does not name, a failed read) each gap is answered as
+ * asked, and DawTrimRange refuses in its own words; a failed read also says so (Unread), as those places may be old. The ids it is sent are only compared, never sent to the DAW (threat model
+ * row 5f).
+ */
+export function DawLocateGaps(chapterID: string, gaps: $models.DawGap[]): $CancellablePromise<string> {
+    return $Call.ByID(3737084133, chapterID, gaps);
+}
+
+/**
  * DawMeters reads what the DAW's own meters show: the level it plays out at and the level the record-armed track hears. It
  * changes nothing and arms nothing. The daw_meters capability's own sentence comes first when the resolver refuses it; no live
  * adapter, the DAW not answering and no answer in time are refused in a sentence.
@@ -953,6 +965,16 @@ export function DawMeters(): $CancellablePromise<string> {
  */
 export function DawMonitorLevel(): $CancellablePromise<string> {
     return $Call.ByID(2167912414);
+}
+
+/**
+ * DawOpenProject has the DAW bring the project this app is linked to in front, on the narrator's click (#5053): with another project in
+ * front the narrator need not go to the DAW. It saves, closes and changes no project. It answers a DawResult: a link whose file is gone
+ * is refused with code file_missing and where it was, no answer with code no_answer (unconfirmed when the DAW took the command and may still do it), and everything else in the DAW's own sentence. The
+ * host sends the file it is linked to, never one the page names, and nothing else in the host calls it.
+ */
+export function DawOpenProject(): $CancellablePromise<string> {
+    return $Call.ByID(943821367);
 }
 
 /**
@@ -1059,6 +1081,14 @@ export function DawRestoreBackup(backupID: string): $CancellablePromise<string> 
  */
 export function DawRestoreReplacement(chapterID: string, replacementID: string): $CancellablePromise<string> {
     return $Call.ByID(3637008624, chapterID, replacementID);
+}
+
+/**
+ * DawRestoreRetake puts the old read back (one undo step in the DAW): the new read goes after the last audio, and the answer
+ * says where. It works after a restart.
+ */
+export function DawRestoreRetake(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(2993811782, chapterID, findingID);
 }
 
 /**
@@ -1193,7 +1223,7 @@ export function DawTransportSync(action: string, seconds: number, until: number,
  * no room tone, in mode close: the piece goes to the muted Cuts track and the audio after it moves up; nothing is deleted. itemID
  * is the item's id as the finding recorded it: the host looks it up on the chapter's one linked track as the DAW reports it now
  * (chapter_track_state), checks the gap is inside it, and sends the item it read itself, so an id is never sent to the DAW as
- * given (threat model row 5f). A trim splits its item, so the page sends a chapter's trims latest first. The answer is a DawResult
+ * given (threat model row 5f). A trim splits its item, so the page sends a chapter's trims latest first, having asked DawLocateGaps where each is now. The answer is a DawResult
  * the cut_range capability's own sentence when the resolver refuses it, checked first; no live adapter is refused in a
  * sentence; times or a fade out of bounds are refused; an item the track no longer holds or a gap outside it is refused with code
  * stale. Nothing is sent to the DAW on any of them.
@@ -1223,6 +1253,14 @@ export function DawUndoLast(kind: string, steps: number): $CancellablePromise<st
  */
 export function DawUnstackTakes(chapterID: string, passageIDs: string[]): $CancellablePromise<string> {
     return $Call.ByID(368811149, chapterID, passageIDs);
+}
+
+/**
+ * DawUseRetake puts the retake in the old read's place in the DAW (one undo step there), marks its finding used and settles
+ * it. The old read is set aside, never deleted.
+ */
+export function DawUseRetake(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(2716780663, chapterID, findingID);
 }
 
 /**
@@ -2934,6 +2972,20 @@ export function ReplaceNarrators(): $CancellablePromise<string> {
  */
 export function ReplacePlan(chapterID: string, firstToken: number, lastToken: number, fileID: string, sourceStart: number, sourceEnd: number): $CancellablePromise<string> {
     return $Call.ByID(1619504105, chapterID, firstToken, lastToken, fileID, sourceStart, sourceEnd);
+}
+
+/**
+ * RetakeForget opens a used retake's finding again: what the app's Undo calls once the DAW has taken the move back.
+ */
+export function RetakeForget(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(3050622145, chapterID, findingID);
+}
+
+/**
+ * RetakePlan works out what using a retake would do, and changes nothing.
+ */
+export function RetakePlan(chapterID: string, findingID: string): $CancellablePromise<string> {
+    return $Call.ByID(1551641339, chapterID, findingID);
 }
 
 /**

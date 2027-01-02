@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Replacement } from '../../../../api/contracts/replace';
-import { overlay } from '../../../../overlay/overlayService';
+import { dawOffCode } from '../../../../api/contracts/daw';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { isolateNameIn } from '../../../../visibleText';
 import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
@@ -31,7 +32,7 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /** Why these words cannot be replaced, in words; '' when they can. */
 export function replaceRefusal(
-  available: { ok: true } | { ok: false; reason: string } | null,
+  available: { ok: true } | { ok: false; reason: string; code?: 'daw_off' } | null,
   sum: SelSummary,
   locator: RangeLocator,
   replaced: ReadonlySet<string>,
@@ -57,11 +58,13 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
   const daw = usePort('daw');
   const [replacements, setReplacements] = useState<Replacement[]>([]);
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
-  const available = useMemo<{ ok: true } | { ok: false; reason: string } | null>(() => {
+  const available = useMemo<{ ok: true } | { ok: false; reason: string; code?: 'daw_off' } | null>(() => {
     if (dawFailed) return { ok: false, reason: 'Could not ask the DAW what it can do.' };
     if (!dawCaps) return null;
     const support = dawCaps.capabilities.replace_range;
-    return support?.available ? { ok: true } : { ok: false, reason: support?.message || `${dawCaps.daw} cannot replace audio yet.` };
+    return support?.available
+      ? { ok: true }
+      : { ok: false, reason: support?.message || `${dawCaps.daw} cannot replace audio yet.`, code: dawOffCode(support?.reason) };
   }, [dawCaps, dawFailed]);
   const dawName = dawCaps && dawCaps.daw !== 'none' ? dawCaps.daw : 'the DAW';
   useEffect(() => {
@@ -85,7 +88,7 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
       const sum = summarize(doc, [...keys], [], (t) => t);
       // Of every word asked for: a title word with no token was dropped above.
       const reason = inTitle(summarize(doc, [...asked], [], (t) => t)) ? inTitleReason('REAPER') : refusalOf(sum);
-      if (reason) return overlay.toast(reason, { tone: 'error' });
+      if (reason) return overlay.toast(reason, pressError(available && !available.ok && reason === available.reason ? available.code : undefined));
       const first = sum.ranges[0];
       const last = sum.ranges[sum.ranges.length - 1];
       const from = first ? tokensOf(locator, first) : null;
@@ -115,7 +118,7 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
               close();
               void (async () => {
                 const result = await journal.act(replaceCommand({ api, daw, onReplacements: setReplacements }, request));
-                if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+                if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
                 const { id, value } = result.value;
                 overlay.toastUndo(isolateNameIn(value.message, request.narrator), () => journal.undo(id), { entry: id });
               })();
@@ -124,7 +127,7 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
         ),
       });
     },
-    [doc, locator, refusalOf, api, chapterId, dawName, journal, daw],
+    [doc, locator, refusalOf, available, api, chapterId, dawName, journal, daw],
   );
 
   const restore = useCallback(
@@ -132,7 +135,7 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
       try {
         const answer = await api.dawRestoreReplacement(chapterId, replacement.id);
         setReplacements(answer.replacements.replacements);
-        if (!answer.result.ok) return overlay.toast(answer.result.refused ?? answer.result.message, { tone: 'error' });
+        if (!answer.result.ok) return overlay.toast(answer.result.refused ?? answer.result.message, pressError(answer.result.code));
         overlay.toast(answer.result.message);
       } catch (e) {
         overlay.toast(why(e), { tone: 'error' });

@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/InsetCard`. Source: `src/components/primitives/InsetCard.tsx`.
 
-![InsetCard, Default, light theme](../images/insetcard.webp)
-
 ## Stories
 
 - Default
@@ -24,6 +22,7 @@ Storybook title: `Primitives/InsetCard`. Source: `src/components/primitives/Inse
 - `src/components/editing/range/fx/FxPieces.tsx`
 - `src/components/engine/ChapterSyncPanel.tsx`
 - `src/components/engine/EnginePanel.tsx`
+- `src/components/engine/OtherProjectCard.tsx`
 - `src/components/engine/ToolResult.tsx`
 - `src/components/layout/StartupScreen.tsx`
 - `src/components/production/ChapterTrackPanel.tsx`

@@ -59,6 +59,8 @@ import {
   narratorsChangeSchema,
   narratorsSchema,
   replaceAnswerSchema,
+  retakeAnswerSchema,
+  retakePlanSchema,
   replaceFileAnswerSchema,
   replaceFilePeaksSchema,
   replacePlanSchema,
@@ -246,6 +248,7 @@ import {
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
+  dawGapPlacesSchema,
   dawResultSchema,
   dawTransportSchema,
   audacityLinkSchema,
@@ -2286,6 +2289,12 @@ describe('answers of the mock client for the settings, voice, model, transcript 
   });
 
   // SN-D2: the call result and the capability depth fields.
+  it('dawGapPlaces parses the host golden and the mock answers the same shape', async () => {
+    expectMatches(dawGapPlacesSchema, readGolden('daw-gap-places.json'), 'daw-gap-places.json');
+    const answered = await createMockApi().dawLocateGaps('5', [{ itemId: '{ITEM}', start: 1, end: 2 }]);
+    expectMatches(dawGapPlacesSchema, answered, 'the mock');
+  });
+
   it('dawResult parses the host goldens and rejects an undo count outside 0..12', () => {
     expectMatches(dawResultSchema, readGolden('daw-result-ok.json'), 'daw-result-ok.json');
     expectMatches(dawResultSchema, readGolden('daw-result-refused-stale.json'), 'daw-result-refused-stale.json');
@@ -4326,6 +4335,22 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(refused.refused).toBe((await off.dawCapabilities()).capabilities.undo_last.message);
   });
 
+  it('dawOpenProject answers a dawResult: the host goldens parse, and the mock answers as the host does', async () => {
+    for (const file of ['daw-open-project-done.json', 'daw-open-project-file-missing.json']) {
+      expectMatches(dawResultSchema, readGolden(file), file);
+      expect(readGolden(file), file).toMatchObject({ changed: false, undoSteps: 0 });
+    }
+    expect(readGolden('daw-open-project-done.json')).toMatchObject({ ok: true, message: DAW_ANSWERS.projectOpened });
+    expect(readGolden('daw-open-project-file-missing.json')).toMatchObject({ ok: false, code: 'file_missing' });
+    const opened = await createMockApi().dawOpenProject();
+    expectMatches(dawResultSchema, opened, 'mock open project');
+    expect(opened).toEqual(readGolden('daw-open-project-done.json'));
+    const off = createMockApi({}, { daw: { reachable: false } });
+    const refused = await off.dawOpenProject();
+    expectMatches(dawResultSchema, refused, 'mock open project, REAPER not answering');
+    expect(refused).toMatchObject({ ok: false, refused: (await off.dawCapabilities()).capabilities.open_project.message });
+  });
+
   it('dawSaveProject answers a dawResult: the host goldens parse, and the mock answers as the host does', async () => {
     for (const file of ['daw-save-project-done.json', 'daw-save-project-refused-never.json', 'daw-save-project-refused-capability.json']) {
       expectMatches(dawResultSchema, readGolden(file), file);
@@ -4919,6 +4944,10 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'editingReplacementsList',
       'editingReplacementRemove',
       'replaceFilePeaks',
+      'retakePlan',
+      'dawUseRetake',
+      'dawRestoreRetake',
+      'retakeForget',
       'marksList',
       'marksTypesChanged',
       'marksAdd',
@@ -5086,11 +5115,13 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'dawUnstackTakes',
       'dawSplitTake',
       'dawTrimRange',
+      'dawLocateGaps',
       'dawReduceRangeGain',
       'dawRepairClick',
       'dawLastAction',
       'dawUndoLast',
       'dawSaveProject',
+      'dawOpenProject',
       'dawMonitorLevel',
       'dawMeters',
       'dawSetMonitorLevel',
@@ -6740,6 +6771,22 @@ describe('the script prep bindings', () => {
     expect(scriptPrepChapterSchema.safeParse({ ...chapter, extra: true }).success).toBe(false);
     expect(scriptPrepSchema.safeParse({ ...list, extra: [] }).success).toBe(false);
     expect(scriptPrepSchema.safeParse({ ...list, words: [] }).success).toBe(false);
+  });
+});
+
+describe('Use the new read (bindings_retake.go): the mock answers through the schemas the host goldens pass', () => {
+  it('plans, uses, puts back and forgets a retake, refusing what is not there to do', async () => {
+    const api = createMockApi();
+    const chapterId = 'chapter-1';
+    expectMatches(retakePlanSchema, await api.retakePlan(chapterId, 'f1'), 'mock retake plan');
+    expectMatches(retakeAnswerSchema, await api.dawUseRetake(chapterId, 'f1'), 'mock use');
+    expect((await api.dawUseRetake(chapterId, 'f1')).result.ok).toBe(false);
+    expectMatches(retakePlanSchema, await api.retakePlan(chapterId, 'f1'), 'mock plan of a used retake');
+    expectMatches(retakeAnswerSchema, await api.dawRestoreRetake(chapterId, 'f1'), 'mock put back');
+    expect((await api.dawRestoreRetake(chapterId, 'f1')).result.ok).toBe(false);
+    await api.dawUseRetake(chapterId, 'f1');
+    expectMatches(retakeAnswerSchema, await api.retakeForget(chapterId, 'f1'), 'mock forget');
+    expect((await api.retakePlan(chapterId, 'f1')).result.ok).toBe(true);
   });
 });
 

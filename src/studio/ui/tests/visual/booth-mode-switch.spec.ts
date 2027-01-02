@@ -107,16 +107,6 @@ test.describe('Ctrl+Alt+Space switches the main button and starts it', () => {
     await expect(record(page)).toBeVisible();
   });
 
-  test('the footer keeps the room it had: no Ctrl+Alt+Space hint, two rows at most at 1280', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await openBooth(page);
-    const hints = page.locator('#bkeys');
-    await expect(hints).toBeVisible();
-    await expect(hints).not.toContainText('Switch mode');
-    // Two rows, idle as in a take, so Record does not move when a take starts or stops (#5030, #5048).
-    expect(await hints.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(65);
-  });
-
   test('the shortcut sheet lists the key', async ({ page }) => {
     await openBooth(page);
     await page.keyboard.press('Shift+Slash');

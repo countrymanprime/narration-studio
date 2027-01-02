@@ -1,5 +1,6 @@
-import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../api/contracts/daw';
-import { dawUndoRefusal, PROJECT_CHANGED, takeBackUnsaved, type Command } from '../../../studio/journal/createJournal';
+import { DAW_RESULT_MAX_UNDO_STEPS, type DawGap, type DawGapPlaces, type DawResult } from '../../../api/contracts/daw';
+import { PROJECT_CHANGED, takeBackUnsaved, undoInDaw, type Command } from '../../../studio/journal/createJournal';
+import type { MarkApplied } from './appliedRows';
 import type { ClickRepairRequest, RangeGainRequest } from '../../../ports/daw';
 import { actionText, appliedLabel, measureText, type CleanupKind, type CleanupParams } from './cleanupOps';
 import { trimRange, type CleanupRow, type TrimmedCheck } from './cleanupRows';
@@ -24,6 +25,8 @@ export interface RangeTrim {
   end: number;
   /** The piece is muted and goes to the Cuts track; it is never deleted. */
   mode: 'mute';
+  /** The item and start the finding listed, once the audio was found somewhere else: the cut is recorded under them, so it reads done. */
+  listed?: { itemGuid: string; start: number };
 }
 
 /**
@@ -37,11 +40,18 @@ export interface CleanupDeps {
   /** Records an accepted trim in the chapter's cuts, and answers the ids of the records it made. */
   record: (trim: RangeTrim, result: DawResult) => Promise<readonly string[] | void>;
   /** Takes the app's own trims back in the DAW and forgets their records; without it a gap apply can only be undone in the DAW. */
-  takeBack?: { undoLast: (steps: number) => Promise<DawResult>; forget: (chapterId: string, id: string) => Promise<void> };
+  takeBack?: {
+    undoLast: (kind: 'cut_range' | 'range_gain' | 'click_repair', steps: number) => Promise<DawResult>;
+    forget: (chapterId: string, id: string) => Promise<void>;
+    /** Whether the DAW can take a lowered stretch or a repaired click back (`undo_last`). A trim's Undo is offered either way. */
+    canUndo?: boolean;
+  };
   /** The DAW's reduction of stretches of a take (Breaths, Plosives, Noise); a page that lends none keeps those Apply buttons off. */
   reduce?: (request: RangeGainRequest) => Promise<DawResult>;
   /** The DAW's repair of clicks in a take (Clicks). */
   repair?: (request: ClickRepairRequest) => Promise<DawResult>;
+  /** Where listed audio is now, after earlier cuts moved or split it (#5176); without it the listed places are cut. */
+  locate?: (chapterId: string, gaps: DawGap[]) => Promise<DawGapPlaces>;
   /** Whether the chapter's cuts already hold a trim of a gap, so the list shows it done and Apply leaves it. */
   trimmed?: TrimmedCheck;
 }
@@ -64,7 +74,7 @@ export interface CleanupPreview {
   undo: string;
 }
 
-export function previewOf(kind: CleanupKind, rows: readonly CleanupRow[], params: CleanupParams, dawName: string): CleanupPreview {
+export function previewOf(kind: CleanupKind, rows: readonly CleanupRow[], params: CleanupParams, dawName: string, canUndo = false): CleanupPreview {
   const hides = kind === 'gaps';
   const seconds = rows.reduce((sum, r) => {
     const range = trimRange(r, params);
@@ -75,7 +85,7 @@ export function previewOf(kind: CleanupKind, rows: readonly CleanupRow[], params
     lines: rows.map((r) => ({ key: r.key, sec: r.sec, measure: measureText(kind, r), action: actionText(kind, params) })),
     seconds: Math.round(seconds * 100) / 100,
     where: hides ? CUTS_TRACK : null,
-    undo: hides ? 'Undo takes it back.' : `Undo it with Edit > Undo in ${dawName}.`,
+    undo: hides || canUndo ? 'Undo takes it back.' : `Undo it with Edit > Undo in ${dawName}.`,
   };
 }
 
@@ -116,48 +126,42 @@ export function applyCleanupCommand(
   chapterId: string,
   deps: CleanupDeps,
   dawName: string,
+  mark?: MarkApplied,
 ): Command<ApplyOutcome> {
   const todo = rows.filter((r) => !r.done);
-  const takeBack = kind === 'gaps' ? deps.takeBack : undefined;
-  // The undo points still in the DAW: a retried undo asks only for what an earlier one did not take back.
-  let left: number | undefined;
+  const takeBack = kind === 'gaps' || deps.takeBack?.canUndo ? deps.takeBack : undefined;
+  const undoKind = kind === 'gaps' ? ('cut_range' as const) : kind === 'clicks' ? ('click_repair' as const) : ('range_gain' as const);
+  const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 0 };
+  const soundsOf = (keys: readonly string[]) => todo.filter((r) => keys.includes(r.key)).map((r) => r.sound);
   return {
     waiting: 'Cleaning up',
     same: JSON.stringify(['clean-up', kind, chapterId, params, todo]),
-    label: appliedLabel(kind, todo.length, params),
+    // Read again by the journal after the run, so the history counts what was applied, not what was selected.
+    get label() {
+      return appliedLabel(kind, outcome.applied.length || todo.length, params);
+    },
     touches: kind === 'gaps' ? ['cuts'] : [],
     daw: true,
     ...(takeBack
-      ? {
-          dawAction: ({ undoSteps }: ApplyOutcome) =>
-            undoSteps >= 1 ? { kind: 'cut_range' as const, steps: Math.min(undoSteps, DAW_RESULT_MAX_UNDO_STEPS) } : undefined,
-          dawSettled: () => left === 0,
-          async undo({ cuts = [], undoSteps }: ApplyOutcome, stillOpen = () => true as boolean | Promise<boolean>) {
-            for (left ??= undoSteps; left > 0;) {
-              const steps = Math.min(left, DAW_RESULT_MAX_UNDO_STEPS);
-              // A call that fails here may still have run in the DAW, so it is not sent again (#4417).
-              const res = await takeBack
-                .undoLast(steps)
-                .catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e), code: 'unconfirmed' }));
-              if (!res.ok) return dawUndoRefusal(res);
-              left -= steps;
-            }
-            if (!(await stillOpen())) return PROJECT_CHANGED;
-            for (const id of [...cuts].reverse()) {
-              try {
-                await takeBack.forget(chapterId, id);
-              } catch (e) {
-                return { ok: false as const, refusal: { code: 'host_refused', reason: e instanceof Error ? e.message : String(e) } };
-              }
-            }
-            return { ok: true as const, value: cuts };
+      ? undoInDaw<ApplyOutcome, typeof undoKind>({
+          kind: undoKind,
+          steps: (outcome) => outcome.undoSteps,
+          limit: DAW_RESULT_MAX_UNDO_STEPS,
+          undoLast: takeBack.undoLast,
+          after: async ({ applied, cuts = [] }) => {
+            mark?.(soundsOf(applied), false);
+            for (const id of [...cuts].reverse()) await takeBack.forget(chapterId, id);
           },
-        }
+        })
       : { notUndoableReason: `Use Edit > Undo in ${dawName}.` }),
     async run(stillOpen = () => true) {
-      const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 0 };
       if (!todo.length) return { ok: false, refusal: { code: 'nothing_selected', reason: 'Nothing is selected.' } };
       const calls = kind === 'gaps' ? trimCalls(todo, params, chapterId, deps, outcome) : takeCalls(kind, todo, params, chapterId, deps, outcome);
+      // A trim is known from the cuts it recorded; a lowered or repaired sound only from here.
+      const done = (value: ApplyOutcome): { ok: true; value: ApplyOutcome } => {
+        if (kind !== 'gaps') mark?.(soundsOf(value.applied), true);
+        return { ok: true, value };
+      };
       if (!calls) return { ok: false, refusal: { code: 'no_daw_command', reason: 'No DAW command for this yet.' } };
       for (const call of calls) {
         const no = await call.check?.();
@@ -171,8 +175,8 @@ export function applyCleanupCommand(
             continue;
           }
           const reason = result.refused ?? result.message;
-          if (!outcome.applied.length) return { ok: false, refusal: { code: 'daw_refused', reason } };
-          return { ok: true, value: { ...outcome, refused: reason } };
+          if (!outcome.applied.length) return { ok: false, refusal: { code: result.code ?? 'daw_refused', reason } };
+          return done({ ...outcome, refused: reason });
         }
         let recordError: string | undefined;
         await call.done?.(result).then(
@@ -188,7 +192,7 @@ export function applyCleanupCommand(
         if (recordError !== undefined) {
           const steps = result.undoSteps;
           const askable = takeBack && steps >= 1 && steps <= DAW_RESULT_MAX_UNDO_STEPS;
-          const back = await takeBackUnsaved(askable ? () => takeBack.undoLast(steps) : undefined, {
+          const back = await takeBackUnsaved(askable ? () => takeBack.undoLast('cut_range', steps) : undefined, {
             what: 'The trim',
             why: recordError,
             dawName,
@@ -206,12 +210,12 @@ export function applyCleanupCommand(
         } else if (!outcome.applied.length) {
           return { ok: false, refusal: { code: 'record_failed', reason: recorded } };
         }
-        if (recorded) return { ok: true, value: { ...outcome, refused: recorded } };
+        if (recorded) return done({ ...outcome, refused: recorded });
       }
       if (!outcome.applied.length && outcome.stale.length) {
         return { ok: false, refusal: { code: 'stale', reason: STALE_ROW } };
       }
-      return { ok: true, value: outcome };
+      return done(outcome);
     },
   };
 }
@@ -229,10 +233,17 @@ interface Call {
 
 /**
  * A gap is trimmed one piece at a time, latest first, each recorded in the cuts. A trim splits its item and moves the audio after it
- * up, so the earlier gaps keep the item and the times their findings recorded. A row with no item is stale before any call.
+ * up, so the earlier gaps keep their item and times. Where each is now, after trims made before this apply, is read once, before the
+ * first (#5176); a read that fails leaves the listed places, which the DAW's own check judges. A row with no item is stale before any call.
  */
 function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId: string, deps: CleanupDeps, outcome: ApplyOutcome): Call[] {
   const calls: Call[] = [];
+  const listed: DawGap[] = [];
+  let places: Promise<DawGapPlaces | undefined> | undefined;
+  const placeOf = async (i: number) => {
+    places ??= deps.locate?.(chapterId, listed).catch(() => undefined) ?? Promise.resolve(undefined);
+    return (await places)?.places[i];
+  };
   for (const row of [...todo].sort((x, y) => y.sec - x.sec)) {
     if (!row.itemGuid) {
       outcome.stale.push(row.key);
@@ -240,9 +251,27 @@ function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId
     }
     const range = trimRange(row, params);
     const trim: RangeTrim = { chapterId, itemGuid: row.itemGuid, start: range.start, end: range.end, mode: 'mute' };
-    calls.push({ keys: [row.key], check: () => deps.checkTrim?.(trim), send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
+    const at = listed.push({ itemId: row.itemGuid, start: range.start, end: range.end }) - 1;
+    calls.push({
+      keys: [row.key],
+      check: async () => follow(trim, await placeOf(at), deps),
+      send: () => deps.trim(trim),
+      done: (result) => deps.record(trim, result),
+    });
   }
   return calls;
+}
+
+/**
+ * Before a trim: its audio is where the earlier trims of the recording left it, as they moved it and gave it a new item, then the
+ * records' own rules are asked. Audio no one item holds any more is stale.
+ */
+async function follow(trim: RangeTrim, now: DawGap | null | undefined, deps: CleanupDeps): Promise<DawResult | null> {
+  if (now === null) return { ok: false, changed: false, message: STALE_ROW, undoSteps: 0, code: 'stale' };
+  if (now && (now.itemId !== trim.itemGuid || now.start !== trim.start)) {
+    Object.assign(trim, { itemGuid: now.itemId, start: now.start, end: now.end, listed: { itemGuid: trim.itemGuid, start: trim.start } });
+  }
+  return (await deps.checkTrim?.(trim)) ?? null;
 }
 
 /**

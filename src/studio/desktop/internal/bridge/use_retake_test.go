@@ -91,13 +91,13 @@ func TestUseRetakeAnswersStaleItemsAndRefusals(t *testing.T) {
 func TestRestoreRetakeReadsRETAKE_RESTOREDAndRefusesABadID(t *testing.T) {
 	actions, client, dir := newActionsSession(t, true)
 	startFakeReaper(t, client, dir, func(command []string) [][]string {
-		return [][]string{{"RETAKE_RESTORED", run(command), replaceItem, "-1.000000", "1"}}
+		return [][]string{{"RETAKE_RESTORED", run(command), replaceItem, "-1.000000", "1", "30.000000"}}
 	})
 	if _, err := actions.RestoreRetake(context.Background(), "a|b"); !errors.Is(err, ErrBadReplacement) {
 		t.Fatalf("a bad id: %v", err)
 	}
 	got, err := actions.RestoreRetake(context.Background(), "t-0001")
-	if want := (RetakeMoved{ItemGUID: replaceItem, Shift: -1, UndoPoints: 1}); err != nil || got != want {
+	if want := (RetakeMoved{ItemGUID: replaceItem, Shift: -1, UndoPoints: 1, At: 30}); err != nil || got != want {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	off, _, _ := newActionsSession(t, false)

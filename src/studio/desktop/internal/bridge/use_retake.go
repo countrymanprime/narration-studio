@@ -30,6 +30,8 @@ type RetakeMoved struct {
 	CutItemGUID string
 	Shift       float64
 	UndoPoints  int
+	// At is the project second the new read starts at after a put-back; 0 for a use.
+	At float64
 }
 
 func (r UseRetakeRequest) check() error {
@@ -84,5 +86,5 @@ func (a *Actions) RestoreRetake(ctx context.Context, id string) (RetakeMoved, er
 	if event.Tag == "ITEM_STALE" {
 		return RetakeMoved{}, &StaleError{GUID: event.Fields[2], Reason: event.Fields[3]}
 	}
-	return RetakeMoved{ItemGUID: event.Fields[2], Shift: numberAt(event.Fields, 3), UndoPoints: int(numberAt(event.Fields, 4))}, nil
+	return RetakeMoved{ItemGUID: event.Fields[2], Shift: numberAt(event.Fields, 3), UndoPoints: int(numberAt(event.Fields, 4)), At: numberAt(event.Fields, 5)}, nil
 }

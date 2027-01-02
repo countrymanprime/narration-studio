@@ -46,6 +46,8 @@ const takeOf = (c: PassageTake, items: WorkspaceAlignmentResult['items']): LineT
   usable: c.usable,
   ...(c.reason ? { reason: c.reason } : {}),
   ...(c.useReason ? { useReason: c.useReason } : {}),
+  // The host names a retake "after:<the note's id>".
+  ...(c.source === 'after_audio' ? { retake: c.id.slice('after:'.length) } : {}),
   sourceFile: c.sourceFile,
   sourceStart: c.sourceStart,
   sourceLength: c.sourceLength,
@@ -66,6 +68,8 @@ export interface Lines {
   passageIds: ReadonlyMap<string, string>;
   /** Whether a line's takes are known: still being read, not read (the read failed), or read (none is then none). */
   takesOf: (id: string | null) => 'reading' | 'unread' | 'read';
+  /** Reads the takes again, after an edit moved one. */
+  reread: () => void;
   /** Says again why the takes were not read, with its Retry. */
   sayUnread: () => void;
   /** Takes the failure's toast down until the read that is out answers. */
@@ -196,5 +200,7 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     return out;
   }, [lines, evidence]);
 
-  return { byId, passageIds: lines.passageIds, takesOf, sayUnread, hushUnread, measure };
+  const reread = useCallback(() => setVersion((v) => v + 1), []);
+
+  return { byId, passageIds: lines.passageIds, takesOf, reread, sayUnread, hushUnread, measure };
 }

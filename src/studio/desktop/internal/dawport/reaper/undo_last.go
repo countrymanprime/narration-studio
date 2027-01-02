@@ -36,6 +36,8 @@ var actionNouns = map[dawport.ActionKind][2]string{
 	// A replacement or a put-back is one undo point, so the plural only reaches a run of them.
 	dawport.ActionReplaceRange:       {"replacement", "replacements"},
 	dawport.ActionRestoreReplacement: {"put-back", "put-backs"},
+	dawport.ActionUseRetake:          {"new read", "new reads"},
+	dawport.ActionRestoreRetake:      {"put-back", "put-backs"},
 	// A used take is a choice of which take plays; the plural only reaches a run of them.
 	dawport.ActionUseTake: {"choice of take", "choices of take"},
 	// A hide is one undo point, so the plural only reaches a run of them.
@@ -44,6 +46,10 @@ var actionNouns = map[dawport.ActionKind][2]string{
 	dawport.ActionStackTakes:   {"stacking of takes", "stackings of takes"},
 	dawport.ActionUnstackTakes: {"un-stacking of takes", "un-stackings of takes"},
 	dawport.ActionSplitTake:    {"split", "splits"},
+	// Each is one undo point, so the plural only reaches a run of them.
+	dawport.ActionLevelMatch:  {"level change", "level changes"},
+	dawport.ActionRangeGain:   {"lowering of stretches", "lowerings of stretches"},
+	dawport.ActionClickRepair: {"click repair", "click repairs"},
 	// A chain edit is one undo point, so the plural only reaches a run of them.
 	dawport.ActionAddRangeFX:    {"effect added", "effects added"},
 	dawport.ActionRemoveRangeFX: {"effect taken off", "effects taken off"},

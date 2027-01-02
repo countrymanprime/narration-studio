@@ -12,7 +12,7 @@
 local core = ...
 local pipe_fields, event = core.pipe_fields, core.event
 
-local UNDO_APPLY_GAIN = core.brand.name .. ': apply level-match gain'
+local UNDO_APPLY_GAIN = core.undo_label('level_match')
 
 local normalize_guid = core.normalize_guid
 local item_guid = core.item_guid

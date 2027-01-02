@@ -327,6 +327,7 @@ var roleChecks = map[dawport.Capability]roleCheck{
 	dawport.CapClickRepair:       check[dawport.ClickRepairer](),
 	dawport.CapUndoLast:          check[dawport.LastActionUndoer](),
 	dawport.CapSaveProject:       check[dawport.ProjectSaver](),
+	dawport.CapOpenProject:       check[dawport.ProjectOpener](),
 	dawport.CapMonitorLevel:      check[dawport.MonitorLeveler](),
 	dawport.CapFollowPosition:    check[dawport.PlaceFollower](),
 	dawport.CapTransportSync:     check[dawport.TransportSyncer](),

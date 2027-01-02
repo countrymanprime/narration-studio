@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { Finding } from '../../../api/contracts/findings';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import type { Journal } from '../../../studio/journal/createJournal';
 import { useDawKind } from '../../../useDawKind';
 import { applyCleanupCommand, outcomeSentence, previewOf, type CleanupDeps, type CleanupPreview } from './cleanupApply';
 import { initialParams, opSpec, type CleanupKind, type CleanupParams, type Level, type ParamKey } from './cleanupOps';
+import { useAppliedRows } from './appliedRows';
 import { countsOf, noiseFloorOf, proposals, selectedRows, type CleanupRow } from './cleanupRows';
 import { notifyCleanupChanged } from './cleanupChanged';
 import { CleanupHeader } from './CleanupHeader';
@@ -82,8 +83,9 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
       : null;
 
   const trimmed = deps?.trimmed;
-  const rows = useMemo(() => proposals(findings, op, params[op], trimmed), [findings, op, params, trimmed]);
-  const counts = useMemo(() => countsOf(findings, params, trimmed), [findings, params, trimmed]);
+  const { fixed: isFixed, mark, choose: chooseSound } = useAppliedRows(journal);
+  const rows = useMemo(() => proposals(findings, op, params[op], trimmed, isFixed), [findings, op, params, trimmed, isFixed]);
+  const counts = useMemo(() => countsOf(findings, params, trimmed, isFixed), [findings, params, trimmed, isFixed]);
   const on = selectedRows(rows, skip);
   const fixed = rows.filter((r) => r.done).length;
 
@@ -118,20 +120,22 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     if (!deps) return;
     applied.current = false;
     setBusy(true);
-    const result = await journal.act(applyCleanupCommand(op, on, params[op], chapterId, deps, dawName));
+    const result = await journal.act(applyCleanupCommand(op, on, params[op], chapterId, deps, dawName, mark));
     setBusy(false);
     setPreview(null);
     if (!result.ok) {
-      overlay.toast(result.refusal.reason, { tone: 'error' });
+      overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       return;
     }
     applied.current = true;
     const outcome = result.value.value;
     const said = outcomeSentence(op, outcome, params[op]);
     const { id } = result.value;
-    if (op === 'gaps' && deps.takeBack && outcome.applied.length && !outcome.refused) {
-      overlay.toastUndo(said, () => journal.undo(id), { entry: id });
-    } else overlay.toast(said, outcome.refused ? { tone: 'error' } : undefined);
+    // An apply that stopped half way still offers to take back what it did.
+    const tone = outcome.refused ? ('error' as const) : undefined;
+    if ((op === 'gaps' || deps.takeBack?.canUndo) && deps.takeBack && outcome.applied.length) {
+      overlay.toastUndo(said, () => journal.undo(id), { entry: id, tone });
+    } else overlay.toast(said, tone ? { tone } : undefined);
     setVersion((v) => v + 1);
     notifyCleanupChanged();
   };
@@ -164,7 +168,12 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
             rows={rows}
             params={params[op]}
             skip={skip}
-            onToggle={(k, c) => toggle([k], c)}
+            onToggle={(k, c) => {
+              // Ticking a Fixed sound opens it again; unticking it before an Apply leaves it Fixed.
+              const row = rows.find((r) => r.key === k);
+              if (row) chooseSound(row.sound, c);
+              toggle([k], c);
+            }}
             onToggleAll={toggle}
             playReason={NO_PLAYBACK}
             {...(playback ? { onPlay: (r: CleanupRow) => playback.playFrom(...windowOf(r)) } : {})}
@@ -186,7 +195,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
         repairTools={op === 'clicks' || op === 'breaths' || op === 'plosives' ? <RepairInReaperButton /> : undefined}
         preview={preview}
         onPreview={() => {
-          setPreview(previewOf(op, on, params[op], dawName));
+          setPreview(previewOf(op, on, params[op], dawName, deps?.takeBack?.canUndo));
           previewPlay.start(on, on.length);
         }}
         previewNote={
