@@ -32,7 +32,9 @@ afterEach(() => {
 const mount = (api: NarrationApi, ready = true) =>
   render(
     <ApiProvider api={api}>
-      <span data-current-word="">word</span>
+      <div data-booth-text="">
+        <span data-current="">word</span>
+      </div>
       <span data-keys-target="record">Record</span>
       <button type="button" data-keys-button="">
         Keys

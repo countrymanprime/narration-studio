@@ -22,5 +22,5 @@ export function launchOptions(env: NodeJS.ProcessEnv = process.env): { args: str
 // The browser suites start with every first-time guide closed, so each page is captured and driven as it is used day to day. The mock
 // host reads this key (src/api/mockGuides.ts); a guide's own spec opens the page with `?mockGuide=1`.
 export function guidesClosed(origin: string) {
-  return { cookies: [], origins: [{ origin, localStorage: [{ name: 'narration.mock.guides', value: 'seen' }] }] };
+  return { cookies: [], origins: [{ origin, localStorage: [{ name: 'mock.guides', value: 'seen' }] }] };
 }

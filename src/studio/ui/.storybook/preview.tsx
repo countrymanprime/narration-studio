@@ -5,7 +5,7 @@ import { TooltipProvider } from '../src/components/primitives/Tooltip';
 import { applyResolvedTheme, type ResolvedTheme } from '../src/theme/theme';
 
 // A page story is the page as it is used day to day: its first-time guide is closed (src/api/mockGuides.ts).
-window.localStorage.setItem('narration.mock.guides', 'seen');
+window.localStorage.setItem('mock.guides', 'seen');
 
 // Applied synchronously during render (not in an effect) so the very first
 // paint of a story already carries the right palette - the atlas runner waits on

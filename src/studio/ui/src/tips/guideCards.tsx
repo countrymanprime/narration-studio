@@ -19,8 +19,11 @@ const said = (named: ReactNode | null, before: string, after: string): ReactNode
   named === null ? null : (
     <>
       {before}
-      {named}
-      {after}{' '}
+      {/* The full stop stays with its caps. */}
+      <span className="whitespace-nowrap">
+        {named}
+        {after}
+      </span>{' '}
     </>
   );
 
@@ -37,7 +40,7 @@ export function guideCards(id: TipId, keymap: Keymap): GuideCard[] {
       const take = takeKeyChords(keymap);
       return [
         {
-          lit: ['[data-current-word]', '[data-keys-current]'],
+          lit: ['[data-booth-text] [data-current]'],
           title: 'Record starts at this word.',
           text: <>Click any word{said(keys(keymap, 'booth.word.prev', 'booth.word.next'), ', or move with ', '.') ?? '.'}</>,
         },
@@ -95,7 +98,7 @@ export function guideCards(id: TipId, keymap: Keymap): GuideCard[] {
     case 'guide.script':
       return [
         {
-          lit: ['[data-keys-current]', '[data-keys-text] p'],
+          lit: ['[data-keys-current]', '[data-keys-text] p[data-pid]'],
           title: 'Your place in the text.',
           text: 'Select words to mark them, add a note or look them up: drag across them, or hold Shift with the arrows.',
         },

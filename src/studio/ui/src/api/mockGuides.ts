@@ -1,5 +1,6 @@
 /** The browser-storage key under which a browser suite says the first-time guides are already closed (`playwright.launch.ts`). */
-const KEY = 'narration.mock.guides';
+// A test harness's key, not one of the app's own `narration.*` keys (those are the narrator's, and Settings answers for them).
+const KEY = 'mock.guides';
 
 /** The unit tests' own switch (`test-setup.ts`): they count and block browser storage, so they do not use it for this. */
 export const mockGuides = { closed: false };

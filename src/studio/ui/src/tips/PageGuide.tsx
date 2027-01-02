@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { Button } from '../components/primitives/Button';
 import { Dialog } from '../components/primitives/Dialog';
 import { CommandScope } from '../input/router';
@@ -9,8 +9,8 @@ import { placeCards, type Area } from './placeCards';
 import type { TipId } from './tips.catalog';
 import { useFirstUseTip } from './useFirstUseTip';
 
-/** The window the guide needs for its cards to stand beside what they explain: under it (a phone, a window zoomed far in) none is drawn. */
-const ROOM = { width: 640, height: 400 };
+/** The window the guide needs for its cards to stand beside what they explain: under it (a window zoomed far in) none is drawn. */
+const ROOM = { width: 360, height: 500 };
 const LIT_MARGIN = 4;
 
 const areaOf = (element: Element): Area => {
@@ -18,12 +18,21 @@ const areaOf = (element: Element): Area => {
   return { left: box.left - LIT_MARGIN, top: box.top - LIT_MARGIN, width: box.width + 2 * LIT_MARGIN, height: box.height + 2 * LIT_MARGIN };
 };
 
-/** The first of the card's places that is drawn inside the window. */
+/** Whether the element is on the screen: in the window, and, for one in the page's scrolling text, in the part of the text that shows. */
+function onScreen(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const text = element.closest('[data-keys-text], [data-booth-text]');
+  const frame = text && text !== element ? text.getBoundingClientRect() : undefined;
+  const top = Math.max(0, frame?.top ?? 0);
+  const bottom = Math.min(window.innerHeight, frame?.bottom ?? window.innerHeight);
+  return box.width > 0 && box.height > 0 && box.top >= top && box.top < bottom;
+}
+
+/** The first of the card's places that is on the screen. */
 function litOf(card: GuideCard): Area | undefined {
   for (const selector of card.lit) {
-    const element = document.querySelector(selector);
-    const box = element?.getBoundingClientRect();
-    if (box && box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight) return areaOf(element!);
+    const element = [...document.querySelectorAll(selector)].find(onScreen);
+    if (element) return areaOf(element);
   }
   return undefined;
 }
@@ -51,12 +60,29 @@ export function PageGuide({
   useLayoutEffect(() => {
     if (!wanted) return setOpen(false);
     // A frame on: the text has scrolled to its place. A question up then keeps the guide for the next visit.
-    // The first card's place is the page's own content: until it is drawn there is no guide to show.
-    const frame = requestAnimationFrame(() => {
+    // The first card's place is the page's own content, which can arrive after the page is ready: look again as it changes. A question up, or a
+    // window too small, waits the same way.
+    let frame = 0;
+    const look = () => {
+      frame = 0;
       const room = window.innerWidth >= ROOM.width && window.innerHeight >= ROOM.height;
-      setOpen(room && !questionLayerOpen() && litOf(guideCards(id, keymap)[0]!) !== undefined);
-    });
-    return () => cancelAnimationFrame(frame);
+      if (!room || questionLayerOpen() || litOf(guideCards(id, keymap)[0]!) === undefined) return;
+      changes.disconnect();
+      window.removeEventListener('resize', later);
+      setOpen(true);
+    };
+    const later = () => {
+      frame ||= requestAnimationFrame(look);
+    };
+    const changes = new MutationObserver(later);
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true });
+    window.addEventListener('resize', later);
+    later();
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+      window.removeEventListener('resize', later);
+    };
   }, [wanted, id, keymap]);
   if (!open) return null;
   return <Guide id={id} keymap={keymap} returnFocus={returnFocus} onClose={dismiss} />;
@@ -90,9 +116,8 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
     setPlaces(next);
   }, [lit, layer]);
 
-  // One path with a hole at each lit place.
-  const hole = ({ left, top, width, height }: Area) => `M${left} ${top}h${width}v${height}h${-width}Z`;
-  const dim = `M0 0H${window.innerWidth}V${window.innerHeight}H0Z${shown.map((card) => hole(card.at)).join('')}`;
+  // A mask, not one path of holes: a lit button inside a lit bar stays lit.
+  const holes = useId();
 
   return (
     <CommandScope kind="dialog">
@@ -109,7 +134,13 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
       >
         <div ref={setLayer} data-page-guide={id} className="fixed inset-0">
           <svg aria-hidden="true" className="absolute inset-0 size-full" onClick={onClose}>
-            <path d={dim} fillRule="evenodd" fill="var(--backdrop)" />
+            <mask id={holes}>
+              <rect width="100%" height="100%" fill="white" />
+              {shown.map(({ title, at }) => (
+                <rect key={title} x={at.left} y={at.top} width={at.width} height={at.height} fill="black" />
+              ))}
+            </mask>
+            <rect width="100%" height="100%" fill="var(--backdrop)" mask={`url(#${holes})`} />
           </svg>
           {shown.map((card, i) => (
             <section
