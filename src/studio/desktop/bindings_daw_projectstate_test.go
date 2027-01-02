@@ -152,3 +152,38 @@ func TestReapersOwnFlagTellsWhatWasUnsavedBeforeTheHostLooked(t *testing.T) {
 		}
 	}
 }
+
+// Straight after a save the last heartbeat is still the one from before it, saying unsaved: it says nothing of the file just written. The
+// next one that says unsaved is believed (edited again after the save).
+func TestAHeartbeatFromBeforeTheSaveDoesNotSayUnsaved(t *testing.T) {
+	rpp := savedRPP(t)
+	host, reach := newTestHostWithHeartbeat(t)
+	beat := func() {
+		event := heartbeat(rpp, "8", "0", "1.000000")
+		event.Fields = append(event.Fields, "", "", "1")
+		reach.Record(event)
+	}
+	unsaved := func() any {
+		raw, err := host.DawProjectState()
+		return decodeProjectState(t, raw, err)["unsavedChanges"]
+	}
+	beat()
+	if unsaved() != true {
+		t.Fatal("an unsaved project was not said")
+	}
+	saved := time.Now().Add(time.Second)
+	if err := os.Chtimes(rpp, saved, saved); err != nil {
+		t.Fatal(err)
+	}
+	if unsaved() != false {
+		t.Fatal("a heartbeat from before the save was believed")
+	}
+	saved = time.Now().Add(-time.Second)
+	if err := os.Chtimes(rpp, saved, saved); err != nil {
+		t.Fatal(err)
+	}
+	beat()
+	if unsaved() != true {
+		t.Fatal("an edit after the save was not said")
+	}
+}

@@ -233,9 +233,9 @@ func (r heartbeatRole) ChangeCount() (int, bool) {
 	_ = r.do("ChangeCount")
 	return 0, false
 }
-func (r heartbeatRole) Dirty() bool {
+func (r heartbeatRole) Dirty() (time.Time, bool) {
 	_ = r.do("Dirty")
-	return false
+	return time.Time{}, false
 }
 func (r heartbeatRole) Transport() (dawport.Transport, bool) {
 	_ = r.do("Transport")

@@ -189,12 +189,16 @@ func (r *Reachability) Epoch() uint64 {
 	return r.epoch
 }
 
-// Dirty reports whether the last heartbeat, still fresh, said REAPER has edits its project file lacks. False when it does not
-// answer or does not say (an older script, a REAPER without the call): the host's edit counter (UnsavedTracker) stands beside it.
-func (r *Reachability) Dirty() bool {
+// Dirty reports whether the last heartbeat, still fresh, said REAPER has edits its project file lacks, and when it was heard: one heard
+// before the file was last saved says nothing of the file now. False when REAPER does not answer or does not say (an older script, a REAPER
+// without the call): the host's edit counter (UnsavedTracker) stands beside it.
+func (r *Reachability) Dirty() (heard time.Time, dirty bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.reachableLocked() && r.dirty
+	if !r.reachableLocked() || !r.dirty {
+		return time.Time{}, false
+	}
+	return r.lastSeen, true
 }
 
 // Reachable reports whether a heartbeat arrived recently enough to trust: REAPER is running and the bridge tick

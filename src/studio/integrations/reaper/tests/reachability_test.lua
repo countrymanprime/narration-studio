@@ -83,9 +83,12 @@ H.test("the heartbeat's last field is REAPER's own unsaved flag, empty on a REAP
   s:tick()
   H.eq(only_event(s)[10], '0')
   s.fake.change_count = 4
-  s:tick()
+  s:tick() -- an edit waits for the next heartbeat
   s:tick()
   H.eq(only_event(s)[10], '1')
+  s.fake.saved_count = 4
+  s:tick() -- a save is heard at once
+  H.eq(only_event(s)[10], '0')
   s.fake:remove_api('IsProjectDirty')
   s.fake.change_count = 5
   s:tick()
