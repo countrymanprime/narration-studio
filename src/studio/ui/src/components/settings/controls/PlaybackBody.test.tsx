@@ -24,7 +24,7 @@ describe('the Editing playback setting (parity audit)', () => {
     render(<PlaybackBody />);
     expect(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('slider', { name: 'Playback volume' }).getAttribute('aria-valuetext')).toBe('100%');
-    expect(screen.getByRole('checkbox', { name: 'Silence playback' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('switch', { name: 'Silence playback' }).getAttribute('aria-checked')).toBe('false');
   });
 
   it('keeps each change for the Editing page to read, in the key its own Output popover writes', () => {
@@ -33,7 +33,7 @@ describe('the Editing playback setting (parity audit)', () => {
     expect(readOutputPrefs().rate).toBe(1.5);
     fireEvent.change(screen.getByRole('slider', { name: 'Playback volume' }), { target: { value: '40' } });
     expect(readOutputPrefs().volume).toBe(40);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Silence playback' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Silence playback' }));
     expect(readOutputPrefs().muted).toBe(true);
     expect(JSON.parse(localStorage.getItem(OUTPUT_STORAGE_KEY)!)).toMatchObject({ rate: 1.5, volume: 40, muted: true });
   });
@@ -43,6 +43,6 @@ describe('the Editing playback setting (parity audit)', () => {
     render(<PlaybackBody />);
     expect(screen.getByRole('button', { name: '2×' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('slider', { name: 'Playback volume' }).getAttribute('aria-valuetext')).toBe('25%');
-    expect(screen.getByRole('checkbox', { name: 'Silence playback' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Silence playback' }).getAttribute('aria-checked')).toBe('true');
   });
 });

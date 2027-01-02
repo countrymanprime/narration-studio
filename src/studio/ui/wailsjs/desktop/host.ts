@@ -289,6 +289,16 @@ export function ChapterFoldersRepair(expected: string[]): $CancellablePromise<st
     return $Call.ByID(3256412133, expected);
 }
 
+/**
+ * ChapterNewerTake says whether the DAW plays audio on chapterID's track that the saved project does not have: a take
+ * recorded since the last save, which the pages that read the saved file do not show (#3307). Any other unsaved edit (a cut,
+ * an effect, a move) uses files already saved and is not counted. It is false when the DAW or the saved project cannot be
+ * asked: nothing is claimed that was not seen.
+ */
+export function ChapterNewerTake(chapterID: string): $CancellablePromise<string> {
+    return $Call.ByID(86381951, chapterID);
+}
+
 export function ChapterRegionsCreate(openingTrackGUID: string, closingTrackGUID: string, update: boolean): $CancellablePromise<string> {
     return $Call.ByID(3672636080, openingTrackGUID, closingTrackGUID, update);
 }

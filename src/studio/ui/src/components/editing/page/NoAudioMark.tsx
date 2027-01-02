@@ -24,7 +24,7 @@ function markLabel(audio: Exclude<ChapterAudio, { kind: 'ready' | 'reading' }>, 
  * yet (the built-in recorder), the linked track is empty, or the tracks could not be read. A mark in the header, so nothing over the script comes and
  * goes. A chapter with no track to edit, or whose track is gone, is the chapter link dialog's (`useChapterLink`). `daw` is the DAW's own name, or
  * null for the built-in recorder. Nothing tells the page when the narrator records, so **Read again** asks. Tracks that could not be read are also
- * an error toast with Retry, unless a toast already said so (`told`).
+ * an error toast with no button, unless a toast already said so (`told`).
  */
 export function NoAudioMark({
   audio,
@@ -33,6 +33,7 @@ export function NoAudioMark({
   onReread,
   rereading = false,
   save,
+  newer = false,
 }: {
   audio: ChapterAudio;
   chapterName: string;
@@ -42,11 +43,14 @@ export function NoAudioMark({
   rereading?: boolean;
   /** The **Save in <DAW> and read** button's state, for a DAW that can save from the app and a chapter whose track holds nothing yet; otherwise no button. A refusal and a save are toasts. */
   save?: SaveInDaw;
+  /** The DAW holds audio for this chapter that the saved project does not (`useNewerTake`): the page shows the older take, and says so. */
+  newer?: boolean;
 }) {
   const layout = useVoiceLayout();
   const [open, setOpen] = useState(false);
   const failure = audio.kind === 'unreadable' && !audio.told ? audio.reason : '';
-  const sayAgain = useErrorToast(failure, onReread);
+  // A report only: the app reads the tracks again by itself, and **Read again** is in the mark's dialog (#5046).
+  const sayAgain = useErrorToast(failure);
   // A read that fails again in the same words changes nothing here, so it is said again.
   const wasRereading = useRef(rereading);
   useEffect(() => {
@@ -56,18 +60,22 @@ export function NoAudioMark({
   // A chapter whose tracks are still being read has said nothing about its audio: no mark until they have. A reason a toast already said is left to it.
   const shown = audio.kind === 'ready' || audio.kind === 'reading' || isLinkProblem(audio, daw) || (audio.kind === 'unreadable' && audio.told) ? null : audio;
   // What was open goes with its reason: a mark that comes back is closed.
-  if (!shown && open) setOpen(false);
-  if (!shown) return null;
-  const text = noAudioText(shown, chapterName, daw, layout);
+  // The page shows the saved take while the DAW holds a later one (#3307): the same mark and dialog, said of audio that is there.
+  const behind = newer && audio.kind === 'ready' && daw !== null;
+  // What was open goes with its reason: a mark that comes back is closed.
+  if (!shown && !behind && open) setOpen(false);
+  if (!shown && !behind) return null;
+  const text = shown ? noAudioText(shown, chapterName, daw, layout) : null;
   // For an unsaved recording the button is the next step, so the sentence telling the narrator to save steps aside for it. Any other empty
   // track keeps its how-to (record it, then save): a save may find nothing, and the narrator must still be told what to do.
-  const offered = save !== undefined && shown.kind === 'empty';
+  const offered = save !== undefined && (behind || shown?.kind === 'empty');
+  const title = behind ? 'There is newer audio to save' : shown?.kind === 'unreadable' ? 'The audio could not be read' : 'No audio to edit';
   return (
     <>
-      <ConnectionIndicator id="noaudio" label={markLabel(shown, daw)} onOpen={() => setOpen(true)} />
+      <ConnectionIndicator id="noaudio" label={shown ? markLabel(shown, daw) : 'Unsaved audio'} onOpen={() => setOpen(true)} />
       {open ? (
         <Dialog
-          title={shown.kind === 'unreadable' ? 'The audio could not be read' : 'No audio to edit'}
+          title={title}
           onClose={() => setOpen(false)}
           dismissOnOutsidePress
           // The mark goes once audio is read: the drawer's button is beside where it was.
@@ -87,8 +95,17 @@ export function NoAudioMark({
           }
         >
           <p className="mt-3 text-sm [overflow-wrap:anywhere]">
-            <b>{text.headline}</b>
-            {offered && shown.kind === 'empty' && shown.unsaved ? null : ` ${text.next}`}
+            {text ? (
+              <>
+                <b>{text.headline}</b>
+                {offered && shown?.kind === 'empty' && shown.unsaved ? null : ` ${text.next}`}
+              </>
+            ) : (
+              <>
+                <b>{`${daw} has audio for this chapter that is not saved yet.`}</b> What you see and hear here is from the last save, so the newest take is not
+                in it.
+              </>
+            )}
           </p>
         </Dialog>
       ) : null}

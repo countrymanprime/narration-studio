@@ -319,8 +319,9 @@ The Effects tab shows how much of the chapter effects cover against a cap, 10% u
 field (a whole percent from 1 to 100, kept for the project). Over the cap the figure is marked **Over the cap**; the question **Add effect** opens then says first what
 coverage goes from and to, and its button reads **Add anyway**. Turning a bypassed effect back on over the cap asks first too.
 With no words selected, or when the DAW cannot add one to them, **Add effect** and **Choose in REAPER…** are off and their
-hints say why. A failure here (a cap, a favourite or the DAW's list not read or not saved) is a message that says which,
-with **Retry** for a read. While the cap has not been read its field is empty and off, nothing is judged against it, and a
+hints say why. A cap or a favourite that was not saved is a message that says so. A read that fails (the cap, the favourites
+or the DAW's list) is tried again by the app, and a message says which if that keeps failing; **Check again** reads the DAW's
+list now. While the cap has not been read its field is empty and off, nothing is judged against it, and a
 **Retry** button stands beside the coverage; favourites that have not been read have their own under the list.
 
 **FX in REAPER** lists the plug-ins on the project's tracks and its master track as REAPER holds them now: where each one
@@ -442,7 +443,7 @@ recording ends.
 
 ## Takes
 
-When the takes, or their measurements, cannot be read, a message says so, with **Retry**. **T** on a line whose takes are not known says so too: **The takes are still being read.** while they are read, and the message about the failed read again after one. It says **This line has no takes.** only once they are read and there are none. Click a line's takes chip or its badge (T steps to the next take) to open its takes under it. Escape folds them again and leaves focus on the chip. A take that reads its line twice says so at the top of the takes, with where the second read starts. The suggested take comes first, with
+When the takes, or their measurements, cannot be read, the app reads them again by itself, and a message says so if that keeps failing. **T** on a line whose takes are not known says so too: **The takes are still being read.** while they are read, and after a failed read reads them again at once, with the message if that fails too. It says **This line has no takes.** only once they are read and there are none. Click a line's takes chip or its badge (T steps to the next take) to open its takes under it. Escape folds them again and leaves focus on the chip. A take that reads its line twice says so at the top of the takes, with where the second read starts. The suggested take comes first, with
 why it is suggested and the steps that would make the comparison surer: **Trim white space**, **Trim breaths** and
 **Normalise**, each asking before it changes anything in the DAW. **Trim white space** shortens each pause longer than 1.2 s inside the line to 1.2 s, and **Trim breaths** cuts each breath inside it; both use what **Editing check…** found (the chapter's row menu in Production), and move what they cut to the muted Cuts track. With none listed for the chapter, the button is off and says so. You can trim one line after another: the app finds each stretch where the earlier trims moved it. Audio that was cut or changed since the check is left alone, with a message. Where your DAW can take a step back, the message after a step has **Undo** (your Undo key does the same), and the figures are measured again. Then each take, with its waveform, what share of the
 script it read as written, and its pause, level, noise, clarity and breaths. A take's second line says where it begins, how long it lasts and what the DAW calls it
@@ -483,14 +484,14 @@ button if you pressed the button.
 **Clean up** lists what was found in the chapter (words not in the script, not read, misread and of low confidence, each
 with the kind's sample mark and **Review** to step through them) and, under **In the audio**, the clean-up findings by kind: gaps,
 breaths, clicks, plosives and noise. The tab's count adds the words found to the findings that pass the thresholds, and the
-Backups tab counts this chapter's backups. When the backups cannot be read, the tab has no count and says so, with
+Backups tab counts this chapter's backups. When the backups cannot be read, the app reads them again by itself, and the tab has no count and says so, with
 **Retry**, never that there are none.
 The kinds sit in three equal columns; under them, the chosen kind's heading says how many are left to fix, then its
 findings. Two items that share an item ID (a track copied in from another project) still get findings of their own, each on its own recording. The app tells the two apart by their order in the project, so if you delete or reorder one, check the decisions on the other. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
 the findings you selected. What you applied is marked **Fixed** and is no longer ticked, so a second press cannot treat the same sound again; Undo brings it back. For breaths, plosives, noise and clicks you can also tick a **Fixed** row yourself to treat it again (after an undo made in your DAW, which the app cannot see), and the app remembers what is Fixed only until you close it. After a gap apply the message has **Undo**, which takes the trims back in your DAW and in the chapter (your Undo key does the same). After breaths, plosives, noise or clicks it has **Undo** too where your DAW can take a step back; elsewhere those are undone with the DAW's own Undo. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**
 on Proof), so a gap is never trimmed twice. A finding decided **Needs pickup** or **Fix in edit** on Proof is still to be fixed, so it stays in the list. A clean-up action
-the DAW cannot do is off, with the DAW's reason in **Apply**'s hint. If the findings cannot be read, a message says why
-and the tab says so with **Retry**, never an empty list.
+the DAW cannot do is off, with the DAW's reason in **Apply**'s hint. If the findings cannot be read, the app reads them again by itself
+(a message says why if that keeps failing) and the tab says so with **Retry**, never an empty list.
 
 ![Editing - the drawer on Clean up: what was found in the chapter and the findings by kind](../../images/ui/editing-drawer-cleanup.webp)
 
@@ -513,7 +514,7 @@ the take's state (**Active** or **Muted**) under the name.
 
 ![Editing - the Clean up and effects panel on Effects: no effects yet, and Add effect waiting for a selection](../../images/ui/editing-drawer-effects.webp)
 
-![Editing - the Effects tab with REAPER not connected: FX in REAPER says why it could not be read, with Check again](../../images/ui/editing-drawer-effects-daw-unread.webp)
+![Editing - the Effects tab with REAPER not connected: FX in REAPER says it could not be read, with Check again](../../images/ui/editing-drawer-effects-daw-unread.webp)
 
 ![Editing - the Effects tab with a DAW that lists its chains: each has a Favourite button, and the favourites are listed first](../../images/ui/editing-drawer-effects-chains.webp)
 
@@ -562,6 +563,10 @@ Nothing is drawn over the script.
 The page reads the saved project, so a take recorded since the last save is not in it yet. When the chapter has no audio there and the DAW has changes it has not saved, the dialog says so ("has no saved audio, and REAPER has unsaved changes. A recording may be waiting there. Save the project in REAPER, then read again."). It offers **Save in REAPER and read** beside **Read again**. If the linked track is not in the saved project the dialog says that instead ("…’s track is not in the saved project, and REAPER has unsaved changes"), and if REAPER does not say whether it has unsaved changes the dialog says so and asks for a save; it never tells you to record again on a guess.
 
 ![Editing, the no-audio dialog for a recording still unsaved in REAPER, with Save in REAPER and read beside Read again](../../images/ui/editing-unsaved-take.webp)
+
+A chapter that has audio can still be behind: a take recorded since the last save is in REAPER and not in what the page read. The header then shows **Unsaved audio**, and its dialog says "REAPER has audio for this chapter that is not saved yet." with the same **Save in REAPER and read** and **Read again**. **Read again** reads without saving; while the take is still unsaved, a message says so. Only new audio counts: a cut, an effect or a move that you have not saved does not bring the mark up.
+
+![Editing - a chapter with a take recorded since the last save: the header's Unsaved audio mark opens a dialog that says so, with Save in REAPER and read beside Read again](../../images/ui/editing-newer-take.webp)
 
 **Save in REAPER and read** saves the project REAPER has open, the one this app is linked to, then reads the chapter again, so the take is there to edit. It only saves when you ask: press the button, or press `Ctrl+S` (`Cmd+S` on macOS) on any page, which runs the same save with the same toast and, on Editing, the same read. The button shows a spinner and ignores presses while REAPER answers. A toast says what was saved, such as "Saved the project in REAPER: 4 tracks and 1 item."
 

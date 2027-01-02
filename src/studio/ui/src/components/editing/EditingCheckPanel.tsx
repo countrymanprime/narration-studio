@@ -9,6 +9,7 @@ import { apiErrorMessage, reasonSentence } from '../../api/errorMessage';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { UnreadLine } from '../layout/UnreadLine';
+import { useReadAgain } from '../layout/useReadAgain';
 import { Dialog } from '../primitives/Dialog';
 import type {
   EditingRefusalReason,
@@ -304,6 +305,7 @@ export function EditingCheckPanel({
       const call = api.editingSetSourceChoice(chapter.id, choice);
       try {
         setSourceChoice(await withinSaveLimit(call));
+        setSourceReadError('');
         await loadSignals();
       } catch (error) {
         sayNotSaved(choice, error instanceof SaveTimeout ? 'the app did not answer.' : apiErrorMessage(error), asked);
@@ -398,10 +400,13 @@ export function EditingCheckPanel({
 
   // Each failure is an error toast, so nothing in the panel moves; a refusal for want of a track link asks in its own dialog.
   useErrorToast(sourceChoiceError && `The source choice could not be saved: ${sourceChoiceError}`);
-  useErrorToast(jobError && `The editing check’s progress could not be read: ${jobError}`, () => void loadJob());
-  useErrorToast(sourceReadError && `The source choice could not be read: ${sourceReadError}`, () => void readSourceChoice());
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046). While a check runs the poll above is
+  // what reads again, and the message says so at once.
+  useReadAgain(Boolean(jobError) && !running, loadJob, { name: 'the editing check’s progress', why: jobError });
+  useErrorToast(running && jobError ? `Can't tell how the check is going. The app keeps trying. Reason: ${jobError}` : '');
+  useReadAgain(Boolean(sourceReadError), readSourceChoice, { name: 'the source choice', why: sourceReadError });
   useErrorToast(refusal && !mappingRefusal ? (NON_MAPPING_REFUSAL[refusal.reason] ?? `The chapter was not checked: ${refusal.message}`) : '');
-  const sayUnread = useErrorToast(candidatesError && `The last check could not be read: ${candidatesError}`, () => void loadCandidates());
+  const candidatesAgain = useReadAgain(candidatesError !== '', loadCandidates, { name: 'the last check', why: candidatesError });
   // Nothing was read and no signal says more: an empty result would claim there are no candidates.
   const resultsUnread = !candidatesRead && !signals?.length;
 
@@ -418,7 +423,8 @@ export function EditingCheckPanel({
           <ToggleGroup
             label="Analysis source"
             look="segmented"
-            value={sourceChoice}
+            // While the saved choice is not read no chip looks chosen: the check uses the saved one, which may be the other.
+            value={sourceReadError ? '' : sourceChoice}
             onChange={(value) => switchSource(value as EditingSourceChoice)}
             // `''` while idle, so a chip is the same element when the reason arrives and keeps keyboard focus through the save. While any other step
             // (starting or stopping the check) runs a press would be dropped by `usePendingAction`, so the chips say why they are off.
@@ -429,7 +435,9 @@ export function EditingCheckPanel({
           />
           {/* The note keeps its room while the save says it is running over it, so nothing below moves. */}
           <p className="grid text-xs" style={{ color: 'var(--text-muted)' }}>
-            <span className={`[grid-area:1/1] ${action.isPending('source') ? 'invisible' : ''}`}>{SOURCE_NOTE[sourceChoice]}</span>
+            <span className={`[grid-area:1/1] ${action.isPending('source') ? 'invisible' : ''}`}>
+              {sourceReadError ? 'The source choice could not be read.' : SOURCE_NOTE[sourceChoice]}
+            </span>
             {action.isPending('source') && <span className="[grid-area:1/1]">{SAVING_SOURCE}</span>}
           </p>
         </div>
@@ -513,7 +521,7 @@ export function EditingCheckPanel({
             failed={candidatesError !== ''}
             reading="Reading the last check…"
             unread="The last check could not be read."
-            retry={() => loadCandidates().then(sayUnread)}
+            retry={candidatesAgain.press}
           />
         ) : (
           <Results chapterId={chapter.id} signals={signals} candidates={candidates} now={now} running={thisChapterRunning} close={close} />

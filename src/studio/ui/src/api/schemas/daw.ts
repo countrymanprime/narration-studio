@@ -45,6 +45,7 @@ import type {
   WordTimes,
   DawPlayState,
   DawProjectState,
+  ChapterNewerTake,
   DawResult,
   DawTransport,
 } from '../contracts/daw';
@@ -192,6 +193,8 @@ export const dawProjectStateSchema = z.strictObject({
   playState: z.enum(DAW_PLAY_STATES),
   playPosition: z.number().nonnegative(),
 }) satisfies z.ZodType<DawProjectState>;
+
+export const chapterNewerTakeSchema = z.strictObject({ newer: z.boolean() }) satisfies z.ZodType<ChapterNewerTake>;
 
 /** dawport.Result: refused, code and steps are absent unless set; code is one of DAW_REFUSAL_CODES. */
 export const dawResultSchema = z.object({

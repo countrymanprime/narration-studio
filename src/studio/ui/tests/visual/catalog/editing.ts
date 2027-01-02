@@ -252,7 +252,7 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'drawer-effects-daw-unread',
     description:
-      'Editing, the drawer on Effects with a DAW that is not connected (?mockReaper=standalone) - the FX in the DAW section says why it could not be read, with no list and its Check again',
+      'Editing, the drawer on Effects with a DAW that is not connected (?mockReaper=standalone) - the FX in the DAW section says it could not be read, with no list and its Check again',
   },
   {
     page: 'editing',
@@ -298,6 +298,12 @@ export const editingStates: StateEntry[] = [
     state: 'unsaved-take',
     description:
       'Editing on Chapter 1 whose track is not in the saved project while REAPER holds unsaved changes (?mockChapterLink=missing&mockDawUnsaved=1) - the header’s mark opens a dialog that says a recording may be waiting in REAPER and offers Save in REAPER and read beside Read again; the script reads plain',
+  },
+  {
+    page: 'editing',
+    state: 'newer-take',
+    description:
+      'Editing on a linked chapter with audio while REAPER holds a take recorded since the last save (?mockNewerTake=1) - the header’s Unsaved audio mark opens a dialog that says REAPER has audio that is not saved yet, with Save in REAPER and read beside Read again; the script and waveform show the saved audio behind it',
   },
   {
     page: 'editing',

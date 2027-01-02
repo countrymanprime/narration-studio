@@ -36,6 +36,7 @@ const shell = (children: React.ReactNode, width = 520) => (
 const settingsOf = () => ({
   settings: backupSettingsOf({ DAW: [...BACKUP_SETTING_FIELDS] })!,
   error: '',
+  unread: false,
   setWindow: fn(),
   setRetention: fn(),
 });

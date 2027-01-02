@@ -1079,6 +1079,13 @@
   },
   {
     "page": "editing",
+    "state": "newer-take",
+    "viewport": "desktop",
+    "docName": "editing-newer-take",
+    "caption": "Editing - a chapter with a take recorded since the last save: the header's Unsaved audio mark opens a dialog that says so, with Save in REAPER and read beside Read again"
+  },
+  {
+    "page": "editing",
     "state": "output-popover",
     "viewport": "desktop",
     "docName": "editing-output",
@@ -1845,7 +1852,7 @@
     "state": "drawer-effects-daw-unread",
     "viewport": "desktop",
     "docName": "editing-drawer-effects-daw-unread",
-    "caption": "Editing - the Effects tab with REAPER not connected: FX in REAPER says why it could not be read, with Check again"
+    "caption": "Editing - the Effects tab with REAPER not connected: FX in REAPER says it could not be read, with Check again"
   },
   {
     "page": "editing",

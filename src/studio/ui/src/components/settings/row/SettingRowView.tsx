@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { describeApiError } from '../../../api/errorMessage';
 import { Button } from '../../primitives/Button';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
+import { handFocusAfterPress } from '../../primitives/echoGuard';
 import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -26,12 +27,9 @@ const SCOPE_LABEL: Record<Scope, string> = { computer: 'This computer', project:
 
 /** Whose the setting is, and where this project differs. */
 function ScopeBadge({ row, overridden }: { row: SettingMeta; overridden: boolean }) {
-  // A row drawn for the project that is saved with a host field is written at the computer scope (the control has no project layer to write), so
-  // it says so: the value is kept for every project until a project-scope write exists (issue 2605).
-  const forAll = row.scope === 'project' && Boolean(row.field);
   return (
-    <span data-scope={row.scope} className={row.scope === 'project' && !forAll ? 'text-[var(--accent-strong)]' : ''}>
-      {forAll ? SCOPE_LABEL.both : SCOPE_LABEL[row.scope]}
+    <span data-scope={row.scope} className={row.scope === 'project' ? 'text-[var(--accent-strong)]' : ''}>
+      {SCOPE_LABEL[row.scope]}
       {overridden && <b className="font-semibold text-[var(--accent-strong)]"> · overridden here</b>}
     </span>
   );
@@ -81,6 +79,9 @@ function SavedWord() {
   return <span className="flex-none text-[0.8125rem] text-[var(--ok-text)] motion-ok:animate-[settings-saved_2.5s_forwards]">Saved</span>;
 }
 
+/** The first control of the override line: this project's own control, or the button that gives it one. */
+const FIRST_CONTROL = 'select, [role="switch"], [role="combobox"], input:not([type="hidden"]):not([aria-hidden="true"]), button';
+
 const SETTING_ROW_GRID =
   'grid gap-x-8 gap-y-3 @min-[761px]:gap-y-1.5 @min-[761px]:grid-cols-[12rem_minmax(0,1fr)] @min-[860px]:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]';
 const CELL = `${SETTING_ROW_GRID} border-t border-[var(--border)] px-5 py-4 first:border-t-0`;
@@ -119,6 +120,9 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
   const error = store.rowErrors[row.id];
   const hasCustom = children !== undefined;
   const rowEl = useRef<HTMLDivElement>(null);
+  // Override for this project and Use computer setting are gone once pressed: the keyboard goes to what took their place.
+  const overrideEl = useRef<HTMLDivElement>(null);
+  const [focusNext, setFocusNext] = useState<'own' | 'follow' | null>(null);
   const ownReset = useRowReset(row.id);
   const { notify } = useSettingsHost();
   // A custom body in OWN_FIELD is put back as any field is: its saved value cleared.
@@ -131,6 +135,26 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
   const changed = hasCustom
     ? isBrowserChanged(row) || store.customChanged.has(row.id) || (OWN_FIELD.has(row.id) && global !== undefined && isChanged(row, global))
     : isAnyChanged(row, global, project, store.customChanged);
+  const showsOwn = own !== undefined || opening;
+  // Override and Use computer setting stay on screen while their save is out: a second press then sends nothing.
+  const switching = useRef(false);
+  const once = (save: () => Promise<unknown>) => {
+    if (switching.current) return undefined;
+    switching.current = true;
+    return save().finally(() => {
+      switching.current = false;
+    });
+  };
+  useEffect(() => {
+    if (focusNext === null || (focusNext === 'own') !== showsOwn) return;
+    setFocusNext(null);
+    const active = document.activeElement;
+    // A narrator who has moved on to another control keeps it.
+    if (active && active !== document.body && !rowEl.current?.contains(active)) return;
+    const control = overrideEl.current?.querySelector<HTMLElement>(FIRST_CONTROL);
+    // The second Enter of a double press must not press what the keyboard just landed on.
+    if (control) handFocusAfterPress(control);
+  }, [focusNext, showsOwn]);
   // A rejected value shows its reason, not a Saved mark left over from the last good one: the fade that hides the mark is a motion animation, so under reduced motion nothing else would.
   const saved = store.saved?.row === row.id && !store.rowErrors[row.id];
   const heavy = hasCustom || !global ? undefined : row.heavy?.(comp);
@@ -149,6 +173,17 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
   };
   /** Resolves to whether the host kept the value. */
   const commit = (value: string, scope: 'global' | 'project') => store.write(row, scope, toSend(value, scope));
+  /** For a write that may take the row out of the list (Changed, In this project): once it ends, a row that is gone hands focus to a neighbour, or the page heading. */
+  const keepPlace = (save: Promise<unknown>, after?: (el: HTMLDivElement) => void) => {
+    const el = rowEl.current;
+    const next = el?.nextElementSibling ?? el?.previousElementSibling;
+    void save.finally(() => {
+      setTimeout(() => {
+        if (el?.isConnected) after?.(el);
+        else (next?.isConnected ? (next as HTMLElement) : document.getElementById('settings-heading'))?.focus({ preventScroll: true });
+      });
+    });
+  };
   /** Returns the save it started, so the control can show the value as on its way; nothing when the value is refused here or first asked about. */
   const apply = (value: string, scope: 'global' | 'project'): void | Promise<boolean> => {
     const problem = row.check?.(value);
@@ -159,6 +194,13 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
       return undefined;
     }
     return commit(value, scope);
+  };
+  /** Use computer setting: this project's own value goes. */
+  const followComputer = () => {
+    const save = once(() => store.write(row, 'project', null).then((kept) => kept && setFocusNext('follow')));
+    if (save === undefined) return;
+    setOpening(false);
+    keepPlace(save);
   };
   const defaultLabel = global?.kind === 'choice' ? choiceLabel(row, row.def) : row.def || 'empty';
   const kindOf = (rowId: string): string => {
@@ -271,20 +313,12 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                   pending={resetting}
                   onClick={() => {
                     setResetting(true);
-                    // With the Changed filter on the row leaves the list: hand focus to a neighbour (or the page heading) instead of the body.
-                    const el = rowEl.current;
-                    const next = el?.nextElementSibling ?? el?.previousElementSibling;
-                    void store.write(row, 'global', null).finally(() => {
-                      setResetting(false);
-                      setTimeout(() => {
-                        const target = el?.isConnected ? el : next?.isConnected ? (next as HTMLElement) : document.getElementById('settings-heading');
-                        target?.focus({ preventScroll: true });
-                      });
-                    });
+                    const write = store.write(row, 'global', null).finally(() => setResetting(false));
+                    keepPlace(write, (el) => el.focus({ preventScroll: true }));
                   }}
                 />
               )}
-              {saved && <SavedWord key={store.saved?.n} />}
+              {saved && store.saved?.scope !== 'project' && <SavedWord key={store.saved?.n} />}
             </div>
             {/* Read with the control; a pointer reads it in the control's hint. */}
             {row.governedBy && (
@@ -302,10 +336,11 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
               <div
                 className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[0.8125rem] text-[var(--text-muted)]"
                 data-override={own !== undefined ? row.id : undefined}
+                ref={overrideEl}
               >
-                {own !== undefined || opening ? (
+                {showsOwn ? (
                   <>
-                    <span>This project uses</span>
+                    <b className="font-semibold text-[var(--accent-strong)]">This project uses</b>
                     <ValueControl
                       row={row}
                       field={project}
@@ -315,15 +350,7 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                       describedBy={describedBy}
                       onChange={(value) => apply(value, 'project')}
                     />
-                    <Button
-                      variant="link"
-                      size="sm"
-                      aria-label={`Use computer setting for ${row.label}`}
-                      onClick={() => {
-                        setOpening(false);
-                        void store.write(row, 'project', null);
-                      }}
-                    >
+                    <Button variant="link" size="sm" aria-label={`Use computer setting for ${row.label}`} onClick={followComputer}>
                       Use computer setting
                     </Button>
                     {global.kind === 'choice' && <AssetNote row={row} value={own ?? comp} kindOf={kindOf} />}
@@ -335,12 +362,18 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                       variant="link"
                       size="sm"
                       aria-label={`Override for this project: ${row.label}`}
-                      onClick={() => (comp === '' && global.kind === 'number' ? setOpening(true) : void commit(comp, 'project'))}
+                      onClick={() => {
+                        if (comp === '' && global.kind === 'number') {
+                          setOpening(true);
+                          setFocusNext('own');
+                        } else void once(() => commit(comp, 'project').then((kept) => kept && setFocusNext('own')));
+                      }}
                     >
                       Override for this project
                     </Button>
                   </>
                 )}
+                {saved && store.saved?.scope === 'project' && <SavedWord key={store.saved.n} />}
               </div>
             )}
           </>

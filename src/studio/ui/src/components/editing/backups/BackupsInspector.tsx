@@ -31,7 +31,7 @@ export function BackupsInspector({
   total,
   onRestore,
 }: {
-  settings: Pick<BackupSettingsState, 'settings' | 'error' | 'retry' | 'setWindow' | 'setRetention'>;
+  settings: Pick<BackupSettingsState, 'settings' | 'error' | 'unread' | 'setWindow' | 'setRetention'>;
   gate: BackupsGate;
   backup: DawBackup | null;
   chapterName: string;
@@ -41,8 +41,8 @@ export function BackupsInspector({
 }) {
   const s = settings.settings;
   const reason = gate.ok ? undefined : gate.reason || BACKUPS_TEXT.off;
-  useErrorToast(settings.error, settings.retry);
-  const unread = !s && settings.error ? 'The backup settings could not be read.' : '';
+  useErrorToast(settings.error);
+  const unread = settings.unread ? 'The backup settings could not be read.' : '';
   return (
     <section aria-label="Backup settings" className="flex flex-col gap-3">
       <h3 className="m-0 font-['Barlow_Condensed',sans-serif] text-lg font-semibold">Backups</h3>

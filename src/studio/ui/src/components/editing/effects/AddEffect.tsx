@@ -70,7 +70,7 @@ export function AddEffect({
   const note = !hasSelection ? SELECT_FIRST : reason;
   const chooseWhy = !hasSelection ? SELECT_FIRST : (choose?.reason ?? '');
   // A favourite list that was never read would be saved over with the one name starred, so the stars wait for it.
-  const sayUnread = useErrorToast(favourites?.error, favourites?.retry && (() => void favourites.retry?.()));
+  useErrorToast(favourites?.error);
   const rereadFavourites = favourites?.retry;
   return (
     <section ref={section} aria-label="Add an effect" className="flex flex-col gap-2">
@@ -130,9 +130,9 @@ export function AddEffect({
               );
             })}
           </ul>
-          {/* Its message goes after a while: the way to read them again stays here until they are read. */}
+          {/* The way to read them again is here, on the page, until they are read. */}
           {rereadFavourites ? (
-            <UnreadLine failed reading="Reading the favourites…" unread="The favourites could not be read." retry={() => rereadFavourites().then(sayUnread)} />
+            <UnreadLine failed reading="Reading the favourites…" unread="The favourites could not be read." retry={rereadFavourites} />
           ) : favourites ? (
             <p data-fav-line className="m-0 flex min-h-8 items-center text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
               Favourites apply to every project.

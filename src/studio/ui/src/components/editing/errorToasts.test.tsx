@@ -16,17 +16,23 @@ import { EditingCheckPanel } from './EditingCheckPanel';
 
 let toast: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   toast = vi.spyOn(overlay, 'toast');
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
+/** The app's own two reads again (2 s, then 10 s), after which a failure is said. */
+const readTwiceMore = async () => {
+  for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+};
 const said = (text: string) => toast.mock.calls.filter((call: unknown[]) => String(call[0]).includes(text));
 
 describe('the backup settings', () => {
-  it('that cannot be read keep both boxes on the page, off, with a toast that reads them again', async () => {
+  it('that cannot be read keep both boxes on the page, off, and are read again by the app, which says so with no button', async () => {
     let fail = true;
     const real = createMockApi();
     function Host() {
@@ -50,16 +56,19 @@ describe('the backup settings', () => {
     );
     const boxes = () => screen.getAllByRole('textbox') as HTMLInputElement[];
     expect(boxes()).toHaveLength(2);
-    await waitFor(() => expect(said('cannot be opened')).toHaveLength(1));
+    await act(async () => {});
     expect(boxes().every((box) => box.disabled && box.value === '')).toBe(true);
+    await readTwiceMore();
+    expect(said('cannot be opened')).toHaveLength(1);
+    expect(said('cannot be opened')[0]![1]).not.toHaveProperty('action');
     fail = false;
-    act(() => (said('cannot be opened')[0]![1] as { action: { onAction: () => void } }).action.onAction());
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
     await waitFor(() => expect(boxes().every((box) => !box.disabled && box.value !== '')).toBe(true));
   });
 });
 
 describe('the editing check’s last result', () => {
-  it('that cannot be read is a toast and a line with Retry, never an empty result', async () => {
+  it('that cannot be read is a line with Retry, whose failed press is said at once, never an empty result', async () => {
     let fail = true;
     const real = createMockApi();
     const api = {
@@ -84,12 +93,12 @@ describe('the editing check’s last result', () => {
     expect(await screen.findByText('The last check could not be read.')).toBeTruthy();
     expect(screen.queryByText('No candidates from the last scan.')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(said('The findings file is locked.')).toHaveLength(1);
     const retry = screen.getByRole('button', { name: 'Retry' });
     retry.focus();
     fireEvent.click(retry);
-    // Failed again in the same words: said again, and the button is still there with the keyboard.
-    await waitFor(() => expect(said('The findings file is locked.')).toHaveLength(2));
+    // Failed again: said, and the button is still there with the keyboard.
+    await waitFor(() => expect(said('The findings file is locked.')).toHaveLength(1));
+    expect(said('The findings file is locked.')[0]![1]).not.toHaveProperty('action');
     expect(document.activeElement).toBe(retry);
     fail = false;
     fireEvent.click(retry);

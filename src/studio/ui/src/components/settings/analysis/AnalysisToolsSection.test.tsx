@@ -207,9 +207,9 @@ describe('AnalysisToolsSection', () => {
     expect(gliner.getAttribute('data-status')).toBe('installed');
   });
 
-  it('ask-first-checkbox-follows-the-setting', async () => {
+  it('ask-first-switch-follows-the-setting', async () => {
     const { api } = mount();
-    const box = await screen.findByRole('checkbox', { name: 'Offer better analysis when scanning' });
+    const box = await screen.findByRole('switch', { name: 'Offer better analysis when scanning' });
     await waitFor(() => expect(box.getAttribute('aria-checked')).toBe('true'));
     const save = vi.spyOn(api, 'saveSettings');
     fireEvent.click(box);
