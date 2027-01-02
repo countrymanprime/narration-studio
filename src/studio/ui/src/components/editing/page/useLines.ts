@@ -74,7 +74,7 @@ export interface Lines {
   sayUnread: () => void;
   /** Takes the failure's message down until the read that is out answers. */
   hushUnread: () => void;
-  /** Asks for the evidence of a line's takes (when they are opened). */
+  /** Asks for the evidence of a line's takes (when they are opened). One that is out, or that failed, is not asked for again by this: the app's own retry is. */
   measure: (id: string) => Promise<void>;
 }
 
@@ -184,23 +184,30 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     [lines, version],
   );
 
-  const measure = useCallback(
+  // The page asks on every render with the takes open, so a line is asked for once: a failed one would otherwise be asked for without end.
+  const measuring = useRef(new Set<string>());
+  const readMeasures = useCallback(
     (id: string) => {
       const line = lines.byId.get(id);
-      if (!line || evidence[id]) return Promise.resolve();
+      if (!line || evidence[id] || measuring.current.has(id)) return Promise.resolve();
+      measuring.current.add(id);
       setMeasureError(null);
-      return takesPort.evidence(chapterId, line.firstToken, line.lastToken).then(
-        (answer) => setEvidence((e) => ({ ...e, [id]: Object.fromEntries(answer.takes.map((t) => [t.id, t])) })),
-        (e: unknown) => setMeasureError({ id, why: apiErrorMessage(e) }),
-      );
+      return takesPort
+        .evidence(chapterId, line.firstToken, line.lastToken)
+        .then(
+          (answer) => setEvidence((e) => ({ ...e, [id]: Object.fromEntries(answer.takes.map((t) => [t.id, t])) })),
+          (e: unknown) => setMeasureError({ id, why: apiErrorMessage(e) }),
+        )
+        .finally(() => measuring.current.delete(id));
     },
     [lines, evidence, takesPort, chapterId],
   );
+  const measure = useCallback((id: string) => (measureError?.id === id ? Promise.resolve() : readMeasures(id)), [measureError, readMeasures]);
 
   // Which line's measurement failed is kept while the app's own read of it is out, which clears the failure.
   const failedLine = useRef('');
   if (measureError) failedLine.current = measureError.id;
-  useReadAgain(Boolean(measureError), () => measure(failedLine.current), { name: 'the measurements of the takes', why: measureError?.why });
+  useReadAgain(Boolean(measureError), () => readMeasures(failedLine.current), { name: 'the measurements of the takes', why: measureError?.why });
 
   const byId = useMemo(() => {
     const out = new Map<string, LinePassage>();

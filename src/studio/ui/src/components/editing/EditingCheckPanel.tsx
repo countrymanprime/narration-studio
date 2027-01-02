@@ -305,6 +305,7 @@ export function EditingCheckPanel({
       const call = api.editingSetSourceChoice(chapter.id, choice);
       try {
         setSourceChoice(await withinSaveLimit(call));
+        setSourceReadError('');
         await loadSignals();
       } catch (error) {
         sayNotSaved(choice, error instanceof SaveTimeout ? 'the app did not answer.' : apiErrorMessage(error), asked);
@@ -422,7 +423,8 @@ export function EditingCheckPanel({
           <ToggleGroup
             label="Analysis source"
             look="segmented"
-            value={sourceChoice}
+            // While the saved choice is not read no chip looks chosen: the check uses the saved one, which may be the other.
+            value={sourceReadError ? '' : sourceChoice}
             onChange={(value) => switchSource(value as EditingSourceChoice)}
             // `''` while idle, so a chip is the same element when the reason arrives and keeps keyboard focus through the save. While any other step
             // (starting or stopping the check) runs a press would be dropped by `usePendingAction`, so the chips say why they are off.
@@ -433,7 +435,9 @@ export function EditingCheckPanel({
           />
           {/* The note keeps its room while the save says it is running over it, so nothing below moves. */}
           <p className="grid text-xs" style={{ color: 'var(--text-muted)' }}>
-            <span className={`[grid-area:1/1] ${action.isPending('source') ? 'invisible' : ''}`}>{SOURCE_NOTE[sourceChoice]}</span>
+            <span className={`[grid-area:1/1] ${action.isPending('source') ? 'invisible' : ''}`}>
+              {sourceReadError ? 'The source choice could not be read.' : SOURCE_NOTE[sourceChoice]}
+            </span>
             {action.isPending('source') && <span className="[grid-area:1/1]">{SAVING_SOURCE}</span>}
           </p>
         </div>
