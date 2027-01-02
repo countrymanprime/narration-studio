@@ -252,7 +252,7 @@ describe('the not-connected dialog', () => {
       subscribeDawCapabilities,
     } as Partial<NarrationApi>);
     await userEvent.click(screen.getByRole('button', { name: 'Start REAPER' }));
-    // The wait ends on the announced picture (the label goes back from "Connecting…"), long before the 10 s deadline.
+    // The wait ends on the announced picture (Start stops being busy), long before the 10 s deadline.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start REAPER' }).getAttribute('aria-busy')).not.toBe('true'), { timeout: 3000 });
     expect(screen.queryByText(/has not answered yet/)).toBeNull();
   });

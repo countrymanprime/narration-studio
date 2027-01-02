@@ -88,6 +88,9 @@ export function pressAgeMs(): number {
   return queued + since;
 }
 
+/** When the press now being handled was made, by `Date.now()`'s clock; now when none is being handled. */
+export const pressMadeAt = (): number => Date.now() - pressAgeMs();
+
 /** Clicks `control` for the press now being handled (a key that presses a button), so the button's own guards see when that press was made, not when the click was. */
 export function clickForPress(control: HTMLElement): void {
   carried = handling && performance.now() - handling.seen <= 50 ? handling : undefined;

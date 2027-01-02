@@ -1,5 +1,6 @@
 import { uncheckedList, type Unchecked } from '../../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../../visibleText';
+import { pressMadeAt } from '../../primitives/echoGuard';
 import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
 import { VOICE_KEY_START_OUT } from '../toastSentences';
 import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
@@ -766,7 +767,7 @@ export function useBoothVoices({
   }, []);
   const dropOwedTake = useCallback(() => {
     if (!recordOnChoice.current) return 'none' as const;
-    if (Date.now() - owedAt.current < START_GUARD_MS) return 'ignored' as const;
+    if (pressMadeAt() - owedAt.current < START_GUARD_MS) return 'ignored' as const;
     recordOnChoice.current = false;
     setTakeQueued(false);
     return 'dropped' as const;

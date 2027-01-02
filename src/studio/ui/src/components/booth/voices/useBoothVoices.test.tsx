@@ -559,6 +559,17 @@ describe("the Booth's voices", () => {
       await answer();
       expect(startTake).toHaveBeenCalledTimes(1);
     });
+
+    it('ignores a double tap a busy page handles past the second, before the wait has run (#5196)', async () => {
+      const { hook, answer } = await held({}, { startTake: vi.fn(() => Promise.resolve()) });
+      const late = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + START_GUARD_MS + 100);
+      const key = new KeyboardEvent('keydown', { code: 'Space' });
+      Object.defineProperty(key, 'timeStamp', { value: performance.now() - START_GUARD_MS });
+      window.dispatchEvent(key);
+      expect(hook.current.dropOwedTake()).toBe('ignored');
+      late.mockRestore();
+      await answer();
+    });
   });
 
   // #4355: while a take is starting, a voice key calls nothing off and starts nothing, and says it was not taken up.

@@ -257,6 +257,8 @@ export const editingStates: StateEntry[] = [
   {
     page: 'editing',
     state: 'drawer-effects-chains',
+    // Driven at each size: the driver scrolls the starred chain into view, which a short window needs and a tall one does not.
+    reloadPerViewport: true,
     // The FX in the DAW section says when the DAW last answered, which is a different clock time on every run.
     mask: ['[data-projectfx-read]'],
     description:

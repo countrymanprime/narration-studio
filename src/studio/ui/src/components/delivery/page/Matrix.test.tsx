@@ -501,6 +501,49 @@ describe('D10 Check again and the host events', () => {
     vi.useRealTimers();
   });
 
+  it('a host that goes quiet while a measurement runs is said, once', async () => {
+    fakeClock();
+    let quiet = false;
+    const { jobEnded } = mount({
+      measureState: async () => {
+        if (quiet) throw new Error('gone quiet');
+        return { ...measureJob(PASSING), phase: 'running' };
+      },
+    });
+    await screen.findByRole('button', { name: 'Cancel' });
+    quiet = true;
+    act(() => jobEnded());
+    await failTwiceMore();
+    expect(toastTexts().filter((text) => /Can't tell|could not be read/.test(text))).toEqual([
+      "Can't tell how the measurement is going. The app keeps trying. Reason: gone quiet",
+    ]);
+    vi.useRealTimers();
+  });
+
+  // The measurement answers at once and the chapters later: the failure is over while the press is still out.
+  it('a press is busy, and the button stays under the keyboard, until every read has answered', async () => {
+    let answer: (() => void) | undefined;
+    let held = false;
+    let fail = true;
+    mount({
+      measureState: async () => {
+        if (fail) throw new Error('the measurement could not be read');
+        return measureJob(PASSING);
+      },
+      manuscriptChapters: () => (held ? new Promise((resolve) => (answer = () => resolve(chaptersOf(CHAPTERS)))) : Promise.resolve(chaptersOf(CHAPTERS))),
+    });
+    const button = await screen.findByRole('button', { name: READ_AGAIN });
+    [fail, held] = [false, true];
+    button.focus();
+    await act(async () => button.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(button.isConnected).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await act(async () => answer!());
+    await waitFor(() => expect(screen.queryByRole('button', { name: READ_AGAIN })).toBeNull());
+  });
+
   it('stale: a read that fails after one succeeded keeps the list and marks it out of date', async () => {
     fakeClock();
     let fail = false;

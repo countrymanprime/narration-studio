@@ -84,11 +84,13 @@ The list is read when the page opens, when you return to the window and when a m
 measurement is running, from here or from Master & QC, the panel says so and Build stays off. Nothing is judged until the
 chapters, the credits and the measurement have each been read.
 
-If any of them cannot be read, Delivery does not guess. It shows an error message at the bottom right of the window,
-the app reads them again by itself, after about 2 and 10 seconds, then once a minute, and at once when you come back to the window. If it still cannot, a message with no button says "Which chapters pass could not be read. The app keeps trying." with the reason. The message leaves after about 20 seconds;
-**Read the chapters and the measurement again** stays in the title of **Before you build** until the read works, and nothing under it moves. It reads the measurement again by itself every two seconds while the message is up, and the
-chapters when you return to the window. If a list was already showing, it stays, and the message adds "The list below
-may be out of date".
+If any of them cannot be read, Delivery does not guess. The app reads them again by itself, after about 2 and 10
+seconds, then once a minute, and at once when you come back to the window. If it still cannot, a message with no
+button says "Which chapters pass could not be read. The app keeps trying." with the reason. The message leaves after
+about 20 seconds; **Read the chapters and the measurement again** stays in the title of **Before you build** until the
+read works, busy while it reads, and nothing under it moves. If a list was already showing, it stays, and the message
+adds "The list below may be out of date". While a measurement runs and the app stops hearing how it is going, the
+message says "Can't tell how the measurement is going" instead, as on Master & QC.
 
 ## Output
 
