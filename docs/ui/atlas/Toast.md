@@ -47,7 +47,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/editing/CleanupAction.tsx`
 - `src/components/editing/EditingCheckPanel.tsx`
 - `src/components/editing/cleanup/registerLevelsSection.tsx`
-- `src/components/editing/page/EditingBody.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
 - `src/components/editing/takes/prep/usePrepSteps.tsx`
 - `src/components/engine/AudacityLinkCard.tsx`
@@ -103,7 +102,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/storybible/voicesamples/VoiceSamplesBody.tsx`
 - `src/components/storybible/voicesamples/useVoiceSampleActions.tsx`
 - `src/hooks/useErrorToast.ts`
-- `src/hooks/useStaleRecordedNotice.ts`
 - `src/hooks/useToasts.ts`
 - `src/jobEnded.ts`
 - `src/main.tsx`

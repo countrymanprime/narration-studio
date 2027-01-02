@@ -14,6 +14,7 @@ export function UnreadLine({
   retry,
   fromStart = false,
   otherwise,
+  busy: readingElsewhere = false,
 }: {
   failed: boolean;
   /** What the line says while the read is out. */
@@ -26,6 +27,8 @@ export function UnreadLine({
   fromStart?: boolean;
   /** Where the keyboard goes when the read brought in no control. */
   otherwise?: () => HTMLElement | null;
+  /** A read the line did not ask for is out (the app's own): the Retry shows it. */
+  busy?: boolean;
 }) {
   const { busy, run } = useBusyUntilAnswered(retry);
   const [ref] = useState(() => focusWhatCameIn({ fromStart, otherwise }));
@@ -36,7 +39,7 @@ export function UnreadLine({
       <span role="status" className="text-[0.8125rem] text-[var(--text-muted)]">
         {shown ? unread : reading}
       </span>
-      {shown && <IconButton ref={ref} action="retry" size="sm" pending={busy} onClick={run} />}
+      {shown && <IconButton ref={ref} action="retry" size="sm" pending={busy || readingElsewhere} onClick={run} />}
     </div>
   );
 }

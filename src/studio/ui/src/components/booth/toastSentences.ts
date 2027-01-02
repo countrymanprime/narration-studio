@@ -4,9 +4,9 @@
 import type { DawKind } from '../../api/contracts/daw';
 import { recorderName, recorderNameCapital, recordsInApp } from '../../studio/dawNames';
 
-/** The sentences a failed stop says: plain messages, or with Retry. */
+/** The sentences a failed stop says: plain messages, with no button (#5046). */
 export const LISTENING_STILL_OPEN = 'The Booth could not stop listening, so your microphone may still be open. Quit and reopen the app.';
-export const LISTENING_STOP_FAILED = 'The Booth could not stop listening, so your microphone may still be open. Press Retry.';
+export const LISTENING_STOP_FAILED = 'Listening did not stop, so the microphone may still be open. The app keeps trying.';
 
 /** Said when a take that is still recording lost its text-following. */
 export const TAKE_UNFOLLOWED = 'The text could not follow your voice for this take. Press Stop, then record again.';

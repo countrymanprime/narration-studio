@@ -377,7 +377,7 @@ function Connect({
               {turnedAway} Finish or cancel what is running, then press {guide.launch.label} again.
             </p>
           )}
-          {factsFailed && <p className="text-[var(--text-muted)]">Could not read whether a project file is linked. Press Check again.</p>}
+          {factsFailed && <p className="text-[var(--text-muted)]">Could not read whether a project file is linked. The app keeps checking.</p>}
           <p className="text-[var(--text-muted)]">{plan.linked ? guide.launch.note : null}</p>
           <ol className="list-decimal space-y-2 pl-5 text-[var(--text-muted)]">
             {installStep}

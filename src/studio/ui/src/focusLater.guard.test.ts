@@ -92,8 +92,6 @@ const EXCEPTIONS: Record<string, string> = {
   'App.tsx#2': 'Still to move (#4685): the jumped-to place, tried a few times as the page draws.',
   'App.tsx#3': 'Still to move (#4685): the jumped-to place, tried a few times as the page draws.',
   'App.tsx#4': '`afterHandBack`, which gives through askFocus.',
-  'components/booth/listening/useStopFailedSentence.ts#1': 'Still to move (#4685): after a message goes: from nowhere or from another message.',
-  'components/booth/listening/useStopFailedSentence.ts#2': 'Still to move (#4685): after a message goes: from nowhere or from another message.',
   'components/booth/page/BoothNextPage.tsx#1': 'Still to move (#4685): a frame after a chapter change: from nowhere or the page.',
   'components/delivery/page/OutputPanel.tsx#1': 'Still to move (#4685): back to the button that opened the dialog, at once.',
   'components/delivery/profile/ProfileCard.tsx#1':

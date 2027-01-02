@@ -7,6 +7,8 @@ import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { EditorKeysContext } from '../../../input/editorKeys';
 import { editorPlace } from '../reading/editorPlace';
 import { isolatedIfRtl, shortened } from '../../../visibleText';
+import { AFTER_TAKE_MS } from '../record/takeWords';
+import { holdUnreadReports, useReadAgain } from '../../layout/useReadAgain';
 import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
 import { cantTell } from '../record/useRecordControl';
 import { checkedText } from '../../primitives/CheckedStamp';
@@ -97,7 +99,6 @@ import { boothQuery, readBoothQuery, readPickupIds, type BoothStart, type BoothC
 import { LoadError, LoadErrorPanel } from '../../layout/LoadError';
 import { BoothSkeleton } from './BoothSkeleton';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
-import { retryAction } from '../../primitives/Toast';
 import { BoothUnavailable } from './BoothUnavailable';
 import { BoothGutter, BoothMessage } from './BoothMessage';
 import { creditsFixAnchor } from '../../../creditsFix';
@@ -548,7 +549,9 @@ function BoothSession({
   const textState = useRef({ ready: textReady, failed: textFailed, retry: session.retryText });
   textState.current = { ready: textReady, failed: textFailed, retry: session.retryText };
   const textWaiters = useRef<((read: boolean) => void)[]>([]);
-  const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC, action: retryAction(() => textState.current.retry()) });
+  const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC });
+  // The page keeps its Retry (the whole-page error); the app reads the text again by itself too (#5046).
+  const textAgain = useReadAgain(textFailed, () => Promise.resolve(textState.current.retry()));
   // A take waits for two reads of a chapter just opened, the text and the microphone: the press is kept until both are in (#4543, #5019).
   const textRead = () => {
     if (textState.current.ready && listeningReady.current) return null;
@@ -989,6 +992,8 @@ function BoothSession({
     setHush(hush);
     return () => setHush(false);
   }, [setHush, hush]);
+  // The app shell's own reads (the voice setup) know nothing of a take: their message waits for it too (#5247).
+  useLayoutEffect(() => (hush ? holdUnreadReports(AFTER_TAKE_MS) : undefined), [hush]);
   // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
   const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
@@ -1132,7 +1137,7 @@ function BoothSession({
   const modelState = useListeningModelState(session.engine, session.model, session.modelInstall.job?.phase);
   useStaleToasts(overlay, { ready: !!capabilities && !control.disabled, reason: control.reason, recording: control.recording });
   // Every press of Record that cannot start a take ends in front of the narrator: the dialog of the notice that fixes it (the chapter's track,
-  // Record switched off, the DAW not connected, another project open), or a message with Check again for the rest. `asked` counts the presses
+  // Record switched off, the DAW not connected, another project open), or a message that says why for the rest. `asked` counts the presses
   // the notices answer, so each one reopens its dialog.
   const [recordAsks, setRecordAsks] = useState(0);
   // The top bar's place for the chip of a setup notice.
@@ -1173,7 +1178,7 @@ function BoothSession({
     overlay.toast(link && !control.unchecked ? waits(dialogChapterName(recordName)) : block.reason, {
       tone: 'error',
       topic: PRESS_TOPIC,
-      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: checkWhyAgain },
+      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : undefined,
     });
   };
   // The message about the link is for before the take: once one starts it would only cover the text.
@@ -1248,13 +1253,13 @@ function BoothSession({
   const footerWhy = coldMode ? '' : recordWhy;
   // While a notice is up its chip names the problem and its dialog says the rest, and a press's own sentence is said by its message (#3322).
   const quietWhy = noticeShown || control.told;
-  // Why Record is off is also a message with Check again when it arises: below 1024 px the footer draws no sentence, and the message goes after a while.
+  // Why Record is off is also a message when it arises, with no button (#5046: the app keeps checking): below 1024 px the footer draws no sentence.
   const whyNow = useRef({ control, why: footerWhy, noticed: noticeShown });
   whyNow.current = { control, why: footerWhy, noticed: noticeShown };
   const whyToasts = useOwnToasts();
   const [checking, setChecking] = useState(false);
   const sayWhy = useCallback(
-    (answer?: string, pending = false) => {
+    (answer?: string) => {
       const { control: now, why } = whyNow.current;
       if (!why && !answer) return overlay.dismissTopic(whyToasts.topic);
       // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
@@ -1262,8 +1267,6 @@ function BoothSession({
       overlay.toast(answer ?? shortened(text, TOAST_ERROR_MAX_CHARS), {
         tone: 'error',
         topic: whyToasts.topic,
-        // Nothing to press while the check is out: a press would do nothing.
-        action: pending ? undefined : { label: 'Check again', onAction: () => checkRef.current() },
       });
     },
     [overlay, whyToasts],
@@ -1278,7 +1281,7 @@ function BoothSession({
     checkOut.current = true;
     setChecking(true);
     const before = whyNow.current.why;
-    sayWhy('Checking…', true);
+    sayWhy('Checking…');
     void whyNow.current.control.checkAnswered().then((outcome) => {
       checkOut.current = false;
       setChecking(false);
@@ -1292,7 +1295,6 @@ function BoothSession({
       sayWhy(why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
     });
   };
-  const checkWhyAgain = () => checkRef.current();
   const saidWhy = control.recording || quietWhy ? '' : footerWhy.replace(/\d+ s ago/, '');
   useEffect(() => {
     // While a check is out the message says so, whatever the reads answered so far: the answer says what came of them.
@@ -1434,7 +1436,12 @@ function BoothSession({
               <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
                 {textFailed ? (
                   <BoothGutter>
-                    <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
+                    <LoadErrorPanel
+                      title="The chapter’s text could not be read"
+                      message={session.textError ?? ''}
+                      retry={() => void textAgain.press()}
+                      busy={textAgain.busy}
+                    />
                   </BoothGutter>
                 ) : !textReady ? (
                   <LoadingRegion label="Loading the chapter’s text" status="Reading the chapter’s text…" className="flex flex-col gap-6 p-[var(--page-gutter)]">
@@ -1578,7 +1585,7 @@ function BoothSession({
             why={footerWhy || undefined}
             place={!control.recording && page.recordPlace ? recordPlaceWords(page.recordPlace, voices.voices.length > 0) : undefined}
             quietWhy={quietWhy}
-            onCheckAgain={checkWhyAgain}
+            onCheckAgain={() => checkRef.current()}
             checking={checking}
             // A text that could not be read says so in its own place; the footer's line is about listening.
             listenWhy={listenWhy}

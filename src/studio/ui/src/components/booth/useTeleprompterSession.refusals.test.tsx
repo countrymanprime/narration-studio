@@ -50,3 +50,22 @@ describe('a refused call', () => {
     expect(hook.result.current.recordAsked).toBe(false);
   });
 });
+
+// #5046: the app reads a failed text again by itself, so the failure has to stay said until a read answers: the page's Retry keeps its place.
+describe('a chapter text read again', () => {
+  it('keeps its failure until the new read answers', async () => {
+    let answer: (fails: boolean) => void = () => {};
+    const real = createMockApi();
+    const { hook } = setup({
+      manuscriptParagraphs: (id: string) =>
+        new Promise((resolve, reject) => (answer = (fails) => (fails ? reject(new Error('locked')) : void real.manuscriptParagraphs(id).then(resolve)))),
+    });
+    await act(async () => answer(true));
+    expect(hook.result.current.textError).toBe('locked');
+    act(() => void hook.result.current.retryText());
+    expect(hook.result.current.textError).toBe('locked');
+    await act(async () => answer(false));
+    await waitFor(() => expect(hook.result.current.textError).toBeUndefined());
+    expect(hook.result.current.error).toBe('');
+  });
+});

@@ -2125,8 +2125,9 @@ describe('the text follows the voice: the listening microphone and the model', (
 
   // Changed 2026-11-01 (#2251): the DAW is asked to record alongside listening, not after it, so its pre-roll covers the model load; a take whose
   // text cannot follow is still never kept: the recording is stopped and anything it recorded is taken back.
-  // #4045: below 1024 px the footer draws no sentence, so a DAW that goes quiet is a message with Check again, which answers with the age as it is now.
-  it('a DAW that goes quiet says so with Check again, and Check again answers with the current age', async () => {
+  // #4045: below 1024 px the footer draws no sentence, so a DAW that goes quiet is also a message. Changed (#5046): it has no button, since the app keeps
+  // checking; the footer's own Check again still answers with the age as it is now.
+  it('a DAW that goes quiet says so with no button, and the footer’s Check again answers with the current age', async () => {
     const page = renderPage();
     await ready();
     const read = vi.fn(async () => {
@@ -2136,13 +2137,14 @@ describe('the text follows the voice: the listening microphone and the model', (
     await act(async () => void window.dispatchEvent(new Event('focus')));
     const said = () => page.overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith("Can't tell whether REAPER is ready"));
     await waitFor(() => expect(said()).toHaveLength(1));
-    expect(screen.getAllByRole('button', { name: 'Check again' }).length).toBeGreaterThan(0);
     const before = said()[0]!;
+    expect(before.action).toBeUndefined();
+    expect(before.text).not.toContain('Press Check again');
     const asks = read.mock.calls.length;
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     act(() => {
       page.overlay.dismissToast(before.id);
-      before.action!.onAction();
+      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     });
     // While the check is out the message has nothing to press.
     const pending = page.overlay.getSnapshot().toasts.find((toast) => toast.text === 'Checking…');
@@ -2164,7 +2166,7 @@ describe('the text follows the voice: the listening microphone and the model', (
     await act(async () => void window.dispatchEvent(new Event('focus')));
     const texts = () => page.overlay.getSnapshot().toasts.map((toast) => toast.text);
     await waitFor(() => expect(texts().join(' ')).toContain("Can't tell whether REAPER is ready"));
-    const action = page.overlay.getSnapshot().toasts.find((toast) => toast.action?.label === 'Check again')!.action!;
+    const press = () => fireEvent.click(document.querySelector('[data-record-why] button')!);
     // The DAW answers again, and its project read is held.
     const read = vi.fn(answering);
     page.daw.capabilities = read;
@@ -2172,8 +2174,7 @@ describe('the text follows the voice: the listening microphone and the model', (
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     page.daw.projectState = async () => held.then(project);
-    await act(async () => action.onAction());
-    await act(async () => action.onAction());
+    await act(async () => void press());
     expect(read).toHaveBeenCalledTimes(1);
     // The capability read has answered and cleared the reason: the message still says the check is out.
     expect(texts()).toContain('Checking…');
@@ -3357,22 +3358,6 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
       } finally {
         tone.gate = null;
       }
-    });
-
-    it('a Retry from an earlier failure starts no take once the Booth was left', async () => {
-      const host = failing();
-      const page = renderPage({ api: { teleprompterStart: host.teleprompterStart, settingsForScope: savedDevice('USB Mic') } as never });
-      page.daw.recordStop.mockImplementation(async () => ({ ok: true, changed: true, message: '', undoSteps: 1 }));
-      await ready();
-      await space();
-      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
-      await act(async () => host.fail(new Error('The microphone is in use by another application.')));
-      await waitFor(() => expect(errors(page).some((t) => t.action)).toBe(true));
-      const retry = errors(page).find((t) => t.action)!.action!;
-      page.view.unmount();
-      await act(async () => void retry.onAction());
-      await settle();
-      expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
     });
   });
 

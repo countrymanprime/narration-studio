@@ -96,7 +96,7 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     const mine = ++recordedRead.current;
     setNothing(new Set());
     setRecordedStale(false);
-    void readChapters('afterWrite')
+    return readChapters('afterWrite')
       .then((all) => {
         if (mine !== recordedRead.current) return;
         setRecorded(recordedOf(all));

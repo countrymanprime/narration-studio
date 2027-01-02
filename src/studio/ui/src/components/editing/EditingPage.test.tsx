@@ -1390,17 +1390,57 @@ describe('EditingPage', () => {
       expect(document.querySelector('[data-flagcard]')).not.toBeNull();
     });
     // Issue #2919: reading the finding a link names changes nothing, so the failed read's toast carries Retry, which reads it again.
-    it('a failed read of the finding is an error toast with Retry, which reads it again and opens the finding', async () => {
-      const toast = vi.spyOn(overlay, 'toast');
-      const findingsGet = vi.fn().mockRejectedValueOnce(new Error('the findings are locked'));
-      findingsGet.mockImplementation(async () => FINDING);
+    it('a failed read of the finding is made again by the app, which opens the finding (#5046)', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const findingsGet = vi.fn().mockRejectedValueOnce(new Error('the findings are locked'));
+        findingsGet.mockImplementation(async () => FINDING);
+        mount({ findingId: FINDING.id, api: { findingsGet } as never });
+        await script();
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        await waitFor(() => expect(findingsGet).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(cursorKey()).toBe('w-p1:3'));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it('leaves the narrator their own word once they have clicked, and reads the finding no more (#5046)', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const findingsGet = vi.fn().mockRejectedValueOnce(new Error('the findings are locked'));
+        findingsGet.mockImplementation(async () => FINDING);
+        mount({ findingId: FINDING.id, api: { findingsGet } as never });
+        await script();
+        await waitFor(() => expect(word('p1:1')).not.toBeNull());
+        fireEvent.pointerDown(word('p1:1'));
+        fireEvent.click(word('p1:1'));
+        const chosen = cursorKey();
+        for (const wait of [2000, 10_000, 60_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+        expect(findingsGet).toHaveBeenCalledTimes(1);
+        expect(cursorKey()).toBe(chosen);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    it('leaves the narrator their own word when they clicked before a slow first read answered (#5046)', async () => {
+      let answer = () => {};
+      const findingsGet = vi.fn(() => new Promise((resolve) => (answer = () => resolve(FINDING))));
       mount({ findingId: FINDING.id, api: { findingsGet } as never });
       await script();
-      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('the findings are locked'), expect.objectContaining({ tone: 'error' })));
-      const options = toast.mock.calls.find((call) => String(call[0]).includes('locked'))![1] as { action: { label: string; onAction: () => void } };
-      expect(options.action.label).toBe('Retry');
-      act(() => options.action.onAction());
-      await waitFor(() => expect(findingsGet).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(word('p1:1')).not.toBeNull());
+      fireEvent.pointerDown(word('p1:1'));
+      fireEvent.click(word('p1:1'));
+      const chosen = cursorKey();
+      await act(async () => answer());
+      expect(cursorKey()).toBe(chosen);
+    });
+    it('still opens the finding while a key held from opening the link repeats', async () => {
+      let answer = () => {};
+      const findingsGet = vi.fn(() => new Promise((resolve) => (answer = () => resolve(FINDING))));
+      mount({ findingId: FINDING.id, api: { findingsGet } as never });
+      await script();
+      fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
+      await act(async () => answer());
       await waitFor(() => expect(cursorKey()).toBe('w-p1:3'));
     });
     it('opens a finding on all the words it names: its expected text in its paragraph, not the first word', async () => {

@@ -1,4 +1,6 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
+import { useDawState } from '../../../daw/useDawSession';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -9,9 +11,7 @@ import { ariaKeyShortcuts, gestureAriaShortcut, gestureKeys } from '../../../inp
 import type { Keymap } from '../../../input/keymap';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import { useJournal } from '../../../studio/StudioProvider';
 import { useOutputPrefs } from '../../engine/outputPrefs';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -871,6 +871,10 @@ function useOpenAt(
   const done = useRef({ passage: false, finding: false, t: false });
   // The finding's words are the selection once they are chosen; the passage's first word is only where the cursor goes when no finding chose them.
   const chosen = useRef(false);
+  // The narrator pressed something since the page opened on the link.
+  const wentOn = useRef(false);
+  // The app's read of the finding that has not answered yet.
+  const waiting = useRef<(() => void)[]>([]);
   // A retake's note asks for the focus when its link opens the page, so a narrator who goes on while the takes are read keeps it (#5114).
   const retakeFocus = useRef<ReturnType<typeof askFocus> | null>(null);
   useEffect(() => {
@@ -917,17 +921,44 @@ function useOpenAt(
       });
     }
   }, [link.passageId, link.findingId, doc, lines, dispatch, setLineOpen]);
-  // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
+  // A failed read of the finding a link names is made again by the app (#2919, #5046), until the narrator goes on: then the link is used up,
+  // so a late answer never takes the place or the selection from them.
+  const recording = useDawState((state) => state.transport.recording);
   const [findingAttempt, setFindingAttempt] = useState(0);
-  const ownToasts = useOwnToasts();
+  const [unreadFinding, setUnreadFinding] = useState('');
+  const usedUp = useCallback(() => {
+    done.current.finding = true;
+    wentOn.current = true;
+    setUnreadFinding('');
+  }, []);
+  useEffect(() => {
+    if (!link.findingId) return undefined;
+    // Any press is the narrator going on, but for the keys that only move focus and for the app's messages.
+    const pressed = (event: Event) => {
+      // A key still held from opening the link is not a new press.
+      if (event instanceof KeyboardEvent && (event.repeat || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key))) return;
+      if (event.target instanceof Element && event.target.closest('[data-toast-region]')) return;
+      usedUp();
+    };
+    const events = ['pointerdown', 'keydown'] as const;
+    events.forEach((name) => window.addEventListener(name, pressed, true));
+    return () => events.forEach((name) => window.removeEventListener(name, pressed, true));
+  }, [link.findingId, usedUp]);
+  useEffect(() => {
+    if (recording) usedUp();
+  }, [recording, usedUp]);
   useEffect(() => {
     if (!link.findingId || done.current.finding) return;
     let live = true;
+    const answered = () => waiting.current.splice(0).forEach((done) => done());
     // Marked done only once answered, so a document read again meanwhile does not lose the link.
     findings.findingsGet(link.findingId).then(
       (f) => {
         if (!live) return;
+        answered();
+        if (wentOn.current) return;
         done.current.finding = true;
+        setUnreadFinding('');
         const span = f.manuscript?.span;
         if (!span?.paragraph_id) return;
         // A line said twice (issue #2251 item 30) opens its Read twice card, on the second read; a restart is on the line after the note's.
@@ -955,19 +986,24 @@ function useOpenAt(
       },
       (e: unknown) => {
         if (!live) return;
+        answered();
+        if (wentOn.current) return;
         done.current.finding = true;
-        overlay.toast(`The finding this link names could not be read: ${e instanceof Error ? e.message : String(e)}`, {
-          tone: 'error',
-          topic: ownToasts.topic,
-          action: retryAction(() => {
-            done.current.finding = false;
-            setFindingAttempt((n) => n + 1);
-          }),
-        });
+        setUnreadFinding(e instanceof Error ? e.message : String(e));
       },
     );
     return () => {
       live = false;
     };
-  }, [link.findingId, doc, dispatch, findings, findingAttempt, ownToasts]);
+  }, [link.findingId, doc, dispatch, findings, findingAttempt]);
+  // A failed read is made again by the app, and said with no button if it keeps failing (#5046).
+  useReadAgain(
+    unreadFinding !== '',
+    () => {
+      done.current.finding = false;
+      setFindingAttempt((n) => n + 1);
+      return new Promise<void>((resolve) => waiting.current.push(resolve));
+    },
+    { name: 'the finding this link names', why: unreadFinding },
+  );
 }

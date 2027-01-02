@@ -197,7 +197,7 @@ export const scriptStates: StateEntry[] = [
     page: 'script',
     state: 'cue-read-failed',
     description:
-      'Script when the dialogue cues cannot be read (?mockCuesRead=fails): the reader with its text and no speaker chips, and an error toast with the reason ("The dialogue cues could not be read from this project.") and a Retry button that reads the cues again',
+      'Script when the dialogue cues cannot be read (?mockCuesRead=fails): the reader with its text and no speaker chips, and an error toast with the reason ("The dialogue cues could not be read from this project.") no button in it, and the header\'s Read again what could not be read',
   },
   {
     page: 'script',

@@ -6,6 +6,7 @@ import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useOrderedDawRead } from '../useOrderedDawRead';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { createQuietWindow } from '../../../quietWindow';
 import { ECHO_WINDOW_MS, forgetEchoClicks, handledPress, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
@@ -177,7 +178,7 @@ export const CHECK_ANSWER_MS = 20_000;
 /** The sentence for a DAW that has gone quiet: what the Booth can and cannot tell, and the way out. */
 export function cantTell(daw: DawKind | undefined, checkedAt: number | null, now: number): string {
   const heard = checkedAt === null ? 'not heard yet' : `last heard ${Math.max(0, Math.round((now - checkedAt) / 1000))} s ago`;
-  return `Can't tell whether ${recorderName(daw)} is ready (${heard}). Press Check again.`;
+  return `Can't tell whether ${recorderName(daw)} is ready (${heard}). The app keeps checking.`;
 }
 
 /**
@@ -391,7 +392,6 @@ const watchClaim = (daw: DawClient): void => {
     },
   };
 };
-const CHECK_AGAIN_LABEL = 'Check again';
 const NOT_RECORDING_AFTER_ALL = (daw: DawKind | undefined) => `${recorderNameCapital(daw)} is not recording now.`;
 export const CALLED_OFF_NOT_STARTED = 'The take you called off did not start.';
 export const CALLED_OFF_STOPPED = (daw: DawKind | undefined) =>
@@ -1305,30 +1305,42 @@ export function useRecordControl({
     const apart = made - lastStop.at;
     return lastStop.by !== 'click' && apart >= 0 && apart < ECHO_WINDOW_MS;
   }, [overlay]);
-  /** Says a start's outcome is not known, with the one thing that can find out. Never "failed": the take may still begin. */
+  /** Says a start's outcome is not known. Never "failed": the take may still begin. The app asks until it knows (#5046), so there is nothing to press. */
+  const [unsure, setUnsure] = useState<{ chapterId: string; sentence: string } | null>(null);
+  const unsureRef = useRef(unsure);
+  unsureRef.current = unsure;
   const sayUnconfirmed = useCallback(
     (sentence: string) => {
-      const check = () => {
-        if (!alive.current) return;
-        void Promise.all([daw.capabilities(), daw.projectState()]).then(
-          ([picture, state]) => {
-            if (!alive.current || recordingRef.current) return;
-            if (!picture.reachable) return sayUnconfirmed(sentence);
-            // A take that runs is read and followed (`heldHere`), as any take the DAW holds. The stop the app left for the DAW stays.
-            if (state.playState !== 'recording') {
-              setRefused(null);
-              overlay.toast(NOT_RECORDING_AFTER_ALL(picture.daw), { topic: PRESS_TOPIC });
-            }
-            setReads((n) => n + 1);
-            setProjectAsk((n) => n + 1);
-          },
-          () => sayUnconfirmed(sentence),
-        );
-      };
-      held.toast(sentence, { tone: 'error', topic: PRESS_TOPIC, action: { label: CHECK_AGAIN_LABEL, onAction: check } });
+      setUnsure({ chapterId, sentence });
+      held.toast(sentence, { tone: 'error', topic: PRESS_TOPIC });
     },
-    [daw, overlay, held],
+    [chapterId, held],
   );
+  /** Puts what is now true where the "cannot tell" sentence was. */
+  const settleUnsure = (sentence: string) => {
+    setUnsure(null);
+    setRefused(null);
+    held.release(PRESS_TOPIC);
+    overlay.toast(sentence, { topic: PRESS_TOPIC });
+  };
+  const settleUnsureRef = useRef(settleUnsure);
+  settleUnsureRef.current = settleUnsure;
+  const asksDaw = unsure?.chapterId === chapterId && !recording && !starting;
+  useReadAgain(asksDaw, async () => {
+    const asked = unsureRef.current;
+    const answer = await limited('dawAnswer', Promise.all([daw.capabilities(), daw.projectState()]));
+    // An answer a newer press or take has overtaken says nothing.
+    if (answer.timedOut || !alive.current || !asked || unsureRef.current !== asked || recordingRef.current || busy.current) return;
+    const [picture, state] = answer.value;
+    if (!picture.reachable) return;
+    // A take that runs is read and followed (`heldHere`), as any take the DAW holds, and said once it is (below).
+    if (state.playState !== 'recording') settleUnsureRef.current(NOT_RECORDING_AFTER_ALL(picture.daw));
+    setReads((n) => n + 1);
+    setProjectAsk((n) => n + 1);
+  });
+  useEffect(() => {
+    if (recording && unsureRef.current) settleUnsureRef.current(dawFollowedSentence(recorderNameCapital(capabilitiesRef.current?.daw)));
+  }, [recording]);
   const toggle = useCallback(
     async (at?: RecordFrom, how?: { automatic?: boolean; current?: () => boolean; calledOff?: () => boolean }): Promise<boolean> => {
       if (busy.current && (sent.current || !pressCurrent.current || pressCurrent.current())) return false;
@@ -1357,8 +1369,11 @@ export function useRecordControl({
       pressCurrent.current = how?.current;
       const press = ++pressNumber.current;
       const starting = !recordingRef.current;
+      // The last start's outcome is not known yet: this press asks the DAW first, and stops the take if one runs (#5046).
+      const askFirst = starting && unsureRef.current?.chapterId === chapterId;
       // What an earlier start said about itself is not true of this one.
       if (starting) {
+        setUnsure(null);
         setRefused(null);
         held.release(PRESS_TOPIC);
       } else setStopPending(true);
@@ -1412,6 +1427,29 @@ export function useRecordControl({
       };
       try {
         if (starting) {
+          if (askFirst) {
+            const state = await limited('dawAnswer', daw.projectState());
+            if (how?.current && !how.current()) return false;
+            if (state.timedOut) {
+              overlay.toast(dawNoAnswerSentence(recorderNameCapital(capabilitiesRef.current?.daw)), { tone: 'error', topic: PRESS_TOPIC });
+              setUnsure(unsureRef.current);
+              return false;
+            }
+            if (state.value.playState === 'recording') {
+              // Stop stops any take (#5052): this is the narrator's press.
+              const stopAsked = await limited('recordStop', stopForNarrator(daw, false));
+              if (stopAsked.timedOut) throw new Error(noAnswerSentence(recorderName(capabilitiesRef.current?.daw)));
+              const answer = stopAsked.value;
+              if (!answer.ok) {
+                block({ cause: 'host_refused', reason: answer.refused ?? answer.message });
+                return false;
+              }
+              if (!recordsInApp(capabilitiesRef.current?.daw)) await stoppedRef.current?.(answer);
+              forgetRecording();
+              markStopped(stopPress);
+              return false;
+            }
+          }
           const clear = await clearToStart();
           if (clear !== 'start') return clear === 'followed';
           // The narrator's own take takes the room: a voice sample still sounding stops here, quietly, so the recording it starts has nothing

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useReadAgain } from './useReadAgain';
+import { overlay } from '../../overlay/overlayService';
+import { holdUnreadReports, useReadAgain, useUnreadReport } from './useReadAgain';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -88,5 +89,32 @@ describe('useReadAgain', () => {
     await act(async () => answer());
     expect(done).toHaveBeenCalledOnce();
     expect(result.current.said).toBe(true);
+  });
+});
+
+// #5247: the Booth holds the message while a take is on; one raised by a read that failed meanwhile comes after it, as a plain one.
+describe('holdUnreadReports', () => {
+  it('raises nothing while it holds, and says a plain one when the last hold ends', () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const release = holdUnreadReports(5000);
+    const other = holdUnreadReports(5000);
+    const hook = renderHook(() => useUnreadReport('the voice setup'));
+    release();
+    expect(toast).not.toHaveBeenCalled();
+    other();
+    expect(toast).toHaveBeenCalledExactlyOnceWith('The voice setup could not be read. The app keeps trying.', expect.objectContaining({ durationMs: 5000 }));
+    expect(toast.mock.calls[0]![1]).not.toHaveProperty('tone');
+    hook.unmount();
+    toast.mockRestore();
+  });
+
+  it('rewords a message that is already up when another read joins it', () => {
+    const first = renderHook(() => useUnreadReport('the voice setup'));
+    const release = holdUnreadReports(5000);
+    const second = renderHook(() => useUnreadReport('the pickups'));
+    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['The voice setup and the pickups could not be read. The app keeps trying.']);
+    release();
+    second.unmount();
+    first.unmount();
   });
 });

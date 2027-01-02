@@ -161,7 +161,7 @@ describe('Record follows the DAW through every way the heartbeat can go wrong', 
     await waitFor(() => expect(daw.result.current.readFailed).toBe(true));
     expect(daw.result.current.disabled).toBe(true);
     expect(daw.result.current.reason).toMatch(/can.t tell/i);
-    expect(daw.result.current.reason).toMatch(/Check again/);
+    expect(daw.result.current.reason).toMatch(/The app keeps checking/);
   });
 
   it('a later read fails: the last answer is kept but is no longer given as fact', async () => {

@@ -98,7 +98,7 @@ export function BoothFooter({
    * screen does not say it three times (alignment audit XBO-5).
    */
   quietWhy?: boolean;
-  /** A fresh read of what stops Record, from beside the sentence (it says "Press Check again"). */
+  /** A fresh read of what stops Record, from beside the sentence (the app checks by itself too). */
   onCheckAgain?: () => void;
   /** That read is out. */
   checking?: boolean;

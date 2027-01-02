@@ -262,17 +262,19 @@ describe('ResumePrompt', () => {
 
     const region = await prompt();
     const toasts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
-    await waitFor(() => expect(toasts()).toEqual([expect.stringMatching(/^Where you stopped was not checked: .*could not read/)]));
-    // The card keeps one plain line: no sentence of the failure's is drawn in it.
-    expect(within(region).getByText('Play starts at the top.')).toBeTruthy();
+    // The card keeps one plain line: no sentence of the failure's is drawn in it. The app checks again by itself before it says anything (#5046).
+    await waitFor(() => expect(within(region).getByText('Play starts at the top.')).toBeTruthy());
     expect(within(region).queryByText(/could not read/)).toBeNull();
-    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
+    expect(toasts()).toEqual([]);
     const retry = within(region).getByRole('button', { name: 'Retry' });
     await user.click(retry);
 
     await waitFor(() => expect(teleprompterLocate).toHaveBeenCalledTimes(2));
-    // It failed the same way: said again, and the keyboard is still on Retry.
-    await waitFor(() => expect(toasts()).toHaveLength(1));
+    // A press that fails is said at once, with no button, and the keyboard is still on Retry.
+    await waitFor(() =>
+      expect(toasts()).toEqual([expect.stringMatching(/^Where you stopped could not be read\. The app keeps trying\. Reason: .*could not read/)]),
+    );
+    expect(overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
     expect(document.activeElement).toBe(within(region).getByRole('button', { name: 'Retry' }));
   });
 

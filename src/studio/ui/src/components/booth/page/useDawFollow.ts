@@ -157,7 +157,7 @@ export function useMoveDawOnOpen({
         .then((result) => {
           if (!result.ok) sayRef.current(result.refused ?? result.message);
         })
-        .catch(() => sayRef.current('The DAW could not be moved to this chapter. Move it by hand, or press Check again.'))
+        .catch(() => sayRef.current('The DAW could not be moved to this chapter. Move it by hand.'))
         .finally(() => {
           moving.current = false;
         });
