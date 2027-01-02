@@ -114,9 +114,10 @@ describe('production-page-commands', () => {
   it('start-session-is-off-with-the-reason-the-header-gives-and-goes-to-the-Booth-when-it-can', async () => {
     const { goToBooth } = await renderPage();
     await pipelineRows();
-    const button = screen.getByRole('button', { name: /Start session/ }) as HTMLButtonElement;
-    await waitFor(() => expect(Boolean(reason('action.session'))).toBe(button.disabled));
-    if (button.disabled) expect(reason('action.session')).toBeTruthy();
+    const button = screen.getByRole('button', { name: /Start session/ });
+    const off = () => button.getAttribute('aria-disabled') === 'true';
+    await waitFor(() => expect(Boolean(reason('action.session'))).toBe(off()));
+    if (off()) expect(reason('action.session')).toBeTruthy();
     else {
       act(() => byId('action.session').run());
       expect(goToBooth).toHaveBeenCalled();

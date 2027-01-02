@@ -41,6 +41,7 @@ import { NamePronunciation, NAMES_GRID } from './source/NamePronunciation';
 import { nameRows } from './source/pronunciationRows';
 import { usePronunciationSources } from './source/usePronunciationSources';
 import { AppearsIn } from './AppearsIn';
+import { useEntryReads } from './useEntryReads';
 import { chaptersOf, type ChapterRef } from './appearsInModel';
 import { addressPath } from '../../navigation/address';
 import { aliasFlagged, entryFlagged, reviewFlags, typeUnknown } from './entryList';
@@ -149,7 +150,10 @@ const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text
 
 /** The Story Bible's types, read again whenever the entries are (a reload after a change) or the page's own list of them, so the page's Retry covers this read; none until read or when the read fails,
  * so nothing speaks then, and `failed` says so for the entry to show. */
-function useGuideTypes(entities: readonly GuideEntity[], pageTypes?: readonly GuideType[]): { types: GuideType[]; failed: boolean; checkAgain: () => void } {
+function useGuideTypes(
+  entities: readonly GuideEntity[],
+  pageTypes?: readonly GuideType[],
+): { types: GuideType[]; unread: boolean; failed: boolean; checkAgain: () => void } {
   const storyBible = usePort('storyBible');
   const [types, setTypes] = useState<GuideType[]>(NO_TYPES);
   const [failed, setFailed] = useState(false);
@@ -172,7 +176,8 @@ function useGuideTypes(entities: readonly GuideEntity[], pageTypes?: readonly Gu
       current = false;
     };
   }, [storyBible, entities, pageTypes, nonce]);
-  return { types, failed, checkAgain: () => setNonce((n) => n + 1) };
+  // `unread`: not answered yet, well or not, so whether the entry speaks is not known.
+  return { types, unread: types === NO_TYPES && !failed, failed, checkAgain: () => setNonce((n) => n + 1) };
 }
 
 /** Why Add name is off, and what Enter says on a box with nothing in it to add. */
@@ -355,8 +360,11 @@ export function GuideDetail({
   const aliasRemoval = useRowRemoval();
   const api = useApi();
   const journal = useJournalOrOwn();
-  const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities, pageTypes);
+  const { types, unread: typesUnread, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities, pageTypes);
   const speaks = entity ? canSpeak(types, entity.category) : false;
+  // The voice samples, the reference clips and the dialogue cues of a speaker: its lower sections wait for the three (#4060). Until the types are
+  // read nothing says whether it is one, so they wait for the types too, or they would be drawn, taken away and drawn again.
+  const reads = useEntryReads(isNewDraft ? 0 : typesUnread ? 1 : speaks ? 3 : 0);
   /** The dot beside a category: its type's colour (a Needs Review or Draft entry is amber), the same as its chip and its list swatch. */
   const dotOf = (category: string): string => `var(${entryColour(types, category).line})`;
   // The Find button navigates, so it needs the router every page has; a detail drawn outside one (a story, a unit test) has none.
@@ -1594,34 +1602,45 @@ export function GuideDetail({
                   readOnly={editingDisabled}
                   onChange={(index) => setDraft((current) => ({ ...current, speakerColour: index }))}
                 />
-                {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
+                {/* Held until all three have read, then drawn at once (#4060). */}
+                <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+                  {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
-                <div className={SECTION_RULE}>
-                  <EntryVoiceSamples
-                    entity={entity}
-                    firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
-                    entities={entities}
-                    types={types}
-                    canManage={editing && canEdit}
-                    player={samplePlayer}
-                    notify={notify}
-                  />
-                </div>
-                <div className={SECTION_RULE}>
-                  <VoiceReferencesSection characterId={entity.id} characterLabel={entity.canonical_name} notify={notify} readOnly={editingDisabled} />
-                </div>
-                <div className={SECTION_RULE}>
-                  <DialogueCueAttribution
-                    entity={entity}
-                    entities={entities}
-                    canSpeak={(category) => isCharacter(types, category)}
-                    types={types}
-                    chapters={chapters}
-                    readOnly={editingDisabled}
-                    picked={draft.cues}
-                    busy={mutation.isBusy}
-                    onPick={pickCue}
-                  />
+                  <div className={SECTION_RULE}>
+                    <EntryVoiceSamples
+                      entity={entity}
+                      firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
+                      entities={entities}
+                      types={types}
+                      canManage={editing && canEdit}
+                      player={samplePlayer}
+                      notify={notify}
+                      onRead={reads.report}
+                    />
+                  </div>
+                  <div className={SECTION_RULE}>
+                    <VoiceReferencesSection
+                      characterId={entity.id}
+                      characterLabel={entity.canonical_name}
+                      notify={notify}
+                      readOnly={editingDisabled}
+                      onRead={reads.report}
+                    />
+                  </div>
+                  <div className={SECTION_RULE}>
+                    <DialogueCueAttribution
+                      entity={entity}
+                      entities={entities}
+                      canSpeak={(category) => isCharacter(types, category)}
+                      types={types}
+                      chapters={chapters}
+                      readOnly={editingDisabled}
+                      picked={draft.cues}
+                      busy={mutation.isBusy}
+                      onPick={pickCue}
+                      onRead={reads.report}
+                    />
+                  </div>
                 </div>
               </>
             )}
@@ -1640,46 +1659,48 @@ export function GuideDetail({
           <EntryText label="Lore context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
         )}
 
-        {suggested}
+        <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+          {suggested}
 
-        <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-          <Relationships
-            key={`${entity.id}:${canEdit && editing}`}
+          <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+            <Relationships
+              key={`${entity.id}:${canEdit && editing}`}
+              entity={entity}
+              entries={entities}
+              types={types}
+              editing={canEdit && editing}
+              isPending={mutation.isPending}
+              isBlocked={waiting}
+              onChange={(row, change) => void changeRelationship(row, change)}
+              onAdd={addRelationship}
+              onRemove={(row) => void removeRelationship(row)}
+            />
+          </div>
+
+          <AppearsIn
             entity={entity}
-            entries={entities}
-            types={types}
-            editing={canEdit && editing}
-            isPending={mutation.isPending}
-            isBlocked={waiting}
-            onChange={(row, change) => void changeRelationship(row, change)}
-            onAdd={addRelationship}
-            onRemove={(row) => void removeRelationship(row)}
+            manuscript={chapters}
+            onGo={(chapterId) => goToManuscript(chapterId)}
+            action={
+              // Rescan has no mock equivalent: it re-reads where the entry's names occur, so it sits with the list it refreshes.
+              !isNewDraft && (
+                <TooltipTarget text={busyReason('rescan') || 'Rescan occurrences for this entry'}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Rescan occurrences"
+                    disabledReason={busyReason('rescan')}
+                    pending={mutation.isPending('rescan')}
+                    onClick={() => void rescanOccurrences()}
+                  >
+                    <FontAwesomeIcon icon={faRotate} />
+                    Rescan
+                  </Button>
+                </TooltipTarget>
+              )
+            }
           />
         </div>
-
-        <AppearsIn
-          entity={entity}
-          manuscript={chapters}
-          onGo={(chapterId) => goToManuscript(chapterId)}
-          action={
-            // Rescan has no mock equivalent: it re-reads where the entry's names occur, so it sits with the list it refreshes.
-            !isNewDraft && (
-              <TooltipTarget text={busyReason('rescan') || 'Rescan occurrences for this entry'}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Rescan occurrences"
-                  disabledReason={busyReason('rescan')}
-                  pending={mutation.isPending('rescan')}
-                  onClick={() => void rescanOccurrences()}
-                >
-                  <FontAwesomeIcon icon={faRotate} />
-                  Rescan
-                </Button>
-              </TooltipTarget>
-            )
-          }
-        />
         {ttsPrompt && (
           <PreviewVoicePrompt
             preview={ttsPrompt.preview}

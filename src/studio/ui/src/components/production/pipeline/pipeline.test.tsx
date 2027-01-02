@@ -236,7 +236,7 @@ describe('NextUp', () => {
     view(<NextUp inputs={NEXT_UP_BUSY} onGo={onGo} timer={timer} />);
     const open = screen.getByRole('button', { name: 'Open Booth' }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
-    // Why recording is off is the header's sentence under Start session, said once on the page (alignment audit XPR2-9).
+    // Why recording is off is the header's Start session's own reason, said once on the page (alignment audit XPR2-9).
     // Start timer sits in its reason's wrapper (off while the timer is read), still directly beside Open Booth.
     expect(open.nextElementSibling?.contains(screen.getByRole('button', { name: /^Start timer on/ }))).toBe(true);
     await userEvent.click(open);
@@ -370,14 +370,16 @@ describe('PageHeader', () => {
 
   it('says why Start session is off once, and not before the capabilities are read (XPR2-9, XPR2-41)', () => {
     header({ loading: true, record: { ok: false, reason: 'No recorder is connected.' } });
-    expect(screen.queryByText('No recorder is connected.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start session' }).getAttribute('aria-description')).toBeNull();
   });
 
   it('disables Start session with the record capability reason', () => {
     header({ record: { ok: false, reason: 'No recorder is connected.' } });
     const button = screen.getByRole('button', { name: 'Start session' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(screen.getByText('No recorder is connected.')).toBeTruthy();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    // The button's own reason, not a line under the header that would move the page when the DAW drops (#4060).
+    expect(button.getAttribute('aria-description')).toBe('No recorder is connected.');
+    expect(screen.queryByText('No recorder is connected.')).toBeNull();
   });
 
   it('offers no settings link beside the reason Start session is off: no setting switches recording on', () => {

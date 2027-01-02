@@ -53,7 +53,9 @@ test('Production / the header stays on screen at 390 px and says why Start sessi
   await openProduction(page, '?mockProduction=on-pace&mockDawConnected=0');
   const start = (await page.getByRole('button', { name: 'Start session' }).boundingBox())!;
   expect(start.x + start.width).toBeLessThanOrEqual(390 - 16 + 1);
-  await expect(page.getByText('REAPER is not connected to this app.', { exact: false })).toHaveCount(1);
+  // The reason is the button's own, not a line under the header that would move the page when the DAW drops (#4060).
+  await expect(page.getByRole('button', { name: 'Start session' })).toHaveAttribute('aria-description', /REAPER is not connected to this app\./);
+  await expect(page.getByText('REAPER is not connected to this app.', { exact: false })).toHaveCount(0);
 });
 
 for (const width of [1440, 1920]) {

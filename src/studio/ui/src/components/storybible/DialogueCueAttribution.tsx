@@ -10,6 +10,7 @@ import type { GuideDialogueCue, GuideEntity, GuideType } from '../../types';
 import { InsetCard } from '../primitives/InsetCard';
 import { CueSpeakerPicker } from './CueSpeakerPicker';
 import type { ChapterRef } from './appearsInModel';
+import { useReportRead, type ReadReport } from './useEntryReads';
 
 /** A speaker chosen for a cue in an entry's edit: the cue as it stood, for Undo, and who it goes to. */
 export type CuePicks = Record<string, { from: CueToCorrect; to: string }>;
@@ -30,6 +31,7 @@ export function DialogueCueAttribution({
   picked = {},
   onPick,
   busy = false,
+  onRead,
 }: {
   entity: GuideEntity;
   entities: GuideEntity[];
@@ -45,6 +47,7 @@ export function DialogueCueAttribution({
   busy?: boolean;
   /** An entry's read view shows who each cue is attributed to; changing it comes with Edit. */
   readOnly?: boolean;
+  onRead?: ReadReport;
 }) {
   const api = useApi();
   const journal = useJournalOrOwn();
@@ -73,6 +76,8 @@ export function DialogueCueAttribution({
   }, [load]);
   // An Undo changes a line without this section asking: read again, so the next change records the line as it is now.
   useEffect(() => journal.subscribe(() => void load(true)), [journal, load]);
+
+  useReportRead(onRead, cues !== undefined || loadError !== undefined);
 
   // A line that is narration is nobody's.
   const relevant = (cues ?? []).filter((cue) => cue.speaker_source !== 'narration' && (cue.speaker_entity_id === entity.id || cue.speaker_entity_id === null));
