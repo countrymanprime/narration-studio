@@ -132,6 +132,43 @@ describe('a read of the Story Bible that failed as the Booth opened', () => {
     await waitFor(() => expect(messages()).toHaveLength(0));
   });
 
+  // The voice setup is the app shell's read, so the page is drawn under its provider, as in the app. The app says it at its third failure, 12 s in:
+  // the take is started just before that.
+  it.each([
+    ['is said when no take runs', false],
+    ['is not said while a take records (#5247)', true],
+  ] as const)('of the voice setup %s', async (_name, take) => {
+    const api = { ...good, voiceTracksGet: () => Promise.reject(new Error('Database is locked.')) } as NarrationApi;
+    render(
+      <BoothHost api={api} daw={dawFor('reaper')} journal={newJournal()} overlay={overlay}>
+        <VoiceSetupProvider projectFolder="C:/Projects/Alice">
+          <BoothNextPage hasManuscript navigate={vi.fn()} />
+        </VoiceSetupProvider>
+      </BoothHost>,
+    );
+    await waitFor(() => expect(speaker()).not.toBeNull());
+    for (const wait of [2000, 9000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+    const said = () => overlay.getSnapshot().toasts.filter((toast) => /voice setup could not be read/.test(toast.text));
+    expect(said()).toHaveLength(0);
+    if (take) {
+      await space();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy());
+    }
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    if (take) expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    expect(said()).toHaveLength(take ? 0 : 1);
+  });
+
+  it('of the chapter’s text is made again by the app, and the text comes in by itself', async () => {
+    let fails = true;
+    const real = good.manuscriptParagraphs.bind(good);
+    open({ ...good, manuscriptParagraphs: async (id: string) => (fails ? Promise.reject(new Error('Database is locked.')) : real(id)) } as NarrationApi);
+    await screen.findByText('The chapter’s text could not be read', {}, { timeout: 3000 });
+    fails = false;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await waitFor(() => expect(screen.queryByText('The chapter’s text could not be read')).toBeNull());
+  });
+
   it('says the host’s own sentence once when it is the same one', async () => {
     open({ ...good, guideEntities: () => Promise.reject(new Error('The Story Bible could not be read.')) } as NarrationApi);
     await shownAgain();

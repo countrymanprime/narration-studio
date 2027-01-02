@@ -87,7 +87,8 @@ export const scriptDrivers: Record<string, Driver> = {
     await page.goto('/?mockCuesRead=fails');
     await settlePage(page);
     await goToPage(page, 'Script');
-    await alerts(page).filter({ hasText: 'The dialogue cues could not be read' }).getByRole('button', { name: 'Retry' }).waitFor();
+    // The message comes once the app's own two reads have failed too (2 s, then 10 s).
+    await alerts(page).filter({ hasText: 'The dialogue cues could not be read' }).waitFor({ timeout: 20_000 });
   },
   reader: async (page) => {
     await goToPage(page, 'Script');

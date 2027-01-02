@@ -3358,22 +3358,6 @@ describe('a start chosen by a move: the wait is shown, dropped on leaving, and s
         tone.gate = null;
       }
     });
-
-    it('a Retry from an earlier failure starts no take once the Booth was left', async () => {
-      const host = failing();
-      const page = renderPage({ api: { teleprompterStart: host.teleprompterStart, settingsForScope: savedDevice('USB Mic') } as never });
-      page.daw.recordStop.mockImplementation(async () => ({ ok: true, changed: true, message: '', undoSteps: 1 }));
-      await ready();
-      await space();
-      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
-      await act(async () => host.fail(new Error('The microphone is in use by another application.')));
-      await waitFor(() => expect(errors(page).some((t) => t.action)).toBe(true));
-      const retry = errors(page).find((t) => t.action)!.action!;
-      page.view.unmount();
-      await act(async () => void retry.onAction());
-      await settle();
-      expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('a start that fails after the Booth was left says nothing', () => {

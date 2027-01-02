@@ -7,6 +7,8 @@ import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { EditorKeysContext } from '../../../input/editorKeys';
 import { editorPlace } from '../reading/editorPlace';
 import { isolatedIfRtl, shortened } from '../../../visibleText';
+import { AFTER_TAKE_MS } from '../record/takeWords';
+import { holdUnreadReports, useReadAgain } from '../../layout/useReadAgain';
 import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
 import { cantTell } from '../record/useRecordControl';
 import { checkedText } from '../../primitives/CheckedStamp';
@@ -97,7 +99,6 @@ import { boothQuery, readBoothQuery, readPickupIds, type BoothStart, type BoothC
 import { LoadError, LoadErrorPanel } from '../../layout/LoadError';
 import { BoothSkeleton } from './BoothSkeleton';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
-import { retryAction } from '../../primitives/Toast';
 import { BoothUnavailable } from './BoothUnavailable';
 import { BoothGutter, BoothMessage } from './BoothMessage';
 import { creditsFixAnchor } from '../../../creditsFix';
@@ -548,7 +549,9 @@ function BoothSession({
   const textState = useRef({ ready: textReady, failed: textFailed, retry: session.retryText });
   textState.current = { ready: textReady, failed: textFailed, retry: session.retryText };
   const textWaiters = useRef<((read: boolean) => void)[]>([]);
-  const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC, action: retryAction(() => textState.current.retry()) });
+  const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC });
+  // The page keeps its Retry (the whole-page error); the app reads the text again by itself too (#5046).
+  const textAgain = useReadAgain(textFailed, () => Promise.resolve(textState.current.retry()));
   // A take waits for two reads of a chapter just opened, the text and the microphone: the press is kept until both are in (#4543, #5019).
   const textRead = () => {
     if (textState.current.ready && listeningReady.current) return null;
@@ -989,6 +992,8 @@ function BoothSession({
     setHush(hush);
     return () => setHush(false);
   }, [setHush, hush]);
+  // The app shell's own reads (the voice setup) know nothing of a take: their message waits for it too (#5247).
+  useLayoutEffect(() => (hush ? holdUnreadReports(AFTER_TAKE_MS) : undefined), [hush]);
   // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
   const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
@@ -1434,7 +1439,12 @@ function BoothSession({
               <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
                 {textFailed ? (
                   <BoothGutter>
-                    <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
+                    <LoadErrorPanel
+                      title="The chapter’s text could not be read"
+                      message={session.textError ?? ''}
+                      retry={() => void textAgain.press()}
+                      busy={textAgain.busy}
+                    />
                   </BoothGutter>
                 ) : !textReady ? (
                   <LoadingRegion label="Loading the chapter’s text" status="Reading the chapter’s text…" className="flex flex-col gap-6 p-[var(--page-gutter)]">

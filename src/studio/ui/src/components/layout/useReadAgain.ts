@@ -25,14 +25,37 @@ const sentence = (names: string[], why: string | undefined): string => {
   return why && names.length === 1 ? shortened(`${said} Reason: ${why}`, TOAST_ERROR_MAX_CHARS) : said;
 };
 
+/** While anything holds the message, none is raised; one that was kept back then is said when the last hold ends (#5247). */
+let holds = 0;
+let keptBack = false;
+
+/**
+ * Keeps the app's failed-read message from coming up until the returned function is called: the Booth's, while a take starts, runs or is being told. A
+ * message already up stays. One kept back is then a plain one, shown `durationMs`, so it stands behind "Take saved".
+ */
+export function holdUnreadReports(durationMs: number): () => void {
+  holds += 1;
+  return () => {
+    holds -= 1;
+    if (holds > 0 || !keptBack) return;
+    keptBack = false;
+    say(true, { durationMs });
+  };
+}
+
 /** A read that joins the failing ones is said; one that leaves only rewords a message that is still up. */
-function say(joined: boolean): void {
+function say(joined: boolean, late?: Plain): void {
   const failing = [...named.values()];
   const names = [...new Set(failing.map((read) => read.name))];
   if (names.length === 0) return overlay.dismissTopic(TOPIC);
-  if (!joined && !overlay.getSnapshot().toasts.some((toast) => toast.topic === TOPIC)) return;
+  const up = overlay.getSnapshot().toasts.some((toast) => toast.topic === TOPIC);
+  if (!joined && !up) return;
+  if (holds > 0 && !up) {
+    keptBack = true;
+    return;
+  }
   // Plain only while every read it names is: one said as an error keeps the message an error.
-  const plain = failing.every((read) => read.plain) ? failing[0]?.plain : undefined;
+  const plain = late ?? (failing.every((read) => read.plain) ? failing[0]?.plain : undefined);
   overlay.toast(sentence(names, failing[0]?.why), { ...(plain ?? { tone: 'error' as const }), topic: TOPIC });
 }
 

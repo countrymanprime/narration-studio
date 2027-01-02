@@ -81,7 +81,7 @@
     "state": "cue-read-failed",
     "viewport": "desktop",
     "docName": "script-cue-read-failed",
-    "caption": "Script - the dialogue cues could not be read: the text without speaker chips, and a message that says why, with Retry"
+    "caption": "Script - the dialogue cues could not be read: the text without speaker chips, and a message that says why; the header keeps a button that reads them again"
   },
   {
     "page": "script",

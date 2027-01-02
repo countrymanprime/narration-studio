@@ -61,7 +61,7 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
     })),
   ),
   { button: 'checkAgain', name: 'a stop call that failed', text: 'Stop did not go through: REAPER did not answer. Check REAPER first.' },
-  { button: 'retry', name: 'the listening did not stop (Retry)', text: LISTENING_STOP_FAILED },
+  { button: 'plain', name: 'the listening did not stop', text: LISTENING_STOP_FAILED },
   { button: 'plain', name: 'the listening may still be open', text: LISTENING_STILL_OPEN },
   { button: 'plain', name: 'the take lost the text', text: TAKE_UNFOLLOWED },
   { button: 'plain', name: 'the DAW did not say in time what it records', text: dawNoAnswerSentence('REAPER') },
@@ -131,8 +131,8 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   ),
   // The reasons the listening gives are the host's (`heard.reason`): these are the longest it is known to say; a longer one makes the toast scroll, with all of it reachable.
   ...(['The microphone could not be opened', 'The live model is not on this computer'] as const).flatMap((reason): BoothToastSentence[] => [
-    { button: 'retry', name: `Record did not start: ${reason} (nothing kept)`, text: listeningFailedSentence(reason, false) },
-    { button: 'retry', name: `Record did not start: ${reason} (take kept)`, text: listeningFailedSentence(reason, true) },
+    { button: 'plain', name: `Record did not start: ${reason} (nothing kept)`, text: listeningFailedSentence(reason, false) },
+    { button: 'plain', name: `Record did not start: ${reason} (take kept)`, text: listeningFailedSentence(reason, true) },
   ]),
   ...(['REAPER', 'Audacity'] as const).flatMap((daw): BoothToastSentence[] => [
     { button: 'plain', name: `a late take could not be stopped (${daw})`, text: unseenTakeNotStopped('late', noAnswerSentence(daw), daw) },

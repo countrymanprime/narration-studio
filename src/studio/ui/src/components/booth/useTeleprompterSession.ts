@@ -175,7 +175,8 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   const starts = useRef(0);
   // The `starts` count the stop that failed meant, and whether a Retry of it is out: a Retry is only sent for that session, and only once at a time.
   const failedStart = useRef(-1);
-  const retrying = useRef(false);
+  // The app's own stop of a session that would not stop, while it is out; it answers true when the host took it.
+  const retryOut = useRef<Promise<boolean> | null>(null);
   // Set when the last `stopHost` found nothing left to stop (the session ended, or was taken by something newer) and sent no second stop.
   const skipped = useRef(false);
   // The host reported the session ended since the last stop failed (or since a start): a leave from the sentence then has no session of its own to stop.
@@ -336,9 +337,10 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
   const [textAttempt, setTextAttempt] = useState(0);
   const textAnswered = useRef<() => void>(undefined);
+  // The failure stays said while the text is read again, so the page's Retry keeps its place and the keyboard; a read that works takes it back.
+  const rereading = useRef(false);
   const retryText = useCallback(() => {
-    setUnread(undefined);
-    setError('');
+    rereading.current = true;
     setTextAttempt((n) => n + 1);
     return new Promise<void>((resolve) => {
       textAnswered.current = resolve;
@@ -349,7 +351,14 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     let live = true;
     void api
       .manuscriptParagraphs(chapterId)
-      .then((paragraphs) => live && setLoaded({ chapterId, paragraphs }))
+      .then((paragraphs) => {
+        if (!live) return;
+        setLoaded({ chapterId, paragraphs });
+        if (!rereading.current) return;
+        rereading.current = false;
+        setUnread(undefined);
+        setError('');
+      })
       .catch((reason) => {
         if (!live) return;
         setError(errorText(reason));
@@ -384,6 +393,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     // A Record press says its own refusal ("Recording did not start"), so the page says no second message about listening for it.
     setRecordAsked(Boolean(options.forRecord));
     setStopFailed(false);
+    setStopRetry('idle');
     endedSince.current = false;
     starts.current += 1;
     sessionEpoch += 1;
@@ -514,6 +524,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
           failedStart.current = before;
           endedSince.current = false;
           setStopFailed(true);
+          setStopRetry('idle');
         }
         return false;
       } finally {
@@ -550,21 +561,26 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
    * raises the sentence again. A second press while one is out does nothing.
    */
   const retryStop = useCallback(() => {
-    if (retrying.current) return;
+    if (retryOut.current) return;
     const meant = alive.current && ACTIVE_PHASES.includes(hostPhase.current) && starts.current === failedStart.current && !hasListeningClaim();
     setStopFailed(false);
     if (!meant) {
       setStopRetry('idle');
       return;
     }
-    retrying.current = true;
     setStopRetry('trying');
-    void stopHost()
-      .then((ok) => alive.current && setStopRetry(ok && !skipped.current ? 'stopped' : 'idle'))
+    retryOut.current = stopHost()
+      .then((ok) => {
+        const took = ok && !skipped.current;
+        if (alive.current) setStopRetry(took ? 'stopped' : 'idle');
+        return took;
+      })
       .finally(() => {
-        retrying.current = false;
+        retryOut.current = null;
       });
   }, [stopHost]);
+  /** The stop of `retryStop` that is out, or null. A take must not join the session before it has answered: the stop would end that take's listening. */
+  const appStopOut = useCallback(() => retryOut.current, []);
   /**
    * A press took the running session (a take that joined it, with or without a claim): the sentence about a stop that failed no longer describes it, and
    * neither the automatic retry nor a Retry may stop it. A join counts like a start for them (`starts`).
@@ -573,6 +589,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     starts.current += 1;
     sessionEpoch += 1;
     setStopFailed(false);
+    setStopRetry('idle');
   }, []);
   /**
    * Stops the session and answers once the host says it has ended (a new session can start then), or after STOP_WAIT_MS when the host
@@ -809,6 +826,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     stopFailed,
     stopRetry,
     retryStop,
+    appStopOut,
     stopForLeave,
     leaving,
     sessionJoined,

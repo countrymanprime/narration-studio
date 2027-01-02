@@ -25,7 +25,7 @@ type Args = {
   position: { paragraphId: string; word: number } | undefined;
   /** A take is being listened to: when it ends, how far each chapter is recorded is read again. */
   listening: boolean;
-  refreshRecorded: () => void;
+  refreshRecorded: () => Promise<unknown>;
   /** The read after the last take failed, and how to stop saying so. */
   recordedStale: boolean;
   forgetRecordedStale: () => void;

@@ -30,6 +30,7 @@ function baseSession(overrides: Partial<TeleprompterSession> = {}): Teleprompter
     stopFailed: false,
     stopRetry: 'idle',
     retryStop: vi.fn(),
+    appStopOut: () => null,
     stopForLeave: vi.fn(),
     leaving: { current: false },
     sessionJoined: vi.fn(),
@@ -136,18 +137,24 @@ describe('CompanionShell', () => {
     expect(api.companionModeExit).toHaveBeenCalledTimes(1);
   });
 
-  it('says in a toast, outside the scrolling script, that the microphone may still be open, with Retry (#3409)', () => {
-    const retryStop = vi.fn();
-    renderCompanion({ session: baseSession({ stopFailed: true, retryStop }) });
-    const toast = overlay.getSnapshot().toasts.find((item) => /could not stop listening/.test(item.text));
-    expect(toast?.text).toBe('The Booth could not stop listening, so your microphone may still be open. Press Retry.');
-    expect(toast?.tone).toBe('error');
-    toast?.action?.onAction();
-    expect(retryStop).toHaveBeenCalledTimes(1);
-    // Nothing is drawn in the script's own pane (the voice moves the reader away from the top of it).
-    expect(screen.queryByText(/could not be stopped/)).toBeNull();
-    cleanup();
-    expect(overlay.getSnapshot().toasts.some((item) => /Press Retry/.test(item.text))).toBe(false);
+  it('says in a toast, outside the scrolling script, that the microphone may still be open, and stops again by itself (#3409)', async () => {
+    vi.useFakeTimers();
+    try {
+      const retryStop = vi.fn();
+      renderCompanion({ session: baseSession({ stopFailed: true, retryStop }) });
+      const toast = overlay.getSnapshot().toasts.find((item) => /Listening did not stop/.test(item.text));
+      expect(toast?.text).toBe('Listening did not stop, so the microphone may still be open. The app keeps trying.');
+      expect(toast?.tone).toBe('error');
+      expect(toast?.action).toBeUndefined();
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(retryStop).toHaveBeenCalledTimes(1);
+      // Nothing is drawn in the script's own pane (the voice moves the reader away from the top of it).
+      expect(screen.queryByText(/could not be stopped/)).toBeNull();
+      cleanup();
+      expect(overlay.getSnapshot().toasts.some((item) => /Listening did not stop/.test(item.text))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so, and stays usable, when the window could not be narrowed and pinned', async () => {
@@ -392,10 +399,14 @@ describe('CompanionShell', () => {
     expect(screen.getByText('The text was not read.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-description')).toBe('The chapter’s text was not read.');
-    const said = overlay.getSnapshot().toasts.map((toast) => toast.text);
-    expect(said).toContain('The chapter’s text was not read: the database is locked');
-    expect(said.filter((text) => text.includes('follow your voice'))).toEqual([]);
+    expect(overlay.getSnapshot().toasts).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retryText).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([
+        'The chapter’s text could not be read. The app keeps trying. Reason: the database is locked',
+      ]),
+    );
+    expect(overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
   });
 });
