@@ -1,12 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { OverlayService } from '../../../overlay/overlayService';
-import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
+import { TOAST_MAX_MS } from '../../primitives/Toast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { LISTENING_STOP_FAILED } from '../toastSentences';
-import { focusPageMain } from '../../primitives/focusReturn';
 
 const STOP_FAILED_TOPIC = 'booth-listening-stop-failed';
-/** How long a Retry that is out is said to be, at most: the stop call's own limit and its retry, and a little more. */
-const TRYING_MS = 30_000;
 
 type Overlay = Pick<OverlayService, 'toast' | 'dismissTopic'>;
 
@@ -21,10 +19,10 @@ type Session = {
 };
 
 /**
- * Says, once, that the host would not stop the listening session (#3409): the microphone may still be open and the next start would find the session
- * "already running". Retry sends the stop again, only while the session it meant is still the one running (`retryStop`); the toast then says it is trying again
- * (so it never vanishes and comes back), and says "Listening stopped." when the host took it. The sentence stays the longest a toast may, and goes when its
- * reason does: the session ends, a new one starts or is joined (`stopFailed` clears). Only a sentence this page said is ever dismissed.
+ * Says, once and with no button, that the host would not stop the listening session (#3409): the microphone may still be open. The app sends the stop again by
+ * itself (2 s, 10 s, then each minute, and when the window comes back; #5046), only while the session it meant is still the one running (`retryStop`), and says
+ * "Listening stopped." when the host takes it. The sentence stays the longest a toast may, and goes when its reason does: the session ends, a new one starts or
+ * is joined (`stopFailed` clears). Only a sentence this page said is ever dismissed.
  */
 export function useStopFailedSentence(overlay: Overlay, session: Session): void {
   const { stopFailed, stopRetry } = session;
@@ -37,40 +35,22 @@ export function useStopFailedSentence(overlay: Overlay, session: Session): void 
   leaving.current = session.leaving;
   const failed = useRef(stopFailed);
   failed.current = stopFailed;
-  // A Retry that is out is a stop that failed too, as far as leaving goes: the sentence is down while it runs, but the microphone is as open as before.
+  // A stop that is out again is still a stop that failed, as far as leaving goes: the microphone is as open as before.
   const retrying = useRef(stopRetry);
   retrying.current = stopRetry;
+  const stillOpen = stopFailed || stopRetry === 'trying';
+  useReadAgain(stillOpen, () => Promise.resolve(again.current()));
   useEffect(() => {
-    if (stopFailed) {
+    if (stillOpen) {
+      // Said once: a try that fails again raises nothing, so a message the narrator dismissed does not come back.
+      if (!said.current) overlay.toast(LISTENING_STOP_FAILED, { tone: 'error', topic: STOP_FAILED_TOPIC, durationMs: TOAST_MAX_MS });
       said.current = true;
-      overlay.toast(LISTENING_STOP_FAILED, {
-        tone: 'error',
-        topic: STOP_FAILED_TOPIC,
-        durationMs: TOAST_MAX_MS,
-        action: retryAction(() => {
-          again.current();
-          // The toast hands focus to another toast's button: the Booth takes it back to the page, the Companion to Stop reading (#4339).
-          window.setTimeout(() => {
-            const active = document.activeElement;
-            if (!active || active === document.body || active.closest('[data-toast-region]')) {
-              const stopReading = document.querySelector<HTMLElement>('button[aria-label="Stop reading"]');
-              if (stopReading) stopReading.focus();
-              else focusPageMain();
-            }
-          }, 400);
-        }),
-      });
-    } else if (stopRetry === 'trying') {
-      said.current = true;
-      overlay.toast('Trying to stop listening again…', { topic: STOP_FAILED_TOPIC, durationMs: TRYING_MS });
-    } else if (stopRetry === 'stopped' && said.current) {
-      said.current = false;
-      overlay.toast('Listening stopped.', { topic: STOP_FAILED_TOPIC });
     } else if (said.current) {
       said.current = false;
-      overlay.dismissTopic(STOP_FAILED_TOPIC);
+      if (stopRetry === 'stopped') overlay.toast('Listening stopped.', { topic: STOP_FAILED_TOPIC });
+      else overlay.dismissTopic(STOP_FAILED_TOPIC);
     }
-  }, [overlay, stopFailed, stopRetry]);
+  }, [overlay, stillOpen, stopRetry]);
   useEffect(
     () => () => {
       if (!said.current) return;

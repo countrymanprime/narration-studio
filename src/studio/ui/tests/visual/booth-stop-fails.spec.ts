@@ -1,4 +1,4 @@
-// #3409: a listening stop the host refuses is sent once more, and said once (with Retry) if it is refused again. The host's stop is refused through the
+// #3409: a listening stop the host refuses is sent once more, and said once, with no button, if it is refused again; the app then keeps sending it (#5046). The host's stop is refused through the
 // mock's overrides (`__NARRATION_MOCK_OVERRIDES__`); the fake DAW is not real REAPER.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
@@ -10,7 +10,7 @@ test.setTimeout(60_000);
 
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
 const stops = (page: Page) => page.evaluate(() => (window as unknown as { __stops: number }).__stops);
-const SENTENCE = /The Booth could not stop listening, so your microphone may still be open/;
+const SENTENCE = /Listening did not stop, so the microphone may still be open/;
 
 /** `refusals` stops are refused; the rest are taken (the mock's own session ends then). */
 async function openBooth(page: Page, refusals: number, lateAfter = 0): Promise<void> {
@@ -53,23 +53,21 @@ test('a listening stop refused once is sent again and nothing is said', async ({
   await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0);
 });
 
-test('a listening stop refused twice is said once, with Retry, and Retry stops it', async ({ page }) => {
+test('a listening stop refused twice is said once, with no button, and the app stops it by itself', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
-  expect(await stops(page)).toBe(2);
-  await page.getByRole('button', { name: 'Retry' }).click();
-  await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
-  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 10_000 });
+  expect(await stops(page)).toBe(3);
 });
 
-test('a Retry refused twice more says the sentence again', async ({ page }) => {
-  await openBooth(page, 4);
+test('a stop that goes on being refused is tried again and said only once', async ({ page }) => {
+  await openBooth(page, 99);
   await recordThenStop(page);
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
-  await page.getByRole('button', { name: 'Retry' }).click();
-  await expect.poll(() => stops(page), { timeout: 8000 }).toBe(4);
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect.poll(() => stops(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(6);
+  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(1);
 });
 
 test('the sentence goes when the Booth is left, and is not there when it is entered again', async ({ page }) => {
@@ -119,15 +117,6 @@ test('leaving with "Stop and leave" when the stop is taken says nothing', async 
   await stopAndLeave(page);
   await page.waitForTimeout(3000);
   await expect(page.locator('[data-toast-region]').getByText(STILL_OPEN)).toHaveCount(0);
-});
-
-test('Retry says it is trying and then that listening stopped, and focus is on the page, not on Record (#4339)', async ({ page }) => {
-  await openBooth(page, 2);
-  await recordThenStop(page);
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
-  await page.getByRole('button', { name: 'Retry' }).click();
-  await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
-  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName), { timeout: 3000 }).toBe('MAIN');
 });
 
 /** A take is running; Escape asks "Stop recording?"; "Stop and leave" ends the take and leaves. */
@@ -181,26 +170,11 @@ async function openCompanionWithRefusedStops(page: Page, refusals: number): Prom
   await page.getByRole('button', { name: 'Stop reading' }).click();
 }
 
-test('in the Companion the stop-failed message can be used: it is not inert, Retry is clicked and reached with Shift+Tab', async ({ page }) => {
+test('in the Companion the app stops listening by itself after its message', async ({ page }) => {
   await openCompanionWithRefusedStops(page, 2);
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
-  // Found by its text, not its role: an inert or aria-hidden Retry has no role in the page, and this must fail at once, not by timeout.
-  const retry = page.locator('button', { hasText: /^Retry$/ });
-  await expect(retry).toHaveCount(1);
-  const inert = await retry.evaluate((el) => !!el.closest('[inert], [aria-hidden="true"]'));
-  expect(inert, 'the Companion made the toast with Retry inert or hidden').toBe(false);
-  // The toast follows the Companion in the page, so Shift+Tab from its start reaches the toast's buttons first.
-  const reached = new Set<string>();
-  for (let i = 0; i < 6; i += 1) {
-    await page.keyboard.press('Shift+Tab');
-    const label = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '');
-    reached.add(label.trim());
-  }
-  expect(reached.has('Retry')).toBe(true);
-  expect(reached.has('Dismiss message')).toBe(true);
-  await retry.click();
-  await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
-  await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 10_000 });
+  expect(await stops(page)).toBe(3);
 });
 
 test('in the Companion, pressing Stop reading again when the host takes it clears the message', async ({ page }) => {
@@ -266,7 +240,7 @@ test('Ctrl+Alt+C to the Companion with the sentence up tries the stop once more,
 });
 
 for (const how of ['refused', 'hung'] as const) {
-  test(`leaving with the jump menu while a Retry that the host ${how === 'refused' ? 'refuses again' : 'never answers'} is out shows the microphone mark`, async ({
+  test(`leaving with the jump menu while a try of the app’s that the host ${how === 'refused' ? 'refuses again' : 'never answers'} is out shows the microphone mark`, async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -274,7 +248,8 @@ for (const how of ['refused', 'hung'] as const) {
     await openBooth(page, 99, how === 'hung' ? 20_000 : 0);
     await recordThenStop(page);
     await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
-    await page.getByRole('button', { name: 'Retry' }).click();
+    // The app's own try, 2 s on.
+    await expect.poll(() => stops(page), { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
     await page.keyboard.press('Control+KeyK');
     await page.getByRole('combobox', { name: 'Jump menu' }).fill('Script');
     await page
