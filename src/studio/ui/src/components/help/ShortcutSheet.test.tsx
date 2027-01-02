@@ -11,8 +11,8 @@ import { commandsFor } from '../../input/surfaces';
 import { serializeGesture } from '../../input/gestures';
 import { defaultKeymap } from '../../input/keymap';
 import type { NarrationApi, ScopedSettingField } from '../../types';
-import { CommandRouter } from '../../input/router';
 import { useCommand } from '../../input/useCommand';
+import { CommandRouter } from '../../input/router';
 import { outwaitEcho } from '../primitives/outwaitEcho';
 
 afterEach(cleanup);
@@ -114,6 +114,49 @@ describe('ShortcutSheet', () => {
         chapter.some((row) => rowShowsOn(row, path)),
         path,
       ).toBe(false);
+  });
+
+  it('lists the bookmark keys on the Script and the Booth only (#4995)', () => {
+    const bookmarks = commandsFor('help').filter((row) => row.group === 'Bookmarks');
+    expect(bookmarks.map((row) => row.id)).toEqual(['bookmark.here', 'bookmark.next', 'bookmark.prev']);
+    for (const path of [
+      '/',
+      '/script',
+      '/booth',
+      '/companion',
+      '/editing',
+      '/proof',
+      '/master',
+      '/pickups',
+      '/story-bible',
+      '/delivery',
+      '/schedule',
+      '/settings',
+    ])
+      for (const row of bookmarks) expect(rowShowsOn(row, path), `${row.id} on ${path}`).toBe(path === '/script' || path === '/booth');
+  });
+
+  it.each([false, true])('lists the pickup keys on the Booth only in a pickup session (in one: %s) (#4995)', async (inSession) => {
+    function Session() {
+      useCommand('booth.pickup.next', () => {}, inSession);
+      useCommand('booth.pickup.prev', () => {}, inSession);
+      return null;
+    }
+    const api = createMockApi();
+    const sheet = (open: boolean) => (
+      <ApiProvider api={api}>
+        <CommandRouter>
+          <Session />
+          {open && <ShortcutSheet onClose={() => {}} onShowAll={() => {}} onPage="/booth" />}
+        </CommandRouter>
+      </ApiProvider>
+    );
+    // The sheet opens after the Booth is up, as it does in the app.
+    const view = render(sheet(false));
+    view.rerender(sheet(true));
+    await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(screen.queryAllByText('Next pickup')).toHaveLength(inSession ? 1 : 0);
+    expect(screen.queryAllByText('Previous pickup')).toHaveLength(inSession ? 1 : 0);
   });
 
   // The Pickups list's own keys are not commands, so the sheet lists them itself (#4395).

@@ -93,7 +93,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'recording-linked',
     description:
-      'Settings, Recording & DAW after Link Alice.rpp: "REAPER linked: Alice.rpp" is not running ("Start it here and it connects", the launcher switch named as off), the bridge line, Change linked file and Start REAPER',
+      'Settings, Recording & DAW after Link Alice.rpp: "REAPER linked: Alice.rpp" is not running (the "?" says "Start it here and it connects" and names the launcher switch as off), the bridge line, Change linked file and Start REAPER',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },

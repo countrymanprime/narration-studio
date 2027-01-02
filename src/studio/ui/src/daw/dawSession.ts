@@ -120,7 +120,7 @@ const INITIAL: DawSessionState = {
  * twenty places that read a capability's message from the session all say the same, whichever way they read it.
  */
 /** The one sentence for a capability or setting that is off only because the host is starting the DAW (#3668). */
-export function startingSentence(daw: string): string {
+function startingSentence(daw: string): string {
   return `${startingStatement(daw)} The app connects to it by itself.`;
 }
 

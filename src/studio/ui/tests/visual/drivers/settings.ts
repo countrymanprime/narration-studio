@@ -206,8 +206,9 @@ export const settingsDrivers: Record<string, Driver> = {
     await page.clock.setFixedTime(new Date('2026-10-23T09:30:00Z'));
     await openSettings(page, undefined, '?mockDawChoice=starting');
     await page.getByText('Starting REAPER', { exact: true }).waitFor();
-    await page.getByText(/Opened 4 s ago\./).waitFor();
     await showConnection(page);
+    await page.getByRole('button', { name: 'About this connection' }).click();
+    await page.getByText(/Opened 4 s ago\./).waitFor();
   },
   'recording-builtin-confirm': async (page) => {
     await openSettings(page);

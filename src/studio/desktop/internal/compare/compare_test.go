@@ -304,3 +304,14 @@ func TestBritishAndAmericanSpellingsCompareAsOneWord(t *testing.T) {
 		}
 	}
 }
+
+// Words said alike compare as one whichever the recogniser writes; words that only look alike do not (#5226).
+func TestWordsSaidAlikeCompareAsOneWord(t *testing.T) {
+	var tokenizer Tokenizer
+	same(t, "said alike", tokenizer.Tokenize("The Gryphon’s hare’s ears, O knave, curtseying"), tokenizer.Tokenize("the griffin's hair's ears oh nave curtsying"))
+	for _, pair := range [][2]string{{"lory", "lorry"}, {"collar", "color"}, {"quadrille", "quadril"}, {"dinah", "dino"}, {"wander", "wonder"}} {
+		if tokenizer.Tokenize(pair[0])[0] == tokenizer.Tokenize(pair[1])[0] {
+			t.Errorf("%q and %q compare as one word", pair[0], pair[1])
+		}
+	}
+}

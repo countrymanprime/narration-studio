@@ -2,28 +2,51 @@ import type { NarrationApi } from '../types';
 import { trackHostCall } from './hostIdle';
 
 /**
- * The host reads that may share one answer while it is on its way: each is a question about the project, the DAW or the settings that changes nothing a repeat would not (`pickupsList` flushes waiting marker states to the DAW and the list file, which is idempotent and done by the first call), so two
+ * The host reads that may share one answer while it is on its way: each is a question about the project, the DAW or the settings that changes nothing a repeat would not (`pickupsList` flushes waiting marker states to the DAW and the list file, and `marksList` saves the one-time migration of old notes; both are idempotent and done by the first call), so two
  * identical calls made while the first is still unanswered get the first's answer (#3560). Measured on a 17 h book, 118 of the 505 host calls
  * of the eleven pages' cold loads were such repeats (the same read, the same arguments, issued by several components that mounted together).
+ * The list is also what tells a read from a write: every call that is not on it may have changed the host's state, so it stops later reads joining one in
+ * flight. A read left off it does that too, and the identical reads around it go to the host twice (#3715: the Proof and Pickups badges' count and the
+ * recording check's state did on every page).
  * Only reads belong here: a method that changes anything a repeat would not, or whose answer must be as of the moment it is asked after another call, does not. Adding one is a deliberate edit of this list and of the test that pins it.
  * The invalidation by host events relies on the name: a handler is passed to a method named `subscribe…` (all of them are), so a new callback-taking method with another name would not move the epoch.
  */
 export const COALESCED_READS: ReadonlySet<string> = new Set([
+  'assetsList',
   'bookmarksList',
   'chapterSyncState',
+  'chapterTrackMapList',
+  'coverageState',
   'dawCapabilities',
   'dawChoice',
+  'dawMeters',
+  'deliveryProfiles',
+  'exportState',
+  'findingsList',
   'findingsSummary',
+  'guideDialogueCues',
+  'guideEntities',
+  'guideTypes',
   'manuscriptChapters',
   'manuscriptParagraphIds',
+  'manuscriptParagraphs',
+  'marksList',
   'measureState',
+  'packageMultiState',
+  'packageState',
   'pickupsList',
+  'pickupsOpenCount',
   'productionOverview',
   'productionPlan',
   'readAloudReaperState',
   'recorderState',
   'settingsForScope',
+  'teleprompterState',
+  'tracksList',
+  'tracksStamp',
+  'voiceTracksGet',
   'workspaceAlignment',
+  'workspaceProjectFx',
 ]);
 
 /**
@@ -83,7 +106,7 @@ function copyOf(answer: unknown): unknown {
  * The api with identical in-flight reads (`COALESCED_READS`) answered once.
  *
  * What invalidates a shared answer is anything that may have changed the host's state: every call that is not one of these reads bumps an epoch when
- * it starts and again when it answers, and so does every event a `subscribe*` handler receives (a host event is the host saying its state changed)
+ * it starts and again when it answers, and so does every event a `subscribe*` handler receives after it has subscribed (a host event is the host saying its state changed)
  * and the window being focused or shown again. A read joins only a read that began in the same epoch (a kept read: the same kept epoch, and one
  * out less than `KEPT_REVALIDATE_MS`), so a read asked after a write, an event or a return to the window goes to the host. Nothing is kept once the call answers, except what
  * `KEPT_READS` names: the next call is a fresh one. A kept read is the one exception to "a read asked after a write goes to the host": it is dropped by
@@ -128,23 +151,30 @@ export function withCoalescedReads(api: NarrationApi): NarrationApi {
       if (property.startsWith('subscribe')) {
         // The same handler gets the same wrapper, so a host that de-duplicates its listeners by identity still does.
         const wrappedHandlers = new WeakMap<object, unknown>();
-        const subscribing = (...args: unknown[]) =>
-          Reflect.apply(
-            value,
-            target,
-            args.map((arg) => {
-              if (typeof arg !== 'function') return arg;
-              const known = wrappedHandlers.get(arg);
-              if (known) return known;
-              const guarded = (...event: unknown[]) => {
+        // A handler called before its subscribe call returns is handed the state as it stands (the mock does this), not told of a change.
+        let replaying = false;
+        const subscribing = (...args: unknown[]) => {
+          const handlers = args.map((arg) => {
+            if (typeof arg !== 'function') return arg;
+            const known = wrappedHandlers.get(arg);
+            if (known) return known;
+            const guarded = (...event: unknown[]) => {
+              if (!replaying) {
                 epoch += 1;
                 if (KEPT_DROPPING_EVENTS.has(property)) keptEpoch += 1;
-                return Reflect.apply(arg, undefined, event);
-              };
-              wrappedHandlers.set(arg, guarded);
-              return guarded;
-            }),
-          );
+              }
+              return Reflect.apply(arg, undefined, event);
+            };
+            wrappedHandlers.set(arg, guarded);
+            return guarded;
+          });
+          replaying = true;
+          try {
+            return Reflect.apply(value, target, handlers);
+          } finally {
+            replaying = false;
+          }
+        };
         wrappers.set(property, subscribing);
         return subscribing;
       }

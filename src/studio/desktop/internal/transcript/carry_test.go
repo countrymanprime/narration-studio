@@ -22,8 +22,8 @@ func flag(id, version, expected, recorded string, at float64) findings.Finding {
 // writes the same words without them (#5200), whether that changes its id or only its evidence.
 func TestAReviewMovesToTheFlagAsWrittenNow(t *testing.T) {
 	for name, c := range map[string]struct{ prior, next findings.Finding }{
-		"a new id":           {flag("old", "v1", "'hare", "hair", 12), flag("new", "v2", "hare", "hair", 12)},
-		"the same id":        {flag("one", "v1", "hare", "'hair", 12), flag("one", "v2", "hare", "hair", 12.2)},
+		"a new id":           {flag("old", "v1", "'dinah", "dino", 12), flag("new", "v2", "dinah", "dino", 12)},
+		"the same id":        {flag("one", "v1", "dinah", "'dino", 12), flag("one", "v2", "dinah", "dino", 12.2)},
 		"a mark on its own":  {flag("old", "v1", "not ' high", "nigh", 12), flag("new", "v2", "not high", "nigh", 12)},
 		"a narrower flag":    {flag("old", "v1", "'now dinah", "now dino", 12), flag("new", "v2", "dinah", "dino", 12.5)},
 		"a folded spelling":  {flag("old", "v1", "collar", "colour", 12), flag("new", "v2", "collar", "color", 12)},
@@ -70,18 +70,18 @@ func TestAReviewMovesToTheFlagAsWrittenNow(t *testing.T) {
 }
 
 func TestAnotherFlagTakesNoReview(t *testing.T) {
-	prior := flag("old", "v1", "'hare", "hair", 12)
+	prior := flag("old", "v1", "'dinah", "dino", 12)
 	for name, next := range map[string]findings.Finding{
-		"other words":    flag("new", "v2", "hare", "air", 12),
-		"another place":  flag("new", "v2", "hare", "hair", 40),
-		"other evidence": flag("new", "v2", "hair", "hare", 12),
-		"now a skip":     flag("new", "v2", "hare", "", 12),
+		"other words":    flag("new", "v2", "dinah", "air", 12),
+		"another place":  flag("new", "v2", "dinah", "dino", 40),
+		"other evidence": flag("new", "v2", "dino", "dinah", 12),
+		"now a skip":     flag("new", "v2", "dinah", "", 12),
 	} {
 		if _, ok := unquoted(prior, next); ok {
 			t.Errorf("%s: matched", name)
 		}
 	}
-	if writtenBefore(flag("old", "v1", "hare", "hair", 12)) {
+	if writtenBefore(flag("old", "v1", "dinah", "dino", 12)) {
 		t.Error("a flag as written now reads as written the old way")
 	}
 }
@@ -95,7 +95,7 @@ func TestAFlagQuotingTheAuthorIsNotReadAsWrittenBefore(t *testing.T) {
 		f, _ := buildFinding(row, ev, nil, findings.Project{Path: "p"}, nil, ordinals)
 		return f
 	}
-	for quoted, matched := range map[string]string{"Gryphon": "gryphon", "O’Brien": "o'brien", "forty two": "42", "grey storey": "gray story"} {
+	for quoted, matched := range map[string]string{"Gryphon": "griffin", "O’Brien": "o'brien", "forty two": "42", "grey storey": "gray story"} {
 		if writtenBefore(build(quoted, matched, 10, map[string]int{})) {
 			t.Errorf("%q reads as written before", quoted)
 		}
@@ -103,7 +103,7 @@ func TestAFlagQuotingTheAuthorIsNotReadAsWrittenBefore(t *testing.T) {
 	all := func(from int) []findings.Finding {
 		ordinals, out := map[string]int{}, []findings.Finding{}
 		for _, at := range []float64{10, 50, 90}[from:] {
-			out = append(out, build("Gryphon", "gryphon", at, ordinals))
+			out = append(out, build("Gryphon", "griffin", at, ordinals))
 		}
 		return out
 	}

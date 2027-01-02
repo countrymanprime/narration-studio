@@ -51,6 +51,8 @@ type Registry = {
   catalog: readonly CommandDescriptor[];
   /** Runs what is registered for a command, as its key would: a page's button for a command another part of the app handles. */
   run(id: CommandId): void;
+  /** Whether something mounted runs the command now: one offered only for a while (a pickup session) is registered only then. */
+  has(id: CommandId): boolean;
 };
 const RegistryContext = createContext<Registry | undefined>(undefined);
 
@@ -272,7 +274,8 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   }, [source]);
 
   const run = useCallback<Registry['run']>((id) => handlers.current.get(id)?.({ target: null }), []);
-  const registry = useMemo<Registry>(() => ({ register, catalog, run }), [register, catalog, run]);
+  const has = useCallback<Registry['has']>((id) => handlers.current.has(id), []);
+  const registry = useMemo<Registry>(() => ({ register, catalog, run, has }), [register, catalog, run, has]);
   return (
     <ScopeStackContext.Provider value={push}>
       <RegistryContext.Provider value={registry}>{children}</RegistryContext.Provider>
