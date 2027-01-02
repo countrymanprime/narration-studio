@@ -7,7 +7,18 @@ import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
 import { SCOPE_PRIORITY, type Scope } from './scopes';
-import { EDITABLE, fieldKeepsUndo, isGuardedTarget, isSlider, SLIDER_KEYS, keyLayerOpen, OWNS_KEYS, ownsKeysByRole, watchTyping } from './targets';
+import {
+  EDITABLE,
+  fieldKeepsUndo,
+  isGuardedTarget,
+  isSlider,
+  SLIDER_KEYS,
+  keyLayerOpen,
+  modalLayerOpen,
+  OWNS_KEYS,
+  ownsKeysByRole,
+  watchTyping,
+} from './targets';
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
@@ -222,8 +233,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       if (isSlider(event.target) && SLIDER_KEYS.has(event.gesture.code) && event.gesture.modifiers.every((modifier) => modifier === 'Shift')) return;
 
       // A popup that owns the keyboard (a popover, a menu, a dialog) is on top of the page: a key meant for it, a foot pedal's Space
-      // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs.
-      const behindLayer = (event.context?.layerOpen ?? keyLayerOpen()) && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
+      // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs; of
+      // those, a page's own command does not run behind a dialog or a question, only beside a menu or a popover (#4995).
+      const layerOpen = event.context?.layerOpen ?? keyLayerOpen();
+      const behindLayer = layerOpen && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
+      const behindQuestion = layerOpen && !behindLayer && modalLayerOpen();
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
         // A `global` row that reaches past every layer (`throughLayers`) runs while a dialog scope shuts the other global rows off.
@@ -234,6 +248,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         if (!active.has(scope) && !command.throughLayers) continue;
         // Behind a popup only a `dialog` row runs, or one that reaches past every layer (`throughLayers`: F6 to the toasts).
         if (behindLayer && scope !== 'dialog' && !command.throughLayers) continue;
+        if (behindQuestion && scope === 'page' && !command.throughLayers) continue;
         // A held key runs only a command that steps through text; any other is press-only, so its repeats are left alone as they always were.
         // A repeat of a Ctrl, Alt or Meta chord still stops the webview's own action (Ctrl+S would otherwise save the page on every repeat).
         if (event.repeat && !command.repeats) {

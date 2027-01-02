@@ -226,3 +226,81 @@ func TestQuoteMarksAtAWordsEdgeAreNotTheWord(t *testing.T) {
 	}
 	same(t, "a listed word with an apostrophe", NewTokenizer([][]string{{"them", "'em"}}).Tokenize("get ’em"), []string{"get", "them"})
 }
+
+// A word listed as the same as two words ("dormouse, door mouse") matches where it was heard in two; any other two words
+// heard for it are still a difference (#3780).
+func TestAListedWordHeardAsTwoIsTheSameAndAnotherIsNot(t *testing.T) {
+	differences := func(tokenizer Tokenizer, heard string) int {
+		words := []Word{}
+		for k, word := range strings.Fields(heard) {
+			words = append(words, Word{Text: word, Start: float64(k), End: float64(k) + 0.5})
+		}
+		chapter := tokenizer.BuildChapterUnits("", []string{"Then the Dormouse said nothing."})
+		count := 0
+		for _, op := range tokenizer.Align(chapter, words).Opcodes {
+			if op.Tag != "equal" {
+				count++
+			}
+		}
+		return count
+	}
+	listed := NewTokenizer(LoadEquivalenceGroups("dormouse, door mouse\n"))
+	for heard, want := range map[string]int{
+		"then the door mouse said nothing": 0,
+		"then the dormouse said nothing":   0,
+		"then the doormouse said nothing":  0,
+		"then the door house said nothing": 1,
+		"then the mouse said nothing":      1,
+		"then the door said nothing":       1,
+	} {
+		if got := differences(listed, heard); got != want {
+			t.Errorf("%q: %d differences, want %d", heard, got, want)
+		}
+	}
+	if differences(Tokenizer{}, "then the door mouse said nothing") != 1 {
+		t.Error("with no list, the two words match")
+	}
+}
+
+// A listed pair matches whatever folding its words get on the way from speech: homophones, possessives, numbers and the
+// project's other pairs (#3780).
+func TestAListedPairMatchesHoweverItsWordsAreFolded(t *testing.T) {
+	for _, c := range []struct{ list, written, heard string }{
+		{"seymour, see more", "Seymour", "see more"},
+		{"forester, four ester", "forester", "four ester"},
+		{"hare, hair\ndormouse, hair mouse", "dormouse", "hair mouse"},
+		{"hare, hair\ndormouse, hair mouse", "hare", "hair"},
+		{"dormouse's, door mouse's", "Dormouse's", "door mouse's"},
+		{"dinah's, dina's", "Dinah's", "Dina's"},
+		{"cee, see", "Cee", "see"},
+		{"noh, no", "Noh", "no"},
+	} {
+		tokenizer := NewTokenizer(LoadEquivalenceGroups(c.list + "\n"))
+		words := []Word{}
+		for k, word := range strings.Fields("then " + c.heard + " spoke") {
+			words = append(words, Word{Text: word, Start: float64(k), End: float64(k) + 0.5})
+		}
+		alignment := tokenizer.Align(tokenizer.BuildChapterUnits("", []string{"Then " + c.written + " spoke."}), words)
+		for _, op := range alignment.Opcodes {
+			if op.Tag != "equal" {
+				t.Errorf("%q: %q heard as %q still differs: %v %v", c.list, c.written, c.heard, alignment.DocTokens, alignment.AudioTokens)
+				break
+			}
+		}
+		if tokenizer.Key(c.written) != tokenizer.Key(c.heard) {
+			t.Errorf("%q: keys %q and %q", c.list, tokenizer.Key(c.written), tokenizer.Key(c.heard))
+		}
+	}
+}
+
+// The same word in British and American spelling is one word; words that only look alike are not (#3779).
+func TestBritishAndAmericanSpellingsCompareAsOneWord(t *testing.T) {
+	var tokenizer Tokenizer
+	same(t, "spellings", tokenizer.Tokenize("Colour, centre, travelled, grey, realised, favourite"), tokenizer.Tokenize("color center traveled gray realized favorite"))
+	same(t, "a possessive of a listed plural", tokenizer.Tokenize("the neighbours’ flavours"), tokenizer.Tokenize("the neighbors flavors"))
+	for _, pair := range [][2]string{{"learnt", "learned"}, {"whilst", "while"}, {"mum", "mom"}, {"aeroplane", "airplane"}, {"toward", "towards"}, {"colour", "collar"}} {
+		if tokenizer.Tokenize(pair[0])[0] == tokenizer.Tokenize(pair[1])[0] {
+			t.Errorf("%q and %q compare as one word", pair[0], pair[1])
+		}
+	}
+}

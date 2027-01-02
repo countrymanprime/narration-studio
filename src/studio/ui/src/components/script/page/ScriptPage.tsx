@@ -64,7 +64,7 @@ import {
 } from './data/useScriptData';
 import { BookmarkGutter, GutterContext, type GutterState } from './layout/BookmarkGutter';
 import { NeedManuscript } from '../../layout/NeedManuscript';
-import { FirstUseTip } from '../../../tips/FirstUseTip';
+import { PageGuide } from '../../../tips/PageGuide';
 import { RAIL_LABEL, RailPanel, type RailTab } from './layout/RailPanel';
 import { ScriptColumns } from './layout/ScriptColumns';
 import { chapterIdOfPrepId, CREDITS_ID, creditsKindOfId } from '../../credits/creditsEntries';
@@ -880,9 +880,6 @@ function ScriptWorkspace({
             onMouseUp={() => setSelection(getSelection())}
             onKeyUp={(event) => (event.shiftKey || event.key.startsWith('Arrow') || event.key === 'Escape') && setSelection(getSelection())}
           >
-            {/* The mock draws no page title: the reader is the page, so the title is for screen readers only, as the Booth's. */}
-            {/* First in the page's order, so a keyboard narrator reaches Got it before the whole book; it is drawn over the reader's top edge. */}
-            <FirstUseTip id="script.select-text" used={selection !== null} onGotIt={() => focusLine(lineInView.current)} />
             <ScriptTitle />
             <div className="min-h-0 flex-1">
               <Reader
@@ -946,6 +943,7 @@ function ScriptWorkspace({
         onLeaveRail={backToText}
         rail={<RailPanel body={body} onClose={() => update({ drawer: null })} />}
       />
+      <PageGuide id="guide.script" ready={drawer === null} keymap={keymap} returnFocus={() => lineTarget(lineInView.current) ?? null} />
       <SelectionTool
         selection={selection}
         onDismiss={() => setSelection(null)}

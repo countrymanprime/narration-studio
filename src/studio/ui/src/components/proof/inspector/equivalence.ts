@@ -4,7 +4,7 @@ import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
 import type { Finding, NarrationApi } from '../../../types';
 
-/** What "Treat these two words as the same" asks of the host. */
+/** What "Treat these as the same" asks of the host. */
 export type EquivalenceApi = Pick<NarrationApi, 'transcriptAddEquivalence'>;
 
 /** How long a press waits for the host before the button is free again. The host writes one short line, so this is a host that hung. */
@@ -19,7 +19,7 @@ const NEXT = 'Later checks count them as one word, so this note can be marked Fi
 const NO_ANSWER = `The app did not answer in ${EQUIVALENCE_WAIT_MS / 1000} s, so the two words may not have been added. Press again to try: a pair already added is not added twice.`;
 
 /**
- * A Transcript Compare note that read one word as one other word that the host can write: the notes the host's transcript.OneWordMisread
+ * A Transcript Compare note that read one word as one or two other words that the host can write: the notes the host's transcript.OneWordMisread
  * accepts, so the button is never shown for a request that can only be refused.
  */
 export function oneWordMisread(finding: Finding): boolean {
@@ -76,7 +76,7 @@ export function resetEquivalenceRequests(): void {
 }
 
 /**
- * Asks the host to treat the note's two words as the same in later checks. A press while the note's request runs is ignored. The host's
+ * Asks the host to treat the note's word and what was heard for it as the same in later checks. A press while the note's request runs is ignored. The host's
  * answer, with what comes next, is an information toast (the words it names say which note it was), the button is then off with
  * `ALREADY_TREATED` as its reason, and the note's decision is left as it was. A refusal or a failure is the host's sentence in an error
  * toast, and `onReadAgain` has the page read its notes again, since the refusal usually means a re-check changed this one. With no answer in `EQUIVALENCE_WAIT_MS` the button is free again and a late answer is

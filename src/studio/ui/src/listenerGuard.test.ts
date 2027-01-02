@@ -204,6 +204,7 @@ describe('command listeners stay inside src/input/', () => {
         "its capture-phase keydown (F6's menu return) only cancels a pending refocus on any key and handles no Escape, closes nothing and prevents nothing: there is nothing to yield; the Escape that closes a toast is the toast's own React handler",
       'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
       'src/input/useKeysShown.ts': 'returns while `keyLayerOpen()`: a popup over the kept keys takes the Escape, and opening one closes them anyway',
+      'src/input/pageKeys.ts': 'leaves every Escape (and Tab) alone, to whatever is above: it only hands a page’s own keys on from the first-time guide',
       'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
     };
     const found = sourceFiles(srcRoot)

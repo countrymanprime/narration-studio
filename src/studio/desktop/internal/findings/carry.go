@@ -39,12 +39,17 @@ func (s *Store) CarryReviews(analyzer, scope string, fresh []Finding, carry Carr
 	if err != nil {
 		return err
 	}
+	// The history is written before the findings. Should that second write fail, the same findings are read again, and
+	// their ids by then hold what was moved onto them: moving it a second time would put answers on the wrong flags
+	// (#5205). So the history names the set it moved, in the same write, and it is not moved again.
+	from := storedSet(analyzer, previous)
 	added := moveReviews(history, previous, fresh, pairs)
-	if len(added.Decisions)+len(added.Types)+len(added.Thread) > 0 {
+	if !slices.Contains(history.Carried, from) && len(added.Decisions)+len(added.Types)+len(added.Thread) > 0 {
 		if _, err := s.appendHistory(func(h *reviewHistory) {
 			h.Decisions = append(h.Decisions, added.Decisions...)
 			h.Types = append(h.Types, added.Types...)
 			h.Thread = append(h.Thread, added.Thread...)
+			h.Carried = append(h.Carried, from)
 		}); err != nil {
 			return err
 		}
@@ -60,6 +65,15 @@ func (s *Store) CarryReviews(analyzer, scope string, fresh []Finding, carry Carr
 	}
 	defer persist.Advance()
 	return writeJSONFile(path, slices.DeleteFunc(slices.Clone(previous), func(f Finding) bool { return dropped[f.ID] }))
+}
+
+// storedSet names stored findings by their ids and evidence.
+func storedSet(analyzer string, stored []Finding) string {
+	parts := make([]string, 0, 2*len(stored))
+	for _, f := range stored {
+		parts = append(parts, f.ID, f.EvidenceVersion)
+	}
+	return StableID(analyzer+"-carried", parts...)
 }
 
 // pairUp answers, for each index of fresh that has one, the index of the stored finding it is. The closest pairs are

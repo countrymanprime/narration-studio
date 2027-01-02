@@ -462,7 +462,7 @@ const MOCK_STAGES_SEEDS = {
 };
 // `?mockFindings=empty|changed` boots the Review page with no findings at all, or with an analyzer that runs again right after the page
 // lists its findings, so the empty queue and a decision refused on changed evidence can be seen without a host.
-// `misread` adds a one-word misread (Dinah heard as Dina) for "Treat these two words as the same" (#2736); `misread-long` and `misread-rtl`
+// `misread` adds a one-word misread (Dinah heard as Dina) for "Treat these as the same" (#2736); `misread-long` and `misread-rtl`
 // give it a 45-letter word with no place to break, and Hebrew and emoji words, so the button's place can be seen with them. `click` adds one click
 // note (an audio finding), for the Repair in REAPER button the inspector draws on a click, a breath or a plosive (#2821).
 const mockFindings = (['empty', 'changed', 'misread', 'misread-long', 'misread-rtl', 'click'] as const).find((seed) => seed === mockParams.get('mockFindings'));

@@ -78,6 +78,10 @@ its own once connected. Click it to open the [audio engine panel](navigation.md#
 
 ![Booth - the top-bar chip warns REAPER · not linked](../../images/ui/booth-daw-not-linked.webp)
 
+The first time you open the Booth, a guide dims it and shows where **Record** starts, the take keys and the **Keys** button ([First-time guides](script.md#first-time-guides)). A take key closes it and starts the take.
+
+![Booth - the first time it opens: the page dimmed, cards by the current word, Record and the Keys button, with Got it](../../images/ui/booth-first-time-guide.webp)
+
 ![Booth - ready to record: the chapter stepper, progress on the top bar, the text with the reading position, the side panel, and Record, the Keys button and the levels in the footer](../../images/ui/booth-setup.webp)
 
 The text opens with the chapter's title, in bold, then its subtitle under it, a little smaller, each on a line of its own and in

@@ -109,6 +109,7 @@ import { ScriptNotesProvider } from '../script/paragraphNotes';
 import { useChapterCues, useEntries, useMarks, useSpeakers } from '../../script/page/data/useScriptData';
 import { useLines } from './useLines';
 import type { DawRead } from '../../../playback/providers';
+import { PageGuide } from '../../../tips/PageGuide';
 
 /** The page state a chapter change keeps: the strip and the drawer stay as the narrator left them. */
 export interface PanelsState {
@@ -741,6 +742,7 @@ export function EditingBody(props: EditingBodyProps) {
           </div>
         </DrawerLayout>
       </div>
+      <PageGuide id="guide.editing" ready={!panelOver} keymap={keymap} />
       <KeysLayer
         page={root}
         places={EDITING_KEY_PLACES}

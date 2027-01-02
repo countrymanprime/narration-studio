@@ -33,7 +33,8 @@ and **false** otherwise. Each deviation makes at most one flag true.
 
 ## Measured on 2027-01-02
 
-30 true, 187 false: precision 0.138. All 11 planted changes are flagged.
+30 true, 180 false: precision 0.143. All 11 planted changes are flagged. Before British and American spellings compared as
+one word ([#3779](https://github.com/countrymanprime/narration-studio/issues/3779)): 30 true, 187 false.
 
 Before quote marks at a word's edge were dropped ([#5200](https://github.com/countrymanprime/narration-studio/issues/5200))
 the same words gave 30 true and 699 false (precision 0.041): 284 false flags were a mark left on a word (`‘and` against
