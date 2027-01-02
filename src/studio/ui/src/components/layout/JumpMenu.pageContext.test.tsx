@@ -96,7 +96,8 @@ describe('JumpMenu page context', () => {
     const option = screen.getByRole('option', { name: /Cut the selection/ });
     expect(option.getAttribute('aria-disabled')).toBe('true');
     expect(option.textContent).toContain('Select some words first');
-    await user.keyboard('{Enter}');
+    // The highlight starts past an off row (#4995): the arrow goes back to it.
+    await user.keyboard('{ArrowUp}{Enter}');
     expect(run).not.toHaveBeenCalled();
     expect(screen.getByRole('combobox')).toBeTruthy();
   });
