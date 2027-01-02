@@ -20,6 +20,8 @@ let handling:
 let keyRepeating = false;
 // The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
 let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
+// The press a scripted click is standing in for, while `clickForPress` makes it.
+let carried: typeof handling;
 // A Tab whose own move of focus may still come. The browser makes it in the same task as the keydown, however long a busy page takes to get there, and a
 // timer cannot run in between: so it is the timer that ends it, not a measured time.
 let tabMoving = false;
@@ -34,8 +36,9 @@ if (typeof window !== 'undefined') {
     handling = {
       tab: event instanceof KeyboardEvent && event.key === 'Tab',
       shift: event instanceof KeyboardEvent && event.shiftKey,
-      stamp: event.timeStamp,
-      seen: performance.now(),
+      // A scripted click is as old as the press it stands in for, not as itself (#5188).
+      stamp: carried?.stamp ?? event.timeStamp,
+      seen: carried?.seen ?? performance.now(),
       type: event.type,
       detail,
       held: keyRepeating,
@@ -83,6 +86,16 @@ export function pressAgeMs(): number {
   const queued = handling.seen - handling.stamp;
   if (since > 50 || queued < 0 || queued > LONGEST_WAIT_MS) return 0;
   return queued + since;
+}
+
+/** Clicks `control` for the press now being handled (a key that presses a button), so the button's own guards see when that press was made, not when the click was. */
+export function clickForPress(control: HTMLElement): void {
+  carried = handling && performance.now() - handling.seen <= 50 ? handling : undefined;
+  try {
+    control.click();
+  } finally {
+    carried = undefined;
+  }
 }
 
 /**
