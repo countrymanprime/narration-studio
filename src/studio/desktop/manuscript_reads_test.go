@@ -86,7 +86,7 @@ var (
 		"ManuscriptParagraphs", "ManuscriptNotes", "CoverageResult", "WorkspaceAlignment", "CoverageGapReviews",
 		"EditingCandidates", "EditingAcceptedList", "EditingCutsList", "PassageMapList", "ProofingRenderState",
 		"WorkspaceWordTimes", "ReadAloudReaperState", "ChapterTrackMatch", "BoothVoiceGet", "EditingSourceChoice",
-		"EditingStacksList", "EditingReplacementsList",
+		"EditingStacksList", "EditingReplacementsList", "ChapterNewerTake",
 	}
 )
 

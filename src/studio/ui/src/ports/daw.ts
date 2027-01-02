@@ -13,6 +13,7 @@ import type {
   DawLastAction,
   DawPreviewPosition,
   DawProjectState,
+  ChapterNewerTake,
   DawResult,
   DawTransport,
 } from '../api/contracts/daw';
@@ -265,6 +266,8 @@ export interface DawClient {
    * `save_project` capability's own, no linked project file, the DAW not answering, a project that was never saved, another project open, a
    * recording in progress, a file the DAW could not write. */
   saveProject(): Promise<DawResult>;
+  /** Whether the DAW has audio on the chapter's track that the saved project does not: a take recorded since the last save. */
+  newerTake(chapterId: string): Promise<ChapterNewerTake>;
   /** Bring the linked project in front in the DAW (#5053), on the narrator's click; nothing open is saved, closed or changed. Refused in a
    * sentence, with code `file_missing` or `no_answer` where the page has its own next step. */
   openProject(): Promise<DawResult>;
@@ -328,6 +331,7 @@ export type DawHostApi = Pick<
   | 'dawLastAction'
   | 'dawUndoLast'
   | 'dawSaveProject'
+  | 'chapterNewerTake'
   | 'dawOpenProject'
   | 'dawBackupAround'
   | 'dawRestoreBackup'
@@ -588,6 +592,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     undoLast: (action, steps) => api.dawUndoLast(action, steps),
     /** The binding answers a DawResult already and takes nothing: the host sends the project file it is linked to. */
     saveProject: () => api.dawSaveProject(),
+    newerTake: (chapterId) => api.chapterNewerTake(chapterId),
     openProject: () => api.dawOpenProject(),
     /** The bindings answer a DawResult already and take ids only: the host resolves the window and the track itself. */
     backupAround: ({ chapterId, firstToken, lastToken, label, said = [] }) => api.dawBackupAround(chapterId, firstToken, lastToken, label, said),
@@ -673,6 +678,7 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
   return {
     capabilities: () => Promise.resolve(setup),
     projectState: () => Promise.resolve(projectState),
+    newerTake: () => Promise.resolve({ newer: false }),
     async recordStart(chapterId, from) {
       // The mock keeps no last stop, so a start from the end is a plain one.
       const at = from === 'end' ? undefined : from;

@@ -147,6 +147,7 @@ export const dawFeedback = {
     'exempt',
     "Forwards the read of the DAW's last action before an Undo. It changes nothing and never rejects: a failed read is `unknown`, which Undo says it could not check. A slow answer is said by the journal's `onDawWait` toast.",
   ),
+  'src/ports/daw.ts::chapterNewerTake#1': adapter('Forwards the read of whether the DAW holds a take the saved project lacks.'),
   'src/ports/daw.ts::dawSaveProject#1': adapter(
     'Forwards Save in REAPER and read; the binding already answers a DawResult, and Editing says a refusal in an error toast and the button is ready again.',
   ),

@@ -710,7 +710,7 @@ export function createMockApi(
     ...createReduceRangeGainMock(daw, (chapterId) => manuscriptReady.then(() => s.chapters.some((chapter) => chapter.id === chapterId))),
     ...createRepairClickMock(daw, (chapterId) => manuscriptReady.then(() => s.chapters.some((chapter) => chapter.id === chapterId))),
     ...createUndoLastMock(daw, undoHistory),
-    ...createSaveProjectMock(daw, initial.daw?.neverSaved),
+    ...createSaveProjectMock(daw, initial.daw?.neverSaved, initial.daw?.newerTake),
     ...createOpenProjectMock(daw, () => dawControl.openProject('linked')),
     ...createFilesMock(daw, filePreview),
     workspacePreviewTake: previewTakeMock(daw, workspaceTakes.workspaceTakes, filePreview, () => dawControl.recording()),
@@ -1300,14 +1300,21 @@ function recordingUndo(
 
 /** DawSaveProject as bindings_daw_save_project.go answers it on a setup whose DAW can save: the save_project capability's refusal, or the
  * save with what the mock project holds. */
-function createSaveProjectMock(daw: DawCapabilitiesApi, neverSaved = false): DawSaveProjectApi {
+function createSaveProjectMock(daw: DawCapabilitiesApi, neverSaved = false, newerTake = false): DawSaveProjectApi {
+  // A take recorded since the last save (`seed.newerTake`) is in the saved project once the DAW saves it.
+  let unsaved = newerTake;
   return {
     async dawSaveProject() {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.save_project;
       if (!support?.available) return refusedSupport(support);
       if (neverSaved) return refusedResult(DAW_ANSWERS.projectNeverSaved);
+      unsaved = false;
       return { ok: true, changed: false, message: DAW_ANSWERS.projectSaved, undoSteps: 0 };
+    },
+    async chapterNewerTake() {
+      const setup = await daw.dawCapabilities();
+      return { newer: unsaved && setup.capabilities.track_state?.available === true };
     },
   };
 }

@@ -1079,6 +1079,13 @@
   },
   {
     "page": "editing",
+    "state": "newer-take",
+    "viewport": "desktop",
+    "docName": "editing-newer-take",
+    "caption": "Editing - a chapter with a take recorded since the last save: the header's Unsaved audio mark opens a dialog that says so, with Save in REAPER and read beside Read again"
+  },
+  {
+    "page": "editing",
     "state": "output-popover",
     "viewport": "desktop",
     "docName": "editing-output",

@@ -301,6 +301,12 @@ export const editingStates: StateEntry[] = [
   },
   {
     page: 'editing',
+    state: 'newer-take',
+    description:
+      'Editing on a linked chapter with audio while REAPER holds a take recorded since the last save (?mockNewerTake=1) - the header’s Unsaved audio mark opens a dialog that says REAPER has audio that is not saved yet, with Save in REAPER and read beside Read again; the script and waveform show the saved audio behind it',
+  },
+  {
+    page: 'editing',
     state: 'empty-folder',
     description:
       'Editing on Chapter 1 linked to a folder of voice tracks, none holding audio (?mockEmptyTracks=1&mockVoiceFolders=1) - nothing is unsaved and no voice track holds audio: the mark’s dialog keeps its record instruction and offers Save in REAPER and read beside Read again',
