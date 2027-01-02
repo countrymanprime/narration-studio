@@ -77,20 +77,17 @@ func LoadEquivalenceGroups(text string) [][]string {
 // BuildCanon is spoken_forms.build_canon: every word of every group mapped to
 // the group's first member; a word in several groups takes the last group's,
 // as the Python dict comprehension does. A word's edge apostrophes are dropped,
-// as RawTokens drops them, so a listed "'em" still matches. A listed word of two ("door mouse") is keyed joined, which
-// Align finds where it was heard in two (#3780).
+// as RawTokens drops them. It builds the built-in canon; a project's list is
+// keyed as heard words are folded (NewTokenizer).
 func BuildCanon(groups [][]string) map[string]string {
 	canon := map[string]string{}
 	for _, group := range groups {
 		for _, word := range group {
-			canon[CanonKey(word)] = CanonKey(group[0])
+			canon[strings.Trim(word, "'")] = strings.Trim(group[0], "'")
 		}
 	}
 	return canon
 }
-
-// CanonKey is a listed word as the canon holds it: without its edge apostrophes and without spaces.
-func CanonKey(word string) string { return strings.ReplaceAll(strings.Trim(word, "'"), " ", "") }
 
 // quoteFold is spoken_forms.QUOTE_NORMALIZE_TABLE: typographic single quotes
 // become the ASCII apostrophe (so "Sentinel’s" stays one token) and

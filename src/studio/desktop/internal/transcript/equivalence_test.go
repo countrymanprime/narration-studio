@@ -261,6 +261,10 @@ func TestAddEquivalencePairTakesAWordHeardAsTwo(t *testing.T) {
 	if lines := groupLines(equivalencesFile(t, service)); len(lines) != 1 || lines[0] != "dormouse, door mouse" {
 		t.Fatalf("lines = %#v", lines)
 	}
+	service.state["rows"] = []map[string]any{{"id": "0@1.000000", "kind": "MISREAD", "docText": "hatter", "audioText": "hat her"}}
+	if _, err := service.AddEquivalence("0@1.000000"); err != nil {
+		t.Fatalf("a row of this run's word heard as two: %v", err)
+	}
 	for _, heard := range []string{"a door mouse", "door  mouse", "door ", " mouse", "door\tmouse"} {
 		if _, err := service.AddEquivalencePair("dormouse", heard); err == nil {
 			t.Errorf("%q was accepted", heard)

@@ -261,3 +261,34 @@ func TestAListedWordHeardAsTwoIsTheSameAndAnotherIsNot(t *testing.T) {
 		t.Error("with no list, the two words match")
 	}
 }
+
+// A listed pair matches whatever folding its words get on the way from speech: homophones, possessives, numbers and the
+// project's other pairs (#3780).
+func TestAListedPairMatchesHoweverItsWordsAreFolded(t *testing.T) {
+	for _, c := range []struct{ list, written, heard string }{
+		{"seymour, see more", "Seymour", "see more"},
+		{"forester, four ester", "forester", "four ester"},
+		{"hare, hair\ndormouse, hair mouse", "dormouse", "hair mouse"},
+		{"hare, hair\ndormouse, hair mouse", "hare", "hair"},
+		{"dormouse's, door mouse's", "Dormouse's", "door mouse's"},
+		{"dinah's, dina's", "Dinah's", "Dina's"},
+		{"cee, see", "Cee", "see"},
+		{"noh, no", "Noh", "no"},
+	} {
+		tokenizer := NewTokenizer(LoadEquivalenceGroups(c.list + "\n"))
+		words := []Word{}
+		for k, word := range strings.Fields("then " + c.heard + " spoke") {
+			words = append(words, Word{Text: word, Start: float64(k), End: float64(k) + 0.5})
+		}
+		alignment := tokenizer.Align(tokenizer.BuildChapterUnits("", []string{"Then " + c.written + " spoke."}), words)
+		for _, op := range alignment.Opcodes {
+			if op.Tag != "equal" {
+				t.Errorf("%q: %q heard as %q still differs: %v %v", c.list, c.written, c.heard, alignment.DocTokens, alignment.AudioTokens)
+				break
+			}
+		}
+		if tokenizer.Key(c.written) != tokenizer.Key(c.heard) {
+			t.Errorf("%q: keys %q and %q", c.list, tokenizer.Key(c.written), tokenizer.Key(c.heard))
+		}
+	}
+}

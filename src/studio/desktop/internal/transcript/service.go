@@ -334,7 +334,7 @@ var errNotOneWordMisread = sentence("Only a note where one word was read as one 
 // errNoProject is the refusal with no project open: there is no folder for the equivalences file.
 var errNoProject = sentence("Open a project before treating two words as the same.")
 
-// AddEquivalence makes later comparisons count a one-word misread as a match: id is a Transcript Compare note's finding id
+// AddEquivalence makes later comparisons count a misread of one word, heard as one or two, as a match: id is a Transcript Compare note's finding id
 // (Proof, #2736), which outlives the session, or a row id of this session's run. The note's decision is not changed.
 func (s *Service) AddEquivalence(id string) (string, error) {
 	s.mu.RLock()
@@ -351,7 +351,7 @@ func (s *Service) AddEquivalence(id string) (string, error) {
 	if wanted != nil {
 		doc, _ := wanted["docText"].(string)
 		audio, _ := wanted["audioText"].(string)
-		if wanted["kind"] != "MISREAD" || !oneWord(doc) || !oneWord(audio) {
+		if wanted["kind"] != "MISREAD" || !oneWord(doc) || !oneOrTwoWords(audio) {
 			return "", errNotOneWordMisread
 		}
 		return s.AddEquivalencePair(doc, audio)
@@ -370,8 +370,8 @@ func (s *Service) AddEquivalence(id string) (string, error) {
 	return s.AddEquivalencePair(doc, audio)
 }
 
-// OneWordMisread is the script word and the heard word of a Transcript Compare note that read one word as one other word; ok is
-// false for any other note. Proof offers the equivalence button on the same notes (src/studio/ui/src/components/proof/inspector/equivalence.ts).
+// OneWordMisread is the script word and the heard words of a Transcript Compare note that read one word as one or two other
+// words; ok is false for any other note. Proof offers the equivalence button on the same notes (src/studio/ui/src/components/proof/inspector/equivalence.ts).
 func OneWordMisread(finding findings.Finding) (doc, audio string, ok bool) {
 	if finding.Analyzer != AnalyzerName || finding.Category != findings.CategoryTranscriptDiscrepancy || finding.Manuscript == nil {
 		return "", "", false
@@ -442,11 +442,8 @@ func (s *Service) AddEquivalencePair(doc, audio string) (string, error) {
 	case err != nil:
 		return "", err
 	default:
-		canon := compare.BuildCanon(compare.LoadEquivalenceGroups(string(raw)))
-		// The canon is keyed without a word's edge apostrophes or spaces (compare.BuildCanon).
-		a, aOK := canon[compare.CanonKey(compare.PyLower(doc))]
-		b, bOK := canon[compare.CanonKey(compare.PyLower(audio))]
-		if aOK && bOK && a == b {
+		listed := compare.NewTokenizer(compare.LoadEquivalenceGroups(string(raw)))
+		if key := listed.Key(doc); key != "" && key == listed.Key(audio) {
 			return fmt.Sprintf("Already treated as the same: %s = %s", doc, audio), nil
 		}
 	}

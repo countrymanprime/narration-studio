@@ -19,7 +19,7 @@ const NEXT = 'Later checks count them as one word, so this note can be marked Fi
 const NO_ANSWER = `The app did not answer in ${EQUIVALENCE_WAIT_MS / 1000} s, so the two words may not have been added. Press again to try: a pair already added is not added twice.`;
 
 /**
- * A Transcript Compare note that read one word as one other word that the host can write: the notes the host's transcript.OneWordMisread
+ * A Transcript Compare note that read one word as one or two other words that the host can write: the notes the host's transcript.OneWordMisread
  * accepts, so the button is never shown for a request that can only be refused.
  */
 export function oneWordMisread(finding: Finding): boolean {
