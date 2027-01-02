@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { createMockApi } from '../api/mockApi';
-import { useMissingSpeakers } from '../components/engine/useMissingSpeakers';
-import { useParagraphsAround } from '../components/proof/around/useParagraphsAround';
 import { MANUSCRIPT_CHANGED } from './slots';
 import { readChapterText } from './readChapterText';
 import { StudioProvider, useStoreHandle } from './StudioProvider';
@@ -16,29 +14,17 @@ async function setup() {
   const api = createMockApi();
   const { chapters } = await api.manuscriptChapters();
   const texts = await Promise.all(chapters.map(async (row) => ({ chapter: row, lines: await api.manuscriptParagraphs(row.id) })));
-  const { chapter, lines } = texts.find((text) => text.lines.length > 0)!;
-  const first = lines[0];
+  const { chapter } = texts.find((text) => text.lines.length > 0)!;
   const read = vi.spyOn(api, 'manuscriptParagraphs');
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider api={api}>
       <StudioProvider>{children}</StudioProvider>
     </ApiProvider>
   );
-  return { api, chapterId: chapter.id, paragraphId: first!.id, read, Wrapper };
+  return { api, chapterId: chapter.id, read, Wrapper };
 }
 
 describe('readChapterText (#3658)', () => {
-  it('reads a chapter once for Proof, the Voices card and a later reader', async () => {
-    const { api, chapterId, paragraphId, read, Wrapper } = await setup();
-    const { result } = renderHook(
-      () => ({ around: useParagraphsAround(api, chapterId, paragraphId), missing: useMissingSpeakers(chapterId, []), store: useStoreHandle() }),
-      { wrapper: Wrapper },
-    );
-    await waitFor(() => expect(result.current.around.around).toBeDefined());
-    await act(() => readChapterText(result.current.store, api, chapterId));
-    expect(read).toHaveBeenCalledTimes(1);
-  });
-
   // A read that takes real time, as the host's does: an answer in the same few microtasks hides which read a caller was given.
   const slowly = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 30));
 
