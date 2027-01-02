@@ -720,6 +720,7 @@ export function EditingBody(props: EditingBodyProps) {
               playback={playback}
               end={total}
               narrow={compact}
+              drawerOpen={drawerOpen}
               {...(playUnavailable ? { unavailable: playUnavailable } : {})}
               output={<EditingOutput prefs={output} onChange={changeOutput} caps={caps} />}
               keys={
@@ -743,7 +744,7 @@ export function EditingBody(props: EditingBodyProps) {
         onShowAll={() => commands.run('help.shortcuts')}
       />
       <InHost root={root} selector="[data-script]" name="toolbar" watch={doc}>
-        <SelToolbar host={scriptBox} playback={playback} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
+        <SelToolbar host={scriptBox} playback={playback} drawerOpen={drawerOpen} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
       </InHost>
       {[...underLines].map((pid) => {
         const line = lines.byId.get(pid);

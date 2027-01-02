@@ -22,7 +22,7 @@ export function rangeOfSelection(
 /** Why the waveform has nothing to draw a range on, in the words its lane shows; undefined when it is drawn (or the page has none). */
 function noLane(): string | undefined {
   const dock = document.getElementById('wavedock');
-  if (!dock || dock.querySelector('[data-ribbon-surface]')) return undefined;
+  if (!dock) return undefined;
   if (dock.querySelector('[data-ribbon-loading]')) return 'The waveform is still being read.';
   return dock.querySelector('[data-ribbon-empty]')?.textContent ?? undefined;
 }

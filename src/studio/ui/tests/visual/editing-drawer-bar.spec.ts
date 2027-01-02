@@ -1,0 +1,68 @@
+// #5001: with the Clean up drawer open, the toolbar over selected words and the bar at the foot stand in the part the drawer leaves free: every
+// button of both can be pressed. #5000: End on the waveform, past the audio, leaves the keyboard on it, so Home goes back.
+import { expect, test, type Page } from '@playwright/test';
+import { settlePage } from './helpers/settle';
+
+const words = (page: Page) => page.locator('[data-script] [data-k][data-kind="w"]');
+
+async function open(page: Page): Promise<void> {
+  await page.goto('/editing/chapter-1?mockChapterLink=confirmed');
+  await settlePage(page);
+  await page.getByRole('group', { name: 'Waveform' }).waitFor();
+}
+
+/** Selects the word that ends furthest right among the first lines, and the one after it. */
+async function selectAtTheRight(page: Page): Promise<void> {
+  const index = await words(page).evaluateAll((all) => {
+    const rights = all.slice(0, 60).map((word) => word.getBoundingClientRect().right);
+    return rights.indexOf(Math.max(...rights));
+  });
+  await words(page).nth(index).click();
+  await page.keyboard.press('Shift+ArrowRight');
+}
+
+/** The buttons of both bars that something else is drawn over. */
+const covered = (page: Page) =>
+  page.evaluate(() =>
+    ['Selection', 'Playback and selection'].flatMap((name) => {
+      const bar = document.querySelector(`[role="toolbar"][aria-label="${name}"]`);
+      if (!bar) return [`${name}: not drawn`];
+      return [...bar.querySelectorAll('button')]
+        .filter((button) => {
+          const box = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return !hit || !button.contains(hit);
+        })
+        .map((button) => `${name}: ${button.getAttribute('aria-label') ?? button.textContent}`);
+    }),
+  );
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  test(`Editing: every button of the selection's bars can be pressed with the drawer closed and open (${size.width})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await open(page);
+    await selectAtTheRight(page);
+    await expect.poll(() => covered(page)).toEqual([]);
+    await page.locator('#drawertoggle').click();
+    await expect(page.locator('#drawer')).toBeVisible();
+    await expect.poll(() => covered(page)).toEqual([]);
+    await page.locator('#drawerclose').click();
+    await expect.poll(() => covered(page)).toEqual([]);
+  });
+
+  test(`Editing: End on the waveform keeps the keyboard, and Home goes back (${size.width})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await open(page);
+    const waveform = page.getByRole('group', { name: 'Waveform' });
+    await waveform.focus();
+    await page.keyboard.press('End');
+    await expect(waveform).toContainText('No audio to draw.');
+    await expect(waveform).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(waveform).not.toContainText('No audio to draw.');
+    await expect(waveform).toBeFocused();
+  });
+}

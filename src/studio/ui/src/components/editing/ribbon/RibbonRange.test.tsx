@@ -665,3 +665,81 @@ describe('states', () => {
     expect(surface().className).toContain('cursor-crosshair');
   });
 });
+
+describe('a stretch with nothing to draw (#5000)', () => {
+  /** The same audio, starting `startSeconds` into the chapter and `seconds` long: the rest of the chapter has nothing to draw. */
+  const part = (startSeconds: number, seconds: number): WorkspacePeaks => {
+    const n = Math.round(seconds * 50);
+    return { ...peaks, startSeconds, buckets: n, minMax: btoa(atob(peaks.minMax).slice(0, n * 2)) };
+  };
+  const mountPart = (read: () => Promise<WorkspacePeaks>) =>
+    render(
+      <ApiProvider api={{ ...createMockApi(), workspacePeaks: async (chapterId: string) => ({ chapterId, items: [{ index: 0, peaks: await read() }] }) }}>
+        <EditingPageProvider doc={doc}>
+          <Probe />
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+  const sentences = () => screen.queryAllByText(/No audio to draw/);
+
+  it('keeps the waveform, the keyboard and the keys, with the sentence inside it, and goes back', async () => {
+    mountPart(async () => part(0, 2));
+    await ready();
+    const lane = surface();
+    lane.focus();
+    fireEvent.keyDown(lane, { key: 'Home' });
+    await waitFor(() => expect(sentences()).toHaveLength(0));
+
+    fireEvent.keyDown(lane, { key: 'End' });
+    await waitFor(() => expect(sentences()).toHaveLength(1));
+    expect(surface()).toBe(lane);
+    expect(document.activeElement).toBe(lane);
+    expect(lane.contains(sentences()[0])).toBe(true);
+    expect(sentences()[0].closest('[aria-live="polite"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Zoom out' }).getAttribute('aria-disabled')).not.toBe('true');
+    expect(rangeFromAnywhere(doc, state.state).unavailable).toMatch(/No audio to draw/);
+
+    fireEvent.keyDown(lane, { key: 'Home' });
+    await waitFor(() => expect(sentences()).toHaveLength(0));
+    expect(document.activeElement).toBe(lane);
+  });
+
+  it('pages into it and on, and the wheel over it scrolls back', async () => {
+    mountPart(async () => part(0, 2));
+    await ready();
+    const lane = surface();
+    lane.focus();
+    fireEvent.keyDown(lane, { key: 'Home' });
+    for (let i = 0; i < 20 && sentences().length === 0; i += 1) fireEvent.keyDown(lane, { key: 'PageDown' });
+    expect(sentences()).toHaveLength(1);
+    expect(document.activeElement).toBe(lane);
+    fireEvent.wheel(lane, { deltaY: -100000 });
+    await waitFor(() => expect(sentences()).toHaveLength(0));
+  });
+
+  it('keeps the keyboard while the waveform is read again', async () => {
+    let answer: (p: WorkspacePeaks) => void = () => {};
+    let reads = 0;
+    const api = { ...createMockApi(), workspacePeaks: async (chapterId: string) => ({ chapterId, items: [{ index: 0, peaks: await read() }] }) };
+    const read = () => (reads++ === 0 ? Promise.resolve(peaks) : new Promise<WorkspacePeaks>((resolve) => (answer = resolve)));
+    const dock = (itemsReading: boolean) => (
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} itemsReading={itemsReading} />
+        </EditingPageProvider>
+      </ApiProvider>
+    );
+    const view = render(dock(false));
+    await ready();
+    const lane = surface();
+    lane.focus();
+    view.rerender(dock(true));
+    await waitFor(() => expect(lane.hasAttribute('data-ribbon-loading')).toBe(true));
+    expect(surface()).toBe(lane);
+    expect(document.activeElement).toBe(lane);
+    view.rerender(dock(false));
+    expect(document.activeElement).toBe(lane);
+    answer(peaks);
+  });
+});
