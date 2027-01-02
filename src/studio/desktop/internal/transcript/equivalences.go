@@ -175,7 +175,7 @@ func (s *Service) AddEquivalencePair(doc, audio string) (EquivalenceAdded, error
 		return none, sentence("Checks cannot compare %s, so a pair for it would do nothing.", doc)
 	}
 	if !comparesAsSame(with, doc, audio) {
-		return none, sentence("Checks would still flag %s heard as %s, so nothing was added. Add only the part that was heard wrong, as one word.", doc, audio)
+		return none, sentence("Not added: checks would still flag it. Add only the part heard wrong, as one word.")
 	}
 	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return none, err
