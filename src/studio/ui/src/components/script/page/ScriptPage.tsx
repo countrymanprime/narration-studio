@@ -18,9 +18,10 @@ import type { ManuscriptChapter } from '../../../api/contracts/manuscript';
 import type { Mark } from '../../../api/contracts/marks';
 import { chapterName } from '../../../chapterName';
 import { isNarrationChapter, withoutCredits } from '../../../chapterKinds';
-import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
 import { CommandScope } from '../../../input/router';
+import { apiErrorMessage } from '../../../api/errorMessage';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import { overlay } from '../../../overlay/overlayService';
 import { isListableChapter } from '../../../state';
@@ -28,7 +29,6 @@ import { CreditsSetupDialog } from '../../credits/CreditsSetupDialog';
 import { LoadError } from '../../layout/LoadError';
 import { retailSampleRange } from '../../manuscript/retailSampleRange';
 import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
-import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { KeysButton } from '../../keys/KeysButton';
 import { KeysLayer } from '../../keys/KeysLayer';
@@ -102,7 +102,6 @@ import { TextSettingsPopover } from './tools/text/TextSettings';
 import { readerVars } from './tools/text/readerText';
 import { useTextPrefs } from './tools/text/useTextPrefs';
 import { useParagraphIds, withLines } from '../../../studio/useParagraphIds';
-import { apiErrorMessage } from '../../../api/errorMessage';
 
 export type ScriptPageProps = {
   notify: Notify;
@@ -235,12 +234,12 @@ function ScriptWorkspace({
   // The chapter list carries no paragraph ids (#3811): the retail marker, "Go to line" links and a search hit's line number read them apart.
   const lines = useParagraphIds();
   const retryFailed = useCallback(() => Promise.all([failedReads.retry(), lines.retry()]), [failedReads, lines]);
-  const unreadAgain = useBusyUntilAnswered(retryFailed);
   const unread = failedReads.message !== '' || Boolean(lines.error);
-  const sayUnread = useErrorToast(
-    failedReads.message || (lines.error ? `The line numbers could not be read: ${apiErrorMessage(lines.error)}` : ''),
-    () => void retryFailed(),
-  );
+  // Read again by the app, and said with no button if it keeps failing (#5046); the toolbar's Retry reads now.
+  const unreadAgain = useReadAgain(unread, retryFailed, {
+    name: 'parts of the script',
+    why: failedReads.message || (lines.error ? apiErrorMessage(lines.error) : undefined),
+  });
   const [retryFocus] = useState(() => focusWhatCameIn({ fromStart: true }));
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
@@ -802,16 +801,7 @@ function ScriptWorkspace({
       {(unread || unreadAgain.busy) && (
         // Once everything is read the button goes: the keyboard goes to the group's next control.
         <span data-unread-line className="contents">
-          <IconButton
-            ref={retryFocus}
-            action="retry"
-            label="Read again what could not be read"
-            pending={unreadAgain.busy}
-            onClick={() => {
-              unreadAgain.run();
-              sayUnread();
-            }}
-          />
+          <IconButton ref={retryFocus} action="retry" label="Read again what could not be read" pending={unreadAgain.busy} onClick={unreadAgain.press} />
         </span>
       )}
       {/* Hidden by a box of its own: a hidden button in its tooltip's box still takes a gap of the row. */}

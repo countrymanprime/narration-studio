@@ -1558,31 +1558,30 @@ describe("the Booth's voices", () => {
 
   describe('adding and using tracks', () => {
     // Issue #2919: reading the setup back changes nothing, so the failed read-back's toast carries Retry, which reads it again.
-    it('a failed read-back after adding a track offers Retry, which reads the setup again', async () => {
-      const api = createMockApi({}, { voiceFolders: true });
-      const real = api.voiceTracksGet.bind(api);
-      let reads = 0;
-      let locked = false;
-      api.voiceTracksGet = async () => {
-        reads += 1;
-        if (locked) throw new Error('the setup is locked');
-        return real();
-      };
-      const { notify, hook } = await mount({}, false, api);
-      locked = true;
-      await act(async () => {
-        await hook.current.add('King of Hearts', ['king-of-hearts']);
-      });
-      const failed = notify.mock.calls.find((call) => String(call[0]).includes('could not be read back'));
-      expect(failed?.[2]).toMatchObject({ label: 'Retry' });
-      // Its own topic: another read's failure, said right after, takes this Retry away if they share one.
-      const others = notify.mock.calls.filter((call) => call !== failed && call[3] !== undefined).map((call) => call[3]);
-      expect(failed?.[3]).toBeTruthy();
-      expect(others).not.toContain(failed?.[3]);
-      locked = false;
-      const before = reads;
-      await act(async () => failed![2].onAction());
-      expect(reads).toBeGreaterThan(before);
+    it('a failed read-back after adding a track is read again by the app (#5046)', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const api = createMockApi({}, { voiceFolders: true });
+        const real = api.voiceTracksGet.bind(api);
+        let reads = 0;
+        let locked = false;
+        api.voiceTracksGet = async () => {
+          reads += 1;
+          if (locked) throw new Error('the setup is locked');
+          return real();
+        };
+        const { hook } = await mount({}, false, api);
+        locked = true;
+        await act(async () => {
+          await hook.current.add('King of Hearts', ['king-of-hearts']);
+        });
+        locked = false;
+        const before = reads;
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(reads).toBeGreaterThan(before);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('an added track is listed at once with the next free key, chosen, and its characters on it', async () => {

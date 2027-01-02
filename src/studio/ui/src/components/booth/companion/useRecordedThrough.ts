@@ -22,10 +22,22 @@ export function useRecordedThrough(
   const [recorded, setRecorded] = useState<RecordedAt>();
   const [chapter, setChapter] = useState<ThisChapterRead | null>();
   const [read, setRead] = useState(false);
-  // A read after a take that failed leaves the figures from before it: said with a Retry, which reads again (#3848).
+  // A read after a take that failed leaves the figures from before it: said, and read again by the app (#3848, #5046).
   const [stale, setStale] = useState(false);
   const [again, setAgain] = useState(0);
-  useStaleRecordedNotice({ stale, taking: active, chapterId, retry: () => setAgain((n) => n + 1), forget: () => setStale(false) });
+  // Reads asked for again that have not answered yet.
+  const waiting = useRef<(() => void)[]>([]);
+  useStaleRecordedNotice({
+    stale,
+    taking: active,
+    chapterId,
+    retry: () =>
+      new Promise<void>((done) => {
+        waiting.current.push(done);
+        setAgain((n) => n + 1);
+      }),
+    forget: () => setStale(false),
+  });
   // Audio saved, moved or deleted while the Companion sits open (#3848): taken from the store's new list, never read again here.
   const shown = useRef(chapterId);
   shown.current = chapterId;
@@ -57,6 +69,7 @@ export function useRecordedThrough(
         setRecorded(found ? recordedAtOf(found) : undefined);
         setChapter(found ? { status: found.status, recordedSeconds: found.recordedSeconds ?? null } : null);
         setRead(true);
+        waiting.current.splice(0).forEach((done) => done());
       },
       (error: unknown) => {
         if (!live) return;
@@ -65,6 +78,7 @@ export function useRecordedThrough(
         if (fresh) setStale(true);
         setChapter((before) => before ?? null);
         setRead(true);
+        waiting.current.splice(0).forEach((done) => done());
       },
     );
     return () => {

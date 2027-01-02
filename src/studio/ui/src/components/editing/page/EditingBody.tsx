@@ -1,4 +1,5 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -9,9 +10,7 @@ import { ariaKeyShortcuts, gestureAriaShortcut, gestureKeys } from '../../../inp
 import type { Keymap } from '../../../input/keymap';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
-import { retryAction } from '../../primitives/Toast';
 import { useJournal } from '../../../studio/StudioProvider';
 import { useOutputPrefs } from '../../engine/outputPrefs';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -901,7 +900,7 @@ function useOpenAt(
   }, [link.passageId, link.findingId, doc, lines, dispatch, setLineOpen]);
   // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
   const [findingAttempt, setFindingAttempt] = useState(0);
-  const ownToasts = useOwnToasts();
+  const [unreadFinding, setUnreadFinding] = useState('');
   useEffect(() => {
     if (!link.findingId || done.current.finding) return;
     let live = true;
@@ -910,6 +909,7 @@ function useOpenAt(
       (f) => {
         if (!live) return;
         done.current.finding = true;
+        setUnreadFinding('');
         const span = f.manuscript?.span;
         if (!span?.paragraph_id) return;
         // A line said twice (issue #2251 item 30) opens its Read twice card, on the second read; a restart is on the line after the note's.
@@ -938,18 +938,21 @@ function useOpenAt(
       (e: unknown) => {
         if (!live) return;
         done.current.finding = true;
-        overlay.toast(`The finding this link names could not be read: ${e instanceof Error ? e.message : String(e)}`, {
-          tone: 'error',
-          topic: ownToasts.topic,
-          action: retryAction(() => {
-            done.current.finding = false;
-            setFindingAttempt((n) => n + 1);
-          }),
-        });
+        setUnreadFinding(e instanceof Error ? e.message : String(e));
       },
     );
     return () => {
       live = false;
     };
-  }, [link.findingId, doc, dispatch, findings, findingAttempt, ownToasts]);
+  }, [link.findingId, doc, dispatch, findings, findingAttempt]);
+  // A failed read is made again by the app, and said with no button if it keeps failing (#5046).
+  useReadAgain(
+    unreadFinding !== '',
+    () => {
+      done.current.finding = false;
+      setFindingAttempt((n) => n + 1);
+      return Promise.resolve();
+    },
+    { name: 'the finding this link names', why: unreadFinding },
+  );
 }

@@ -13,6 +13,7 @@ import { useCommand } from '../../input/useCommand';
 import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../hooks/useErrorToast';
 import { shortened } from '../../visibleText';
 import { UnreadLine } from '../layout/UnreadLine';
+import { useReadAgain } from '../layout/useReadAgain';
 import { Button } from '../primitives/Button';
 import { useWholeWindow } from './companion/useWholeWindow';
 import { CompactShell } from '../primitives/CompactShell';
@@ -127,10 +128,9 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   const scriptBox = useRef<HTMLDivElement>(null);
   // A Retry of the text goes with its line once the text is read: the keyboard moves to the box that now holds the text.
   const textAsk = useRef<AskedFocus>(null);
-  const retryText = () => {
+  const askForScript = () => {
     textAsk.current?.cancel();
     textAsk.current = askFocus();
-    return t.retryText();
   };
   const escapeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const windowError = useCompanionWindow();
@@ -149,7 +149,8 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   // A text that could not be read is said as itself, not as the listening's failure (the session keeps both in `error`).
   const textFailed = t.textError !== undefined;
   const textUnread = t.rows.length === 0 && (textFailed || (chapterId !== undefined && !chapterId.startsWith('credits') && t.paragraphs === undefined));
-  useErrorToast(textFailed ? `The chapter’s text was not read: ${t.textError}` : null, () => void retryText());
+  // A failed text is read again by the app, and said with no button if it keeps failing (#5046); the line's Retry reads now.
+  const textAgain = useReadAgain(textFailed, () => Promise.resolve(t.retryText()), { name: 'the chapter’s text', why: t.textError });
   const failed = textFailed ? '' : t.error || (t.host.phase === 'error' ? t.host.message.trim() || 'the listening session ended with an error.' : '');
   useEffect(() => {
     if (textUnread) return;
@@ -281,7 +282,15 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
                 className={`max-h-[12rem] overflow-y-auto focus:outline-none ${textUnread ? 'p-1' : '[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]'}`}
               >
                 {textUnread ? (
-                  <UnreadLine failed={textFailed} reading="Reading the chapter’s text…" unread="The text was not read." retry={retryText} />
+                  <UnreadLine
+                    failed={textFailed}
+                    reading="Reading the chapter’s text…"
+                    unread="The text was not read."
+                    retry={() => {
+                      askForScript();
+                      return textAgain.press();
+                    }}
+                  />
                 ) : (
                   <ReadAlongView session={t} follow={follow} marks={marks} onOpenMark={onOpenMark} hideKey dense />
                 )}

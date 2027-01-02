@@ -7,13 +7,13 @@ import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
 import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
-import { retryAction, type ToastAction } from '../../primitives/Toast';
+import { type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOrderedDawRead } from '../useOrderedDawRead';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { ChapterTrackSummary } from '../../../api/contracts/chapterTrackMap';
 import { describeApiError } from '../../../api/errorMessage';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { usePort } from '../../../ports/usePort';
 import { destinationFor, type ChapterLinkKind } from '../../engine/destination';
 import { useVoiceLayout, useVoiceSetup } from '../../engine/voiceLayout';
@@ -199,7 +199,9 @@ export function useBoothVoices({
     setRevision((n) => n + 1);
   }, [refreshTracks]);
   // The read after an add has a topic of its own: the other reads' failure, said right after it, must not take its Retry away.
-  const readBackToasts = useOwnToasts();
+  // Why the added track's characters were not read back, until they are.
+  const [unreadBack, setUnreadBack] = useState('');
+  const readBack = useRef<() => Promise<void>>(async () => {});
   // Counts the choices and adds made here, so an add knows whether a voice was chosen while it waited.
   const localChanges = useRef(0);
 
@@ -588,6 +590,15 @@ export function useBoothVoices({
     [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, unchecked, shownLayout, refusedForStart, narratorOff],
   );
 
+  readBack.current = () =>
+    voiceTracks.voiceTracksGet().then(
+      (answer) => {
+        replace(answer);
+        setUnreadBack('');
+      },
+      (reason: unknown) => setUnreadBack(describeApiError(reason)),
+    );
+  useReadAgain(Boolean(unreadBack), () => readBack.current(), { name: 'the new track’s characters', why: unreadBack });
   const addOne = useCallback(
     async (name: string, characterIds: string[]): Promise<{ guid: string } | undefined> => {
       if (coldNow.current) {
@@ -628,21 +639,8 @@ export function useBoothVoices({
           added: [...(last.chapterId === chapterId ? last.added : []), { guid, name: answer.name ?? name }],
         }));
         // The characters are on the new track's name: the Voices card and the keys read them from the setup.
-        // Reading the setup again changes nothing, so the failed read-back's toast offers Retry (issue #2919).
-        const readBack = (): Promise<void> =>
-          voiceTracks
-            .voiceTracksGet()
-            .then(replace)
-            .catch((reason: unknown) => {
-              if (readBackToasts.alive.current)
-                notify(
-                  `The track was added, but its characters could not be read back: ${describeApiError(reason)}`,
-                  'error',
-                  retryAction(() => void readBack()),
-                  readBackToasts.topic,
-                );
-            });
-        await readBack();
+        // Reading the setup again changes nothing, so a failed read-back is the app's to read again (issue #2919, #5046).
+        await readBack.current();
         refreshAll();
         return { guid };
       } catch (reason: unknown) {
@@ -650,7 +648,7 @@ export function useBoothVoices({
         return undefined;
       }
     },
-    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart, readBackToasts, voiceChanged],
+    [voiceTracks, chapterId, notify, setup.tracks, characters, refreshAll, refusedForStart, voiceChanged],
   );
   const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
   // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.

@@ -103,20 +103,14 @@ export function fixesBehindToasts(source: string, name: string): number[] {
 
 /** The toast buttons that still carry a fix, by file. Only shrinks: a file drops out as its toasts are converted, and no count goes up. */
 const STILL_BEHIND_A_TOAST: Record<string, number> = {
-  'src/components/booth/CompanionShell.tsx': 1,
-  'src/components/booth/ResumePrompt.tsx': 1,
-  'src/components/booth/frame/LevelsMenu.tsx': 1,
   'src/components/booth/listening/useStopFailedSentence.ts': 1,
-  'src/components/booth/page/BoothNextPage.tsx': 3,
+  'src/components/booth/page/BoothNextPage.tsx': 2,
   'src/components/booth/page/useBoothPage.ts': 2,
   'src/components/booth/record/useRecordControl.ts': 1,
-  'src/components/booth/samples/useBoothSamples.ts': 1,
   'src/components/booth/suspected/SuspectedLines.tsx': 1,
-  'src/components/booth/voices/useBoothVoices.ts': 1,
   'src/components/credits/setupSaves.ts': 1,
   'src/components/editing/CleanupAction.tsx': 1,
   'src/components/editing/EditingCheckPanel.tsx': 2,
-  'src/components/editing/page/EditingBody.tsx': 1,
   'src/components/editing/range/cut/useCutWords.tsx': 1,
   'src/components/editing/range/replace/ReplaceDialog.tsx': 1,
   'src/components/editing/takes/prep/usePrepSteps.tsx': 1,
@@ -125,10 +119,8 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/production/report/ReportDialog.tsx': 1,
   'src/components/production/useChapterTools.tsx': 1,
   'src/components/script/bookmarks/model/useBookmarkCommands.ts': 1,
-  'src/components/script/page/ScriptPage.tsx': 1,
   'src/components/script/page/rail/words/DefinitionBlock.tsx': 1,
   'src/components/script/scriptPageHost.ts': 1,
-  'src/hooks/useStaleRecordedNotice.ts': 1,
 };
 
 // While a Retry is still on the list above: a read's Retry acts for the page that asked, so its toast goes with that page (#3857).
@@ -138,7 +130,6 @@ const A_WRITE = 'A change that was not kept: the narrator can still send it afte
 /** The error toasts with a button that do not go through `useOwnToasts`, with why. Settings is left out: its page is judged with #4849. */
 const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/booth/listening/useStopFailedSentence.ts#1': 'The microphone may still be open: the message has to be seen wherever the narrator is.',
-  'src/components/booth/page/BoothNextPage.tsx#1': GONE_WITH_THE_BOOTH,
   'src/components/booth/page/BoothNextPage.tsx#5': GONE_WITH_THE_BOOTH,
   'src/components/booth/page/useBoothPage.ts#7': GONE_WITH_THE_BOOTH,
   'src/components/booth/record/useRecordControl.ts#2': GONE_WITH_THE_BOOTH,

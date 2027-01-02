@@ -27,7 +27,7 @@ describe('useBoothData recordedAt', () => {
     const { result } = renderHook(() => useBoothData(null), { wrapper });
     await waitFor(() => expect(result.current.recordedAt['c1']).toEqual({ through: zero, audio: false }));
     answer.seconds = 12;
-    act(() => result.current.refreshRecorded());
+    act(() => void result.current.refreshRecorded());
     await waitFor(() => expect(result.current.recordedAt['c1']).toEqual({ through: zero, audio: true }));
     expect(result.current.recorded['c1']).toBe(result.current.recordedAt['c1']!.through);
   });
@@ -50,7 +50,7 @@ describe('useBoothData reads the chapter list from the store (#3658)', () => {
     await act(async () => result.current.store.ensure('chapters'));
     expect(read).toHaveBeenCalledTimes(1);
     const load = vi.spyOn(result.current.store, 'load');
-    act(() => result.current.data.refreshRecorded());
+    act(() => void result.current.data.refreshRecorded());
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     // A take is a write no event may have announced yet: the read after it never takes one that began before it (#4202).
     expect(load).toHaveBeenCalledWith('chapters', expect.objectContaining({ afterWrite: true }));
@@ -102,7 +102,7 @@ describe('useBoothData reads the chapter list from the store (#3658)', () => {
     await act(async () => result.current.store.load('chapters'));
     expect(read).toHaveBeenCalledTimes(2);
     expect(result.current.data.chapters).toBe(before);
-    act(() => result.current.data.refreshRecorded());
+    act(() => void result.current.data.refreshRecorded());
     await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
   });
   it('opens on the list a re-read in flight answers, not the held one it replaces', async () => {

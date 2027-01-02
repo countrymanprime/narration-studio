@@ -344,7 +344,7 @@ const peakText = (peak: number): string => `Peak ${peak.toFixed(1).replace('-', 
  * The menu's Input and Microphone with the built-in recorder (#2732): the one input meter is the recorder's own level for the microphone the
  * picker shows (the mock's Input meter, "the real level comes from the recorder"), started only on a microphone the recorder lists. Under it,
  * one line of fixed height: the held peak while it reads, else what it is doing (opening, paused) or why it shows none, with Check again
- * after a refusal, whose own words are an error toast with Retry. A meter with no reading yet is drawn dimmed and hidden from screen
+ * after a refusal, whose own words are an error toast with no button. A meter with no reading yet is drawn dimmed and hidden from screen
  * readers, so an opening microphone never reads as a silent one. Mounted only while the menu is open.
  */
 function BuiltinInput({ device, onDevice, recording }: { device: string; onDevice: (device: string) => void; recording: boolean }) {
@@ -353,7 +353,7 @@ function BuiltinInput({ device, onDevice, recording }: { device: string; onDevic
   const view = useRecorderMeter(listedDevice, recording);
   const reading = (view.status === 'live' || view.status === 'take') && view.level !== null ? view.level : null;
   const refused = view.status === 'refused';
-  useErrorToast(refused ? view.message : null, view.retry);
+  useErrorToast(refused ? view.message : null);
   const line = recorderLine(view, (devices?.length ?? 0) > 0);
   return (
     <>

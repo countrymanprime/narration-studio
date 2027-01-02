@@ -6,8 +6,8 @@ import { faArrowRightArrowLeft, faCircleCheck, faClockRotateLeft, faLocationCros
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useApi } from '../../api/ApiContext';
-import { useErrorToast } from '../../hooks/useErrorToast';
 import { UnreadLine } from '../layout/UnreadLine';
+import { useReadAgain } from '../layout/useReadAgain';
 import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
 import type { RecordedStart } from './companion/companionResume';
@@ -573,8 +573,12 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
     onStartWord(result.verdict.start, daw?.sentence ? chipLabel(daw.sentence, result.verdict.start) : undefined);
   }, [lookup.state, onStartWord]);
 
-  const failure = shown && !offerRecorded && lookup.state.kind === 'failed' ? `Where you stopped was not checked: ${lookup.state.message}` : null;
-  const sayAgain = useErrorToast(failure, () => void retry());
+  const failure = shown && !offerRecorded && lookup.state.kind === 'failed' ? lookup.state.message : null;
+  // A failed check is made again by the app, and said with no button if it keeps failing (#5046); the line's Retry makes it now.
+  const again = useReadAgain(failure !== null, () => Promise.resolve(retry()), {
+    name: 'where you stopped',
+    why: lookup.state.kind === 'failed' ? lookup.state.message : undefined,
+  });
 
   if (settled || active) return null;
 
@@ -592,7 +596,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
       ) : offerRecorded && recorded ? (
         <RecordedNotice recorded={recorded} onChange={() => setChanged(true)} onTop={() => choose(null)} />
       ) : (
-        <PromptBody state={lookup.state} onChoose={choose} onRetry={() => retry().then(sayAgain)} onAskForModel={lookup.askForModel} />
+        <PromptBody state={lookup.state} onChoose={choose} onRetry={again.press} onAskForModel={lookup.askForModel} />
       )}
       {lookup.prompt && (
         <WhisperModelPrompt

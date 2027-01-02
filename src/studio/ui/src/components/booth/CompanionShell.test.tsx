@@ -370,10 +370,14 @@ describe('CompanionShell', () => {
     expect(screen.getByText('The text was not read.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-description')).toBe('The chapter’s text was not read.');
-    const said = overlay.getSnapshot().toasts.map((toast) => toast.text);
-    expect(said).toContain('The chapter’s text was not read: the database is locked');
-    expect(said.filter((text) => text.includes('follow your voice'))).toEqual([]);
+    expect(overlay.getSnapshot().toasts).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retryText).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([
+        'The chapter’s text could not be read. The app keeps trying. Reason: the database is locked',
+      ]),
+    );
+    expect(overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
   });
 });
