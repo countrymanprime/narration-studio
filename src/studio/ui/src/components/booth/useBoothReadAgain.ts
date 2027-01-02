@@ -22,5 +22,5 @@ export function useBoothReadAgain(
   const up = useRef(false);
   up.current = said && !quiet && (!hush || up.current);
   useUnreadReport(up.current && name, why, { plain: hushed.current ? { durationMs: AFTER_TAKE_MS } : undefined, again: presses });
-  return { shown: failed || busy, busy, run: press };
+  return { shown: failed || busy, busy, run: () => void press() };
 }

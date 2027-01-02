@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePort } from '../../../ports/usePort';
 import { useQuietWindow } from '../../../quietWindow';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { joinFavourites, parseFavourites, toggledFavourites } from './favourites';
 
 const TOOL = 'DAW';
@@ -9,7 +10,7 @@ const KEY = 'fx_favourites';
 export type FxFavourites = {
   /** The favourite names, in the order they were starred. */
   names: string[];
-  /** Why the list could not be read or saved, or ''. */
+  /** Why a change to the list was not kept, or ''. A read that fails is the app's to try again and to say (#5046). */
   error: string;
   /** Reads the list again and settles once it has answered; present only while it has never been read, when a star would save over it. */
   retry?: () => Promise<void>;
@@ -28,6 +29,7 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
   const [names, setNames] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [readError, setReadError] = useState('');
   const [version, setVersion] = useState(0);
   const [unread, setUnread] = useState(false);
   // Only the newest read's answer counts.
@@ -45,12 +47,13 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
         setNames(parseFavourites(field?.effectiveValue ?? ''));
         setReady(true);
         setError('');
+        setReadError('');
         everRead.current = true;
         setUnread(false);
       },
       (e) => {
         if (mine !== reads.current) return;
-        setError(`The favourites could not be read: ${why(e)}`);
+        setReadError(why(e));
         setReady(true);
         setUnread(!everRead.current);
       },
@@ -59,6 +62,8 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
   useEffect(() => {
     void read();
   }, [read, version]);
+
+  const again = useReadAgain(Boolean(readError), read, { name: 'the favourite effects', why: readError });
 
   const toggle = useCallback(
     (name: string) => {
@@ -75,5 +80,5 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
     [system, names, pressed],
   );
 
-  return { names, error, toggle, ready, retry: unread ? read : undefined };
+  return { names, error, toggle, ready, retry: unread ? again.press : undefined };
 }
