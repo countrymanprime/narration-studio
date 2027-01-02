@@ -164,7 +164,7 @@ export function ReaperOffDialog({
   };
   const busy = launch.state.phase === 'starting' || launch.state.phase === 'waiting';
   const start = {
-    label: launch.state.phase === 'waiting' ? 'Connecting…' : (startLabel ?? `Start ${name}`),
+    label: startLabel ?? `Start ${name}`,
     onPress: launch.start,
     // The host is already starting the DAW: a second press would be a second launch, so Start waits with it (#3668).
     pending: busy || starting,

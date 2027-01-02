@@ -9,6 +9,7 @@ Storybook title: `Primitives/SplitButton`. Source: `src/components/primitives/Sp
 - Stopping
 - Pending
 - Pending Pressable
+- Pending Keeps Its Size
 
 ## Used by
 

@@ -20,6 +20,12 @@ export const editingStates: StateEntry[] = [
   },
   {
     page: 'editing',
+    state: 'keys',
+    description:
+      "Editing with three words selected and the keys shown by the Keys button (#5144): each button's key over it, in the selection toolbar and the bar, and the rest by the line and along the edges of the script",
+  },
+  {
+    page: 'editing',
     state: 'default',
     ...REFLOW,
     description:
@@ -251,6 +257,8 @@ export const editingStates: StateEntry[] = [
   {
     page: 'editing',
     state: 'drawer-effects-chains',
+    // Driven at each size: the driver scrolls the starred chain into view, which a short window needs and a tall one does not.
+    reloadPerViewport: true,
     // The FX in the DAW section says when the DAW last answered, which is a different clock time on every run.
     mask: ['[data-projectfx-read]'],
     description:

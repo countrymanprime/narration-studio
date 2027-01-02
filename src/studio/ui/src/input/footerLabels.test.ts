@@ -9,6 +9,7 @@ const SPECS = { ...FOOTER_SPECS, editing: EDITING_FOOTER_SPEC, script: SCRIPT_FO
 
 /** Commands that mean something else where they are listed, each with why. */
 const OTHER_WORD: Record<string, string> = {
+  'editing.chapter.prev': 'Editing has one label for both chapter arrows, so it names both ways',
   'script.prep.prev': 'with words selected the same keys move the selection by a word, not the prep state',
 };
 

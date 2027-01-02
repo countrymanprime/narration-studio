@@ -1,4 +1,4 @@
-import { startingDetail, startingLabel, startingSentence, startingTitle } from '../../../daw/dawSession';
+import { startingDetail, startingSentence, startingTitle } from '../../../daw/dawSession';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { isolatedIfRtl } from '../../../visibleText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -312,7 +312,7 @@ export function EngineBody() {
             )}
             {!notInstalled && linkedFile !== null && (state === 'linked' || state === 'not_running') && (
               <Button ref={keepFocusOnRemoval} variant="secondary" size="sm" pending={starting} disabled={busy} onClick={() => void start()}>
-                {starting ? startingLabel(daw) : `Start ${daw}`}
+                {`Start ${daw}`}
               </Button>
             )}
             {notInstalled && daw === 'REAPER' && (
