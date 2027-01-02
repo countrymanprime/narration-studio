@@ -80,22 +80,54 @@ for (const size of [
     }
   });
 
-test('Proof: a selected row at the foot is brought clear when the keys are kept, and stays put under a held Alt', async ({ page }) => {
+test('Proof: a selected row under the group is brought clear when the keys are kept, and stays put under a held Alt', async ({ page }) => {
+  // Chapter 2's only note stands where the group will: nothing the narrator presses would move it.
   await page.setViewportSize({ width: 960, height: 640 });
-  await page.goto('/');
+  await page.goto('/proof?chapter=chapter-2');
   await settlePage(page);
-  await goToPage(page, 'Proof');
   const row = page.locator('tbody tr[data-row][aria-current="true"]');
-  await row.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  await row.waitFor();
+  await page.waitForTimeout(600);
   const stood = (await row.boundingBox())!.y;
   await page.keyboard.down('Alt');
   await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  expect(await clear(page), 'the row is under the group to start with').toBe(false);
   await page.waitForTimeout(600);
   expect((await row.boundingBox())!.y).toBe(stood);
   await page.keyboard.up('Alt');
   await page.getByRole('button', { name: 'Keys', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => clear(page)).toBe(true);
 });
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1280, height: 800 },
+])
+  test(`Proof at ${size.width}: the group holds its place in the window as the page's end comes into view`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Proof');
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    const group = page.locator('[data-keys-bottom] [data-keys-always]');
+    const foot = async () => {
+      const box = (await group.boundingBox())!;
+      return Math.round(box.y + box.height);
+    };
+    const stood = await foot();
+    for (const by of [40, 10_000]) {
+      await page
+        .locator('tbody tr[data-row]')
+        .first()
+        .evaluate((row, far) => {
+          let at = row.closest('table')!.parentElement!;
+          while (!/auto|scroll/.test(getComputedStyle(at).overflowY) || at.scrollHeight <= at.clientHeight) at = at.parentElement!;
+          at.scrollTop = far;
+        }, by);
+      await page.waitForTimeout(300);
+      expect(await foot(), `scrolled ${by}`).toBe(stood);
+    }
+  });
 
 test('Proof: labels that change never take away the room at the page’s end while the keys are up', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 640 });
