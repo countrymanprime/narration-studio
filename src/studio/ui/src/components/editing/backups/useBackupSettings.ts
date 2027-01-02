@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScopedSettingField } from '../../../api/contracts/system';
 import { usePort } from '../../../ports/usePort';
 import { NO_SETTINGS } from './backupsText';
+import { useReadAgain } from '../../layout/useReadAgain';
 
 /** The DAW settings the Backups tab edits: the window either side of an edit and how long a backup is kept. Whether backups are kept is the
  * DAW's (Audacity keeps them while it answers), never a setting. */
@@ -17,10 +18,10 @@ export type BackupSettings = { window: NumberSetting; retention: NumberSetting }
 export interface BackupSettingsState {
   /** Null until the settings are read, and while they cannot be. */
   settings: BackupSettings | null;
-  /** Why they could not be read or saved, or ''. */
+  /** Why a change to them was not kept, or ''. A read that fails is the app's to try again and to say (#5046). */
   error: string;
-  /** Reads them again, while they have not been read. */
-  retry?: () => void;
+  /** They have not been read, and the last read failed. */
+  unread: boolean;
   setWindow: (seconds: number) => void;
   setRetention: (days: number) => void;
 }
@@ -52,24 +53,29 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
   const system = usePort('system');
   const [settings, setSettings] = useState<BackupSettings | null>(null);
   const [error, setError] = useState('');
+  const [readError, setReadError] = useState('');
   const [version, setVersion] = useState(0);
-  const retry = useCallback(() => setVersion((v) => v + 1), []);
+  // Only the newest read's answer counts.
+  const reads = useRef(0);
 
-  useEffect(() => {
-    let live = true;
-    system.settingsForScope('project').then(
+  const read = useCallback(() => {
+    const mine = ++reads.current;
+    return system.settingsForScope('project').then(
       (fields) => {
-        if (!live) return;
-        const read = backupSettingsOf(fields);
-        setSettings(read);
-        setError(read ? '' : NO_SETTINGS);
+        if (mine !== reads.current) return;
+        const found = backupSettingsOf(fields);
+        setSettings(found);
+        setReadError(found ? '' : NO_SETTINGS);
       },
-      (e) => live && setError(`The backup settings could not be read: ${why(e)}`),
+      (e) => {
+        if (mine === reads.current) setReadError(why(e));
+      },
     );
-    return () => {
-      live = false;
-    };
-  }, [system, version]);
+  }, [system]);
+  useEffect(() => {
+    void read();
+  }, [read, version]);
+  useReadAgain(Boolean(readError), read, { name: 'the backup settings', why: readError });
 
   const save = useCallback(
     (key: string, value: string) => {
@@ -89,7 +95,7 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
   return {
     settings,
     error,
-    retry: settings === null && error !== '' ? retry : undefined,
+    unread: settings === null && readError !== '',
     setWindow: (seconds) => save(WINDOW_KEY, String(seconds)),
     setRetention: (days) => save(RETENTION_KEY, String(Math.round(days))),
   };

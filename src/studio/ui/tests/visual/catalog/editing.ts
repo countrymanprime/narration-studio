@@ -252,7 +252,7 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'drawer-effects-daw-unread',
     description:
-      'Editing, the drawer on Effects with a DAW that is not connected (?mockReaper=standalone) - the FX in the DAW section says why it could not be read, with no list and its Check again',
+      'Editing, the drawer on Effects with a DAW that is not connected (?mockReaper=standalone) - the FX in the DAW section says it could not be read, with no list and its Check again',
   },
   {
     page: 'editing',

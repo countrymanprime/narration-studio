@@ -2468,3 +2468,31 @@ describe('the take trims on the page', () => {
     await waitFor(() => expect(screen.getAllByRole('group', { name: reason }).length).toBeGreaterThan(0));
   });
 });
+
+// #5046: the page asks for an open line's measurements on every render, so one that fails is left to the app's own reads.
+describe('the measurements of an open line’s takes that cannot be read', () => {
+  it('are asked for three times in 15 s and said once, not without end', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const toast = vi.spyOn(overlay, 'toast');
+      const evidence = vi.fn(async () => {
+        throw new Error('the meter did not answer');
+      });
+      mount({ passageId: 'ps-1', api: { workspaceTakeEvidence: evidence } as never });
+      await script();
+      await waitFor(() => expect(document.querySelector('[data-takes="p1"]')).not.toBeNull());
+      // T opens the takes of the cursor's line and keeps them open, which is what asked on every render.
+      fireEvent.click(word('p1:1'));
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 't', code: 'KeyT' });
+      await waitFor(() => expect(evidence).toHaveBeenCalled());
+      // In steps, so each wait is set once the one before has answered.
+      for (const wait of [2000, 10_000, 3000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(evidence).toHaveBeenCalledTimes(3);
+      const said = toast.mock.calls.filter(([text]) => String(text).startsWith('The measurements of the takes could not be read.'));
+      expect(said).toHaveLength(1);
+      expect(said[0]![1]).not.toHaveProperty('action');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
