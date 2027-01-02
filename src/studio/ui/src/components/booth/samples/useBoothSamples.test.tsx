@@ -35,6 +35,7 @@ import { createMockApi } from '../../../api/mockApi';
 import { WIRE_ENTITIES } from '../../../api/mockFixtures';
 import { stopSample } from '../../voicesamples/samplePlayerStore';
 import { overlay } from '../../../overlay/overlayService';
+import { failTwiceMore, fakeClock } from '../../../fixtures/toasts';
 import { cantTellSentence, NARRATION_SPEAKER, noSampleSentence, PAUSE_GRACE_MS } from './boothSamples';
 import { useBoothSamples, type BoothSamplesOptions } from './useBoothSamples';
 
@@ -203,7 +204,8 @@ describe('which samples a speaker has', () => {
     for (const entity of characters) expect(view.result.current.samplesOf(entity.canonical_name)).toEqual([]);
   });
 
-  it('a failed read leaves the last list and says so', async () => {
+  it('a failed read leaves the last list, is read again by the app and said with no button', async () => {
+    fakeClock();
     const real = api.voiceSamplesList.bind(api);
     let fail = false;
     const flaky = { ...api, voiceSamplesList: async () => (fail ? Promise.reject(new Error('the project is busy')) : real()) };
@@ -223,12 +225,14 @@ describe('which samples a speaker has', () => {
     await act(async () => {
       await api.voiceSampleUpdate(HATTER, { label: 'Tea, quicker', note: '', characterId: 'mad-hatter' });
     });
-    await vi.waitFor(() => expect(toasts()).toEqual(['The voice samples were not read: the project is busy']));
+    await failTwiceMore();
+    expect(toasts()).toEqual(['The voice samples could not be read. The app keeps trying. Reason: the project is busy']);
+    expect(overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
     expect(view.result.current.unread).toBe(false);
     expect(view.result.current.samplesOf('Queen of Hearts')).toHaveLength(4);
-    // Retry reads again, and the toast goes once the read answers.
+    // The page's Retry reads again, and the message goes once the read answers.
     fail = false;
-    act(() => overlay.getSnapshot().toasts[0]!.action!.onAction());
+    act(() => view.result.current.again.run());
     await vi.waitFor(() => expect(toasts()).toEqual([]));
   });
 });
