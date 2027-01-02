@@ -2,7 +2,7 @@ import type { CoverageEngine, CoverageResult } from '../../api/contracts/coverag
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { audibleSeconds, hasAudio } from '../../recordedThrough';
 import { plural } from '../../plural';
-import { shortReasonText } from '../production/chapterCheckStatus';
+import { shortReasonText, shownReason } from '../production/chapterCheckStatus';
 import { isolatedIfRtl, shortened } from '../../visibleText';
 
 /**
@@ -53,9 +53,9 @@ const STATE_LABEL: Record<CoverageResult['state'], string> = { current: 'Checked
 
 /** A row's state words; an out-of-date check adds why, in Production's short words. */
 export const checkStateLabel = (result: CoverageResult | undefined): string => {
-  const label = STATE_LABEL[result?.state ?? 'never'];
-  const reason = result?.state === 'stale' ? result.reasons[0] : undefined;
-  return reason ? `${label} · ${shortReasonText(reason)}` : label;
+  const state = STATE_LABEL[result?.state ?? 'never'];
+  const reason = result?.state === 'stale' ? shownReason(result.reasons) : '';
+  return reason ? `${state} · ${shortReasonText(reason)}` : state;
 };
 
 /** The unfinished paragraphs of a stored report, at the start and end. */

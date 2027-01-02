@@ -39,6 +39,8 @@ describe('checkStateLabel', () => {
     const stale = (reasons: CoverageResult['reasons']) => ({ chapterId: 'c', state: 'stale', reasons }) as CoverageResult;
     expect(checkStateLabel(stale(['analyzer_changed', 'params_changed']))).toBe('Out of date · check updated');
     expect(checkStateLabel(stale(['item_moved']))).toBe('Out of date · item moved');
+    expect(checkStateLabel(stale(['analyzer_changed', 'item_moved']))).toBe('Out of date · item moved');
+    expect(checkStateLabel({ ...stale(['item_moved']), state: 'current' })).toBe('Checked, as of last save');
     expect(checkStateLabel(stale([]))).toBe('Out of date');
     expect(checkStateLabel(report(0, { start: 0, end: 0 }))).toBe('Checked, as of last save');
     expect(checkStateLabel(undefined)).toBe('Not checked yet');
