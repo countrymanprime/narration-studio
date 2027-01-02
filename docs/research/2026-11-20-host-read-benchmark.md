@@ -944,3 +944,19 @@ Milliseconds, first call \| warm median of 9, median over the processes:
 - A warm count is 40 to 60 % cheaper at every size. It still grows with the book: what is left is mostly reading and hashing the saved project, the ledger, the findings and the manuscript, which is how a change to them is seen.
 - Held in memory after every read, three runs each, MB: 17 h 16.0–19.5 → 16.3–17.4, 40 h 36.7–36.9 → 36.8–40.9, 300 chapters 47.2–57.9 → 47.4–57.9. These are one saved version of each book. The kept fingerprints are bounded at 65,536 items, and hold none of the parsed project's text.
 - Not measured: the real app, Windows, a real REAPER, a book whose chapters have gaps (the seeded checks hear every word), and a book of many separate recordings (every seeded take shares one 2 s file, the best case for asking each source once).
+
+## A host read no longer stops its twins from being shared ([#3715](https://github.com/countrymanprime/narration-studio/issues/3715))
+
+`withCoalescedReads` answers identical reads in flight once, and took every call not on its list for a write that stops later reads joining. Twenty more reads are now on the list. The mock also hands each subscriber the current state inside the `subscribe…` call, which counted as a host event and hid the difference; a handler called before its subscribe call returns no longer counts. The real client delivers events only later.
+
+2027-01-02, one 4 vCPU cloud container, `page-bench.mjs --runs 3`, host calls summed over the eleven pages. "Before" is `main` at `0226ff7` with only the subscribe rule, so that both sides model the real client. The counts are the same at 1, 5, 17 and 40 hours:
+
+| Launch | Calls, before → after | Repeats (same call, same arguments) | Answers |
+| - | - | - | - |
+| Cold | 481 → 451 | 131 → 101 (104 at 40 h) | 13 to 14 KB less |
+| Warm | 243 or 244 → 220 or 221 | 56 or 57 → 33 or 34 | 12 or 13 KB less |
+
+- On `main` as it stands, without the subscribe rule, the mock gives 486 cold and 249 or 250 warm, before and after the twenty reads.
+- No change in load time was told apart from noise: four alternated rounds at 5 hours gave medians of 7,713 → 7,747 ms cold and 2,371 → 2,401 ms warm, summed over the pages. The warm Editing cell read slower (about 70 ms) because the benchmark starts watching after the click returns; timed in the page from the click, 20 runs a side, the last change was at 190 → 201 ms and the Booth's at 1,077 → 1,077 ms.
+- Still repeated: `dawChoice` (39 across the cold loads), `dawCapabilities`, `recorderState`, and reads asked again after the first answered.
+- Not measured: Windows, WebView2, a real REAPER, the owner's book.
