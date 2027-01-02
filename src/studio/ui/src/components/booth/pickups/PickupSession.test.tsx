@@ -13,6 +13,7 @@ import { sideData } from '../side/fixture';
 import { BoothHost, dawFor, newJournal, pageApi } from '../page/testPage';
 import { boothUnits } from '../reading/boothUnits';
 import { createJournal } from '../../../studio/journal/createJournal';
+import { failTwiceMore, fakeClock } from '../../../fixtures/toasts';
 import { PickupSession, PickupSessionProvider, registerPickupSession } from './PickupSession';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
@@ -519,18 +520,22 @@ describe('a pickup session in the Booth', () => {
   });
 
   // Issue #2919: reading the list changes nothing, so the failed read's toast carries Retry, which reads it again.
-  it('a failed read of the pickup list is an error toast with Retry, which reads the list again', async () => {
+  it('a failed read of the pickup list is read again by the app, and said with no button if it keeps failing', async () => {
+    fakeClock();
     const h = host(LIST());
-    h.api.pickupsList.mockRejectedValueOnce(new Error('the pickups file is locked'));
+    for (let n = 0; n < 3; n += 1) h.api.pickupsList.mockRejectedValueOnce(new Error('the pickups file is locked'));
     mount(h, { ids: ['a', 'b'] });
     expect(screen.getByText('Reading the pickups…')).toBeTruthy();
     expect(await screen.findByText('The pickups could not be read.')).toBeTruthy();
     expect(screen.queryByText('Nothing left in this session.')).toBeNull();
-    const said = () => appOverlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read: '));
-    await waitFor(() => expect(said()).toMatchObject([{ text: expect.stringContaining('locked'), tone: 'error', action: { label: 'Retry' } }]));
-    act(() => said()[0].action!.onAction());
+    const said = () => appOverlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read.'));
+    expect(said()).toHaveLength(0);
+    await failTwiceMore();
+    expect(said()).toMatchObject([{ text: expect.stringContaining('locked'), tone: 'error' }]);
+    expect(said()[0].action).toBeUndefined();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(await screen.findByText('Pickups · 2 of 2 left')).toBeTruthy();
-    expect(h.api.pickupsList).toHaveBeenCalledTimes(2);
+    expect(h.api.pickupsList).toHaveBeenCalledTimes(4);
     await waitFor(() => expect(said()).toHaveLength(0));
     expect(model.again.shown).toBe(false);
   });

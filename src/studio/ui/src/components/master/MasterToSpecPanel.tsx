@@ -96,8 +96,6 @@ export function MasterToSpecPanel({
   const afterRemove = useRef<string | 'emptied'>(undefined);
   // A start or pick that failed is a toast, never a line in the card (rule 7, #2632).
   useErrorToast(problem);
-  // The job is read again by the page's Retry; while one runs the poll reads it again too.
-  useErrorToast(jobs.readProblem && !jobs.readingAgain ? `The export could not be read: ${jobs.readProblem}` : undefined, jobs.readAgain);
   // A job that ended in error is a toast too, not a red line under the table (rule 7, #2632).
   useErrorToast(exportJob?.phase === 'error' ? exportJob.message : undefined);
   const revealRef = useRef<HTMLDivElement>(null);

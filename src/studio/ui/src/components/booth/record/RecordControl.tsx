@@ -83,8 +83,8 @@ export function RecordControl({
       onClick={() => void toggle()}
       // A held Enter repeats its keydown and the button turns each into a click: Record and Stop act once however long the key is held (#3633).
       onKeyDown={ignoreKeyRepeat}
+      icon={<Icon name={stop ? 'stop' : coldMode ? 'microphone' : 'record'} />}
     >
-      {pending ? null : <Icon name={stop ? 'stop' : coldMode ? 'microphone' : 'record'} />}
       {stop ? 'Stop' : coldMode ? 'Cold read' : 'Record'}
     </SplitMain>
   );

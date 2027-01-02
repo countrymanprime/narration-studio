@@ -772,7 +772,8 @@ export const boothDrivers: Record<string, Driver> = {
     await settlePage(page);
     await boothChapterReady(page);
     await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
-    await page.locator('[data-toast-text]', { hasText: 'The Story Bible could not be read' }).waitFor();
+    // Said once the app has read again by itself and failed, about 12 s in.
+    await page.locator('[data-toast-text]', { hasText: 'The Story Bible could not be read' }).waitFor({ timeout: 20_000 });
   },
   'pickups-unread': async (page) => {
     await failRead(page, 'pickupsList', 'The pickups file is in use by another program.');
@@ -782,7 +783,7 @@ export const boothDrivers: Record<string, Driver> = {
     await boothChapterReady(page);
     await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
     await page.getByRole('button', { name: /^Voice:\s*Voice not read$/ }).waitFor();
-    await page.locator('[data-toast-text]', { hasText: 'The pickups could not be read' }).waitFor();
+    await page.locator('[data-toast-text]', { hasText: 'could not be read. The app keeps trying' }).waitFor({ timeout: 20_000 });
   },
   // The Booth in the Dark theme, chosen the way a narrator chooses it (Settings' Appearance panel). If the Booth ever forced one
   // palette again, this would render the same as 'setup' and the suite's identical-states check would fail the run.

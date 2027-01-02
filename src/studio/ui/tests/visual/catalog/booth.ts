@@ -530,14 +530,14 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'names-unread',
     description:
-      'Booth when the Story Bible entries cannot be read: the text without its names, "The names could not be read." in the side panel, a message with the reason and Retry, and "Read again what could not be read" first among the tools of the top bar, where it stays until the read works',
+      'Booth when the Story Bible entries cannot be read: the text without its names, "The names could not be read." in the side panel, a message with the reason and no button once the app has tried again by itself, and "Read again what could not be read" first among the tools of the top bar, where it stays until the read works',
     ...REFLOW,
   },
   {
     page: 'booth',
     state: 'pickups-unread',
     description:
-      'Booth opened from Pickups on a Voice folders project when neither the pickups nor the voice the chapter records on can be read: "The pickups could not be read." in the side panel, "Voice not read" on the voice control, a message with the reason and Retry for each, and one "Read again what could not be read" in the top bar for both',
+      'Booth opened from Pickups on a Voice folders project when neither the pickups nor the voice the chapter records on can be read: "The pickups could not be read." in the side panel, "Voice not read" on the voice control, one message with no button naming both once the app has tried again by itself, and one "Read again what could not be read" in the top bar for both',
     ...REFLOW,
   },
   {

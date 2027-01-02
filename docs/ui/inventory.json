@@ -278,7 +278,8 @@
         "Pending Is Busy And Focusable",
         "Click Invokes Handler",
         "Disabled Is Inert",
-        "Secondary Large"
+        "Secondary Large",
+        "Pending Keeps Its Size"
       ],
       "consumers": [
         "src/components/booth/CompanionShell.tsx",
@@ -3674,7 +3675,8 @@
         "Cold Read",
         "Stopping",
         "Pending",
-        "Pending Pressable"
+        "Pending Pressable",
+        "Pending Keeps Its Size"
       ],
       "consumers": [
         "src/components/booth/frame/BoothFooter.tsx",

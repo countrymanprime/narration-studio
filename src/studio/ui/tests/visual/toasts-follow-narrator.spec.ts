@@ -91,7 +91,8 @@ for (const [start, sentence] of [
 ] as const) {
   test(`${start}: the failed read's toast goes with its page (#3857)`, async ({ page }) => {
     await page.goto(start);
-    await expect(drawn(page, sentence)).toBeVisible();
+    // Master & QC says a failed read once the app has read again by itself (#5046), about 12 s in.
+    await expect(drawn(page, sentence)).toBeVisible({ timeout: 20_000 });
     await goToPage(page, 'Production');
     await expect(drawn(page, sentence)).toHaveCount(0);
   });
@@ -105,8 +106,9 @@ for (const [start, sentence] of [
 ] as const) {
   test(`${start}: the message goes after its 20 s and the page keeps a way to read again (#3850)`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 700 });
+    test.setTimeout(60_000);
     await page.goto(start);
-    await expect(drawn(page, sentence)).toBeVisible();
+    await expect(drawn(page, sentence)).toBeVisible({ timeout: 20_000 });
     await expect(drawn(page, sentence)).toHaveCount(0, { timeout: 25_000 });
     await page.getByRole('button', { name: READ_AGAIN }).click();
     await expect(drawn(page, sentence)).toBeVisible();
@@ -198,7 +200,11 @@ test('the Booth: what is read during a take is drawn when it ends, and nothing m
     w.__NARRATION_MOCK_OVERRIDES__ = Object.fromEntries(
       ['guideEntities', 'guideTypes', 'guideDialogueCues'].map((read) => [
         read,
-        () => (w.__READS_WORK__ ? w.__NARRATION_MOCK_BASE__![read]() : Promise.reject(new Error('It could not be read from this project.'))),
+        () => {
+          if (!w.__READS_WORK__) return Promise.reject(new Error('It could not be read from this project.'));
+          w.__ANSWERED__ = ((w.__ANSWERED__ as number | undefined) ?? 0) + 1;
+          return w.__NARRATION_MOCK_BASE__![read]();
+        },
       ]),
     );
   });
@@ -230,7 +236,9 @@ test('the Booth: what is read during a take is drawn when it ends, and nothing m
     .toBe(true);
   const before = await text();
   await page.evaluate(() => ((window as unknown as Record<string, unknown>).__READS_WORK__ = true));
-  await page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' }).click();
+  // The app reads again by itself, here as the window comes back to the front (#5046); what it reads waits for the take to end.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ANSWERED__?: number }).__ANSWERED__)).toBe(3);
   await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
   expect(await text()).toEqual(before);
   await expect(again).toBeVisible();
@@ -247,15 +255,23 @@ test('the Booth at 960: a read that fails during a take says so behind "Take sav
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     w.__NARRATION_MOCK_OVERRIDES__ = {
-      guideEntities: () =>
-        new Promise((_, reject) => ((w.__REFUSE__ as (() => void)[]) ??= []).push(() => reject(new Error('It could not be read from this project.')))),
+      // The first read waits to be refused; the app's own reads after it fail at once.
+      guideEntities: () => {
+        const refused = new Error('It could not be read from this project.');
+        if (w.__REFUSED__) return Promise.reject(refused);
+        return new Promise((_, reject) => ((w.__REFUSE__ as (() => void)[]) ??= []).push(() => reject(refused)));
+      },
     };
   });
   await page.goto('/booth');
   await boothChapterReady(page);
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: /^Stop$/ }).waitFor();
-  await page.evaluate(() => (window as unknown as { __REFUSE__: (() => void)[] }).__REFUSE__.forEach((refuse) => refuse()));
+  await page.evaluate(() => {
+    const w = window as unknown as { __REFUSE__: (() => void)[]; __REFUSED__?: boolean };
+    w.__REFUSED__ = true;
+    w.__REFUSE__.forEach((refuse) => refuse());
+  });
   // Past the second in which a stop is held back.
   await page.waitForTimeout(1_500);
   await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
@@ -401,9 +417,9 @@ test('Production at 960: after a Retry that works the keyboard is on the first c
 
 // Master & QC's reads: each failure is said, and its card keeps a Retry until it works (#3850).
 for (const [read, card, name, sentence] of [
-  ['pickupsList', 'Per-file checks', READ_AGAIN, /^The pickups could not be read: /],
-  ['measureState', 'Per-file checks', READ_AGAIN, /^The last check could not be read: /],
-  ['exportState', 'Master to spec', 'Read the export again', /^The export could not be read: /],
+  ['pickupsList', 'Per-file checks', READ_AGAIN, /^The pickups could not be read\./],
+  ['measureState', 'Per-file checks', READ_AGAIN, /^The last check could not be read\./],
+  ['exportState', 'Master to spec', 'Read the export again', /^The export could not be read\./],
 ] as const) {
   test(`Master & QC, ${read}: the Retry moves no control, keeps the keyboard, and hands it to its card once the read works (#3850)`, async ({ page }) => {
     await page.addInitScript((read) => {
@@ -420,7 +436,7 @@ for (const [read, card, name, sentence] of [
     const region = page.getByRole('region', { name: card });
     const button = region.getByRole('button', { name, exact: true });
     await expect(button).toBeVisible();
-    await expect(drawn(page, sentence)).toBeVisible();
+    await expect(drawn(page, sentence)).toBeVisible({ timeout: 20_000 });
     await settlePage(page);
     for (const width of [960, 1440]) {
       await page.setViewportSize({ width, height: 640 });
@@ -472,7 +488,7 @@ test('Master & QC, the chapters: Read again moves nothing on the page while it r
 
 test('Master & QC: a profile the host could not read, so it judges by the default, is said and keeps a Retry (#3850)', async ({ page }) => {
   await page.goto('/master?mockProfileRead=unreadable');
-  await expect(drawn(page, /^Your custom delivery profiles could not be read/)).toBeVisible();
+  await expect(drawn(page, /^The delivery profile could not be read\..*Your custom delivery profiles/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
 });
 

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useErrorToast } from '../../../hooks/useErrorToast';
-import { useSaidAfterTake } from '../useSaidAfterTake';
+import { useBoothReadAgain, type BoothReadAgain } from '../useBoothReadAgain';
 import { overlay } from '../../../overlay/overlayService';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { VoiceSample } from '../../../api/contracts/voiceSamples';
@@ -36,6 +35,8 @@ export type BoothSamples = {
   loaded: boolean;
   /** The list was never read (the toast says why); a list read before a failed read stays, and this is false. */
   unread: boolean;
+  /** The list's part of the page's one Retry. */
+  again: BoothReadAgain;
   inChapter: ReadonlySet<string>;
   /** The other names of each character, which typing in a speaker list finds. */
   aliases?: ReadonlyMap<string, readonly string[]>;
@@ -74,8 +75,12 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const { characters, inChapter, recording, recorder, listening } = options;
   const { read, refresh } = useVoiceSamples();
   // Held back while a take records, so it covers no line being read; a read that fails then is said behind "Take saved".
-  const { said, plain } = useSaidAfterTake(read.status === 'failed' ? `The voice samples were not read: ${read.message}` : '', options.hush ?? recording);
-  useErrorToast(said, () => void refresh(), { held: recording, plain });
+  const again = useBoothReadAgain(read.status === 'failed', refresh, {
+    name: 'the voice samples',
+    why: read.status === 'failed' ? read.message : undefined,
+    hush: options.hush ?? recording,
+    quiet: recording,
+  });
   const list = read.status === 'ready' ? read.samples : read.status === 'failed' ? read.samples : undefined;
   const player = useSamplePlayer({
     guard: {
@@ -271,6 +276,7 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   return {
     loaded: read.status !== 'loading',
     unread,
+    again,
     inChapter,
     aliases,
     samplesOf,

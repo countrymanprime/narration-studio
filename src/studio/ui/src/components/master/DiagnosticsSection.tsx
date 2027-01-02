@@ -8,7 +8,7 @@ import type { DiagnosticsJob, DiagnosticsSourceKind } from '../../types';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { Button } from '../primitives/Button';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
-import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { useReadAgain } from '../layout/useReadAgain';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { ProgressBar } from '../primitives/ProgressBar';
@@ -184,7 +184,7 @@ export function DiagnosticsSection({
     saveDiagnosticsSource(projectFolder, kind);
   };
   // What went wrong is a toast, not text that opens above the tables and pushes them down (rule 7, #2632).
-  // Reading the check's state changes nothing, so Retry reads it again (issue #2919).
+  // Reading the check's state changes nothing, so it may be read again at any time (issue #2919).
   const readState = useCallback(() => {
     const mine = ++stateRead.current;
     return api.diagnosticsState().then(
@@ -198,11 +198,15 @@ export function DiagnosticsSection({
       },
     );
   }, [api]);
-  const { busy: readingAgain, run: readAgain } = useBusyUntilAnswered(() => {
-    setJobError(undefined);
-    return readState();
-  });
-  useErrorToast(jobError && `The diagnostics could not be read: ${jobError}`, readAgain);
+  // Read again by the app too, and said with no button if it keeps failing (#5046); the title's Retry reads now.
+  const { busy: readingAgain, press: readAgain } = useReadAgain(
+    !!jobError,
+    () => {
+      setJobError(undefined);
+      return readState();
+    },
+    { name: 'the diagnostics', why: jobError },
+  );
   useErrorToast(problem);
   useErrorToast(job?.phase === 'error' ? `${job.message} Choose the files again to check them.` : undefined);
 
@@ -230,14 +234,20 @@ export function DiagnosticsSection({
     };
   }, [api, running, job]);
 
+  // A start's or a cancel's answer is newer than any read still out: the app reads by itself, and an old answer must not take a running check off the page.
+  const heard = (next: DiagnosticsJob) => {
+    stateRead.current += 1;
+    setJob(next);
+    setJobError(undefined);
+  };
+
   const check = async (paths: () => Promise<readonly string[]>) => {
     setPicking(true);
     setProblem(undefined);
     try {
       const chosen = await paths();
       if (chosen.length === 0) return;
-      setJob(await api.diagnosticsAnalyze([...chosen], sourceKind));
-      setJobError(undefined);
+      heard(await api.diagnosticsAnalyze([...chosen], sourceKind));
     } catch (error) {
       setProblem(apiErrorMessage(error));
     } finally {
@@ -247,7 +257,7 @@ export function DiagnosticsSection({
 
   const chooseFiles = () => check(async () => (await api.measurePickFiles()).paths);
   const checkMeasured = () => check(async () => measuredPaths);
-  const cancel = () => void api.diagnosticsCancel().then(setJob, (error) => setProblem(apiErrorMessage(error)));
+  const cancel = () => void api.diagnosticsCancel().then(heard, (error) => setProblem(apiErrorMessage(error)));
 
   const unread = !!jobError || readingAgain;
   const files = job?.files ?? [];

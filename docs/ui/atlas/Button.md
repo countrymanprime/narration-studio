@@ -25,6 +25,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - Click Invokes Handler
 - Disabled Is Inert
 - Secondary Large
+- Pending Keeps Its Size
 
 ## Used by
 
