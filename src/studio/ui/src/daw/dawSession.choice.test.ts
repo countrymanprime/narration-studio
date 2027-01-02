@@ -317,4 +317,28 @@ describe("the session's capability read", () => {
     expect(session.getState().caps).not.toBeNull();
     session.stop();
   });
+
+  it('an older read’s late answer does not replace a newer one’s', async () => {
+    vi.useFakeTimers();
+    const answers: Array<(caps: DawCapabilities) => void> = [];
+    const read = vi.fn(() => new Promise<DawCapabilities>((resolve) => answers.push(resolve)));
+    const session = createDawSession({
+      ...host(
+        () => ON,
+        vi.fn(async () => choice('linked')),
+      ),
+      dawCapabilities: read,
+    });
+    session.start();
+    await vi.advanceTimersByTimeAsync(DAW_CHOICE_READ_MS + 1);
+    void session.checkConnection();
+    await vi.advanceTimersByTimeAsync(0);
+    answers.at(-1)!(ON);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getState().caps?.reachable).toBe(true);
+    answers[0]!(OFF);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getState().caps?.reachable).toBe(true);
+    session.stop();
+  });
 });

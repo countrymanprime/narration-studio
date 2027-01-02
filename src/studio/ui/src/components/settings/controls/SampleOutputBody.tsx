@@ -38,7 +38,7 @@ export function SampleOutputBody() {
   const { project } = store.fieldsOf(row);
   const value = project?.effectiveValue ?? '';
   // Read with the row; with a DAW there is no choice, so no saved name to watch for.
-  const devices = useOutputDevices(engine === 'builtin' ? value : '');
+  const devices = useOutputDevices(engine === 'daw' ? '' : value);
   // The engine is read when the row opens and again whenever "Record with" is changed on this page.
   const readEngine = useCallback(() => {
     recording.recorderState().then(
@@ -96,7 +96,7 @@ export function SampleOutputBody() {
         label="Voice sample output"
         id={`set-${row.id}`}
         className={FIELD_WIDTH}
-        value={engine === 'builtin' ? value : ''}
+        value={engine === 'daw' ? '' : value}
         onChange={choose}
         disabled={engine === undefined || !hasProject}
       />

@@ -4,9 +4,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
+import { failTwiceMore, fakeClock, findToast, toastTexts } from '../../fixtures/toasts';
 import { CapabilityReferenceButton } from './CapabilityReferenceButton';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const draw = (read: () => Promise<never>) => {
   const api = createMockApi();
@@ -44,6 +48,19 @@ describe('Retry on the capability reference', () => {
     expect(again.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(again);
     expect(read.mock.calls.length).toBe(reads);
+  });
+
+  it('reads that keep failing are said in a message, which goes once one works (#3927)', async () => {
+    fakeClock();
+    let fail = true;
+    const report = await createMockApi().dawCapabilities();
+    draw(() => (fail ? Promise.reject(new Error('bridge unreadable')) : (Promise.resolve(report) as Promise<never>)));
+    await failTwiceMore();
+    const said = await findToast('The recording tool’s capabilities could not be read.');
+    expect(said.text).not.toContain('Error:');
+    fail = false;
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(toastTexts().filter((text) => text.includes('capabilities'))).toEqual([]));
   });
 
   it('a held Enter starts no read per repeat when the reads fail at once', async () => {

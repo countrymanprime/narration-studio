@@ -314,6 +314,8 @@ export function createDawSession(host: DawSessionApi): DawSession {
     set({ capsReading: true });
     const out: Promise<void> = Promise.race([answer, bound]).finally(() => {
       clearTimeout(giveUp);
+      // A read left over from before a stop says nothing about the one out now.
+      if (capsOut !== out) return;
       capsOut = undefined;
       if (running) set({ capsReading: false });
     });

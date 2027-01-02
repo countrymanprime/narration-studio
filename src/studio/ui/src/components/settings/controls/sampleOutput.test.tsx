@@ -264,6 +264,18 @@ describe('Voice sample output: device changes', () => {
     await waitFor(() => expect(within(row()).queryByRole('alert')).toBeNull());
   });
 
+  it('looks for a missing saved output again every 5 s, with no event from the computer', async () => {
+    const api = createMockApi({}, { recording: { engine: 'builtin' } });
+    await api.saveSettings('VoiceSamples', 'project', { output_device: 'USB DAC' });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderRow(api);
+    await waitFor(async () => expect(optionNames(await picker())).toContain('Not connected: USB DAC'));
+    devices = [...devices, out('d4', 'USB DAC')];
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    await waitFor(async () => expect(optionNames(await picker())).not.toContain('Not connected: USB DAC'));
+    vi.useRealTimers();
+  });
+
   it('stops listening when the row goes away', async () => {
     const remove = vi.spyOn(mediaDevices, 'removeEventListener');
     await renderRow();
