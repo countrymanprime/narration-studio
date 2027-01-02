@@ -1,3 +1,4 @@
+import { withdrawPlayNotice } from '../../../playback/appAudio';
 import { chapterTrackOf } from '../../../api/chapterTrackItems';
 import type { ShownLayout } from '../../engine/voiceLayout';
 import { PLAY_DEADLINE_MS, dawNameOf } from '../../engine/ShowInDaw';
@@ -12,7 +13,6 @@ import { buildPlaylist, segmentAtElapsed } from '../../proof/playlist';
 import { notAskedSentence } from '../../../studio/dawNames';
 import { stopAndSay, stopFailedToast } from '../../../playback/stopAndSay';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
-import { overlay } from '../../../overlay/overlayService';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { APP, playReadiness, playThrough, quietWhileRecording, type PlaybackProvider } from '../../../playback/providers';
@@ -116,7 +116,7 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
   }, [sync]);
 
   const stop = useCallback((): void => {
-    overlay.dismissTopic(ORIGINAL_TOPIC);
+    withdrawPlayNotice(ORIGINAL_TOPIC);
     asked.current += 1;
     dawPlayOwner.release();
     if (live.current.inDaw) stopDaw();

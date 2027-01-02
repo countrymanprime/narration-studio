@@ -186,8 +186,8 @@ export const deliveryDrivers: Record<string, Driver> = {
     await buildButton(page).click();
     const quiet = alerts(page).filter({ hasText: "Can't tell how the build is going" });
     await quiet.waitFor();
-    // The quiet host is an error toast with Retry; a press reads again and the toast comes back while the host is still quiet.
-    await quiet.getByRole('button', { name: 'Retry' }).click();
+    // The quiet host is an error toast with no button (#5046); the row's button asks again and the toast stays while the host is still quiet.
+    await page.getByRole('button', { name: 'Ask how the build is going again' }).click();
     await quiet.waitFor();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByText('Cancel was sent, but the host did not confirm it, so the build may still be running.').waitFor();

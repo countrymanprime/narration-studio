@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { overlay } from '../../../overlay/overlayService';
-import { findToast, pressToastAction, toasts, toastTexts } from '../../../fixtures/toasts';
+import { failTwiceMore, fakeClock, findToast, toastTexts } from '../../../fixtures/toasts';
 import { MOCK_ACX, mockCustomProfile } from '../../../api/deliveryProfilesMock';
 import { createMockApi } from '../../../api/mockApi';
 import { StudioProvider } from '../../../studio/StudioProvider';
@@ -307,7 +307,7 @@ describe('D5 and D6 a running build', () => {
     silent = true;
     await act(async () => vi.advanceTimersByTimeAsync(700));
     // Told as an error toast, with no text in the page's flow; the line beside Build keeps its place and says what is not known.
-    expect((await findToast(/Can't tell how the build is going: the host did not answer/)).tone).toBe('error');
+    expect((await findToast(/Can't tell how the build is going\. The app keeps trying\. Reason: the host did not answer/)).tone).toBe('error');
     expect(screen.queryByRole('alert')).toBeNull();
     // A sentence read before the host went quiet is not repeated beside Build as if it were current.
     expect(screen.queryByText(READY)).toBeNull();
@@ -322,7 +322,7 @@ describe('D5 and D6 a running build', () => {
     expect(screen.getByText('Building the package…')).toBeTruthy();
   });
 
-  it('Check again forces a fresh read', async () => {
+  it('Check again on the page forces a fresh read, and the quiet message has no button', async () => {
     let silent = false;
     const packageState = vi.fn(async () => {
       if (silent) throw new Error('boom');
@@ -332,33 +332,15 @@ describe('D5 and D6 a running build', () => {
     await screen.findByText(READY);
     silent = true;
     act(() => window.dispatchEvent(new Event('focus')));
-    const first = await findToast(/Can't tell how the build is going/);
+    expect((await findToast(/Can't tell how the build is going/)).action).toBeUndefined();
+    const ask = () => screen.getByRole('button', { name: 'Ask how the build is going again' }).click();
     const calls = packageState.mock.calls.length;
-    act(() => pressToastAction(first));
+    act(ask);
     await waitFor(() => expect(packageState.mock.calls.length).toBeGreaterThan(calls));
-    silent = false;
-    act(() => pressToastAction(toasts().find((toast) => /Can't tell how the build is going/.test(toast.text))!));
-    await waitFor(() => expect(toastTexts().filter((text) => /Can't tell how the build is going/.test(text))).toEqual([]));
-  });
-
-  // The toast's text carries no age (a clock in it would be a new toast every second), so "asked again 3 s ago" and "you checked again" went with
-  // the in-flow sentence; what stays is that its Retry reads again against a host that is still quiet.
-  it('Retry on the toast against a host that is still quiet reads again, and the toast stays one message', async () => {
-    const packageState = vi.fn(async () => {
-      throw new Error('the host did not answer');
-    });
-    mount({ packageState });
-    const toast = await findToast(/Can't tell how the build is going/);
-    expect(toast.action?.label).toBe('Retry');
-    const calls = packageState.mock.calls.length;
-    act(() => pressToastAction(toast));
-    await waitFor(() => expect(packageState.mock.calls.length).toBeGreaterThan(calls));
-    await findToast(/Can't tell how the build is going/);
     expect(toastTexts().filter((text) => /Can't tell how the build is going/.test(text))).toHaveLength(1);
-    // The same ask is on the page for when the message has gone (#3850).
-    const asked = packageState.mock.calls.length;
-    act(() => screen.getByRole('button', { name: 'Ask how the build is going again' }).click());
-    await waitFor(() => expect(packageState.mock.calls.length).toBeGreaterThan(asked));
+    silent = false;
+    act(ask);
+    await waitFor(() => expect(toastTexts().filter((text) => /Can't tell how the build is going/.test(text))).toEqual([]));
   });
 
   it('Cancel against a quiet host: says the cancel is unconfirmed, keeps the quiet notice and never says cancelled', async () => {
@@ -467,7 +449,19 @@ describe('D5 and the profile while it builds', () => {
 });
 
 describe('D10 Check again and the host events', () => {
-  it('a first read that fails says it cannot tell (not "Not mastered") and recovers on Check again', async () => {
+  const UNREAD = 'Which chapters pass could not be read. The app keeps trying.';
+  const READ_AGAIN = 'Read the chapters and the measurement again';
+  /** Said once the app has read again by itself, with no button (#5046). Call `fakeClock` before mounting. */
+  const keptFailing = async () => {
+    await screen.findByRole('button', { name: READ_AGAIN });
+    await failTwiceMore();
+    const toast = await findToast(UNREAD);
+    expect(toast.action).toBeUndefined();
+    return toast;
+  };
+
+  it('a first read that fails says it cannot tell (not "Not mastered") and recovers by itself', async () => {
+    fakeClock();
     let fail = true;
     mount({
       measureState: async () => {
@@ -475,17 +469,19 @@ describe('D10 Check again and the host events', () => {
         return measureJob(PASSING);
       },
     });
-    const toast = await findToast("Can't tell which chapters pass: the measurement could not be read");
+    const toast = await keptFailing();
     expect(toast.tone).toBe('error');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Not mastered')).toBeNull();
     fail = false;
-    act(() => pressToastAction(toast));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(await screen.findByText('4 of 4')).toBeTruthy();
-    await waitFor(() => expect(toastTexts().filter((text) => /Can't tell which chapters pass/.test(text))).toEqual([]));
+    await waitFor(() => expect(toastTexts().filter((text) => text.startsWith(UNREAD))).toEqual([]));
+    vi.useRealTimers();
   });
 
   it('a read that failed keeps a button in the card once the message has gone (#3850)', async () => {
+    fakeClock();
     let fail = true;
     mount({
       measureState: async () => {
@@ -493,15 +489,20 @@ describe('D10 Check again and the host events', () => {
         return measureJob(PASSING);
       },
     });
-    const toast = await findToast("Can't tell which chapters pass");
+    const toast = await keptFailing();
     act(() => overlay.dismissToast(toast.id));
+    // A press that fails again is said at once.
+    act(() => screen.getByRole('button', { name: READ_AGAIN }).click());
+    await findToast(UNREAD);
     fail = false;
-    act(() => screen.getByRole('button', { name: 'Read the chapters and the measurement again' }).click());
+    act(() => screen.getByRole('button', { name: READ_AGAIN }).click());
     expect(await screen.findByText('4 of 4')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Read the chapters and the measurement again' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: READ_AGAIN })).toBeNull());
+    vi.useRealTimers();
   });
 
   it('stale: a read that fails after one succeeded keeps the list and marks it out of date', async () => {
+    fakeClock();
     let fail = false;
     const { jobEnded } = mount({
       measureState: async () => {
@@ -512,11 +513,13 @@ describe('D10 Check again and the host events', () => {
     expect(await screen.findByText('4 of 4')).toBeTruthy();
     fail = true;
     act(() => jobEnded());
-    expect((await findToast(/: gone quiet The list below may be out of date\./)).tone).toBe('error');
+    expect((await keptFailing()).text).toContain('Reason: The list below may be out of date. gone quiet');
     expect(screen.getByText('4 of 4')).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it('the chapters cannot be read: says so with Check again, and recovers', async () => {
+    fakeClock();
     let fail = true;
     mount({
       manuscriptChapters: async () => {
@@ -524,10 +527,11 @@ describe('D10 Check again and the host events', () => {
         return chaptersOf(CHAPTERS);
       },
     });
-    const toast = await findToast('the manuscript is locked');
+    expect((await keptFailing()).text).toContain('the manuscript is locked');
     fail = false;
-    act(() => pressToastAction(toast));
+    act(() => screen.getByRole('button', { name: READ_AGAIN }).click());
     expect(await screen.findByText('4 of 4')).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it('an event repeated: two job-ended events read twice and leave the same page', async () => {
@@ -611,8 +615,7 @@ describe('output-panel-alignment', () => {
     expect(onOpenMaster).toHaveBeenCalled();
   });
 
-  // The in-flow Check again button (R4DL-3) is the toast's Retry now: a toast's one button, pressed as the narrator would.
-  it('a quiet host is one error toast whose Retry reads again, and nothing is drawn in the panel (rule 7, #2632)', async () => {
+  it('a quiet host is one error toast with no button, and nothing is drawn in the panel (rule 7, #2632, #5046)', async () => {
     mount({
       packageState: async () => {
         throw new Error('the host did not answer');
@@ -620,7 +623,7 @@ describe('output-panel-alignment', () => {
     });
     const toast = await findToast(/Can't tell how the build is going/);
     expect(toast.tone).toBe('error');
-    expect(toast.action?.label).toBe('Retry');
+    expect(toast.action).toBeUndefined();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

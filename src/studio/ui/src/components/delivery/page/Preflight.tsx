@@ -1,3 +1,4 @@
+import { useReadAgain } from '../../layout/useReadAgain';
 import { useState } from 'react';
 import { hasMeasureProgress, MeasureControls, MeasureProgress, type MeasureRun } from '../../masterqc/page/MeasureRun';
 import { Button } from '../../primitives/Button';
@@ -45,17 +46,21 @@ export function Preflight({
   run: MeasureRun;
   /** Why the latest read failed, in the host's words. */
   problem?: string;
-  onCheckAgain: () => void;
+  onCheckAgain: () => Promise<unknown> | void;
   onOpen: (chapterId: string) => void;
   onOpenMaster?: () => void;
 }) {
   const [all, setAll] = useState(false);
-  // A read that failed is a toast with Check again as its Retry, not a red paragraph that opens above the list (rule 7, #2632); the card
-  // says what it can still say (the list below, marked possibly out of date) without moving.
+  // A failed read is read again by the app and said by a toast with no button if it keeps failing (#5046), not a red paragraph that opens
+  // above the list (rule 7, #2632); the card keeps its button, and what it can still say (the list below) without moving.
   // A start the host refused and a measurement that ended in error are told here, as Master tells them; a read that failed is the toast above.
   useErrorToast(run.problem);
   useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
-  const sayUnread = useErrorToast(problem && `Can't tell which chapters pass: ${problem}${known ? ' The list below may be out of date.' : ''}`, onCheckAgain);
+  const unread = useReadAgain(Boolean(problem), async () => onCheckAgain(), {
+    // A measurement that is running says its own (`useMeasureErrors`).
+    name: !run.running && 'which chapters pass',
+    why: known ? `The list below may be out of date. ${problem}` : problem,
+  });
   const shown = all ? states : states.slice(0, FIRST_ROWS);
   return (
     <Panel
@@ -63,15 +68,13 @@ export function Preflight({
       actions={
         <>
           {/* The message goes after a while; the way to read again stays (#3850). */}
-          {problem && (
+          {(problem || unread.busy) && (
             <IconButton
               ref={keepFocusOnRemoval}
               action="retry"
               label="Read the chapters and the measurement again"
-              onClick={() => {
-                onCheckAgain();
-                sayUnread();
-              }}
+              pending={unread.busy}
+              onClick={unread.press}
             />
           )}
           {onOpenMaster && <IconButton action="goTo" label="Open in Master & QC" onClick={onOpenMaster} />}
