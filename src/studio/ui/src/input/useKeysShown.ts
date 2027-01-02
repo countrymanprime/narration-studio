@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { listenForAltHold } from './altHold';
 import type { CommandId } from './commands.catalog';
 import { serializeGesture } from './gestures';
 import { holdKeysUnderAlt } from './heldAlt';
@@ -23,44 +24,16 @@ export function useKeysShown(off: boolean): { shown: KeysShown; toggle: () => vo
   useEffect(() => {
     if (off) setState(null);
   }, [off]);
-  useEffect(() => {
-    let timer = 0;
-    const stop = () => {
-      window.clearTimeout(timer);
-      timer = 0;
-    };
-    const letGo = () => {
-      stop();
-      setState((was) => (was === 'held' ? null : was));
-    };
-    const down = (event: KeyboardEvent) => {
-      if (event.key === 'Alt' && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
-        // A tapped Alt would otherwise move the keyboard to the window's menu.
-        event.preventDefault();
+  useEffect(
+    () =>
+      listenForAltHold({
+        after: HOLD_ALT_MS,
         // A tapped Alt is kept from the menu in a take too; only the labels wait for one to end.
-        if (!event.repeat && !off) {
-          stop();
-          timer = window.setTimeout(() => setState((was) => was ?? 'held'), HOLD_ALT_MS);
-        }
-        return;
-      }
-      stop();
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.key !== 'Alt') return;
-      event.preventDefault();
-      letGo();
-    };
-    window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
-    window.addEventListener('blur', letGo);
-    return () => {
-      stop();
-      window.removeEventListener('keydown', down, true);
-      window.removeEventListener('keyup', up, true);
-      window.removeEventListener('blur', letGo);
-    };
-  }, [off]);
+        ...(off ? {} : { onHeld: () => setState((was) => was ?? 'held') }),
+        onLetGo: () => setState((was) => (was === 'held' ? null : was)),
+      }),
+    [off],
+  );
   useEffect(() => {
     if (shown !== 'kept') return;
     const escape = (event: KeyboardEvent) => {

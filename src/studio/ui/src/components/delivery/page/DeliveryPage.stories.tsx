@@ -174,7 +174,8 @@ export const BuildFailed: Story = {
   },
 };
 
-// The measurement cannot be read: the page says it cannot tell in an error toast with Retry, rather than calling every chapter "Not mastered".
+// The measurement cannot be read: the card keeps a button that reads it again (the app does too, and a message says so if it keeps failing), rather
+// than calling every chapter "Not mastered".
 export const CannotTell: Story = {
   parameters: {
     api: createMockApi({
@@ -186,7 +187,7 @@ export const CannotTell: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(errorToasts().some((toast) => /Can't tell which chapters pass/.test(toast.text) && toast.action?.label === 'Retry')).toBe(true));
+    await expect(await canvas.findByRole('button', { name: 'Read the chapters and the measurement again' })).toBeVisible();
     await expect(canvas.queryByRole('alert')).toBeNull();
     await expect(canvas.queryByText('Not mastered')).toBeNull();
   },

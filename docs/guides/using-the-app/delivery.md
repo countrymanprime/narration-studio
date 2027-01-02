@@ -84,11 +84,13 @@ The list is read when the page opens, when you return to the window and when a m
 measurement is running, from here or from Master & QC, the panel says so and Build stays off. Nothing is judged until the
 chapters, the credits and the measurement have each been read.
 
-If any of them cannot be read, Delivery does not guess. It shows an error message at the bottom right of the window,
-"Can't tell which chapters pass" with the reason, and offers **Retry**, which reads all three again. The message leaves after about 20 seconds;
-**Read the chapters and the measurement again** stays in the title of **Before you build** until the read works, and nothing under it moves. It reads the measurement again by itself every two seconds while the message is up, and the
-chapters when you return to the window. If a list was already showing, it stays, and the message adds "The list below
-may be out of date".
+If any of them cannot be read, Delivery does not guess. The app reads them again by itself, after about 2 and 10
+seconds, then once a minute, and at once when you come back to the window. If it still cannot, a message with no
+button says "Which chapters pass could not be read. The app keeps trying." with the reason. The message leaves after
+about 20 seconds; **Read the chapters and the measurement again** stays in the title of **Before you build** until the
+read works, busy while it reads, and nothing under it moves. If a list was already showing, it stays, and the message
+adds "The list below may be out of date". While a measurement runs and the app stops hearing how it is going, the
+message says "Can't tell how the measurement is going" instead, as on Master & QC.
 
 ## Output
 
@@ -134,16 +136,16 @@ is a chapter whose title makes a file name longer than Windows allows.
 ![Delivery after the host refused the build: its reason in an error message, and nothing written](../../images/ui/delivery-build-failed.webp)
 
 If the host stops answering while a build runs, Delivery shows an error message, "Can't tell how the build is going"
-with the reason, and **Retry** on it. **Retry** reads again at once, and the message goes when the host answers. When the message has left by itself, **Ask how the build is going again** beside Build does the same. The build keeps running on the host and **Cancel** is still there. Beside Build the
+with the reason; the app keeps asking, and the message goes when the host answers. **Ask how the build is going again** beside Build asks at once. The build keeps running on the host and **Cancel** is still there. Beside Build the
 sentence about the build ("Building the package…") is left out until the host answers again.
 
 ![Delivery with a running build and a host that no longer answers: the line beside Build, with the error message at the corner](../../images/ui/delivery-host-quiet.webp)
 
 **Cancel** with a quiet host cannot be confirmed, so Delivery says "Cancel was sent, but the host did not confirm
 it, so the build may still be running." and keeps the quiet message. It says "Packaging cancelled." only when the
-host reports that the build ended; **Retry** on the quiet message asks for that.
+host reports that the build ended; **Ask how the build is going again** asks for that.
 
-![Delivery with a host that no longer answers, after Check again and Cancel: each press is answered, and the cancel is marked unconfirmed](../../images/ui/delivery-host-quiet-cancelled.webp)
+![Delivery with a host that no longer answers, after asking again and Cancel: each press is answered, and the cancel is marked unconfirmed](../../images/ui/delivery-host-quiet-cancelled.webp)
 
 ### Embedding chapter tags
 

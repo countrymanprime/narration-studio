@@ -203,4 +203,4 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/storybible/voicesamples/MoveVoiceSampleDialog.tsx`
 - `src/components/storybible/voicesamples/VoiceSampleRow.tsx`
 - `src/components/storybible/voicesamples/VoiceSamplesBody.tsx`
-- `src/tips/FirstUseTip.tsx`
+- `src/tips/PageGuide.tsx`

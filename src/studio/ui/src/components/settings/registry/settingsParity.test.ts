@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { ROWS } from './rows';
+import { mockGuides } from '../../../api/mockGuides';
 
 /**
  * The class guard for the settings parity rule (issue 2815, docs/research/2026-11-settings-parity-audit.md): everything a page lets the narrator
@@ -158,6 +159,11 @@ const WRITERS: Parity = {
 
 // The binding scan above reads names that contain Set, Choose, Enable or Disable after a lowercase start; a name that starts with `set` does
 // not match it. The one such binding that is a preference gets its row checked here instead of being added to the scan.
+// The Settings page as a new narrator finds it: no guide closed, so "First-use tips" is not marked changed.
+beforeEach(() => {
+  mockGuides.closed = false;
+});
+
 describe('the schedule basis (issue 2815)', () => {
   it('is saved by a binding the contracts declare, and has a Settings row', () => {
     const contracts = readdirSync(join(SRC, 'api/contracts')).map((file) => text(join(SRC, 'api/contracts', file)));

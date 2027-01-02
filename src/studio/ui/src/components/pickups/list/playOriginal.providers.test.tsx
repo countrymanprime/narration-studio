@@ -351,6 +351,20 @@ describe('a-daw-that-can-play-plays-the-original', () => {
     await flush();
     expect(said()).toBe(1);
   });
+  const BOTH = 'REAPER is busy with another job. In the app, the recording for this line could not be played.';
+  const busy = () => ({ ...ok, ok: false, message: 'REAPER is busy with another job.', refused: 'REAPER is busy with another job.' });
+  // The clip that fails before the press is answered is `tests/visual/pickups-play-fails.spec.ts`: only a browser has that order.
+  it('gives both reasons when the app’s clip fails after the press passed to it', async () => {
+    transport = vi.fn(async () => busy());
+    const { result } = await mountRead(DAW_SETUPS.reaper, { capabilities: () => new Promise<never>(() => {}) });
+    await act(() => result.current.play(pickup(15)));
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(refused.at(-1)).toBe(BOTH);
+    expect(retries.length).toBeGreaterThan(0);
+  });
   it('a DAW play that ended by itself leaves no owner: an older press that answers late is stopped, not left running', async () => {
     const answers: ((value: DawResult) => void)[] = [];
     transport = vi.fn((action: string) => (action === 'playRange' ? new Promise<DawResult>((resolve) => answers.push(resolve)) : Promise.resolve(ok)));

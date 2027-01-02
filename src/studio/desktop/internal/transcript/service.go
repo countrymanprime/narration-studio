@@ -437,8 +437,9 @@ func (s *Service) AddEquivalencePair(doc, audio string) (string, error) {
 		return "", err
 	default:
 		canon := compare.BuildCanon(compare.LoadEquivalenceGroups(string(raw)))
-		a, aOK := canon[compare.PyLower(doc)]
-		b, bOK := canon[compare.PyLower(audio)]
+		// The canon is keyed without a word's edge apostrophes (compare.BuildCanon).
+		a, aOK := canon[strings.Trim(compare.PyLower(doc), "'")]
+		b, bOK := canon[strings.Trim(compare.PyLower(audio), "'")]
 		if aOK && bOK && a == b {
 			return fmt.Sprintf("Already treated as the same: %s = %s", doc, audio), nil
 		}
@@ -641,6 +642,11 @@ func (s *Service) saveFindings() {
 			valid = append(valid, f)
 		}
 		if len(valid) == 0 {
+			continue
+		}
+		// A review made on a flag an earlier version wrote another way moves to the flag as written now.
+		if err := store.CarryReviews(analyzerName, scope, valid, rewritten); err != nil {
+			s.files.Load().Warn("findings_save_failed", fmt.Sprintf("Transcript Compare findings were not saved: %v", err))
 			continue
 		}
 		if _, err := store.SaveAnalyzerFindings(analyzerName, scope, valid); err != nil {

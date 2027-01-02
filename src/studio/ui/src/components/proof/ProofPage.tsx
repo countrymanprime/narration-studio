@@ -86,6 +86,7 @@ import { useOnChapterListChange } from '../../studio/useChapters';
 import { unchanged } from '../../studio/unchanged';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
+import { PageGuide } from '../../tips/PageGuide';
 
 /** After a Retry that worked the keyboard is on the title row's tools as a group, where a second Enter presses nothing. */
 const focusHead = focusWhatCameIn({ within: '[data-after-retry]' });
@@ -1314,6 +1315,7 @@ export function ProofPage({
             )}
           </div>
         </div>
+        <PageGuide id="guide.proof" ready keymap={keymap} />
         <KeysLayer
           page={pageBox}
           places={PROOF_KEY_PLACES}

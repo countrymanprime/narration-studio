@@ -13,6 +13,12 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'first-time-guide',
+    description: 'Booth, the first time it opens: the page dimmed, cards by the current word, Record and the Keys button, with Got it',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'refused-start',
     description:
       'Booth after the DAW refused the start (#3322): one error message with the refusal sentence and Check again above the footer, whole and inside the window (its action row under the text in a window of 24 rem or less); the sentence is not drawn again in the footer, which keeps its size, and no note about the start is beside it',

@@ -24,7 +24,7 @@ import { announcePickupListChanged } from './pickupListChanged';
 import { answerOrder } from '../../studio/answerOrder';
 import { pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
 import { ORIGINAL_TOPIC, usePlayOriginal } from './list/usePlayOriginal';
-import { retryAction } from '../primitives/Toast';
+import { askToPlayAgain } from '../../playback/appAudio';
 import { PickupsTable, type PickupsRead, type RemoveUndo } from './list/PickupsTable';
 import { addMarkers as addMarkersFor, useMarkersGate } from '../engine/AddMarkers';
 import { SessionPanel } from './list/SessionPanel';
@@ -79,7 +79,8 @@ export function PickupsPage({
   const [sessionColumn, setSessionColumn] = useState<HTMLDivElement | null>(null);
   const sessionHeight = usePageAreaHeight(sessionColumn);
   const original = usePlayOriginal(
-    (sentence, retry) => overlay.toast(sentence, { tone: 'error', ...(retry ? { action: retryAction(retry), topic: ORIGINAL_TOPIC } : {}) }),
+    // Nothing played: asked in a dialog, never a Retry on a message (#5046).
+    (sentence, retry) => (retry ? askToPlayAgain(ORIGINAL_TOPIC, sentence, retry) : void overlay.toast(sentence, { tone: 'error' })),
     (sentence) => overlay.toast(sentence, { topic: ORIGINAL_TOPIC }),
   );
   // The jump menu's Check recordings is off for the same reason the button is (#2833).

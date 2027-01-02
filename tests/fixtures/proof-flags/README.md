@@ -33,15 +33,12 @@ and **false** otherwise. Each deviation makes at most one flag true.
 
 ## Measured on 2027-01-02
 
-30 true, 699 false: precision 0.041. All 11 planted changes are flagged.
+30 true, 180 false: precision 0.143. All 11 planted changes are flagged. Before British and American spellings compared as
+one word ([#3779](https://github.com/countrymanprime/narration-studio/issues/3779)): 30 true, 187 false.
 
-| Cause of a false flag | Flags |
-| --- | --- |
-| A manuscript quote mark left on a word (`‘and` against `and`) | 284 |
-| A quote mark on its own, reported as a skipped word | 221 |
-| `Gryphon` heard as `griffin` or `griffon` | 53 |
-| `hare`, `dormouse` | 34 |
-| Everything else | 107 |
+Before quote marks at a word's edge were dropped ([#5200](https://github.com/countrymanprime/narration-studio/issues/5200))
+the same words gave 30 true and 699 false (precision 0.041): 284 false flags were a mark left on a word (`‘and` against
+`and`) and 221 were a mark on its own, reported as a skipped word.
 
 ## Changing it
 

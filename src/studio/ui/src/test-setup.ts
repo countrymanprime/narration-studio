@@ -1,5 +1,6 @@
-import { afterAll, afterEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
+import { mockGuides } from './api/mockGuides';
 import * as fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { resetOpenOnce } from './components/connection/useOpenOnce';
@@ -35,6 +36,12 @@ vi.useRealTimers = () => {
   if (vi.isFakeTimers()) vi.advanceTimersByTime(50);
   return restoreRealTimers();
 };
+
+// A page under test is the page as it is used day to day: its first-time guide is closed (`src/api/mockGuides.ts`).
+// A test of a guide, or of the dismissed tips, sets `mockGuides.closed` back to false.
+beforeEach(() => {
+  mockGuides.closed = true;
+});
 
 // Testing Library unmounts what a test rendered on its own only when the runner's `afterEach` is a global, and this one's is not (`globals`
 // is off). A file that forgot `afterEach(cleanup)` (useZoom.test.ts was one of 36) left its hooks mounted: a debounce timer then fired

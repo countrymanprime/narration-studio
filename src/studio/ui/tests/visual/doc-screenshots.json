@@ -386,6 +386,13 @@
   },
   {
     "page": "booth",
+    "state": "first-time-guide",
+    "viewport": "desktop",
+    "docName": "booth-first-time-guide",
+    "caption": "Booth - the first time it opens: the page dimmed, cards by the current word, Record and the Keys button, with Got it"
+  },
+  {
+    "page": "booth",
     "state": "setup",
     "viewport": "desktop",
     "docName": "booth-setup",
@@ -1502,14 +1509,14 @@
     "state": "host-quiet",
     "viewport": "desktop",
     "docName": "delivery-host-quiet",
-    "caption": "Delivery with a running build and a host that no longer answers: the message with Check again"
+    "caption": "Delivery with a running build and a host that no longer answers: the message, which says the app keeps trying"
   },
   {
     "page": "delivery",
     "state": "host-quiet-cancelled",
     "viewport": "desktop",
     "docName": "delivery-host-quiet-cancelled",
-    "caption": "Delivery with a host that no longer answers, after Check again and Cancel: each press is answered, and the cancel is marked unconfirmed"
+    "caption": "Delivery with a host that no longer answers, after asking again and Cancel: each press is answered, and the cancel is marked unconfirmed"
   },
   {
     "page": "booth",
@@ -1548,10 +1555,10 @@
   },
   {
     "page": "script",
-    "state": "first-use-tip",
+    "state": "first-time-guide",
     "viewport": "desktop",
-    "docName": "script-first-use-tip",
-    "caption": "Script - the first time it opens: a tip over the reader about selecting text, with Got it"
+    "docName": "script-first-time-guide",
+    "caption": "Script - the first time it opens: the page dimmed, a card by the text and one by the Keys button, with Got it"
   },
   {
     "page": "script",
