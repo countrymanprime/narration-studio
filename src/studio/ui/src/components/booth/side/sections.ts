@@ -34,6 +34,8 @@ export type BoothSideData = {
   comingUp: readonly ComingUpWord[];
   numbers: SessionNumbersData;
   flags: readonly SuspectedFlag[];
+  /** A take starts, runs or is being told: a section's failed read is not said meanwhile. */
+  hushReads?: boolean;
   /** Open a Story Bible entry in the Story Bible. The panel never edits it. */
   onOpenEntry: (id: string) => void;
   /** In a chapter linked to a folder of voices: each character's voice key, and an add-track press for a speaker with none (the mock's rail). */

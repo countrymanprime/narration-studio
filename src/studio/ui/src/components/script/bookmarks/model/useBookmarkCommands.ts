@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
 import { useOwnToasts } from '../../../../hooks/useErrorToast';
-import { useReadAgain } from '../../../layout/useReadAgain';
+import { useBoothReadAgain } from '../../../booth/useBoothReadAgain';
 import { overlay } from '../../../../overlay/overlayService';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { EDITABLE } from '../../../../input/targets';
@@ -29,6 +29,8 @@ export type BookmarkCommandsOptions = {
   stepFrom?: () => Spot | null;
   /** The list could not be read: the keys and the jump menu say so, in place of acting on an empty list. */
   failure?: BookmarksFailure;
+  /** A take starts, runs or is being told: the app's own message about a failed read waits (the Booth's). */
+  hush?: boolean;
   /** Told why a step has nowhere to go, as the sentence to show. */
   onNone?: (sentence: string) => void;
   /** Said when a step went round the book: past the last bookmark to the first (`1`), or back from the first to the last (`-1`). */
@@ -41,20 +43,26 @@ export type BookmarkCommandsOptions = {
  * the handlers for them.
  */
 export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
-  const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
+  const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure, hush = false } = options;
   const bookmarks = read ?? NONE;
   const canStep = stepFrom !== undefined;
   const ownToasts = useOwnToasts();
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046).
+  const { run } = useBoothReadAgain(Boolean(failure), () => failure?.retry(), {
+    name: 'the bookmarks',
+    why: failure?.message.replace(`${BOOKMARKS_UNREAD}: `, ''),
+    hush,
+  });
+  // A press reads again and says the one message if that fails too. During a take that message waits, so the press is answered by a plain one.
   const sayFailure = useCallback(() => {
     if (!failure) return;
-    overlay.toast(failure.message, { tone: 'error', topic: ownToasts.topic });
-  }, [failure, ownToasts]);
-  // A failed read is read again by the app, and said with no button if it keeps failing (#5046).
-  useReadAgain(Boolean(failure), () => failure?.retry() ?? Promise.resolve(), { name: 'the bookmarks' });
+    run();
+    if (hush) overlay.toast(failure.message, { tone: 'error', topic: ownToasts.topic });
+  }, [failure, hush, run, ownToasts]);
   // The list was read: a message still up saying it could not be goes.
   useEffect(() => {
-    if (!failure) overlay.dismissTopic(ownToasts.topic);
-  }, [failure, ownToasts]);
+    if (!failure || !hush) overlay.dismissTopic(ownToasts.topic);
+  }, [failure, hush, ownToasts]);
 
   // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue. Only a change of the count
   // does: the first read, and a page drawn again for another chapter (the Booth), keep what a step has just said (#4824).

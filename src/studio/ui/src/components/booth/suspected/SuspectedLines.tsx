@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
-import { useReadAgain } from '../../layout/useReadAgain';
+import { useBoothReadAgain } from '../useBoothReadAgain';
 import { usePort } from '../../../ports/usePort';
 import { named } from '../../../studio/commands/named';
 import { putBack } from '../../../studio/commands/reviewFinding';
@@ -19,7 +19,7 @@ import { SECTION_LABEL_CLASS } from '../../primitives/SectionLabel';
  * suspects were skipped or read again; each can be dismissed, with Undo, and a dismissed place comes back dismissed. The decision is the
  * finding's own (`TeleprompterSaveFlags`), so Proof sees it. There is no way to add a line here.
  */
-export function SuspectedLines({ chapterId, flags: given }: { chapterId: string; flags: readonly SuspectedFlag[] }) {
+export function SuspectedLines({ chapterId, flags: given, hush = false }: { chapterId: string; flags: readonly SuspectedFlag[]; hush?: boolean }) {
   const flags = useMemo(() => suspectedLines(given), [given]);
   // The lines the second listen cleared are shown, as Not confirmed, but never saved: the host would drop them again.
   const kept = useMemo(() => keptLines(flags), [flags]);
@@ -79,7 +79,7 @@ export function SuspectedLines({ chapterId, flags: given }: { chapterId: string;
     void read.current();
   }, [places, clearedKeys, keep]);
   // Reading again changes nothing (issue #2919): the app does it, and says so with no button if it keeps failing (#5046).
-  useReadAgain(Boolean(unread), () => read.current(), { name: 'the suspected lines', why: unread });
+  useBoothReadAgain(Boolean(unread), () => read.current(), { name: 'the suspected lines', why: unread, hush });
 
   const dismiss = async (flag: SuspectedFlag) => {
     const key = suspectedKey(flag);

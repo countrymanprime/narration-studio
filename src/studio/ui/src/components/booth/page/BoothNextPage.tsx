@@ -731,6 +731,7 @@ function BoothSession({
     // The credits chapters have no paragraphs: nothing there can be bookmarked.
     position: chapter ? page.position : undefined,
     recording: control.recording,
+    hush: control.recording || control.starting || !page.takeTold,
     whileRecording,
     paragraphIndex: (id) => session.paragraphs?.find((item) => item.id === id)?.index ?? null,
     seek,
@@ -1553,6 +1554,7 @@ function BoothSession({
                     comingUp: comingUpWords(units, at.cur, entities),
                     numbers: page.numbers,
                     flags: page.flags,
+                    hushReads: hush,
                     onOpenEntry: (id) => void page.goTo(`${BOOTH_LINKS.storyBible}#${encodeURIComponent(id)}`),
                     voiceKeys,
                   }}

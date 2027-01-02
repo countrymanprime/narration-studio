@@ -335,31 +335,67 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     await waitFor(() => expect(result.current.model.failure).toBeDefined());
     // The keys and the menu learn of it in an effect after that draw.
     await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
-    const sentence = 'The bookmarks could not be read: the project is locked';
+    // A press reads again, and one that fails is said at once, in the one message the app's own reads use (#5046).
+    const sentence = 'The bookmarks could not be read. The app keeps trying. Reason: the project is locked';
     for (const [key, modifiers] of [
       ['KeyB', []],
       ['BracketRight', ['Alt']],
       ['BracketLeft', ['Alt']],
     ] as const) {
       toast.mockClear();
+      const reads = read.mock.calls.length;
       act(() => keys.press(key, [...modifiers]));
-      expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: expect.any(String) }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: 'unread-reads' })));
+      expect(read.mock.calls.length).toBe(reads + 1);
+      expect(toast.mock.calls.every(([text]) => text === sentence)).toBe(true);
     }
     expect(onNone).not.toHaveBeenCalled();
     expect(onHere).not.toHaveBeenCalled();
     const row = () => providedCommands().find((command) => command.id === 'bookmark.menu.retry');
     expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: 'Reading…' });
-    // Retry that fails again: the message is still said, so its going only ever means the list was read.
-    toast.mockClear();
-    act(() => keys.press('KeyB'));
-    expect(toast.mock.calls[0]![1]).not.toHaveProperty('action');
-    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: expect.any(String) }));
-    const { topic } = toast.mock.calls[0]![1] as { topic: string };
+    const topic = 'unread-reads';
     read.mockRestore();
     const dismiss = vi.spyOn(overlay, 'dismissTopic');
     await act(async () => void (await row()!.run()));
     await waitFor(() => expect(result.current.model.failure).toBeUndefined());
     expect(row()).toBeUndefined();
     expect(dismiss).toHaveBeenCalledWith(topic);
+  });
+
+  it('is read again by the app, and said once with no button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const toast = vi.spyOn(overlay, 'toast');
+      const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+      const { result } = setup();
+      await waitFor(() => expect(result.current.model.failure).toBeDefined());
+      const before = read.mock.calls.length;
+      for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(read.mock.calls.length).toBe(before + 2);
+      const said = toast.mock.calls.filter(([text]) => String(text).startsWith('The bookmarks could not be read.'));
+      expect(said).toHaveLength(1);
+      expect(said[0]![1]).not.toHaveProperty('action');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is not said by the app during a take, and a key still gets its answer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const toast = vi.spyOn(overlay, 'toast');
+      vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+      const { result } = setup({ hush: true, onHere: vi.fn() });
+      await waitFor(() => expect(result.current.model.failure).toBeDefined());
+      for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(toast).not.toHaveBeenCalled();
+      act(() => keys.press('KeyB'));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(toast.mock.calls.map(([text]) => text)).toEqual(['The bookmarks could not be read: the project is locked']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

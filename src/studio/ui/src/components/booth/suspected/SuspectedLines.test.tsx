@@ -62,9 +62,9 @@ function host() {
     return { id: request.id, evidence_version: 'v2', review: { status: request.status } } as never;
   });
   const api = { ...createMockApi(), teleprompterSaveFlags: save, findingsReview: review };
-  const view = (flags: SuspectedFlag[]) => (
+  const view = (flags: SuspectedFlag[], hush = false) => (
     <ApiProvider api={api}>
-      <SuspectedLines chapterId="c8" flags={flags} />
+      <SuspectedLines chapterId="c8" flags={flags} hush={hush} />
     </ApiProvider>
   );
   const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
@@ -438,6 +438,19 @@ describe('there-is-no-way-to-flag-by-hand and the-provider-decides', () => {
     expect(text).toContain('locked');
     expect(options).toMatchObject({ tone: 'error' });
     expect(options).not.toHaveProperty('action');
+    vi.useRealTimers();
+  });
+
+  it('says nothing of a read that fails during a take', async () => {
+    vi.useFakeTimers();
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const { save, view } = host();
+    save.mockRejectedValue(new Error('The teleprompter file is locked.'));
+    render(view([skipped], true));
+    await act(async () => {});
+    for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(toast).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 });
