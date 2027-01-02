@@ -54,14 +54,14 @@ const SCRIPT: TeleprompterEvent = {
 };
 
 /** A stop the host takes after this long (a test sets it once the refusals are over). */
-const stopDelay = { ms: 0 };
+const stopDelay = { ms: 0, refuse: false };
 /** How the host answers a read of its state: at once, never, or only when the test lets it (with the state as it was when asked). */
 const stateRead: { mode: 'now' | 'hang' | 'late'; release: () => void } = { mode: 'now', release: () => {} };
 afterEach(() => {
   stateRead.mode = 'now';
   stateRead.release = () => {};
 });
-afterEach(() => (stopDelay.ms = 0));
+afterEach(() => Object.assign(stopDelay, { ms: 0, refuse: false }));
 
 /** A host whose stop is refused for the first `refusals` calls, as a host busy with its sidecar's exit is. */
 function mountBooth(refusals: number, shared?: ReturnType<typeof createOverlayService>) {
@@ -85,6 +85,7 @@ function mountBooth(refusals: number, shared?: ReturnType<typeof createOverlaySe
       throw new Error('the host is busy');
     }
     if (stopDelay.ms) await new Promise((resolve) => setTimeout(resolve, stopDelay.ms));
+    if (stopDelay.refuse) throw new Error('the host is busy');
     publish({ phase: 'stopped' });
   });
   const overlay = shared ?? createOverlayService();
@@ -137,6 +138,7 @@ function mountBooth(refusals: number, shared?: ReturnType<typeof createOverlaySe
     phase: () => state.phase,
     listenerCount: () => states.size,
     teleprompterStop,
+    refuseNext: (count: number) => (refused = refusals - count),
     publish,
     teleprompterStart,
     pushTransport: (next: { recording: boolean }) => {
@@ -453,5 +455,57 @@ describe('a listening stop the host refuses', () => {
     await act(() => vi.advanceTimersByTimeAsync(2200));
     expect(page.teleprompterStop).toHaveBeenCalledTimes(afterLeaving);
     expect(toasts(page)).toHaveLength(0);
+  });
+});
+
+/** Records a take and stops it, so its listening is the session the host would not stop. */
+async function takeThenStop() {
+  await ready();
+  await act(async () => void fireEvent.click(main()));
+  await waitFor(() => expect(main().textContent).toBe('Stop'));
+  await act(() => vi.advanceTimersByTimeAsync(STOP_GUARD_MS));
+  await act(async () => void fireEvent.click(main()));
+}
+
+describe('a take pressed while the app’s own stop is out (#5046)', () => {
+  it.each([
+    ['taken after 500 ms', 500, false, 2],
+    ['taken after 3 s', 3000, false, 2],
+    ['refused after 3 s', 3000, true, 1],
+  ])('%s leaves the take with its listening', async (_name, ms, refuse, starts) => {
+    const page = mountBooth(2);
+    await takeThenStop();
+    await onTheClock(() => expect(toasts(page)).toHaveLength(1), 6000);
+    Object.assign(stopDelay, { ms, refuse });
+    // The app's own try, 2 s after the sentence: out when Record is pressed.
+    await onTheClock(() => expect(page.teleprompterStop).toHaveBeenCalledTimes(3), 4000);
+    await act(async () => void fireEvent.click(main()));
+    await onTheClock(() => expect(main().textContent).toBe('Stop'), 12_000);
+    // Long enough for the late stop and its one retry to have answered.
+    await act(() => vi.advanceTimersByTimeAsync(12_000));
+    expect(page.phase()).toBe('running');
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(starts);
+  });
+
+  it('does not say "Listening stopped." over a take that joined a session it could not stop', async () => {
+    const page = mountBooth(2);
+    await takeThenStop();
+    await onTheClock(() => expect(toasts(page)).toHaveLength(1), 6000);
+    await onTheClock(() => expect(page.phase()).toBe('stopped'), 6000);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    page.refuseNext(2);
+    await takeThenStop();
+    await onTheClock(() => expect(page.phase()).toBe('running'), 100);
+    await act(() => vi.advanceTimersByTimeAsync(1600));
+    await onTheClock(() => expect(toasts(page)).toHaveLength(1), 100);
+    page.overlay.dismissTopic('booth-listening-stop-failed');
+    const said: string[] = [];
+    page.overlay.subscribe(() => said.push(...page.overlay.getSnapshot().toasts.map((toast) => toast.text)));
+    await act(() => vi.advanceTimersByTimeAsync(STOP_GUARD_MS));
+    await act(async () => void fireEvent.click(main()));
+    await waitFor(() => expect(main().textContent).toBe('Stop'));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(page.phase()).toBe('running');
+    expect(said).not.toContain('Listening stopped.');
   });
 });

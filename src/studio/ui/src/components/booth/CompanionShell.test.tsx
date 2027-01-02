@@ -29,6 +29,7 @@ function baseSession(overrides: Partial<TeleprompterSession> = {}): Teleprompter
     stopFailed: false,
     stopRetry: 'idle',
     retryStop: vi.fn(),
+    appStopOut: () => null,
     stopForLeave: vi.fn(),
     leaving: { current: false },
     sessionJoined: vi.fn(),

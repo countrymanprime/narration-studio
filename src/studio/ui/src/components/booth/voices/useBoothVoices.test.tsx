@@ -1558,27 +1558,29 @@ describe("the Booth's voices", () => {
 
   describe('adding and using tracks', () => {
     // Issue #2919: reading the setup back changes nothing, so the failed read-back's toast carries Retry, which reads it again.
-    it('a failed read-back after adding a track is read again by the app (#5046)', async () => {
+    it.each([
+      ['is read again by the app and said by its own name (#5046)', false],
+      ['says nothing of itself during a take', true],
+    ] as const)('a failed read-back after adding a track %s', async (_name, hush) => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
         const api = createMockApi({}, { voiceFolders: true });
         const real = api.voiceTracksGet.bind(api);
-        let reads = 0;
         let locked = false;
         api.voiceTracksGet = async () => {
-          reads += 1;
           if (locked) throw new Error('the setup is locked');
           return real();
         };
-        const { hook } = await mount({}, false, api);
+        const raised = vi.spyOn(overlay, 'toast');
+        const { hook } = await mount({}, false, api, { hush });
         locked = true;
         await act(async () => {
           await hook.current.add('King of Hearts', ['king-of-hearts']);
         });
-        locked = false;
-        const before = reads;
-        await act(() => vi.advanceTimersByTimeAsync(2000));
-        expect(reads).toBeGreaterThan(before);
+        for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+        const named = raised.mock.calls.filter(([text]) => /new track’s characters/i.test(String(text)));
+        expect(named.length > 0).toBe(!hush);
+        raised.mockRestore();
       } finally {
         vi.useRealTimers();
       }

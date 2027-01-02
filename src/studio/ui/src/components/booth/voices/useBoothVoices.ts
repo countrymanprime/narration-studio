@@ -13,7 +13,6 @@ import { useOrderedDawRead } from '../useOrderedDawRead';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { ChapterTrackSummary } from '../../../api/contracts/chapterTrackMap';
 import { describeApiError } from '../../../api/errorMessage';
-import { useReadAgain } from '../../layout/useReadAgain';
 import { usePort } from '../../../ports/usePort';
 import { destinationFor, type ChapterLinkKind } from '../../engine/destination';
 import { useVoiceLayout, useVoiceSetup } from '../../engine/voiceLayout';
@@ -598,7 +597,8 @@ export function useBoothVoices({
       },
       (reason: unknown) => setUnreadBack(describeApiError(reason)),
     );
-  useReadAgain(Boolean(unreadBack), () => readBack.current(), { name: 'the new track’s characters', why: unreadBack });
+  // Nothing of it is said while a take starts, runs or is being told.
+  useBoothReadAgain(Boolean(unreadBack), () => readBack.current(), { name: 'the new track’s characters', why: unreadBack, hush });
   const addOne = useCallback(
     async (name: string, characterIds: string[]): Promise<{ guid: string } | undefined> => {
       if (coldNow.current) {
