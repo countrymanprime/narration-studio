@@ -55,7 +55,12 @@ export function TargetPopover({
       <SectionLabel as="div">Finished-hour target</SectionLabel>
       <div className="grid grid-cols-2 gap-2">
         <Cell name="Standard" rate={formatCount(WPH)} target={hm(hours.standard)} on={basis === 'standard'} />
-        <Cell name="Yours" rate={own.ok ? formatCount(own.value.wph) : DASH} target={hours.own === null ? DASH : hm(hours.own)} on={basis === 'own'} />
+        <Cell
+          name="Yours"
+          rate={own.ok ? formatCount(Math.round(own.value.wph)) : DASH}
+          target={hours.own === null ? DASH : hm(hours.own)}
+          on={basis === 'own'}
+        />
       </div>
       <p className="text-xs [overflow-wrap:anywhere] text-[var(--text-muted)]">
         {own.ok ? (

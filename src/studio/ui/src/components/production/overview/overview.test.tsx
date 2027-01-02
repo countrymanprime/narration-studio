@@ -202,6 +202,11 @@ describe('StageBar', () => {
     expect(screen.queryByText(/Estimated from each chapter's words and status/)).toBeNull();
   });
 
+  it('prints a measured rate as whole words, though the hours divide by the exact one', () => {
+    view(<StageBar segments={overviewFor(MID_BOOK).segments} wph={(9000 / 5879.9) * 3600} />);
+    expect(document.body.innerHTML).toContain('at 5,510 words per finished hour');
+  });
+
   it('draws an empty bar for a book with no words, and still lists the five stages', () => {
     view(<StageBar segments={overviewFor([]).segments} wph={9300} />);
     expect(screen.getByRole('img', { name: 'Book progress by stage' }).querySelectorAll('i')).toHaveLength(0);
