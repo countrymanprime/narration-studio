@@ -511,7 +511,7 @@ the take's state (**Active** or **Muted**) under the name.
 
 ![Editing - the Clean up and effects panel on Effects: no effects yet, and Add effect waiting for a selection](../../images/ui/editing-drawer-effects.webp)
 
-![Editing - the Effects tab with REAPER not connected: FX in REAPER says why it could not be read, with Check again](../../images/ui/editing-drawer-effects-daw-unread.webp)
+![Editing - the Effects tab with REAPER not connected: FX in REAPER says it could not be read, with Check again](../../images/ui/editing-drawer-effects-daw-unread.webp)
 
 ![Editing - the Effects tab with a DAW that lists its chains: each has a Favourite button, and the favourites are listed first](../../images/ui/editing-drawer-effects-chains.webp)
 
