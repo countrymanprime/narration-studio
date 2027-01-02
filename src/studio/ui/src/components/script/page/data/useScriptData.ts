@@ -17,6 +17,7 @@ import type { ChapterNameInput } from '../../../../chapterName';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import { canSpeak } from '../../../../storyBibleTypes.selectors';
+import { readChapterText } from '../../../../studio/readChapterText';
 import { useJournal, useOptionalStoreHandle } from '../../../../studio/StudioProvider';
 import { pronounceOwn, subscribePronunciationChanged } from '../../../../studio/commands/pronounce';
 import { removeFromMyDictionary, saveToMyDictionary } from '../../../../studio/commands/userDictionary';
@@ -77,6 +78,7 @@ function useScriptHost(): ScriptHost {
     const created = {
       data: createScriptData({
         manuscript,
+        sharedText: store ? (chapterId) => readChapterText(store, manuscript, chapterId) : undefined,
         readChapters,
         followChapters,
         marks,
