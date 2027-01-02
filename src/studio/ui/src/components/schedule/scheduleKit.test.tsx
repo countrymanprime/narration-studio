@@ -58,7 +58,12 @@ export type Mount = {
   today?: Date | null;
   /** Mount the page under the app's store, so the shared chapter list is read again as it is in the app (a test of the list changing under an open dialog). */
   store?: boolean;
+  /** Hand the page back while it still reads (a test of the loading state, which holds the read). */
+  loading?: boolean;
 };
+
+/** Waits for the page's read to end. The loading skeleton draws the "Schedule" heading too, so the heading alone says nothing (#5189). */
+export const pageRead = (): Promise<void> => waitFor(() => expect(screen.queryByRole('group', { name: 'Loading the Schedule' })).toBeNull());
 
 export async function mountSchedule({
   seed = {},
@@ -66,6 +71,7 @@ export async function mountSchedule({
   wrap,
   today = TODAY,
   store = false,
+  loading = false,
 }: Mount = {}): Promise<NarrationApi> {
   const production: ProductionSeed = { deadline: '2026-10-31', contractedAmount: 250, payment: 'per_finished_hour', milestones: [REC, CUSTOM], ...seed };
   const base = createMockApi(
@@ -95,7 +101,7 @@ export async function mountSchedule({
       <OverlayHost />
     </ApiProvider>,
   );
-  await screen.findByRole('heading', { level: 1, name: 'Schedule' }).catch(() => undefined);
+  if (!loading) await pageRead();
   return kit.api;
 }
 

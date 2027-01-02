@@ -1,91 +1,131 @@
 import type { KeyHintItem } from '../../primitives/KeyHints';
 import type { CommandId } from '../../../input/commands.catalog';
-import { gestureKeys } from '../../../input/hints';
+import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
 
-/** One hint of the footer: the command whose first gesture is drawn, the commands whose caps join it in one chord, and the word beside them. */
+/** One label: the command whose first gesture is drawn, the words beside it, and where it goes (`KeysLayer`). */
 type HintSpec = {
   id: CommandId;
-  with?: readonly CommandId[];
-  /** The command whose key the hint shows while `id` has none. */
+  /** The command whose key the label shows while `id` has none. */
   or?: CommandId;
+  /** A second command on the same label, its key after a slash. */
+  with?: CommandId;
+  /** The second key is drawn without the modifiers it shares with the first ("Shift ← / →"). */
+  brief?: boolean;
   label: string;
+  /** `button`: over the button that declares the key (`aria-keyshortcuts`). `beside`: in the row by the current line's takes button. */
+  place: NonNullable<KeyHintItem['place']>;
+  group?: KeyHintItem['group'];
+  /** The button, where it is not the one that declares the key. */
+  at?: string;
   off?: boolean;
   offReason?: string;
-  /** What stands here while a handle of the range has the keyboard (`KeyHintItem.held`). */
+  /** What stands here while the waveform or a handle of the range has the keyboard (`KeyHintItem.held`). */
   held?: KeyHintItem['held'];
 };
 
-/** The Editing footer in the order of the mock's key hints. Only ids; the caps come from the narrator's keymap. */
+const TOOLBAR = '[role="toolbar"][aria-label="Selection"]';
+const BAR = '[role="toolbar"][aria-label="Playback and selection"]';
+const CHAPTER_ARROWS = '[role="group"][aria-label="Chapter"] button:not([data-chapter-picker])';
+
+/** Editing's keys where they act (#5144). Only ids; the caps come from the narrator's keymap. */
 export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
-  { id: 'workspace.play', label: 'Play from here' },
+  { id: 'editing.escape', label: 'Clear', place: 'keys' },
+  { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
+  { id: 'editing.drawer', label: 'Cleanup', place: 'button' },
+  { id: 'editing.strip', label: 'Timeline', place: 'button' },
+  { id: 'editing.chapter.prev', with: 'editing.chapter.next', label: 'Previous / next chapter', place: 'button', at: CHAPTER_ARROWS },
   {
     id: 'workspace.word.prev',
-    with: ['workspace.word.next'],
-    label: 'Word',
+    label: 'Word back',
+    place: 'button',
+    group: 'words',
     held: { waveform: { keys: ['←', '→'], label: 'Scroll' }, 'range-edge': { keys: ['←', '→'], label: 'Edge' } },
   },
+  { id: 'workspace.word.next', label: 'Next word', place: 'button', group: 'words', held: { waveform: null, 'range-edge': null } },
   {
     id: 'editing.word.extend.prev',
-    with: ['editing.word.extend.next'],
+    with: 'editing.word.extend.next',
+    brief: true,
     label: 'Select words',
+    place: 'line',
     held: { waveform: { keys: ['Shift', '←', '→'], label: 'Scroll, large step' }, 'range-edge': { keys: ['Shift', '←', '→'], label: 'Edge, large step' } },
   },
-  { id: 'editing.delete', label: 'Delete words and audio' },
-  { id: 'editing.fx', label: 'Add FX' },
-  { id: 'editing.takes.next', or: 'editing.takes.prev', label: 'Takes' },
-  { id: 'editing.keep', label: 'Keep take' },
-  { id: 'editing.hide-others', label: 'Hide others' },
-  { id: 'editing.strip', label: 'Timeline' },
-  { id: 'editing.escape', label: 'Clear' },
+  { id: 'workspace.play', label: 'Play', place: 'button', group: 'actions' },
+  { id: 'editing.fx', label: 'Add FX', place: 'button', group: 'actions' },
+  { id: 'editing.mute', label: 'Mute', place: 'button', group: 'actions' },
+  { id: 'editing.voice-sample', label: 'Voice', place: 'button', group: 'actions' },
+  { id: 'editing.takes.next', or: 'editing.takes.prev', label: 'Takes', place: 'button', group: 'actions' },
+  { id: 'editing.delete', label: 'Delete', place: 'button', group: 'actions' },
+  { id: 'editing.takes.next', or: 'editing.takes.prev', label: 'Takes', place: 'beside' },
+  { id: 'editing.keep', label: 'Keep take', place: 'beside' },
+  { id: 'editing.hide-others', label: 'Hide others', place: 'beside' },
 ];
 
-/** The commands a refused edit turns off (Delete, Mute and Add FX); Mute has no hint. */
-const EDIT_OFF: ReadonlySet<CommandId> = new Set<CommandId>(['editing.delete', 'editing.fx']);
+/** The commands a refused edit turns off. */
+const EDIT_OFF: ReadonlySet<CommandId> = new Set<CommandId>(['editing.delete', 'editing.mute', 'editing.fx']);
 
-/**
- * The footer with the hints of commands that are off drawn off (struck through, the reason after them), so the hints never offer what cannot be done (R4TA-8).
- * They stay listed: dropping them shortened a wrapped footer by a line and moved the page when the DAW went away (#4060).
- */
+/** The labels with the ones a refused edit turns off marked so: a key that does nothing now shows none. */
 export function editOffHints(spec: readonly HintSpec[], reason: string | null): HintSpec[] {
   return reason === null ? [...spec] : spec.map((hint) => (EDIT_OFF.has(hint.id) ? { ...hint, off: true, offReason: reason } : hint));
 }
 
-/**
- * What Enter does now, for its hint: it keeps the take the keys are on once T has opened the takes, opens the card on a flagged word, and
- * otherwise keeps the line's active take, so the hint points at the takes key, as it is now, for choosing.
- */
-export function enterHintLabel({ takesOpen, onFlag, takesKey }: { takesOpen: boolean; onFlag: boolean; takesKey: string }): string {
-  if (takesOpen) return 'Keep take';
-  if (onFlag) return 'Open flag card';
-  return takesKey ? `Keep take (${takesKey} picks which)` : 'Keep take';
+/** What Enter does now, for its label: it opens the card on a flagged word until T has opened the takes, and otherwise keeps a take. */
+export function enterHintLabel({ takesOpen, onFlag }: { takesOpen: boolean; onFlag: boolean }): string {
+  return onFlag && !takesOpen ? 'Open flag card' : 'Keep take';
 }
 
 /** "Escape" is drawn "Esc", as the mock draws it. */
 const cap = (key: string): string => (key === 'Escape' ? 'Esc' : key);
 
+/** The button among `scope` that declares this gesture. */
+const declaring = (aria: string, scope = '') => `${scope} button[aria-keyshortcuts~="${aria.replace(/["\\]/g, '\\$&')}"]`.trim();
+
 /**
- * The footer's hints from the narrator's keymap: the first gesture of each command, so a rebound key shows its new gesture. A chord of two
- * commands that share modifiers draws them once ("Shift ← →"). A command with no gesture leaves its keys out, and a hint with none left is not listed.
+ * The labels from the narrator's keymap: the first gesture of each command, so a rebound key shows its new gesture. A command with no gesture
+ * has no label, and a button's label finds its button by the same gesture the button declares. `takes` is the current line's takes button.
  */
-export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC): KeyHintItem[] {
-  const hints: KeyHintItem[] = [];
-  for (const { id, or, with: more = [], label, off, offReason, held } of spec) {
-    // With the command's own key taken away, `or` names what the hint shows instead.
+export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC, takes?: string): KeyHintItem[] {
+  return spec.flatMap(({ id, or, with: second, brief, label, place, group, at, off, offReason, held }) => {
+    // With the command's own key taken away, `or` names what the label shows instead.
     const shown = or && !keymap[id]?.[0] ? or : id;
-    const gestures = [shown, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
-    if (gestures.length === 0) {
-      // A command with no key still has a place for what stands there while a handle has the keyboard.
-      if (held) hints.push({ keys: [], label, id: `hint-${id}`, held });
-      continue;
-    }
-    const [first, ...rest] = gestures.map((gesture) => gestureKeys(gesture));
-    const keys = [...first];
-    for (const next of rest) {
-      const shared = next.filter((k, i) => i < next.length - 1 && first.includes(k));
-      keys.push(...next.filter((k) => !shared.includes(k)));
-    }
-    hints.push({ keys: keys.map(cap), label, id: `hint-${id}`, ...(held ? { held } : {}), ...(off ? { off, ...(offReason ? { offReason } : {}) } : {}) });
-  }
-  return hints;
+    const gesture = keymap[shown]?.[0];
+    const hintId = place === 'beside' ? `hint-${id}@row` : `hint-${id}`;
+    // A command with no key still has a place for what stands there while a handle has the keyboard.
+    if (!gesture) return held ? [{ keys: [], label, id: hintId, place, held }] : [];
+    const other = second ? keymap[second]?.[0] : undefined;
+    const keys = gestureKeys(gesture).map(cap);
+    const more = other ? gestureKeys(other).map(cap) : undefined;
+    const aria = gestureAriaShortcut(gesture);
+    const target =
+      place === 'beside'
+        ? takes
+        : place === 'button'
+          ? (at ?? (aria ? declaring(aria, group === 'actions' ? TOOLBAR : group === 'words' ? BAR : '') : undefined))
+          : undefined;
+    return [
+      {
+        keys,
+        ...(more ? { also: [brief ? more.filter((part) => !keys.includes(part)) : more] } : {}),
+        label,
+        id: hintId,
+        place,
+        ...(target ? { target } : {}),
+        ...(group ? { group, stacked: true } : {}),
+        ...(group === 'actions' && aria ? { fallback: declaring(aria, BAR) } : {}),
+        ...(at ? { stacked: true, span: true } : {}),
+        ...(second && !at ? { stacked: true } : {}),
+        ...(held ? { held } : {}),
+        ...(off ? { off, ...(offReason ? { offReason } : {}) } : {}),
+      },
+    ];
+  });
+}
+
+/** The commands the labels drawn name, both of a label that names two: what a held Alt must not turn into another chord. */
+export function editingKeyCommands(hints: readonly KeyHintItem[]): CommandId[] {
+  return hints.flatMap((hint) => {
+    const id = hint.id?.slice('hint-'.length).split('@')[0];
+    return EDITING_FOOTER_SPEC.filter((spec) => spec.id === id).flatMap((spec) => [spec.id, ...(spec.or ? [spec.or] : []), ...(spec.with ? [spec.with] : [])]);
+  });
 }

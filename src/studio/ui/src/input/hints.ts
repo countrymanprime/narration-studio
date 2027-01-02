@@ -113,8 +113,9 @@ export type FooterSpec = readonly {
   every?: true;
   /** The hint keeps the first row when the strip wraps (`KeyHintItem.pin`). */
   pin?: true;
-  /** Where a page that shows its keys where they act (#5144) puts this label. */
+  /** Where a page that shows its keys where they act (#5144) puts this label, and the button it stands over. */
   place?: KeyHintItem['place'];
+  target?: KeyHintItem['target'];
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string }[];
   /** What stands here while a slider has the keyboard (`KeyHintItem.held`): these caps and words, whatever the command's keys are. */
@@ -159,8 +160,8 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.top', label: 'Back to top', place: 'top' },
     { id: 'bookmark.prev', label: 'Bookmark before', when: 'bookmarks', place: 'top' },
     { id: 'booth.pickup.prev', label: 'Previous pickup', when: 'pickupSession', place: 'top' },
-    { id: 'reading.toggle', label: 'Record', coldLabel: 'Cold read', every: true, place: 'record' },
-    { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ], place: 'voice' },
+    { id: 'reading.toggle', label: 'Record', coldLabel: 'Cold read', every: true, place: 'button', target: '[data-keys-target="record"]' },
+    { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ], place: 'button', target: '[data-keys-target="voice"]' },
     // With no take running these start one on that voice, so their words say "Record"; each key has its own label, so two never read as a chord.
     { id: 'booth.voice.0', label: 'Record the Narrator', when: 'voiceFolders', off: [COLD_READ, NARRATOR_OFF], place: 'bottom' },
     { id: 'booth.voice.prev', label: 'Record previous voice', when: 'voiceFolders', off: [COLD_READ], place: 'bottom' },
@@ -241,7 +242,7 @@ export function footerHints(
   active: ReadonlySet<FooterCondition> = new Set(),
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, place, held: fixed, besideSlider } of spec) {
+  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, place, target, held: fixed, besideSlider } of spec) {
     if (when && !active.has(when)) continue;
     // A pair with one key taken away keeps its word beside the key that is left (#4857).
     const gestures = [id, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
@@ -257,6 +258,7 @@ export function footerHints(
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
         ...(place ? { place } : {}),
+        ...(target ? { target } : {}),
         ...(held ? { held } : {}),
         ...(struck ? { off: true, offReason: struck.reason } : {}),
       });

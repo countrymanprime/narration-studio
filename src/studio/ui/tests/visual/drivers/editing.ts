@@ -82,6 +82,12 @@ export const editingDrivers: Record<string, Driver> = {
     await openEditing(page, LINKED);
     await selectWords(page);
   },
+  keys: async (page) => {
+    await openEditing(page, LINKED);
+    await selectWords(page);
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    await page.locator('[data-keys-layer]').waitFor();
+  },
   range: async (page) => {
     await openEditing(page, LINKED);
     await selectWords(page);

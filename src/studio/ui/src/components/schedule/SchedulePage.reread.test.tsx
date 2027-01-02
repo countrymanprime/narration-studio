@@ -190,6 +190,7 @@ describe('answers that arrive in the wrong order', () => {
   it('answers a late first read when it finally comes', async () => {
     await mountSchedule({
       today: null,
+      loading: true,
       wrap: (base) => ({
         productionPlan: async () => {
           await new Promise((resolve) => window.setTimeout(resolve, 20_000));

@@ -5,9 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { usePort } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
-import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
+import { ariaKeyShortcuts, gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
-import { commandKey } from '../../../input/commandKey';
 import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
@@ -17,7 +16,11 @@ import { useJournal } from '../../../studio/StudioProvider';
 import { useOutputPrefs } from '../../engine/outputPrefs';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { useTakeAudition } from '../takes/useTakeAudition';
-import { KeyHints } from '../../primitives/KeyHints';
+import { KeysButton } from '../../keys/KeysButton';
+import { KeysLayer } from '../../keys/KeysLayer';
+import { useKeysShown, useKeysUnderAlt } from '../../../input/useKeysShown';
+import { useCommand } from '../../../input/useCommand';
+import { useCommandRegistry } from '../../../input/router';
 import { keepsBackups, registerBackupsSection } from '../backups/registerBackupsSection';
 import { SelectionBar } from '../bar/SelectionBar';
 import { SelToolbar } from '../bar/SelToolbar';
@@ -38,7 +41,7 @@ import { useDawPlayPosition } from '../follow/useDawPlayPosition';
 import { useFollowScroll } from '../follow/useFollowScroll';
 import { Legend } from '../flags/Legend';
 import { useAcceptWords } from '../flags/useAcceptWords';
-import { EDITING_FOOTER_SPEC, editOffHints, editingKeyHints, enterHintLabel } from '../keys/editingKeyHints';
+import { EDITING_FOOTER_SPEC, editOffHints, editingKeyHints, enterHintLabel, editingKeyCommands } from '../keys/editingKeyHints';
 import { useEditingKeys } from '../keys/useEditingKeys';
 import { useMarkMenuSections } from '../menu/marks/useMarkMenuSections';
 import { useEditingWordMenu } from '../menu/useEditingWordMenu';
@@ -182,6 +185,17 @@ const lineOfKey = (doc: ChapterDoc, byId: ReadonlyMap<string, LinePassage>, key:
   return (pid && byId.get(pid)) || null;
 };
 
+const EDITING_KEY_PLACES = {
+  text: '[data-script]',
+  current: '[data-cursor]',
+  line: 'p',
+  keepClear: '[role="toolbar"][aria-label="Selection"], [data-chapter-picker], [data-script] [data-heading] [data-k]',
+  names: '[data-chapter-picker] > span[title]',
+  keysBy: '[data-keys-button]',
+  keysOver: '[data-ribbon-surface]',
+  beside: 'header button:not([data-chapter-picker])',
+};
+
 /**
  * The Editing page for one loaded chapter: the header, the script with what sits under its lines, the strip, the bar, the key hints and the
  * drawer, with every slice's hooks mounted once (cut, FX, takes, hide, prep, split, stack, marks, the word menu, the drawer's sections and the
@@ -267,7 +281,11 @@ export function EditingBody(props: EditingBodyProps) {
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
   const cleanupDeps = useCleanupDeps({ cuts: read.cuts, onCuts: props.onCuts });
-  const trims = useTrims(chapterId, read.workspace, cleanupDeps, readClock);
+  const layout = useVoiceLayout();
+  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
+  // Why a line cannot be placed in the DAW, in the page's own words: trying a trim again never mends these.
+  const unplaced = reason ?? (read.audio.kind === 'ready' ? undefined : noAudioText(read.audio, chapterName, dawName, layout).headline);
+  const trims = useTrims(chapterId, read.workspace, cleanupDeps, readClock, unplaced);
   const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, trims });
   const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread, hush: lines.hushUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
@@ -476,8 +494,6 @@ export function EditingBody(props: EditingBodyProps) {
     [doc, dispatch],
   );
 
-  const layout = useVoiceLayout();
-  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
   // The audio is known to exist from the tracks' outline before its items are read: playing waits for them and says why, as it says why when there is none.
   const playUnavailable =
     read.audio.kind !== 'ready'
@@ -546,16 +562,24 @@ export function EditingBody(props: EditingBodyProps) {
   };
   const cursorItem = state.cursor ? doc.items[doc.index.get(state.cursor) ?? -1] : undefined;
   const cursorOnFlag = cursorItem !== undefined && flagged(doc).some((x) => x.key === cursorItem.key);
-  // The takes key the Enter hint names: the next take's, or the previous take's while that is all there is.
-  const takesKey = commandKey(keymap, 'editing.takes.next').label || commandKey(keymap, 'editing.takes.prev').label;
   const hints = editingKeyHints(
     keymap,
     editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused' ? cut.plan.reason : null).map((h) => {
       if (h.id === 'editing.strip' && !stripFits) return { ...h, label: 'Timeline drawer' };
-      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag, takesKey }) };
-      return h;
+      if (h.id !== 'editing.keep') return h;
+      const label = enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag });
+      // On a flagged word Enter is not about the takes, so its label is not in their row.
+      return { ...h, label, ...(label === 'Keep take' ? {} : { place: 'keys' as const }) };
     }),
+    current ? `[data-tchip="${current.replace(/["\\]/g, '\\$&')}"]` : undefined,
   );
+  // #5144: the keys where they act, in the key strip's old place. Nothing shows while the drawer lies over the text.
+  const panelOver = compact && panels.drawer.open;
+  const keys = useKeysShown(panelOver);
+  useCommand('keys.toggle', keys.toggle);
+  const commands = useCommandRegistry();
+  const shownHints = hints.filter((hint) => !hint.off);
+  useKeysUnderAlt(keys.shown, [...editingKeyCommands(shownHints), 'keys.toggle'], keymap);
   const flagPid = state.flag ? (state.flag.startsWith('dup:') ? state.flag.slice(4) : doc.items[doc.index.get(state.flag) ?? -1]?.pid) : undefined;
   const flagPara = flagPid ? doc.paras.find((p) => p.p.id === flagPid) : undefined;
   const underLines = new Set<string>([...lines.byId.keys(), ...(flagPid ? [flagPid] : []), ...(current ? [current] : [])]);
@@ -627,7 +651,7 @@ export function EditingBody(props: EditingBodyProps) {
   const save = useSaveInDaw(reread);
 
   return (
-    <div ref={root} className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="relative flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
         <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>
@@ -698,11 +722,26 @@ export function EditingBody(props: EditingBodyProps) {
               narrow={compact}
               {...(playUnavailable ? { unavailable: playUnavailable } : {})}
               output={<EditingOutput prefs={output} onChange={changeOutput} caps={caps} />}
+              keys={
+                <KeysButton
+                  shown={keys.shown}
+                  onToggle={keys.toggle}
+                  ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])}
+                  disabledReason={panelOver ? 'Close the drawer first.' : ''}
+                />
+              }
             />
-            <KeyHints hints={hints} id="keyhints" />
           </div>
         </DrawerLayout>
       </div>
+      <KeysLayer
+        page={root}
+        places={EDITING_KEY_PLACES}
+        shown={keys.shown}
+        onClose={keys.close}
+        hints={shownHints}
+        onShowAll={() => commands.run('help.shortcuts')}
+      />
       <InHost root={root} selector="[data-script]" name="toolbar" watch={doc}>
         <SelToolbar host={scriptBox} playback={playback} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
       </InHost>

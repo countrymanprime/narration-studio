@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render as renderBare } from '@testing-library/react
 import { CommandRouter, CommandScope } from '../../input/router';
 import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { press, useProofKeys } from './useProofKeys';
+import { pressAgeMs } from '../primitives/echoGuard';
 import type { ReactElement, ReactNode } from 'react';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -29,6 +30,21 @@ describe('press', () => {
   it('presses a control that is off with a reason, and never a disabled one', () => {
     expect(inspector('aria-disabled="true"')).toHaveBeenCalledTimes(1);
     expect(inspector('disabled')).not.toHaveBeenCalled();
+  });
+
+  // A busy page handles the key late: the click made for it must not pass for a press made now (#5188).
+  it('gives the button the age of the key that pressed it', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    let age = -1;
+    document.body.innerHTML = '<aside aria-label="Note"><button>Defer</button></aside>';
+    document.querySelector('button')!.addEventListener('click', () => (age = pressAgeMs()));
+    const key = new KeyboardEvent('keydown', { code: 'KeyD' });
+    Object.defineProperty(key, 'timeStamp', { value: performance.now() });
+    vi.advanceTimersByTime(1500);
+    window.dispatchEvent(key);
+    press('Defer');
+    expect(age).toBe(1500);
+    vi.useRealTimers();
   });
 });
 

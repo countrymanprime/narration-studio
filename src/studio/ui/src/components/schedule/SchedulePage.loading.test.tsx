@@ -3,7 +3,7 @@
 // error with Retry; a reload from the error starts from the skeleton again.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { installKit, mountSchedule } from './scheduleKit.test';
+import { installKit, mountSchedule, REC } from './scheduleKit.test';
 
 installKit();
 
@@ -12,7 +12,7 @@ const region = () => screen.queryByRole('group', { name: 'Loading the Schedule' 
 
 describe('Schedule loading state', () => {
   it('keeps the title and shows one busy region while the plan is read, however long that takes', async () => {
-    await mountSchedule({ wrap: () => ({ productionPlan: never }) });
+    await mountSchedule({ wrap: () => ({ productionPlan: never }), loading: true });
     expect(await screen.findByRole('heading', { level: 1, name: 'Schedule' })).toBeTruthy();
     expect(region()?.getAttribute('aria-busy')).toBe('true');
     expect(within(region()!).getByRole('status').textContent).toBe('Loading the schedule…');
@@ -20,6 +20,11 @@ describe('Schedule loading state', () => {
     expect(region()).toBeTruthy();
     // (The overlay host keeps an empty alert region of its own; the page's error would have text.)
     expect(screen.queryAllByRole('alert').filter((node) => node.textContent)).toEqual([]);
+  });
+
+  it('is over by the time a test gets the page, however late the plan arrives (#5189)', async () => {
+    await mountSchedule({ wrap: (base) => ({ productionPlan: () => new Promise((resolve) => setTimeout(resolve, 40)).then(() => base.productionPlan()) }) });
+    expect(screen.getByText(REC.name).closest('tr')).toBeTruthy();
   });
 
   it('is replaced by the page when the plan arrives', async () => {

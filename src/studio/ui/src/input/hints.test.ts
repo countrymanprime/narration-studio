@@ -75,7 +75,7 @@ describe('footerHints', () => {
       ['Exit to Script', 'Esc', 'top'],
       ['Full screen', 'F11', 'top'],
       ['Back to top', 'Home', 'top'],
-      ['Record', 'Space', 'record'],
+      ['Record', 'Space', 'button'],
       ['All shortcuts', 'Shift+/', 'keys'],
     ]);
   });
