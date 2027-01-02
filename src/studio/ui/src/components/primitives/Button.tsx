@@ -2,7 +2,7 @@ import { PENDING_ANCHOR, PendingLabel } from './PendingSpinner';
 import type { ComponentProps } from 'react';
 import { HIT_AREA } from './hitArea';
 import { TooltipTarget } from './Tooltip';
-import { useEchoGuard } from './echoGuard';
+import { useEchoGuard, useTakesFocus } from './echoGuard';
 import { ignoreKeyRepeat } from './keyRepeat';
 
 // `secondary` is the mocks' outlined button, filled `--surface` so it reads the same on the page background and in a card.
@@ -81,12 +81,15 @@ export function Button({
   onClick,
   onKeyDown,
   children,
+  ref,
   ...rest
 }: Props) {
   const echo = useEchoGuard(replacesPressed);
+  const taking = useTakesFocus(replacesPressed, ref);
   const gated = pending || Boolean(disabledReason);
   const button = (
     <button
+      ref={taking}
       type={type}
       aria-busy={pending || undefined}
       aria-disabled={gated || undefined}
