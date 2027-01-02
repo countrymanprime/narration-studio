@@ -3,7 +3,7 @@ import { commandKey } from '../../input/commandKey';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
@@ -48,7 +48,7 @@ type Props = {
   header?: ReactNode;
   /** The open book's name, under the panel's title. */
   projectName?: string;
-  /** "Full app" and the double Escape: back to the full-size app, the same session still running. */
+  /** "Full app" and the exit key pressed twice: back to the full-size app, the same session still running. */
   onFullApp: () => void;
 };
 
@@ -185,9 +185,9 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   const playKey = commandKey(useUserKeymap(), 'reading.toggle');
   const playKeys = playKey.keys;
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    event.preventDefault();
+  // Exit the Booth's keys, whatever the narrator chose (Esc as shipped), pressed twice (#4995).
+  const exitKeys = commandKey(useUserKeymap(), 'booth.exit').keys;
+  useCommand('booth.exit', () => {
     clearTimeout(escapeTimer.current);
     if (escapeArmed) {
       setEscapeArmed(false);
@@ -196,18 +196,12 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
     }
     setEscapeArmed(true);
     escapeTimer.current = setTimeout(() => setEscapeArmed(false), ESCAPE_CONFIRM_MS);
-  };
+  });
 
   return createPortal(
     // The window itself: in the real app it is already 380 px wide; anywhere wider (the mock build, or the moment before
     // the host narrows it) the column keeps CompactShell's own width, centred.
-    <div
-      ref={setRoot}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      data-companion=""
-      className="fixed inset-0 z-[var(--z-takeover)] flex justify-center bg-[var(--bg)] focus:outline-none"
-    >
+    <div ref={setRoot} tabIndex={-1} data-companion="" className="fixed inset-0 z-[var(--z-takeover)] flex justify-center bg-[var(--bg)] focus:outline-none">
       <CompactShell
         title="Companion"
         subtitle={bookLine(projectName)}
@@ -221,7 +215,7 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
         }
       >
         <p role="status" className="text-xs empty:hidden" style={{ color: 'var(--text-muted)' }}>
-          {escapeArmed ? 'Press Esc again to return to the full app.' : ''}
+          {escapeArmed ? `Press ${exitKeys.join(' ')} again to return to the full app.` : ''}
         </p>
         <Section title="Script" first>
           {/* While it reads, the read-along draws the chapter's own heading; the title here would say it a second time (alignment audit XBO-16). */}
@@ -304,11 +298,15 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
                 <dd>Play or pause</dd>
               </>
             )}
-            <dt className="flex justify-end gap-1">
-              <Kbd keys={['Esc']} />
-              <Kbd keys={['Esc']} />
-            </dt>
-            <dd>Full app</dd>
+            {exitKeys.length > 0 && (
+              <>
+                <dt className="flex justify-end gap-1">
+                  <Kbd keys={exitKeys} />
+                  <Kbd keys={exitKeys} />
+                </dt>
+                <dd>Full app</dd>
+              </>
+            )}
           </dl>
           <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
             Hotkeys that reach this panel from REAPER are not available yet.

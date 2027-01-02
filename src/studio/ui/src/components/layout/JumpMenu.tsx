@@ -101,7 +101,7 @@ function JumpMenu({
   const noteId = useId();
   const [query, setQuery] = useState(initialTerm);
   const [group, setGroup] = useState<GroupRef | null>(initialGroup ? { source: 'command', name: initialGroup } : null);
-  // The active row by id, so a source's answer arriving above it does not move it; null is the first row.
+  // The active row by id, so a source's answer arriving above it does not move it; null is the first row that can run.
   const [active, setActiveRow] = useState<{ id: string | null; index: number }>({ id: null, index: 0 });
 
   // The page, its items and the providers are asked once per open, not per keystroke.
@@ -206,9 +206,16 @@ function JumpMenu({
   // A long book lists thousands of chapters; drawing them all took seconds (#2961). Only the first rows are drawn and reachable by arrow;
   // typing narrows the list, and the footer says how many are left out.
   const entries = allEntries.slice(0, JUMP_MENU_MAX_ROWS);
-  const found = active.id === null ? 0 : entries.findIndex((entry) => entry.id === active.id);
+  // The highlight starts on the first row that is not off, so Enter does something; the arrows still reach an off row, to read why (#4995). A
+  // row still waiting for its answer is not off: Enter waits with it.
+  const first = Math.max(
+    0,
+    entries.findIndex((entry) => !entry.disabledReason),
+  );
+  const found = active.id === null ? first : entries.findIndex((entry) => entry.id === active.id);
   const activeIndex = Math.min(found >= 0 ? found : active.index, Math.max(0, entries.length - 1));
-  const setActive = (index: number) => setActiveRow({ id: index === 0 ? null : (entries[index]?.id ?? null), index });
+  const setActive = (index: number) => setActiveRow({ id: index === 0 && first === 0 ? null : (entries[index]?.id ?? null), index });
+  const toStart = () => setActiveRow({ id: null, index: 0 });
   const activeEntry = entries[activeIndex];
   const activeOptionId = activeEntry ? listboxOptionId(listId, activeEntry.id) : undefined;
   useEffect(() => {
@@ -220,10 +227,10 @@ function JumpMenu({
     if (!entry || entry.disabledReason || entry.waiting) return;
     if (entry.opens === 'back') {
       setGroup(null);
-      setActive(0);
+      toStart();
     } else if (entry.opens) {
       setGroup(entry.opens);
-      setActive(0);
+      toStart();
     } else if (entry.staysOpen) {
       if (running === entry.id) return;
       setRunning(entry.id);
@@ -271,7 +278,7 @@ function JumpMenu({
   const searching = raw.length > 0;
   const widen = () => {
     setPageOnly(false);
-    setActive(0);
+    toStart();
   };
 
   return (
@@ -294,7 +301,7 @@ function JumpMenu({
           value={query}
           onChange={(value) => {
             setQuery(value);
-            setActive(0);
+            toStart();
           }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
@@ -313,7 +320,7 @@ function JumpMenu({
             } else if (event.key === 'Backspace' && !query && group) {
               event.preventDefault();
               setGroup(null);
-              setActive(0);
+              toStart();
             } else if (event.key === 'Backspace' && !query && pageOnly) {
               event.preventDefault();
               widen();

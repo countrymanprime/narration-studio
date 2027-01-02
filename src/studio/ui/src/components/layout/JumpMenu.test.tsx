@@ -359,6 +359,22 @@ describe('JumpMenu', () => {
     expect(screen.getByRole('dialog', { name: 'Jump menu' })).toBeTruthy();
   });
 
+  it('starts on the first row that can run, and the arrows still reach one that is off (#4995)', async () => {
+    const run = vi.fn();
+    const off: ProvidedCommand = { ...command('t.undo', 'Go to', 'Go to Undo'), disabledReason: 'Nothing to undo.' };
+    provide(off, command('t.prod', 'Go to', 'Go to Production', run));
+    const { open } = mount();
+    act(() => void open());
+    const user = userEvent.setup();
+    await user.type(field(), 'go to');
+    const at = (name: RegExp) => screen.getByRole('option', { name }).id;
+    expect(field().getAttribute('aria-activedescendant')).toBe(at(/^Go to Production/));
+    await user.keyboard('{ArrowUp}');
+    expect(field().getAttribute('aria-activedescendant')).toBe(at(/^Go to Undo/));
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   // Alignment audit XSL-6: a reason several rows of one group share is drawn once, on the first; each row keeps it for a screen reader.
   it('draws a reason the rows of a group share once, and keeps it on every row for a screen reader', () => {
     const off = (id: string, label: string): ProvidedCommand => ({ ...command(id, 'Go to', label), disabledReason: 'Import a manuscript first.' });

@@ -9,7 +9,8 @@ import { createMockApi } from '../../api/mockApi';
 import { overlay } from '../../overlay/overlayService';
 import type { NarrationApi } from '../../types';
 import type { DawTransport } from '../../api/contracts/daw';
-import { CommandRouter, CommandScope } from '../../input/router';
+import { CommandScope } from '../../input/router';
+import { LiveCommandRouter } from '../../input/LiveCommandRouter';
 import { CompanionShell } from './CompanionShell';
 import { initialSession } from './readerModel';
 import type { FollowCursor } from './useFollowCursor';
@@ -96,7 +97,7 @@ function renderCompanion(overrides: Partial<Parameters<typeof CompanionShell>[0]
   const view = render(
     <MemoryRouter>
       <ApiProvider api={mock}>
-        <CommandRouter>
+        <LiveCommandRouter>
           <CommandScope kind="booth">
             <CompanionShell
               session={baseSession()}
@@ -106,7 +107,7 @@ function renderCompanion(overrides: Partial<Parameters<typeof CompanionShell>[0]
               {...overrides}
             />
           </CommandScope>
-        </CommandRouter>
+        </LiveCommandRouter>
       </ApiProvider>
     </MemoryRouter>,
   );
@@ -177,6 +178,27 @@ describe('CompanionShell', () => {
     const user = userEvent.setup();
     const { onFullApp } = renderCompanion();
     await user.click(screen.getByRole('button', { name: 'Full app' }));
+    expect(onFullApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the key chosen for Exit the Booth, twice, and names it (#4995)', async () => {
+    const user = userEvent.setup();
+    const base = createMockApi();
+    const { onFullApp } = renderCompanion(
+      {},
+      {
+        settingsForScope: async (scope) => {
+          const all = await base.settingsForScope(scope);
+          const field = all.Keymap!.find((entry) => entry.key === 'overrides')!;
+          const value = JSON.stringify({ version: 1, bindings: { 'booth.exit': ['KeyQ'] } });
+          return { ...all, Keymap: [{ ...field, effectiveValue: value }] };
+        },
+      },
+    );
+    await waitFor(() => expect(screen.getByText('Full app', { selector: 'dd' }).previousElementSibling?.textContent).toBe('QQ'));
+    await user.keyboard('q');
+    expect(screen.getByRole('main').textContent).toContain('Press Q again to return to the full app.');
+    await user.keyboard('q');
     expect(onFullApp).toHaveBeenCalledTimes(1);
   });
 
