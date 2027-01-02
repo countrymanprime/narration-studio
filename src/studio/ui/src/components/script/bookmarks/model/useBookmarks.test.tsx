@@ -56,7 +56,7 @@ function setup(extra: Extra = {}) {
     () => {
       const model = useBookmarks();
       const chapters = [{ id: chapter.id, name: 'Down the Rabbit-Hole' }];
-      useBookmarkCommands({ bookmarks: model.bookmarks ?? [], failure: model.failure, chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
+      useBookmarkCommands({ bookmarks: model.bookmarks, failure: model.failure, chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
       return { model, journal: useJournal(), store: useStoreHandle() };
     },
     { wrapper },
@@ -360,6 +360,34 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     await waitFor(() => expect(result.current.model.failure).toBeUndefined());
     expect(row()).toBeUndefined();
     expect(dismiss).toHaveBeenCalledWith(topic);
+  });
+
+  it.each([
+    ['carries out a B on the line of the press once its read works', false],
+    ['drops a held B when the narrator has changed chapter', true],
+  ] as const)('%s', async (_name, moved) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const list = api.bookmarksList.bind(api);
+    const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+    let at = spot(0, 0);
+    let stepChapter = chapter.id;
+    const markAt = vi.fn();
+    const onHere = vi.fn();
+    const { result } = setup({ onHere, spotHere: () => at, markAt, stepFrom: () => ({ chapterId: stepChapter, paragraph: 0, offset: 0 }) });
+    await waitFor(() => expect(result.current.model.failure).toBeDefined());
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    read.mockImplementation(list);
+    const pressed = at;
+    // The press reads again; the narrator moves on before it answers.
+    act(() => keys.press('KeyB'));
+    at = spot(1, 0);
+    if (moved) stepChapter = 'elsewhere';
+    await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+    await waitFor(() => expect(result.current.model.bookmarks).toBeDefined());
+    await act(async () => {});
+    if (moved) expect(markAt).not.toHaveBeenCalled();
+    else expect(markAt).toHaveBeenCalledExactlyOnceWith(pressed);
+    expect(onHere).not.toHaveBeenCalled();
   });
 
   it('is read again by the app, and said once with no button', async () => {

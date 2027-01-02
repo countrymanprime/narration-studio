@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
+import type { BookmarkSpot } from '../../../../studio/commands/bookmarks';
 import { useOwnToasts } from '../../../../hooks/useErrorToast';
 import { useBoothReadAgain } from '../../../booth/useBoothReadAgain';
 import { overlay } from '../../../../overlay/overlayService';
@@ -25,6 +26,9 @@ export type BookmarkCommandsOptions = {
   onGoTo: (bookmark: Bookmark) => void;
   /** Bookmark where the page is. Absent when the page has no such place: then no "Bookmark here" and no `B` key. */
   onHere?: () => void;
+  /** The line `onHere` would mark now, and marking a line: so a `B` pressed while the list is not read marks that line once it is (#5046). */
+  spotHere?: () => BookmarkSpot | null;
+  markAt?: (spot: BookmarkSpot) => void;
   /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
   /** The list could not be read: the keys and the jump menu say so, in place of acting on an empty list. */
@@ -43,7 +47,7 @@ export type BookmarkCommandsOptions = {
  * the handlers for them.
  */
 export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
-  const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure, hush = false } = options;
+  const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure, hush = false, spotHere, markAt } = options;
   const bookmarks = read ?? NONE;
   const canStep = stepFrom !== undefined;
   const ownToasts = useOwnToasts();
@@ -73,10 +77,28 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     count.current = read.length;
   }, [read]);
 
+  // The last press made while the list was not read: carried out once it is, unless the narrator has changed chapter.
+  const held = useRef<{ chapterId: string | undefined; go: () => void }>(undefined);
+  const latest = useRef<{ step: (dir: 1 | -1, from: Spot | null) => void; markAt?: (spot: BookmarkSpot) => void }>({ step: () => {} });
+  const hold = useCallback(
+    (go: () => void) => {
+      held.current = { chapterId: stepFrom?.()?.chapterId, go };
+      sayFailure();
+    },
+    [stepFrom, sayFailure],
+  );
+  useEffect(() => {
+    const press = held.current;
+    if (failure || read === undefined || !press) return;
+    held.current = undefined;
+    if (press.chapterId === stepFrom?.()?.chapterId) press.go();
+  }, [failure, read, stepFrom]);
+
   const step = useCallback(
-    (dir: 1 | -1) => {
-      if (failure) return sayFailure();
-      const found = stepBookmarksWrapped(bookmarks, chapters, dir, stepFrom?.() ?? null);
+    (dir: 1 | -1, at?: Spot | null) => {
+      const from = at === undefined ? (stepFrom?.() ?? null) : at;
+      if (failure) return hold(() => latest.current.step(dir, from));
+      const found = stepBookmarksWrapped(bookmarks, chapters, dir, from);
       if (!found) {
         const { sentence, goTo } = nowhereToGo(bookmarks);
         if (goTo) onGoTo(goTo);
@@ -87,12 +109,20 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
       if (found.wrapped) onWrapped?.(dir);
       else overlay.dismissTopic(BOOKMARK_STEP_TOPIC);
     },
-    [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped, failure, sayFailure],
+    [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped, failure, hold],
   );
+  latest.current = { step, markAt };
 
   // The router keeps a plain key out of a field; Alt+[ and Alt+] carry a modifier, so the check is repeated here.
   const typing = (target: EventTarget | null): boolean => target instanceof Element && target.closest(EDITABLE) !== null;
-  const here = useMemo(() => (onHere && failure ? sayFailure : onHere), [onHere, failure, sayFailure]);
+  const here = useMemo(() => {
+    if (!onHere || !failure) return onHere;
+    return () => {
+      const spot = spotHere?.();
+      if (spot) hold(() => latest.current.markAt?.(spot));
+      else sayFailure();
+    };
+  }, [onHere, failure, spotHere, hold, sayFailure]);
   useCommand('bookmark.here', (e) => !typing(e.target) && here?.(), onHere !== undefined);
   useCommand('bookmark.next', (e) => !typing(e.target) && step(1), canStep);
   useCommand('bookmark.prev', (e) => !typing(e.target) && step(-1), canStep);

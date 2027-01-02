@@ -446,6 +446,8 @@ function ScriptWorkspace({
       if (spot) void bookmarkAt(spot);
     },
     stepFrom,
+    spotHere: here,
+    markAt: (spot) => void bookmarkAt(spot),
     onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
   });
   // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).

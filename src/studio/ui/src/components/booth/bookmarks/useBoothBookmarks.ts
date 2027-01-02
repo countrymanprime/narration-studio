@@ -188,6 +188,8 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
     lineText,
     onGoTo,
     onHere,
+    spotHere: () => here,
+    markAt: (spot) => void mark(spot),
     stepFrom,
     onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
     onWrapped: (dir) =>
