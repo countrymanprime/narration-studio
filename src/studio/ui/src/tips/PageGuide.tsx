@@ -1,15 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { rowShowsOn } from '../components/help/ShortcutSheet';
 import { Button } from '../components/primitives/Button';
 import { Dialog } from '../components/primitives/Dialog';
+import { KeyChord } from '../components/primitives/KeyCap';
 import { listenForAltHold } from '../input/altHold';
 import { listenForWork } from '../input/atWork';
+import { COMMAND_CATALOG } from '../input/commands.catalog';
+import { serializeGesture } from '../input/gestures';
+import { handKeysToPage } from '../input/pageKeys';
 import { CommandScope } from '../input/router';
 import { HOLD_ALT_MS } from '../input/useKeysShown';
 import type { Keymap } from '../input/keymap';
 import { questionLayerOpen } from '../input/targets';
 import { guideCards, type GuideCard } from './guideCards';
 import { placeCards, type Area } from './placeCards';
-import type { TipId } from './tips.catalog';
+import { TIPS, type TipId } from './tips.catalog';
 import { useFirstUseTip } from './useFirstUseTip';
 
 /** The window the guide needs for its cards to stand beside what they explain: under it (a window zoomed far in) none is drawn. */
@@ -162,26 +167,42 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
     setPlaces(next);
   }, [lit, layer]);
 
-  // The keyboard goes to "Got it" once its card stands: a hidden button takes no focus, and the dialog's body none at all.
-  const gotIt = useRef<HTMLButtonElement>(null);
-  const placed = places.length > 0;
-  useLayoutEffect(() => {
-    if (placed) gotIt.current?.focus();
-  }, [placed]);
+  // The keyboard goes to the guide itself, not to a button: Enter on a ringed "Got it" would read as "close", and in the Booth it starts a take.
+  useLayoutEffect(() => layer?.focus(), [layer]);
+
+  // A key the cards teach does its work at once. The Booth's take keys are the dialog's own (`takeKey`), and "Got it" tabbed to keeps Enter and Space.
+  useEffect(() => {
+    const take = new Set((keymap['reading.toggle'] ?? []).map(serializeGesture));
+    // Only what this page runs, as its shortcuts sheet lists: a Booth key does nothing on the Script.
+    const here = COMMAND_CATALOG.filter((command) => rowShowsOn(command, TIPS[id].page));
+    return handKeysToPage(Object.fromEntries(here.map((command) => [command.id, keymap[command.id]])), {
+      keeps: (gesture) =>
+        (id === 'guide.booth' && take.has(serializeGesture(gesture))) ||
+        (document.activeElement instanceof HTMLButtonElement && ['Enter', 'NumpadEnter', 'Space'].includes(gesture.code)),
+      onKey: onClose,
+    });
+  }, [id, keymap, onClose]);
 
   // Holding Alt is what the guide says to do: it closes, and the keys show.
   useEffect(() => listenForAltHold({ after: HELD_ALT_MS, onHeld: onClose }), [onClose]);
 
   // A press on a lit place closes the guide and does its work there; on the dimmed part it only closes.
+  const litAt = ({ clientX: x, clientY: y }: MouseEvent) =>
+    shown.findIndex(({ at }) => x >= at.left && x <= at.left + at.width && y >= at.top && y <= at.top + at.height);
+  // A press that slid there from the dim is not a press on it.
+  const began = useRef(-1);
   const press = (event: MouseEvent) => {
     const { clientX: x, clientY: y } = event;
-    const onLit = shown.some(({ at }) => x >= at.left && x <= at.left + at.width && y >= at.top && y <= at.top + at.height);
+    const onLit = litAt(event) >= 0 && litAt(event) === began.current;
     onClose();
     // Once the dialog is gone, what is there takes the press.
     if (onLit)
       window.setTimeout(() => {
         const there = document.elementFromPoint(x, y);
-        (there?.closest<HTMLElement>('button, [data-word], [data-k], tr') ?? (there instanceof HTMLElement ? there : null))?.click();
+        const hit = there?.closest<HTMLElement>('button, [data-word], [data-k], tr') ?? (there instanceof HTMLElement ? there : null);
+        // Editing picks a word as the button goes down, not on the click.
+        for (const type of ['mousedown', 'mouseup']) hit?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+        hit?.click();
       });
   };
 
@@ -201,8 +222,8 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
         onClose={onClose}
         returnFocus={returnFocus}
       >
-        <div ref={setLayer} data-page-guide={id} className="fixed inset-0">
-          <svg aria-hidden="true" className="absolute inset-0 size-full" onClick={press}>
+        <div ref={setLayer} data-page-guide={id} tabIndex={-1} className="fixed inset-0 outline-none">
+          <svg aria-hidden="true" className="absolute inset-0 size-full" onMouseDown={(event) => (began.current = litAt(event))} onClick={press}>
             <mask id={holes}>
               <rect width="100%" height="100%" fill="white" />
               {shown.map(({ title, at }) => (
@@ -222,8 +243,11 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
               <p className="m-0">{card.text}</p>
               {i === shown.length - 1 && (
                 <div className="mt-1 flex justify-end">
-                  <Button ref={gotIt} size="sm" onClick={onClose}>
+                  <Button size="sm" onClick={onClose}>
                     Got it
+                    <span aria-hidden="true" className="inline-flex normal-case">
+                      <KeyChord keys={['Esc']} />
+                    </span>
                   </Button>
                 </div>
               )}

@@ -15,22 +15,26 @@ function keys(keymap: Keymap, ...ids: readonly CommandId[]): string[][] | null {
 }
 
 /** A sentence that names keys ("P, E, W or D."), or nothing when there are none to name. The line may wrap between them; `after` stays with the last. */
-function said(chords: string[][] | null, before: string, after: string): ReactNode {
+function said(chords: string[][] | null, before: string, after: string, { goesOn = false } = {}): ReactNode {
   if (!chords?.length) return null;
-  const last = chords.length - 1;
+  const end = chords.length - 1;
   return (
     <>
       {before}
-      {chords.map((chord, i) => (
-        <Fragment key={chord.join('+')}>
-          {i > 0 && i < last && ', '}
-          {/* The full stop stays with its cap; more words than that wrap as text does. */}
-          <span className={i === last && after.length <= 1 ? 'whitespace-nowrap' : undefined}>
-            <KeyAlternatives chords={[chord]} leadingOr={i === last && i > 0} />
-            {i === last && after}
-          </span>
-        </Fragment>
-      ))}{' '}
+      {chords.map((chord, i) => {
+        // A list that `after` goes on with ("… or your pedal") keeps its one "or" for there.
+        const or = !goesOn && i === end && i > 0;
+        return (
+          <Fragment key={chord.join('+')}>
+            {i > 0 && !or && ', '}
+            {/* The full stop stays with its cap; more words than that wrap as text does. */}
+            <span className={i === end && after.length <= 1 ? 'whitespace-nowrap' : undefined}>
+              <KeyAlternatives chords={[chord]} leadingOr={or} />
+              {i === end && after}
+            </span>
+          </Fragment>
+        );
+      })}{' '}
     </>
   );
 }
@@ -41,7 +45,7 @@ const PICKED_TOOLBAR = '[role="toolbar"][aria-label="Selection"]';
 const keysCard = (more = ''): GuideCard => ({
   lit: ['[data-keys-button]'],
   title: 'See the keys any time.',
-  text: `Hold Alt or click Keys. Each key shows where it works${more}.`,
+  text: `Hold Alt or click Keys. Each key shows where it works.${more} This guide is in All shortcuts.`,
 });
 
 /** The cards of a page's guide, in the order they are read. The last is the Keys button's. */
@@ -60,12 +64,12 @@ export function guideCards(id: TipId, keymap: Keymap): GuideCard[] {
           title: 'Record and stop.',
           text: (
             <>
-              {said(take, '', ' or your pedal.')}
-              They always work, now too.
+              {said(take, '', ' or your pedal.', { goesOn: true })}
+              They always work. Press one now and the take starts.
             </>
           ),
         },
-        keysCard(', with Back to top'),
+        keysCard(' Back to top is there too.'),
       ];
     }
     case 'guide.editing':

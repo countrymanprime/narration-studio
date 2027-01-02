@@ -108,8 +108,12 @@ test('Booth: a press on the dimmed page only closes the guide, and every card ho
   await booth(page);
   for (const card of await guide(page).locator('[data-guide-card]').all())
     expect(await card.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
-  await page.mouse.click(1300, 300);
+  // Over a button the dim covers: the next chapter's.
+  const next = page.getByRole('button', { name: 'Next chapter', includeHidden: true });
+  const covered = (await next.boundingBox())!;
+  await page.mouse.click(covered.x + covered.width / 2, covered.y + covered.height / 2);
   await expect(guide(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Chapter: Chapter 1:/ })).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
@@ -144,11 +148,11 @@ test('at 150 % of the smallest window the shortcuts list offers no guide', async
   await expect(page.getByRole('button', { name: 'Show the guide for this page' })).toHaveCount(0);
 });
 
-test('Proof: the keyboard is in the guide as it opens, and Tab stays there', async ({ page }) => {
+test('Proof: the keyboard is on the guide itself, and Tab goes to Got it and stays there', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, 'Proof');
+  await expect(page.locator('[data-page-guide]')).toBeFocused();
   const gotIt = guide(page).getByRole('button', { name: 'Got it' });
-  await expect(gotIt).toBeFocused();
   for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
     await page.keyboard.press(key);
     // Past the last button a guard takes the keyboard for an instant and hands it back.
@@ -156,6 +160,54 @@ test('Proof: the keyboard is in the guide as it opens, and Tab stays there', asy
   }
   await page.keyboard.press('Enter');
   await expect(guide(page)).toHaveCount(0);
+});
+
+const opened = async (page: Page, name: 'Booth' | 'Script' | 'Editing' | 'Proof') => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, name);
+  await expect(page.locator('[data-page-guide]')).toBeFocused();
+};
+
+test('Booth: an arrow closes the guide and moves the word', async ({ page }) => {
+  await opened(page, 'Booth');
+  const word = page.locator('[data-booth-text] [data-current]');
+  const before = await word.boundingBox();
+  await page.keyboard.press('ArrowRight');
+  await expect(guide(page)).toHaveCount(0);
+  await expect.poll(async () => (await word.boundingBox())!.x).not.toBe(before!.x);
+});
+
+test('Script: Shift and an arrow close the guide and select words', async ({ page }) => {
+  await opened(page, 'Script');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(guide(page)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.getSelection()!.toString())).not.toBe('');
+});
+
+test('Proof: the first arrow closes the guide and moves to the next note', async ({ page }) => {
+  await opened(page, 'Proof');
+  const row = page.locator('tbody tr[data-row][aria-current="true"]');
+  const first = await row.innerText();
+  await page.keyboard.press('ArrowDown');
+  await expect(guide(page)).toHaveCount(0);
+  await expect.poll(() => row.innerText()).not.toBe(first);
+});
+
+test('Editing: the first Space closes the guide and plays, and a click on the lit word picks it', async ({ page }) => {
+  await opened(page, 'Editing');
+  await page.keyboard.press('Space');
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+
+  await opened(page, 'Editing');
+  // The word the card lights: the cursor's, else the first in view.
+  const word = page.locator('[data-script] [data-k]').first();
+  await expect(word).not.toHaveAttribute('data-cursor', '');
+  const box = (await word.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(guide(page)).toHaveCount(0);
+  // Picked: the cursor is on it, as after any click on a word.
+  await expect(word).toHaveAttribute('data-cursor', '');
 });
 
 test('Booth: the shortcuts list offers no guide during a take', async ({ page }) => {
@@ -168,4 +220,15 @@ test('Booth: the shortcuts list offers no guide during a take', async ({ page })
   await page.keyboard.press('Shift+Slash');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show the guide for this page' })).toHaveCount(0);
+});
+
+test('Booth: a press that begins on the dim and ends on the lit Record starts nothing', async ({ page }) => {
+  await booth(page);
+  await page.mouse.move(900, 200);
+  await page.mouse.down();
+  await page.mouse.move(...(await litCentre(page, '[data-keys-target="record"]')));
+  await page.mouse.up();
+  await expect(guide(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });

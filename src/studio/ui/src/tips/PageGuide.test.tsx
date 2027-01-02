@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A page's first-time guide over the browser mock host: shown once, closed by "Got it" or Esc, kept closed in the host's settings, and
 // never lost to a failed read or save.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
@@ -110,15 +110,41 @@ describe('a page’s first-time guide', () => {
     expect(await seen(api)).toBe('');
   });
 
+  it('does not open over a question', async () => {
+    const question = document.body.appendChild(document.createElement('div'));
+    question.setAttribute('role', 'alertdialog');
+    mount(createMockApi());
+    // Past the wait for a settled page.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(guide()).toBeNull();
+    question.remove();
+  });
+
+  it('is left up by a tapped Alt, and closed by a held one', async () => {
+    mount(createMockApi());
+    await screen.findByRole('dialog', { name: 'Guide for this page' });
+    fireEvent.keyDown(window, { key: 'Alt', code: 'AltLeft', altKey: true });
+    fireEvent.keyUp(window, { key: 'Alt', code: 'AltLeft' });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(guide()).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Alt', code: 'AltLeft', altKey: true });
+    await waitFor(() => expect(guide()).toBeNull());
+  });
+
   it('takes the keyboard as it opens', async () => {
     mount(createMockApi());
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Got it' })));
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-page-guide]')));
   });
 });
 
 describe('the guides’ cards', () => {
   it('end with the Keys button’s on every page', () => {
     for (const id of Object.keys(TIPS) as TipId[]) expect(guideCards(id, keymap).at(-1)?.lit).toEqual(['[data-keys-button]']);
+  });
+
+  it('name the take keys as one list with one “or”, before the pedal', () => {
+    const { container } = render(<p>{guideCards('guide.booth', keymap)[1]!.text}</p>);
+    expect(container.textContent).toMatch(/^[^,]+, [^,]+, Num Enter or your pedal\. They always work\. Press one now and the take starts\.$/);
   });
 
   it('leave out the sentence of a command with no key', () => {
