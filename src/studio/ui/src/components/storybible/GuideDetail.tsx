@@ -498,8 +498,7 @@ export function GuideDetail({
   const draftBase = useRef<Draft>(undefined);
   const editingNow = useRef(editing);
   editingNow.current = editing;
-  // Before paint: a talk field that arrives with the types must be in the first frame that draws them, or it lands a frame late (#5240).
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!entity || (draftEntity.current === entity && editingNow.current)) return;
     const fresh = draftOf(entity, speaks);
     const reloadOfEditedEntry = draftEntity.current?.id === entity.id && editingNow.current && draftBase.current !== undefined;
@@ -518,6 +517,13 @@ export function GuideDetail({
       return merged as Draft;
     });
   }, [entity, speaks]);
+
+  // The types answering moves the talk values out of Properties. In the read view that is done before paint, or a written talk field lands a frame
+  // after the rest (#5240). Only this: the effect above keeps its own time, which a save's reload depends on.
+  useLayoutEffect(() => {
+    if (entity && !editingNow.current) setDraft(draftOf(entity, speaks));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the types' answer alone; a new or reloaded entry is the effect above's.
+  }, [speaks]);
 
   // The entry list's menu asked this entry to do something: it does what its own button does, once per command.
   const commandRun = useRef<(kind: EntryCommand['kind']) => void>(undefined);
