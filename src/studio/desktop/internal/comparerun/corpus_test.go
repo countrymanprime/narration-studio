@@ -64,18 +64,15 @@ type corpusFlag struct {
 }
 
 // covers reports whether the flag points at the label: at its time, showing its
-// words. Quote marks at a word's edge are not part of the word.
+// words, however they are written.
 func (f corpusFlag) covers(label corpusLabel) bool {
 	return label.At >= f.at-corpusSlack && label.At <= f.end+corpusSlack &&
 		hasWords(f.doc, label.Doc) && hasWords(f.heard, label.Heard)
 }
 
 func hasWords(text, want string) bool {
-	words := strings.Fields(text)
-	for i, word := range words {
-		words[i] = strings.Trim(word, "'")
-	}
-	return strings.Contains(" "+strings.Join(words, " ")+" ", " "+want+" ") || want == ""
+	words := func(s string) string { return " " + strings.Join(compare.CanonicalTokens(s), " ") + " " }
+	return want == "" || strings.Contains(words(text), words(want))
 }
 
 // corpusFlags runs the product's alignment and markers over one recording's

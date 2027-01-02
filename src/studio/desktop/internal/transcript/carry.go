@@ -45,11 +45,18 @@ const partPenalty = 1e-3
 
 // sameWords reports whether two snippets are the same words without their quote marks, as far as a cut one goes.
 func sameWords(prior, next string) bool {
-	a, b := compare.CanonicalTokens(prior), compare.CanonicalTokens(next)
+	a, b := numbered(prior), numbered(next)
 	if strings.HasSuffix(prior, " ...") && len(a) < len(b) {
 		b = b[:len(a)]
 	}
 	return slices.Equal(a, b)
+}
+
+// numbered is a snippet's words as the comparison matches them: folded, with number words merged.
+func numbered(snippet string) []string {
+	tokens := compare.CanonicalTokens(snippet)
+	merged, _ := compare.MergeNumberWords(tokens, make([]int, len(tokens)))
+	return merged
 }
 
 // hasMark reports whether a flag's words carry a quote mark, as only a comparison before #5200 wrote them.
@@ -65,7 +72,7 @@ func hasEdgeQuote(text string) bool {
 // only of nothing. A snippet cut short (" ...") holds its first words only, and one with fewer marks holds more of them,
 // so a longer one is compared as far as prior goes.
 func keptWords(prior, next string) bool {
-	a, b := compare.CanonicalTokens(prior), compare.CanonicalTokens(next)
+	a, b := numbered(prior), numbered(next)
 	if len(a) == 0 || len(b) == 0 {
 		return len(a) == len(b)
 	}

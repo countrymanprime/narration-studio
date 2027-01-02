@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 
+	"desktop/internal/compare"
 	"desktop/internal/findings"
 	"desktop/internal/soundalike"
 )
@@ -128,6 +129,9 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	if spanText == "" {
 		spanText = audioText
 	}
+	// The id keys on the words as the comparison matches them, so showing the author's spelling and capitals (#5214)
+	// leaves it, and the decision made on it, as it was.
+	spanText = matchedWords(spanText)
 	ordinalKey := strings.Join([]string{chapterID, strconv.Itoa(paragraph), kind, spanText}, "\x1f")
 	ordinal := ordinals[ordinalKey]
 	ordinals[ordinalKey] = ordinal + 1
@@ -204,6 +208,17 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	}
 	finding.EvidenceVersion = evidenceVersion(audioText, sourceFile, projectTime)
 	return finding, scopeFor(chapterID)
+}
+
+// matchedWords is a snippet as the comparison matches its words, keeping the mark of one cut short.
+func matchedWords(snippet string) string {
+	text, cut := strings.CutSuffix(snippet, " ...")
+	tokens := compare.CanonicalTokens(text)
+	merged, _ := compare.MergeNumberWords(tokens, make([]int, len(tokens)))
+	if cut {
+		merged = append(merged, "...")
+	}
+	return strings.Join(merged, " ")
 }
 
 // resolveChapterID looks up chapterTitle through lookup. unresolved is true

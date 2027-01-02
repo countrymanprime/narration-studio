@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,7 +74,7 @@ func TestTimingConfidenceLabelsThePauseAroundAMarker(t *testing.T) {
 }
 
 func TestAPartialRecordingMarksNoSkipsOutsideTheRecordedSpan(t *testing.T) {
-	markers, covered := markersOf(compare.Tokenizer{}, chapter1(""), "she read the column twice")
+	markers, covered := markersOf(compare.Tokenizer{}, chapter1(""), "She read the column twice")
 	if len(markers) != 0 || covered == nil || *covered != [2]int{1, 1} {
 		t.Fatalf("markers %v, covered %v", markers, covered)
 	}
@@ -81,7 +82,7 @@ func TestAPartialRecordingMarksNoSkipsOutsideTheRecordedSpan(t *testing.T) {
 
 func TestASkipInsideTheRecordedSpanIsMarked(t *testing.T) {
 	markers, _ := markersOf(compare.Tokenizer{}, chapter1(""), "ada opened the ledger at the first page then she closed the book")
-	if !reflect.DeepEqual(markers, []kindText{{Skipped, "she read the column twice", ""}}) {
+	if !reflect.DeepEqual(markers, []kindText{{Skipped, "She read the column twice", ""}}) {
 		t.Fatalf("markers %v", markers)
 	}
 }
@@ -123,7 +124,7 @@ func TestNothingSaidInTheHeadingIsAMarker(t *testing.T) {
 
 func TestAMisreadOfTheFirstLineAfterTheHeadingIsStillAMarker(t *testing.T) {
 	markers, _ := markersOf(compare.Tokenizer{}, chapter1(""), "chapter one ida opened the ledger at the first page she read the column twice then she closed the book")
-	if !reflect.DeepEqual(markers, []kindText{{Misread, "ada", "ida"}}) {
+	if !reflect.DeepEqual(markers, []kindText{{Misread, "Ada", "ida"}}) {
 		t.Fatalf("markers %v", markers)
 	}
 }
@@ -140,7 +141,7 @@ func TestAnInventedNameSpelledAnotherWayIsAMisreadUntilItHasAnEquivalence(t *tes
 	c := compare.Chapter{Title: "Chapter 1", Paragraphs: []string{"At dawn Maelis opened the ledger."}}
 	before, _ := markersOf(compare.Tokenizer{}, c, "at dawn maylis opened the ledger")
 	after, _ := markersOf(compare.NewTokenizer([][]string{{"maelis", "maylis"}}), c, "at dawn maylis opened the ledger")
-	if !reflect.DeepEqual(before, []kindText{{Misread, "maelis", "maylis"}}) || len(after) != 0 {
+	if !reflect.DeepEqual(before, []kindText{{Misread, "Maelis", "maylis"}}) || len(after) != 0 {
 		t.Fatalf("before %v, after %v", before, after)
 	}
 }
@@ -372,5 +373,21 @@ func TestTheSidecarsWordsReportReadsAsWritten(t *testing.T) {
 		"MARKER|3|1.377|EXTRA|EXTRA: 'caf na ve'||caf na ve|Chapter One|0|She had nothing to do.|She had nothing two do. Café “naïve” “naïve”|high|5.700|\n"
 	if !strings.HasSuffix(out.Results, want) {
 		t.Fatalf("results = %q", out.Results)
+	}
+}
+
+// A flag quotes the manuscript: its capitals, its spelling and its words for numbers, not what the comparison matched
+// them as (#5214).
+func TestAFlagQuotesTheManuscriptsOwnWords(t *testing.T) {
+	c := compare.Chapter{Title: "One", Paragraphs: []string{"‘The grey storey,’ said Ada, threw forty two super-powered rays."}}
+	units := compare.Tokenizer{}.BuildChapterUnits(spokenHeading(c), c.Paragraphs)
+	words := said("the blue house said eve through forty three super powered rays")
+	markers, _ := Markers(compare.Tokenizer{}.Align(units, words), units, words, MinWords)
+	got := []string{}
+	for _, m := range markers {
+		got = append(got, m.Doc)
+	}
+	if want := []string{"grey storey", "Ada", "forty two"}; !slices.Equal(got, want) {
+		t.Errorf("flags quote %q, want %q", got, want)
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"desktop/internal/compare"
 	"desktop/internal/recordingcoverage"
@@ -85,6 +86,34 @@ func snippet(tokens []string, lo, hi int) string {
 		return strings.Join(words[:snippetWords], " ") + " ..."
 	}
 	return strings.Join(words, " ")
+}
+
+// written is the manuscript's own words for the tokens lo to hi, cut as snippet cuts them (#5214): a flag quotes the
+// author, not the spelling or the homophone the comparison matched on. A word's edge punctuation is left off, and a word
+// that holds several of the tokens ("super-powered") is written once.
+func written(a compare.Alignment, lo, hi int) string {
+	words := []string{}
+	var tokenizer compare.Tokenizer
+	previous := ""
+	// A token holds every word up to the next token's ("forty two" is one), so the words run on to where hi starts.
+	from, to := len(a.ChapterRawWords), len(a.ChapterRawWords)
+	if lo < hi && lo < len(a.ChapterIndexMap) {
+		from = a.ChapterIndexMap[lo]
+	}
+	if hi < len(a.ChapterIndexMap) {
+		to = a.ChapterIndexMap[hi]
+	}
+	for original := from; original < to; original++ {
+		raw := a.ChapterRawWords[original]
+		if raw == previous && len(tokenizer.Tokenize(raw)) > 1 {
+			continue
+		}
+		previous = raw
+		if word := strings.TrimFunc(raw, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }); word != "" {
+			words = append(words, word)
+		}
+	}
+	return snippet(words, 0, len(words))
 }
 
 // boundaryGap is _boundary_gap_seconds: the silence in the transcript between the word before filtered token idx and
@@ -172,13 +201,13 @@ func Markers(a compare.Alignment, units compare.ChapterUnits, transcript []compa
 		m := Marker{Time: timeFor(op.J1), I1: op.I1, I2: op.I2, J1: op.J1, J2: op.J2}
 		switch op.Tag {
 		case "replace":
-			m.Doc, m.Audio, m.Kind = snippet(doc, op.I1, op.I2), snippet(audio, op.J1, op.J2), Misread
+			m.Doc, m.Audio, m.Kind = written(a, op.I1, op.I2), snippet(audio, op.J1, op.J2), Misread
 			m.Name = fmt.Sprintf("MISREAD: '%s' as '%s'", m.Doc, m.Audio)
 		case "delete":
 			if alignedStart < 0 || op.I2 <= alignedStart || op.I1 >= alignedEnd {
 				continue // outside the recorded span: not a real skip
 			}
-			m.Doc, m.Kind = snippet(doc, op.I1, op.I2), Skipped
+			m.Doc, m.Kind = written(a, op.I1, op.I2), Skipped
 			m.Name = fmt.Sprintf("SKIPPED: '%s'", m.Doc)
 		case "insert":
 			m.Audio, m.Kind = snippet(audio, op.J1, op.J2), Extra

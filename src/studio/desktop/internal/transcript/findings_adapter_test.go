@@ -413,3 +413,18 @@ func TestOnlyAMisreadIsScoredBySound(t *testing.T) {
 		}
 	}
 }
+
+// A finding's id keys on the words as they are matched, so quoting the author's capitals and spelling leaves the id, and
+// the decision made under it, as it was (#5214).
+func TestAFindingKeepsItsIDWhenItQuotesTheAuthor(t *testing.T) {
+	for now, before := range map[string]string{
+		"Grey Storey": "gray story",
+		"forty two":   "42",
+		"Their ...":   "their ...",
+		"She through": "she threw",
+	} {
+		if matchedWords(now) != matchedWords(before) || matchedWords(before) != before {
+			t.Errorf("%q and %q key on %q and %q", now, before, matchedWords(now), matchedWords(before))
+		}
+	}
+}
