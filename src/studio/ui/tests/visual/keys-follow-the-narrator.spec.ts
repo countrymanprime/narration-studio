@@ -123,6 +123,25 @@ test('Proof: labels that change never take away the room at the page’s end whi
   expect(await page.evaluate(() => (window as unknown as { were: string[] }).were.filter((style) => !style.includes('padding-bottom')))).toEqual([]);
 });
 
+for (const { width, height, decide } of [
+  { width: 1440, height: 900, decide: 'd' },
+  { width: 1280, height: 800, decide: 'w' },
+])
+  test(`Proof at ${width}: a decision on the chapter's last note leaves it clear of the group`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Proof');
+    await page.locator('tbody tr[data-row]', { hasText: '00:00:00.000' }).click();
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', decide]) {
+      await page.keyboard.press(key);
+      // A second's wait: what scrolled it back came after the page had drawn again.
+      await page.waitForTimeout(1000);
+      expect(await clear(page), `after ${key}`).toBe(true);
+    }
+  });
+
 test('Proof: with the keyboard on the window, Notes, Hear and Window are in the group', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
