@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DawCapabilities, WordTimes } from '../../../api/contracts/daw';
 import { usePort } from '../../../ports/usePort';
 import type { ChapterDoc } from '../model';
@@ -48,7 +48,12 @@ export function useWordClock(
   doc: ChapterDoc,
   tokenOf: (key: string) => number | undefined,
   caps: DawCapabilities | null,
-): { clock: WordClock | null; pending: boolean } {
+): {
+  clock: WordClock | null;
+  pending: boolean;
+  /** The map read now, for a change that must not go by the page's last read; null when the DAW did not give one, undefined where it makes none. */
+  readNow: () => Promise<WordClock | null> | undefined;
+} {
   const sync = usePort('dawTransportSync');
   const visible = useVisible();
   const enabled = !!caps?.reachable && !!caps.capabilities['track_state']?.available;
@@ -144,5 +149,15 @@ export function useWordClock(
   }, [sync, chapterId, enabled, visible]);
 
   const clock = useMemo(() => (table ? buildWordClock(table, doc, tokenOf) : null), [table, doc, tokenOf]);
-  return { clock, pending: enabled && visible && !answered };
+  const readNow = useCallback(
+    () =>
+      enabled
+        ? sync.workspaceWordTimes(chapterId).then(
+            (answer) => (answer.available ? buildWordClock(answer, doc, tokenOf) : null),
+            () => null,
+          )
+        : undefined,
+    [sync, chapterId, enabled, doc, tokenOf],
+  );
+  return { clock, pending: enabled && visible && !answered, readNow };
 }

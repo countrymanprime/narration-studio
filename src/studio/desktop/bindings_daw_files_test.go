@@ -161,7 +161,7 @@ func TestTheFileBindingsRefuseWithTheResolversSentenceAndSendNothing(t *testing.
 				if support.Available || support.Reason != c.reason {
 					t.Fatalf("%s support = %+v, want reason %s", capability, support, c.reason)
 				}
-				if got := decodeDawResult(t)(call()); !reflect.DeepEqual(got, dawport.Refused(support.Message)) {
+				if got := decodeDawResult(t)(call()); !reflect.DeepEqual(got, dawport.RefusedSupport(support)) {
 					t.Fatalf("%s = %+v, want Refused(%q)", capability, got, support.Message)
 				}
 			}
@@ -234,6 +234,9 @@ func TestTheFileBindingsWordWhatTheEngineRefused(t *testing.T) {
 		role := &fakeFiles{err: err}
 		host, path := filesHost(t, "REAPER", liveReachability(), role)
 		want := dawport.Refused(sentence)
+		if errors.Is(err, bridge.ErrNoAnswer) {
+			want = dawport.RefusedOff(sentence)
+		}
 		if errors.Is(err, bridge.ErrRecording) {
 			// A recording DAW refuses with its code, so a page treats the play as final (#4117).
 			want = dawport.RefusedRecording(sentence)

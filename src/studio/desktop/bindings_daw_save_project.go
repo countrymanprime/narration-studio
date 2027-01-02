@@ -45,13 +45,13 @@ func (h *Host) DawSaveProject() (string, error) {
 // linked project file ("" with none) and the check that it can be written (nil: none) given. name is the engine's name for the sentences.
 func dawSaveProjectIn(ctx context.Context, name string, support dawport.Support, saver dawport.ProjectSaver, projectFile string, writable func(string) error) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if projectFile == "" {
 		return dawport.Refused(saveProjectNoLinkSentence), nil
 	}
 	if saver == nil {
-		return dawport.Refused(fmt.Sprintf(saveProjectNoAdapterSentence, name)), nil
+		return dawport.RefusedOff(fmt.Sprintf(saveProjectNoAdapterSentence, name)), nil
 	}
 	// REAPER 7.82 stops answering the bridge on a save to a file it cannot write (a modal error dialog; real REAPER, #3262), so the host
 	// checks the file first and never asks it to.
@@ -75,9 +75,9 @@ func saveProjectRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(name))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(fmt.Sprintf(saveProjectNotAnsweringFormat, name, name))
+		return dawport.RefusedOff(fmt.Sprintf(saveProjectNotAnsweringFormat, name, name))
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(fmt.Sprintf(saveProjectNoAdapterSentence, name))
+		return dawport.RefusedOff(fmt.Sprintf(saveProjectNoAdapterSentence, name))
 	case errors.Is(err, context.DeadlineExceeded):
 		return dawport.Refused(fmt.Sprintf(saveProjectNoAnswerSentence, name, int(saveProjectTimeout.Seconds()), name))
 	}

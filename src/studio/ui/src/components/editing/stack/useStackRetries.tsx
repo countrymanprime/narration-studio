@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditStackList } from '../../../api/contracts/editStacks';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import type { Journal } from '../../../studio/journal/createJournal';
 import { registerWordMenuSection, type WordMenuSelection } from '../menu/wordMenuRegistry';
@@ -93,7 +93,7 @@ export function useStackRetries({ journal, chapterId, lines, passageOf }: StackO
     async (acting: StackActing, plan: StackPlan) => {
       const command = unstackCommand({ daw, log, onChange: refresh, canUndo }, acting, { chapterId, plan });
       const result = await journal.act<StackDone>(command);
-      if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       const { id, value } = result.value;
       if (canUndo && acting.kind === 'daw') overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
       else overlay.toast(value.message);

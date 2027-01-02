@@ -248,6 +248,7 @@ import {
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
+  dawGapPlacesSchema,
   dawResultSchema,
   dawTransportSchema,
   audacityLinkSchema,
@@ -2288,6 +2289,12 @@ describe('answers of the mock client for the settings, voice, model, transcript 
   });
 
   // SN-D2: the call result and the capability depth fields.
+  it('dawGapPlaces parses the host golden and the mock answers the same shape', async () => {
+    expectMatches(dawGapPlacesSchema, readGolden('daw-gap-places.json'), 'daw-gap-places.json');
+    const answered = await createMockApi().dawLocateGaps('5', [{ itemId: '{ITEM}', start: 1, end: 2 }]);
+    expectMatches(dawGapPlacesSchema, answered, 'the mock');
+  });
+
   it('dawResult parses the host goldens and rejects an undo count outside 0..12', () => {
     expectMatches(dawResultSchema, readGolden('daw-result-ok.json'), 'daw-result-ok.json');
     expectMatches(dawResultSchema, readGolden('daw-result-refused-stale.json'), 'daw-result-refused-stale.json');
@@ -5108,6 +5115,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'dawUnstackTakes',
       'dawSplitTake',
       'dawTrimRange',
+      'dawLocateGaps',
       'dawReduceRangeGain',
       'dawRepairClick',
       'dawLastAction',

@@ -304,7 +304,7 @@ func TestDawReplaceRangeRefusesWithNothingSent(t *testing.T) {
 		{"a fade of 600", nil, 600, 0, "", replaceBadFadeSentence},
 		{"a level of 25", nil, 10, 25, "", replaceBadGainSentence},
 		{"a level not a number", nil, 10, math.NaN(), "", replaceBadGainSentence},
-		{"no DAW", func(f *replaceFixture) { f.deps.replacer = nil }, 10, 0, "", "REAPER is not connected to this app. Open REAPER; the app connects to it by itself."},
+		{"no DAW", func(f *replaceFixture) { f.deps.replacer = nil }, 10, 0, dawport.CodeDawOff, "REAPER is not connected to this app. Open REAPER; the app connects to it by itself."},
 		{"their track gone", func(f *replaceFixture) { f.file.Track = "x"; f.deps.theirs = staleTrack }, 10, 0, dawport.CodeStale, "Their audio is no longer on its track in REAPER as the app added it, so nothing changed. Add their file again."},
 		{"their item gone", func(f *replaceFixture) { f.deps.theirs = emptyTrack }, 10, 0, dawport.CodeStale, "Their audio is no longer on its track in REAPER as the app added it, so nothing changed. Add their file again."},
 		{"their item trimmed", func(f *replaceFixture) { f.deps.theirs = trimmedTrack(f.file.Path) }, 10, 0, dawport.CodeStale, "Their item in REAPER no longer plays that stretch of their file (it was trimmed or moved), so nothing changed."},

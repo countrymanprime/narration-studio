@@ -66,11 +66,11 @@ func (h *Host) DawStopFxCompare() (string, error) {
 
 func dawStopFxCompareIn(ctx context.Context, svc hostServices, support dawport.Support, applier dawport.RangeFXApplier) dawport.Result {
 	if !support.Available {
-		return dawport.Refused(support.Message)
+		return dawport.RefusedSupport(support)
 	}
 	name := readAloudAdapterName(svc)
 	if applier == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	}
 	comparer, ok := applier.(dawport.RangeFXComparer)
 	if !ok {

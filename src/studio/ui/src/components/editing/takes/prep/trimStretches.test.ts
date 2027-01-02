@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Finding } from '../../../../api/contracts/findings';
 import type { WorkspaceAlignmentResult } from '../../../../api/contracts/workspace';
 import type { LinePassage } from '../types';
-import { trimStretches } from './trimStretches';
+import { stretchesNow, trimStretches } from './trimStretches';
 
 const found = (cls: string, start: number, end: number, item = '{A}'): Finding =>
   ({
@@ -40,5 +40,18 @@ describe('trimStretches', () => {
   it('leaves out a stretch the cuts already hold', () => {
     const all = [found('breath', 102, 102.4), found('breath', 105, 105.4)];
     expect(trimStretches(all, 'trim-breaths', ws, line, (r) => r.sec === 102).map((r) => r.sec)).toEqual([105]);
+  });
+
+  // An item at double speed plays its file's seconds 11 to 20 at 100.5 to 105 in the project.
+  it('places the line by the play rate of its item', () => {
+    const fast = { ...ws, items: [{ ...ws.items[0]!, playRate: 2 }] };
+    const all = [found('breath', 104, 104.4), found('breath', 106, 106.4)];
+    expect(trimStretches(all, 'trim-breaths', fast, line).map((r) => r.sec)).toEqual([104]);
+  });
+
+  it('after a trim judges each stretch where it is now, and drops audio no item holds', () => {
+    const rows = trimStretches([found('breath', 102, 102.4), found('breath', 105, 105.4)], 'trim-breaths', ws, line);
+    const places = [null, { itemId: 'piece', start: 103, end: 103.4 }];
+    expect(stretchesNow(rows, places, { from: 101, to: 104 }).map((r) => r.sec)).toEqual([105]);
   });
 });

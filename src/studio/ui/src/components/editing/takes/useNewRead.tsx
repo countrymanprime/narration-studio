@@ -3,7 +3,7 @@ import { askFocus, focusIsLost } from '../../../hooks/focusIsLost';
 import type { RetakePlan } from '../../../api/contracts/replace';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { dawUndoRefusal, PROJECT_CHANGED, type Command, type Journal } from '../../../studio/journal/createJournal';
 import type { DawClient } from '../../../ports/daw';
@@ -124,7 +124,7 @@ export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () =
       };
       try {
         const plan = await api.retakePlan(passage.chapterId, findingId);
-        if (!plan.result.ok) return void overlay.toast(plan.result.refused ?? plan.result.message, { tone: 'error' });
+        if (!plan.result.ok) return void overlay.toast(plan.result.refused ?? plan.result.message, pressError(plan.result.code));
         const question = newReadQuestion(plan);
         const yes = await overlay.confirm({ title: question.title, body: question.body, confirmLabel: 'Use new read' });
         if (!yes) return;
@@ -135,7 +135,7 @@ export function useNewRead(journal: Pick<Journal, 'act' | 'undo'>, changed: () =
         const result = await journal.act(command);
         if (!result.ok) {
           ask.cancel();
-          return void overlay.toast(result.refusal.reason, { tone: 'error' });
+          return void overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         }
         keepPlace(ask, place);
         overlay.toastUndo(result.value.value.message, () => journal.undo(result.value.id), { entry: result.value.id });
