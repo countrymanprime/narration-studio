@@ -230,6 +230,8 @@ describe('Recording & DAW: Record with', () => {
     const current = await api.dawChoice();
     await renderPage({ api, category: 'Recording & DAW' });
     expect(await screen.findByText('REAPER linked')).toBeTruthy();
+    // Start REAPER stays in the card while REAPER answers, off with its reason (#4060).
+    expect(screen.getByRole('button', { name: 'Start REAPER' }).getAttribute('aria-description')).toBe('REAPER is already running.');
     let answer: (value: typeof current) => void = () => undefined;
     vi.spyOn(api, 'dawChoice').mockReturnValue(new Promise((resolve) => (answer = resolve)));
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
