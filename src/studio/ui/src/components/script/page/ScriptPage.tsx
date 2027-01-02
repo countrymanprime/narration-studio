@@ -21,6 +21,7 @@ import { isNarrationChapter, withoutCredits } from '../../../chapterKinds';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
 import { CommandScope } from '../../../input/router';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import { overlay } from '../../../overlay/overlayService';
@@ -235,11 +236,11 @@ function ScriptWorkspace({
   const lines = useParagraphIds();
   const retryFailed = useCallback(() => Promise.all([failedReads.retry(), lines.retry()]), [failedReads, lines]);
   const unread = failedReads.message !== '' || Boolean(lines.error);
-  // Read again by the app, and said with no button if it keeps failing (#5046); the toolbar's Retry reads now.
-  const unreadAgain = useReadAgain(unread, retryFailed, {
-    name: 'parts of the script',
-    why: failedReads.message || (lines.error ? apiErrorMessage(lines.error) : undefined),
-  });
+  // Read again by the app, and said with no button if it keeps failing (#5046): the host's own sentence says what. The toolbar's Retry reads
+  // now, and one that fails is said at once.
+  const unreadAgain = useReadAgain(unread, retryFailed);
+  const why = failedReads.message || (lines.error ? `The line numbers could not be read: ${apiErrorMessage(lines.error)}` : '');
+  const sayUnread = useErrorToast(unreadAgain.said && why ? `${why.replace(/\.?$/, '.')} The app keeps trying.` : '');
   const [retryFocus] = useState(() => focusWhatCameIn({ fromStart: true }));
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
@@ -801,7 +802,13 @@ function ScriptWorkspace({
       {(unread || unreadAgain.busy) && (
         // Once everything is read the button goes: the keyboard goes to the group's next control.
         <span data-unread-line className="contents">
-          <IconButton ref={retryFocus} action="retry" label="Read again what could not be read" pending={unreadAgain.busy} onClick={unreadAgain.press} />
+          <IconButton
+            ref={retryFocus}
+            action="retry"
+            label="Read again what could not be read"
+            pending={unreadAgain.busy}
+            onClick={() => void unreadAgain.press().then(sayUnread)}
+          />
         </span>
       )}
       {/* Hidden by a box of its own: a hidden button in its tooltip's box still takes a gap of the row. */}
