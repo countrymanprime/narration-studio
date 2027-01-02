@@ -195,6 +195,13 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
     }
     return commit(value, scope);
   };
+  /** Use computer setting: this project's own value goes. */
+  const followComputer = () => {
+    const save = once(() => store.write(row, 'project', null).then((kept) => kept && setFocusNext('follow')));
+    if (save === undefined) return;
+    setOpening(false);
+    keepPlace(save);
+  };
   const defaultLabel = global?.kind === 'choice' ? choiceLabel(row, row.def) : row.def || 'empty';
   const kindOf = (rowId: string): string => {
     const other = rowOf(rowId);
@@ -343,17 +350,7 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                       describedBy={describedBy}
                       onChange={(value) => apply(value, 'project')}
                     />
-                    <Button
-                      variant="link"
-                      size="sm"
-                      aria-label={`Use computer setting for ${row.label}`}
-                      onClick={() => {
-                        const save = once(() => store.write(row, 'project', null).then((kept) => kept && setFocusNext('follow')));
-                        if (!save) return;
-                        setOpening(false);
-                        keepPlace(save);
-                      }}
-                    >
+                    <Button variant="link" size="sm" aria-label={`Use computer setting for ${row.label}`} onClick={followComputer}>
                       Use computer setting
                     </Button>
                     {global.kind === 'choice' && <AssetNote row={row} value={own ?? comp} kindOf={kindOf} />}
