@@ -7,7 +7,7 @@ shows how it was heard, each line has its takes under it, and what you select is
 effect on. Open it from **Editing** in the sidebar's Edit group, from a linked chapter's **Open in Editing** in the
 [audio engine panel](navigation.md#linking-chapters-to-tracks), from a recording check finding's **Open in Editing** on
 [Proof](proof.md#one-chapter), or from **Manage takes in Editing** on a note in
-[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the project's last chapter (a chapter in an address you typed, pasted or came Back to is shown but is not remembered), the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth ([switching project](navigation.md#the-header-and-the-footer) opens it on that project's own remembered chapter), or
+[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the project's last chapter (a chapter in an address you typed, pasted or came Back to is shown but is not remembered), the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth ([switching project](navigation.md#the-header) opens it on that project's own remembered chapter), or
 the first chapter with text when none is remembered.
 
 With no manuscript imported yet, the page says so and offers **Import manuscript**, which goes to
