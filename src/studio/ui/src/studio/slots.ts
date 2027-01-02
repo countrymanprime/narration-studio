@@ -54,8 +54,8 @@ const CHAPTER_TEXT_BUDGET = 8_000_000;
 
 /**
  * The text of each chapter, keyed by chapter id, in the same store as the chapter list: stale when a job ends (an import or a re-split replaced the
- * manuscript) or a page publishes `MANUSCRIPT_CHANGED`, and emptied by a project switch. `useChapterText` reads it; the Script page, the Booth and Proof
- * each still keep a copy of their own until their readers move onto it (#3658).
+ * manuscript) or a page publishes `MANUSCRIPT_CHANGED`, and emptied by a project switch. `useChapterText` and `readChapterText` read it (Proof, the
+ * Story Bible, the Voices card and the bookmark names); the Script page and the Booth still keep a copy of their own until their readers move onto it (#3658).
  */
 export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs' | 'manuscriptParagraphIds'>) {
   return {
