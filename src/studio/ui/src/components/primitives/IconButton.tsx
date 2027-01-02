@@ -12,7 +12,7 @@ type IconButtonVariant = 'default' | 'primary' | 'danger' | 'ghost';
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
   default:
-    'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--text-muted)] not-aria-disabled:hover:border-[var(--accent)] not-aria-disabled:hover:text-[var(--accent)] aria-expanded:border-[var(--accent)] aria-expanded:bg-[var(--accent-soft)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent-soft)]',
+    'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--text-muted)] not-aria-disabled:hover:border-[var(--accent)] not-aria-disabled:hover:text-[var(--accent)] aria-expanded:border-[var(--accent)] aria-expanded:bg-[var(--accent-soft)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent-soft)] data-tinted:border-[var(--accent)] data-tinted:bg-[var(--accent-soft)]',
   primary: 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] not-aria-disabled:hover:bg-[var(--accent-strong)]',
   danger: 'border-[var(--danger)] bg-[var(--surface)] text-[var(--danger-text)] not-aria-disabled:hover:bg-[var(--review-soft)]',
   ghost: 'border-transparent bg-transparent text-[var(--text-muted)] not-aria-disabled:hover:bg-[var(--surface-2)] not-aria-disabled:hover:text-[var(--text)]',
@@ -43,6 +43,8 @@ type Base = Omit<ComponentPropsWithRef<'button'>, 'aria-label' | 'title'> & {
   // the reason here instead and pair it with a plain `<TooltipTarget text={disabledReason}>`; the tooltip is reachable because the
   // button itself, not a wrapper, carries it.
   disabledReason?: string;
+  /** The pressed look for a button that is not a toggle to assistive technology: its name already says which way a press goes. */
+  tinted?: boolean;
   /** Called when the button is pressed while `disabledReason` holds it off: a screen that answers the press with the reason (a toast, as its key does) says it here. */
   onGatedPress?: () => void;
   /** What the tooltip says when the button is usable, in place of its label: for a button whose label is a short name and whose hint says what pressing it will do. */
@@ -82,6 +84,7 @@ export function IconButton({
   disabled,
   disabledReason,
   onGatedPress,
+  tinted = false,
   hint,
   keyboardHint,
   onClick,
@@ -109,6 +112,7 @@ export function IconButton({
       aria-description={disabledReason || undefined}
       // A button meant to repeat takes every quick click too: a stepping arrow may be drawn again by its own step (`dialogClosed.ts`).
       data-repeats={repeats || undefined}
+      data-tinted={tinted || undefined}
       // A press does nothing while pending or gated, and it does not submit a form either (`preventDefault` stops the native submit).
       onClick={
         gated

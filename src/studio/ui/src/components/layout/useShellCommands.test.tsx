@@ -15,6 +15,7 @@ const base = (): ShellCommandsInput => ({
   importManuscript: vi.fn(),
   darkTheme: false,
   toggleTheme: vi.fn(),
+  openSameWords: vi.fn(),
   zoomPercent: 100,
   setZoom: vi.fn(),
   undoLabel: 'Mark chapter 3 as ready',

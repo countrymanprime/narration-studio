@@ -226,7 +226,15 @@ import {
   teleprompterStartResultSchema,
   teleprompterStateSchema,
 } from './schemas/teleprompter';
-import { equivalenceSchema, hintSuggestionsSchema, hintsSchema, lastCompletedSchema, transcriptStateSchema } from './schemas/transcript';
+import {
+  equivalenceAddedSchema,
+  equivalenceRemovedSchema,
+  equivalencesSchema,
+  hintSuggestionsSchema,
+  hintsSchema,
+  lastCompletedSchema,
+  transcriptStateSchema,
+} from './schemas/transcript';
 import { lineIdentityStartResultSchema, lineIdentityStateSchema } from './schemas/lineidentity';
 import { pickupListSchema, pickupsImportResultSchema, pickupsOpenCountSchema, pickupsStartResultSchema, pickupsStateSchema } from './schemas/pickups';
 import { renderConfigStartResultSchema, renderConfigStateSchema, renderConfigSuggestedFolderSchema } from './schemas/renderconfig';
@@ -1754,7 +1762,11 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expectMatches(hintSuggestionsSchema, await api.transcriptSuggestHints(), 'mock hint suggestions');
     expectMatches(hintsSchema, await api.transcriptHints(), 'mock hints');
     const withMisread = createMockApi({}, { findings: [...WIRE_FINDINGS, WIRE_ONE_WORD_MISREAD] });
-    expectMatches(equivalenceSchema, { message: await withMisread.transcriptAddEquivalence(WIRE_ONE_WORD_MISREAD.id) }, 'mock equivalence');
+    expectMatches(equivalenceAddedSchema, await withMisread.transcriptAddEquivalence(WIRE_ONE_WORD_MISREAD.id), 'mock equivalence');
+    expectMatches(equivalenceAddedSchema, await withMisread.transcriptAddEquivalenceWords('mad', 'made'), 'mock typed equivalence');
+    const pairs = await withMisread.transcriptEquivalences();
+    expectMatches(equivalencesSchema, { pairs }, 'mock equivalences');
+    expectMatches(equivalenceRemovedSchema, await withMisread.transcriptRemoveEquivalence(pairs[0]!), 'mock equivalence removal');
   });
 
   it.each(['available', 'found', 'failed', 'current', 'development', undefined] as const)('the update status the mock host answers (%s)', async (seed) => {
@@ -5017,6 +5029,9 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'transcriptStart',
       'transcriptLastCompleted',
       'transcriptAddEquivalence',
+      'transcriptAddEquivalenceWords',
+      'transcriptEquivalences',
+      'transcriptRemoveEquivalence',
       'transcriptSuggestHints',
       'transcriptHints',
       'projectDefaultLocation',
@@ -5276,6 +5291,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'transcriptReset',
       'transcriptExportMarkers',
       'transcriptSaveHints',
+      'transcriptUndoEquivalence',
       'teleprompterStop',
       'teleprompterMeterStart',
       'teleprompterMeterStop',

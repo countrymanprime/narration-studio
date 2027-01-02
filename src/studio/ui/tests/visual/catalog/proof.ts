@@ -191,7 +191,7 @@ export const proofStates: StateEntry[] = [
     page: 'proof',
     state: 'treat-as-same-added',
     description:
-      'Proof, the equals button pressed on the one-word misread: the information toast "Added equivalence: Dinah = Dina" with what comes next, the button off (its reason "Already treated as the same"), and the note still To review (#2736)',
+      'Proof, the equals button pressed on the one-word misread: the message "Later checks treat “Dinah” and “Dina” as the same" with Undo, the button tinted and named "Stop treating these as the same", and the note still To review (#2736, #2808)',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -210,6 +210,19 @@ export const proofStates: StateEntry[] = [
       'Proof, a one-word misread of a Hebrew word with an emoji heard as another Hebrew word (?mockFindings=misread-rtl): the words read right to left in the quotes and the equals button stays in the row (#2736)',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
+  },
+  {
+    page: 'proof',
+    state: 'same-words',
+    description:
+      'Proof, "Words treated as the same" opened from the notes row after the equals button added a pair: the add row, Find a word and the table with its Remove (#2808)',
+    ...REFLOW,
+  },
+  {
+    page: 'proof',
+    state: 'same-words-empty',
+    description: 'Proof, "Words treated as the same" with no pair yet: the add row and the sentence that says where pairs come from (#2808)',
+    ...REFLOW,
   },
   {
     page: 'proof',

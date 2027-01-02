@@ -92,8 +92,8 @@ func TestEquivalenceRejectsMultiwordAndHintsAreCanonicalized(t *testing.T) {
 	if _, err := service.AddEquivalence("bad"); err == nil {
 		t.Fatal("multiword equivalence was accepted")
 	}
-	if message, err := service.AddEquivalence("good"); err != nil || message != "Added equivalence: Alice = Alyss" {
-		t.Fatalf("equivalence = %q, %v", message, err)
+	if message, err := service.AddEquivalence("good"); err != nil || !message.Added {
+		t.Fatalf("equivalence = %+v, %v", message, err)
 	}
 	if err := service.SaveHints([]string{" Alice ", "alice", "Hatter"}); err != nil {
 		t.Fatal(err)

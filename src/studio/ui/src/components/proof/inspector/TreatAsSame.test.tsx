@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
-// #2736: "Treat these as the same in later checks" on a one-word Transcript Compare misread, one test per row of the
-// issue's state matrix, plus the bounded wait, the stale selection and the re-read after a refusal.
+// #2736, #2808: "Treat these as the same in later checks" on a one-word Transcript Compare misread, and the press that stops
+// treating them as the same, plus the bounded wait, the stale selection and the re-read after a refusal.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMockApi } from '../../../api/mockApi';
+import type { EquivalenceAdded } from '../../../api/contracts/transcript';
+import { createEquivalenceMock } from '../../../api/mockHost/equivalences';
 import { overlay } from '../../../overlay/overlayService';
 import type { Finding } from '../../../types';
-import { EQUIVALENCE_WAIT_MS, oneWordMisread, resetEquivalenceRequests, type EquivalenceApi } from './equivalence';
+import { SAME_WORDS_WAIT_MS, resetSameWordsRequests } from '../../sameWords/sameWords';
+import { oneWordMisread, type EquivalenceApi } from './equivalence';
 import { inspectorFinding } from './testFinding';
 import { TreatAsSame } from './TreatAsSame';
 
 const NAME = 'Treat these as the same in later checks';
-const TREATED = 'Already treated as the same';
-const NEXT = 'Later checks count them as one word, so this note can be marked Fine as read.';
+const STOP = 'Stop treating these as the same';
+const ADDED = 'Later checks treat “Dinah” and “Dina” as the same. Notes you already have stay.';
 
 const misread = (overrides: Partial<Finding> = {}): Finding =>
   inspectorFinding({
@@ -24,7 +26,7 @@ const misread = (overrides: Partial<Finding> = {}): Finding =>
   });
 
 beforeEach(() => {
-  resetEquivalenceRequests();
+  resetSameWordsRequests();
 });
 afterEach(() => {
   cleanup();
@@ -38,14 +40,24 @@ function show(finding: Finding, api: EquivalenceApi, props: { inert?: boolean; o
   return { ...view, onReadAgain };
 }
 
+const mockApi = () => createEquivalenceMock(async (id) => misread({ id }));
+
 /** An api whose add waits until the test answers it. */
 function heldApi() {
-  const answers: { resolve: (message: string) => void; reject: (error: Error) => void }[] = [];
+  const answers: { resolve: (added: boolean) => void; reject: (error: Error) => void }[] = [];
   const api: EquivalenceApi = {
-    transcriptAddEquivalence: vi.fn(() => new Promise<string>((resolve, reject) => answers.push({ resolve, reject }))),
+    ...mockApi(),
+    transcriptAddEquivalence: vi.fn(
+      () =>
+        new Promise<EquivalenceAdded>((resolve, reject) =>
+          answers.push({ resolve: (added) => resolve({ added, written: 'Dinah', heard: 'Dina', change: added ? '1' : '' }), reject }),
+        ),
+    ),
   };
   return { api, answers };
 }
+
+const button = (name = NAME) => screen.getByRole('button', { name });
 
 describe('oneWordMisread', () => {
   it('is true only for a Transcript Compare misread of one word for one word', () => {
@@ -88,152 +100,143 @@ describe('oneWordMisread', () => {
   });
 });
 
-describe('TreatAsSame: the state matrix', () => {
+describe('TreatAsSame', () => {
   it('Not a one-word misread: no button', () => {
-    show(misread({ manuscript: { expected: 'pink eyes', recorded: 'pale eyes' } }), heldApi().api);
+    show(misread({ manuscript: { expected: 'pink eyes', recorded: 'pale eyes' } }), mockApi());
     expect(screen.queryByRole('button', { name: NAME })).toBeNull();
   });
 
   it('One-word misread note: the button, enabled, with its tooltip', async () => {
-    show(misread(), heldApi().api);
-    const button = screen.getByRole('button', { name: NAME });
-    expect(button.getAttribute('aria-disabled')).toBeNull();
-    act(() => button.focus());
+    show(misread(), mockApi());
+    expect(button().getAttribute('aria-disabled')).toBeNull();
+    expect(button().getAttribute('data-tinted')).toBeNull();
+    act(() => button().focus());
     expect((await screen.findByRole('tooltip')).textContent).toBe(NAME);
   });
 
   it('is off while the evidence changed', () => {
-    const { api } = heldApi();
-    show(misread(), api, { inert: true });
-    const button = screen.getByRole('button', { name: NAME });
-    expect((button as HTMLButtonElement).disabled || button.getAttribute('aria-disabled') === 'true').toBe(true);
+    show(misread(), mockApi(), { inert: true });
+    expect((button() as HTMLButtonElement).disabled || button().getAttribute('aria-disabled') === 'true').toBe(true);
   });
 
   it('Pending: busy, and a second press is ignored', async () => {
     const { api, answers } = heldApi();
     show(misread(), api);
-    const button = screen.getByRole('button', { name: NAME });
-    await userEvent.click(button);
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
-    await userEvent.click(button);
+    await userEvent.click(button());
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    await userEvent.click(button());
     expect(api.transcriptAddEquivalence).toHaveBeenCalledTimes(1);
     expect(api.transcriptAddEquivalence).toHaveBeenCalledWith('f1');
-    await act(async () => answers[0]!.resolve('Added equivalence: Dinah = Dina'));
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    await act(async () => answers[0]!.resolve(true));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull());
   });
 
-  // Walkthrough 1 on #2807: the answer says what happens next, since the note itself stays as the narrator decided it.
-  it("Added: the host's answer and what comes next are said in a toast, and the note's decision is left alone", async () => {
-    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
-    const note = misread({ review: { status: 'accepted' } });
-    const { onReadAgain } = show(note, createMockApi({}, { findings: [note] }));
-    await userEvent.click(screen.getByRole('button', { name: NAME }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(`Added equivalence: Dinah = Dina. ${NEXT}`, { topic: 'equivalence' }));
+  it("Added: the message with Undo, the button on and tinted with no pressed state, and the note's decision left alone", async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const { onReadAgain } = show(misread({ review: { status: 'accepted' } }), mockApi());
+    await userEvent.click(button());
+    await waitFor(() => expect(button(STOP).getAttribute('data-tinted')).toBe('true'));
+    expect(button(STOP).getAttribute('aria-pressed')).toBeNull();
+    expect(toastUndo).toHaveBeenCalledWith(ADDED, expect.any(Function), expect.objectContaining({ topic: 'same-words' }));
     expect(onReadAgain).not.toHaveBeenCalled();
-    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  // Walkthrough 4 on #2807: the button is not a toggle, so after an answer it does not stay looking pressed: it is off, with the reason as
-  // its tooltip, for every note of the same two words, until the app starts again.
-  it('Added: the button is then off with the reason "Already treated as the same", and stays so when the note is shown again', async () => {
-    vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
-    const api = createMockApi({}, { findings: [misread()] });
-    const first = show(misread(), api);
-    const button = screen.getByRole('button', { name: NAME });
-    await userEvent.click(button);
-    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
-    expect(button.getAttribute('aria-busy')).toBeNull();
-    expect(button.getAttribute('aria-pressed')).toBeNull();
-    // The click left the focus on it: move away and come back, as a keyboard narrator would, to open its tooltip.
-    act(() => button.blur());
-    act(() => button.focus());
-    expect((await screen.findByRole('tooltip')).textContent).toBe(TREATED);
-    await userEvent.click(button);
-    expect(await api.transcriptAddEquivalence('f1')).toMatch(/^Already treated/);
-    first.unmount();
-    // The same pair on another note, in another case, is off too; another pair is not.
-    show(misread({ id: 'f9', manuscript: { expected: 'DINA', recorded: 'dinah' } }), api);
-    expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-disabled')).toBe('true');
-    cleanup();
-    show(misread({ id: 'f2', manuscript: { expected: 'Alice', recorded: 'Alyss' } }), api);
-    expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-disabled')).toBeNull();
-  });
-
-  it('Already in the file: the mock host says so, with what comes next, and the button is off', async () => {
-    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
-    const api = createMockApi({}, { findings: [misread()] });
-    // An earlier session added the pair: this one does not know until it asks.
-    await api.transcriptAddEquivalence('f1');
+  it("the message's Undo takes the pair back and the button goes off", async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const api = mockApi();
     show(misread(), api);
-    const button = screen.getByRole('button', { name: NAME });
-    expect(button.getAttribute('aria-disabled')).toBeNull();
-    await userEvent.click(button);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(`Already treated as the same: Dinah = Dina. ${NEXT}`, { topic: 'equivalence' }));
-    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    await userEvent.click(button());
+    await waitFor(() => expect(button(STOP)).toBeTruthy());
+    await act(async () => void (await toastUndo.mock.calls[0]![1]()));
+    await waitFor(() => expect(button().getAttribute('data-tinted')).toBeNull());
+    expect(await api.transcriptEquivalences()).toEqual([]);
+  });
+
+  it('a pair from an earlier start of the app shows as on, in any order and case, and a press stops treating it as the same', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const api = mockApi();
+    await api.transcriptAddEquivalenceWords('DINA', 'dinah');
+    show(misread(), api);
+    await userEvent.click(await screen.findByRole('button', { name: STOP }));
+    await waitFor(() => expect(button()).toBeTruthy());
+    expect(await api.transcriptEquivalences()).toEqual([]);
+    expect(toastUndo).toHaveBeenCalledWith(
+      '“DINA” and “dinah” are no longer the same. Check a chapter again to flag them.',
+      expect.any(Function),
+      expect.anything(),
+    );
+  });
+
+  it('Already the same but not listed (the host knows it): it says so, with no Undo', async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const { api, answers } = heldApi();
+    show(misread(), api);
+    await userEvent.click(button());
+    await act(async () => answers[0]!.resolve(false));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('“Dinah” and “Dina” are already the same.', { topic: 'same-words' }));
+    expect(toastUndo).not.toHaveBeenCalled();
   });
 
   it("Refused or error: the host's sentence in an error toast, nothing in the flow, and the page reads its notes again", async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const { api, answers } = heldApi();
     const { onReadAgain } = show(misread(), api);
-    const button = screen.getByRole('button', { name: NAME });
-    await userEvent.click(button);
+    await userEvent.click(button());
     const sentence = 'Only a note where one word was read as one or two other words can be treated as the same word in later checks.';
     await act(async () => answers[0]!.reject(new Error(sentence)));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, { tone: 'error' }));
     expect(onReadAgain).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(sentence)).toBeNull();
-    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button().getAttribute('aria-busy')).toBeNull();
   });
 });
 
 describe('TreatAsSame: the host that never answers, and the narrator who moves on', () => {
-  it(`stops being busy after ${EQUIVALENCE_WAIT_MS} ms with no answer, says so, and ignores the late answer`, async () => {
+  it(`stops being busy after ${SAME_WORDS_WAIT_MS} ms with no answer, says so, and ignores the late answer`, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
     const { api, answers } = heldApi();
     show(misread(), api);
-    const button = screen.getByRole('button', { name: NAME });
-    act(() => button.click());
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(EQUIVALENCE_WAIT_MS + 100)));
-    expect(button.getAttribute('aria-busy')).toBeNull();
+    act(() => button().click());
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SAME_WORDS_WAIT_MS + 100)));
+    expect(button().getAttribute('aria-busy')).toBeNull();
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^The app did not answer/), { tone: 'error' });
     // A press after the wait is a new request, and the first one's late answer does not end it.
-    act(() => button.click());
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
-    await act(async () => answers[0]!.resolve('Added equivalence: Dinah = Dina'));
-    expect(button.getAttribute('aria-busy')).toBe('true');
-    expect(toast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added equivalence/), { topic: 'equivalence' });
-    await act(async () => answers[1]!.resolve('Already treated as the same: Dinah = Dina'));
-    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
-    expect(button.getAttribute('aria-disabled')).toBe('true');
+    act(() => button().click());
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    await act(async () => answers[0]!.resolve(true));
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    expect(toastUndo).not.toHaveBeenCalled();
+    await act(async () => answers[1]!.resolve(false));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull());
   });
 
   it('keeps the note busy when the narrator selects another note and comes back, so there is no second request', async () => {
     const { api, answers } = heldApi();
     const { rerender, onReadAgain } = show(misread(), api);
-    await userEvent.click(screen.getByRole('button', { name: NAME }));
+    await userEvent.click(button());
     const other = misread({ id: 'f2', manuscript: { expected: 'Alice', recorded: 'Alyss' } });
     rerender(<TreatAsSame finding={other} api={api} onReadAgain={onReadAgain} />);
     // The other note is not busy: the request belongs to f1.
-    expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-busy')).toBeNull();
+    expect(button().getAttribute('aria-busy')).toBeNull();
     rerender(<TreatAsSame finding={misread()} api={api} onReadAgain={onReadAgain} />);
-    const back = screen.getByRole('button', { name: NAME });
-    expect(back.getAttribute('aria-busy')).toBe('true');
-    await userEvent.click(back);
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    await userEvent.click(button());
     expect(api.transcriptAddEquivalence).toHaveBeenCalledTimes(1);
-    await act(async () => answers[0]!.resolve('Added equivalence: Dinah = Dina'));
+    await act(async () => answers[0]!.resolve(true));
   });
 
   it('keeps the request when Proof is left and opened again', async () => {
     const { api, answers } = heldApi();
     const first = show(misread(), api);
-    await userEvent.click(screen.getByRole('button', { name: NAME }));
+    await userEvent.click(button());
     first.unmount();
     show(misread(), api);
-    expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-busy')).toBe('true');
-    await act(async () => answers[0]!.resolve('Added equivalence: Dinah = Dina'));
-    await waitFor(() => expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-busy')).toBeNull());
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    await act(async () => answers[0]!.resolve(true));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBeNull());
   });
 });

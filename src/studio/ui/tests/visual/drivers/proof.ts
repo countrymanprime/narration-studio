@@ -171,8 +171,20 @@ export const proofDrivers: Record<string, Driver> = {
   'treat-as-same-added': async (page) => {
     const button = await openMisread(page, 'misread', /Dinah/);
     await button.click();
-    await statuses(page).getByText('Added equivalence: Dinah = Dina').waitFor();
+    await statuses(page).getByText('Later checks treat “Dinah” and “Dina” as the same. Notes you already have stay.').waitFor();
     await button.and(page.locator(':not([aria-busy])')).waitFor();
+  },
+  'same-words': async (page) => {
+    const button = await openMisread(page, 'misread', /Dinah/);
+    await button.click();
+    await inspector(page).getByRole('button', { name: 'Stop treating these as the same' }).waitFor();
+    await page.getByRole('button', { name: 'Words treated as the same' }).click();
+    await page.getByRole('dialog', { name: 'Words treated as the same' }).getByRole('button', { name: 'Remove Dinah = Dina' }).waitFor();
+  },
+  'same-words-empty': async (page) => {
+    await openProof(page);
+    await page.getByRole('button', { name: 'Words treated as the same' }).click();
+    await page.getByRole('dialog', { name: 'Words treated as the same' }).getByText('No words yet.', { exact: false }).waitFor();
   },
   'treat-as-same-long': async (page) => {
     await openMisread(page, 'misread-long', /Pneumono/);

@@ -123,6 +123,10 @@ export type ExemptKind = 'report' | 'action' | 'unmarked-default' | 'data';
  * when it gets a probe. `changedCoverage.test.ts` holds the list to this shape and to its current size, so it cannot grow silently.
  */
 export const CHANGED_EXEMPT: Readonly<Record<string, { kind: ExemptKind; reason: string }>> = {
+  'stt.sameWords': {
+    kind: 'data',
+    reason: 'The words the project’s checks treat as the same are data the narrator added, with no default to differ from; each is removed in its list.',
+  },
   'daw.voices': {
     kind: 'data',
     reason:

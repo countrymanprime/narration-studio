@@ -389,6 +389,18 @@ export const ROWS: readonly SettingMeta[] = [
     used: ['booth'],
   },
   {
+    id: 'stt.sameWords',
+    cat: 'speech',
+    section: 'Recording check',
+    label: 'Words treated as the same',
+    scope: 'project',
+    def: '',
+    desc: 'Pairs that checks of this project do not flag.',
+    used: ['production', 'proof'],
+    also: 'Proof › Words treated as the same',
+    syn: 'equivalence equivalences equals ignore misread false flag mistake',
+  },
+  {
     id: 'stt.cascade',
     cat: 'speech',
     section: 'Recording check',

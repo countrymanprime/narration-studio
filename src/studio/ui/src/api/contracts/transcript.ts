@@ -59,12 +59,23 @@ export type TranscriptState = {
   markerExport: MarkerExport;
 };
 
+/** One group of the project's equivalences file: the script's word and what is also accepted for it. */
+export type SameWordPair = { written: string; heard: string[] };
+/** An add's answer: `added` is false when the two already compare as one word. `change` is what an Undo takes. */
+export type EquivalenceAdded = { added: boolean; written: string; heard: string; change: string };
+/** A removal's answer: `removed` is false when the file no longer held the group. */
+export type EquivalenceRemoved = { removed: boolean; change: string };
+
 export interface TranscriptApi {
   transcriptStart(options: { model: string; chunk: string; workers: string; hints: string; chapterTitle?: string }): Promise<TranscriptStartResult>;
   transcriptCancel(): Promise<void>;
   transcriptReset(): Promise<void>;
   transcriptLastCompleted(): Promise<TranscriptState | undefined>;
-  transcriptAddEquivalence(id: string): Promise<string>;
+  transcriptAddEquivalence(id: string): Promise<EquivalenceAdded>;
+  transcriptEquivalences(): Promise<SameWordPair[]>;
+  transcriptAddEquivalenceWords(written: string, heard: string): Promise<EquivalenceAdded>;
+  transcriptRemoveEquivalence(pair: SameWordPair): Promise<EquivalenceRemoved>;
+  transcriptUndoEquivalence(change: string): Promise<void>;
   transcriptExportMarkers(): Promise<void>;
   transcriptSuggestHints(): Promise<HintSuggestions>;
   transcriptHints(): Promise<string[]>;

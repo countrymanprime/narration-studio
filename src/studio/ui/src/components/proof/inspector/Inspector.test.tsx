@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createEquivalenceMock } from '../../../api/mockHost/equivalences';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,7 @@ function setup(initial: Finding = inspectorFinding(), props: Partial<React.Compo
   const api: InspectorHostApi = {
     findingsReview,
     findingsGet: vi.fn(async (id: string) => inspectorFinding({ id })),
-    transcriptAddEquivalence: vi.fn(async () => 'Added equivalence: Dinah = Dina'),
+    ...createEquivalenceMock(async (id) => inspectorFinding({ id })),
     findingsLoop: vi.fn(async () => ({ outcome: 'looping' as const, loopStart: 0, loopEnd: 4 })),
     findingsStopLoop: vi.fn(async () => ({ outcome: 'stopped' as const, restored: 3, kept: 0 })),
     findingsThread: vi.fn(async (id: string) => inspectorFinding({ id })),

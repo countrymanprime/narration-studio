@@ -11,6 +11,7 @@ import {
 } from './pageOwnedControls';
 import { PROJECT_CONTROLS } from './projectControls';
 import { RECORDING_CONTROLS } from './recordingControls';
+import { SameWordsRowBody } from './SameWordsRowBody';
 
 /**
  * The bodies of the settings that are more than one value, by registry row id (`rows.ts` rows without a `field`, and the few whose host field
@@ -22,6 +23,7 @@ export const CUSTOM: Record<string, ComponentType> = {
   ...MODELS_CONTROLS,
   ...PROJECT_CONTROLS,
   'stt.rules': RecordingRulesBody,
+  'stt.sameWords': SameWordsRowBody,
   'stt.compareColours': CompareColoursBody,
   'daw.fxFavourites': FavouriteEffectsBody,
   'daw.backups': AudacityBackupsBody,

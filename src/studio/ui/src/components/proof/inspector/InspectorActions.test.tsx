@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createEquivalenceMock } from '../../../api/mockHost/equivalences';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +39,7 @@ function setup(finding: Finding, setupId: DawSetupId = 'reaper', props: { inert?
   const api: InspectorActionsApi = {
     findingsLoop: vi.fn(async () => ({ outcome: 'looping' as const, loopStart: 7, loopEnd: 14 })),
     findingsStopLoop: vi.fn(async () => ({ outcome: 'stopped' as const, restored: 3, kept: 0 })),
-    transcriptAddEquivalence: vi.fn(async () => 'Added equivalence: Dinah = Dina'),
+    ...createEquivalenceMock(async (id) => inspectorFinding({ id })),
   };
   const host = createMockApi();
   const goTo = vi.spyOn(host, 'findingsGoTo').mockResolvedValue({ outcome: 'navigated', projectTime: 12.4 });

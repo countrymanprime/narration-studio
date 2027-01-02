@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+// #2808: the one list of words treated as the same: add, find, remove by keyboard, Undo, and a read that fails.
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
+import { overlay } from '../../overlay/overlayService';
+import type { NarrationApi } from '../../types';
+import { SameWordsList } from './SameWordsDialog';
+import { resetSameWordsRequests } from './sameWords';
+
+const EMPTY = 'No words yet. On Proof, the equals button on a misread adds them.';
+
+beforeEach(() => {
+  resetSameWordsRequests();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const show = (api: NarrationApi = createMockApi()) => {
+  render(
+    <ApiProvider api={api}>
+      <SameWordsList close={() => {}} />
+    </ApiProvider>,
+  );
+  return api;
+};
+
+async function seeded(...pairs: [string, string][]) {
+  const api = createMockApi();
+  for (const [written, heard] of pairs) await api.transcriptAddEquivalenceWords(written, heard);
+  return api;
+}
+
+const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
+const removeName = (written: string, heard: string) => `Remove ${written} = ${heard}`;
+const rowNames = () => screen.queryAllByRole('button', { name: /^Remove / }).map((button) => button.getAttribute('aria-label'));
+
+describe('Words treated as the same', () => {
+  it('says there are none yet, with no search', async () => {
+    show();
+    expect(await screen.findByText(EMPTY)).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Find a word' })).toBeNull();
+  });
+
+  it('adds a typed pair with Enter, empties the boxes and goes back to Script', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    show();
+    await userEvent.type(box('Script'), 'mad');
+    await userEvent.type(box('Heard as'), 'made{Enter}');
+    expect(await screen.findByRole('button', { name: removeName('mad', 'made') })).toBeTruthy();
+    expect(box('Script').value).toBe('');
+    expect(box('Heard as').value).toBe('');
+    await waitFor(() => expect(document.activeElement).toBe(box('Script')));
+    expect(toastUndo.mock.calls[0]![0]).toBe('Later checks treat “mad” and “made” as the same. Notes you already have stay.');
+  });
+
+  it("keeps what was typed when the host refuses it, and says the host's sentence", async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    show();
+    await userEvent.type(box('Script'), 'a,b');
+    await userEvent.type(box('Heard as'), 'ab{Enter}');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('comma or #'), { tone: 'error' }));
+    expect(box('Script').value).toBe('a,b');
+  });
+
+  it('asks for both words before asking the host', async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const api = show();
+    const add = vi.spyOn(api, 'transcriptAddEquivalenceWords');
+    await userEvent.click(screen.getByRole('button', { name: 'Add pair' }));
+    expect(toast).toHaveBeenCalledWith('Type the script’s word and what was heard for it.', { tone: 'error' });
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('finds a word on either side, and says when none matches', async () => {
+    show(await seeded(['mad', 'made'], ['hare', 'hair']));
+    await screen.findByRole('button', { name: removeName('mad', 'made') });
+    await userEvent.type(box('Find a word'), 'HAIR');
+    expect(rowNames()).toEqual([removeName('hare', 'hair')]);
+    await userEvent.type(box('Find a word'), 'zz');
+    expect(screen.getByText('No word matches “HAIRzz”.')).toBeTruthy();
+  });
+
+  it.each([
+    ['the first', 0, 'hare'],
+    ['a middle', 1, 'quad'],
+    ['the last', 2, 'mad'],
+  ])('removes %s row by keyboard and keeps the keyboard on the row that takes its place', async (_name, index, next) => {
+    vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    show(await seeded(['alice', 'alas'], ['hare', 'hair'], ['quad', 'squad']));
+    await screen.findByRole('button', { name: removeName('alice', 'alas') });
+    const target = screen.getAllByRole('button', { name: /^Remove / })[index]!;
+    act(() => target.focus());
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(rowNames()).toHaveLength(2));
+    // The last row's neighbour is the one above it.
+    const expected = index === 2 ? 'hare' : next;
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toContain(`Remove ${expected} =`));
+  });
+
+  it('removing says so with Undo, and Undo puts the row back', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    show(await seeded(['mad', 'made']));
+    await userEvent.click(await screen.findByRole('button', { name: removeName('mad', 'made') }));
+    expect(await screen.findByText(EMPTY)).toBeTruthy();
+    expect(toastUndo.mock.calls[0]![0]).toBe('“mad” and “made” are no longer the same. Check a chapter again to flag them.');
+    await act(async () => void (await toastUndo.mock.calls[0]![1]()));
+    expect(await screen.findByRole('button', { name: removeName('mad', 'made') })).toBeTruthy();
+  });
+
+  it('shows Not read with Retry, never an empty list, while the list cannot be read', async () => {
+    let fail = true;
+    const api = createMockApi();
+    const read = api.transcriptEquivalences;
+    api.transcriptEquivalences = () => (fail ? Promise.reject(new Error('locked')) : read());
+    show(api);
+    const notRead = await screen.findByText('Not read');
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    fail = false;
+    await userEvent.click(within(notRead.parentElement!).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(EMPTY)).toBeTruthy();
+  });
+
+  it('holds long, right-to-left and emoji words', async () => {
+    const long = 'x'.repeat(300);
+    show(await seeded([long, 'y'], ['שָׁלוֹם', 'שלם'], ['👨‍👩‍👧', '👪']));
+    expect(await screen.findByRole('button', { name: removeName(long, 'y') })).toBeTruthy();
+    expect(rowNames()).toHaveLength(3);
+  });
+});

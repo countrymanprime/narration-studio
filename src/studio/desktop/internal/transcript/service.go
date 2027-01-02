@@ -73,8 +73,13 @@ type Service struct {
 	// app.go opts in with SetRunRecorder.
 	// +checklocks:mu
 	runRecorder func(CompletedRun)
-	// equivalences makes AddEquivalencePair's read, check and append one step, so two presses write one group.
+	// equivalences makes each change of the equivalences file one read and write, so two presses write one group.
 	equivalences sync.Mutex
+	// changes are the equivalence changes of this start of the app that can be taken back, by id.
+	// +checklocks:equivalences
+	changes map[string]equivalenceChange
+	// +checklocks:equivalences
+	lastChange int
 }
 
 // NewWithReview builds the service over any DAW adapter. When there is one it subscribes to the events Transcript Compare
@@ -336,7 +341,7 @@ var errNoProject = sentence("Open a project before treating two words as the sam
 
 // AddEquivalence makes later comparisons count a misread of one word, heard as one or two, as a match: id is a Transcript Compare note's finding id
 // (Proof, #2736), which outlives the session, or a row id of this session's run. The note's decision is not changed.
-func (s *Service) AddEquivalence(id string) (string, error) {
+func (s *Service) AddEquivalence(id string) (EquivalenceAdded, error) {
 	s.mu.RLock()
 	rows, _ := s.state["rows"].([]map[string]any)
 	var wanted map[string]any
@@ -352,20 +357,20 @@ func (s *Service) AddEquivalence(id string) (string, error) {
 		doc, _ := wanted["docText"].(string)
 		audio, _ := wanted["audioText"].(string)
 		if wanted["kind"] != "MISREAD" || !oneWord(doc) || !oneOrTwoWords(audio) {
-			return "", errNotOneWordMisread
+			return EquivalenceAdded{}, errNotOneWordMisread
 		}
 		return s.AddEquivalencePair(doc, audio)
 	}
 	if store == nil {
-		return "", errNotOneWordMisread
+		return EquivalenceAdded{}, errNotOneWordMisread
 	}
 	finding, found, err := store.Get(id)
 	if err != nil {
-		return "", err
+		return EquivalenceAdded{}, err
 	}
 	doc, audio, ok := OneWordMisread(finding)
 	if !found || !ok {
-		return "", errNotOneWordMisread
+		return EquivalenceAdded{}, errNotOneWordMisread
 	}
 	return s.AddEquivalencePair(doc, audio)
 }
@@ -404,63 +409,6 @@ func oneOrTwoWords(heard string) bool {
 	return oneWord(first) && (!two || oneWord(second))
 }
 
-// AddEquivalencePair appends doc and audio as one group to TranscriptCompare/equivalences.csv. A pair a group of the file already
-// holds (either order, any case, as compare.LoadEquivalenceGroups reads it) is not written again, so a second press is harmless.
-func (s *Service) AddEquivalencePair(doc, audio string) (string, error) {
-	if !oneWord(doc) || !oneOrTwoWords(audio) {
-		return "", errNotOneWordMisread
-	}
-	// A comma would start another word of the group and # a comment, so either would write a group the narrator did not mean.
-	if strings.ContainsAny(doc+audio, ",#") {
-		return "", sentence("%s = %s cannot be written to the equivalences file: a word there cannot hold a comma or #.", doc, audio)
-	}
-	// The same word in another case is already one word to the comparison, so a group of the two would change nothing.
-	if compare.PyLower(doc) == compare.PyLower(audio) {
-		return "", sentence("%s and %s differ only in case, which later checks already ignore.", doc, audio)
-	}
-	if s.config.Project == "" {
-		return "", errNoProject
-	}
-	s.equivalences.Lock()
-	defer s.equivalences.Unlock()
-	path := filepath.Join(s.config.Project, "TranscriptCompare", "equivalences.csv")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
-	}
-	raw, err := os.ReadFile(path)
-	// A file saved without a final line break (Notepad, many editors) would have the pair glued onto its last line, or swallowed by a
-	// comment there (qa B1 on #2807), so the pair then starts a line of its own.
-	lead := ""
-	if len(raw) > 0 && raw[len(raw)-1] != '\n' && raw[len(raw)-1] != '\r' {
-		lead = "\n"
-	}
-	switch {
-	case os.IsNotExist(err):
-		if err = os.WriteFile(path, []byte("# Transcript Compare - custom word equivalences\n# One comma-separated group per line.\n"), 0o600); err != nil {
-			return "", err
-		}
-	case err != nil:
-		return "", err
-	default:
-		listed := compare.NewTokenizer(compare.LoadEquivalenceGroups(string(raw)))
-		if key := listed.Key(doc); key != "" && key == listed.Key(audio) {
-			return fmt.Sprintf("Already treated as the same: %s = %s", doc, audio), nil
-		}
-	}
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return "", err
-	}
-	if _, err = fmt.Fprintf(file, "%s%s, %s\n", lead, doc, audio); err != nil {
-		_ = file.Close() // the write already failed; report that error
-		return "", err
-	}
-	// A failed close can be a deferred write failure (full disk, a synced folder), so report it.
-	if err = file.Close(); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("Added equivalence: %s = %s", doc, audio), nil
-}
 func (s *Service) Export() error {
 	s.mu.Lock()
 	phase, _ := s.state["phase"].(string)

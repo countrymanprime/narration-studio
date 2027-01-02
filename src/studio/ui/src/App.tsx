@@ -29,6 +29,7 @@ import { RunningMark, stopLeftTakeAndSave } from './components/layout/RunningMar
 import { openJumpMenu } from './components/layout/JumpMenu';
 import { HISTORY_TITLE, openHistoryPanel } from './components/layout/HistoryPanel';
 import { useGoToCommands } from './components/layout/useGoToCommands';
+import { openSameWords } from './components/sameWords/openSameWords';
 import { useShellCommands } from './components/layout/useShellCommands';
 import { useJournalEntries } from './components/layout/useJournalEntries';
 import { OverlayProvider, useOverlay } from './overlay/OverlayProvider';
@@ -1323,6 +1324,7 @@ function AppRoutes() {
     importManuscript: () => jumpTo('/'),
     darkTheme: theme.resolved === 'dark',
     toggleTheme,
+    openSameWords,
     zoomPercent: zoom.percent,
     setZoom: (factor) => void zoom.setLevel(factor),
     undoLabel: journalRows?.[0]?.label,

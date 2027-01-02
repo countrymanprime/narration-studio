@@ -3287,8 +3287,22 @@ export function TranscriptAddEquivalence(id: string): $CancellablePromise<string
     return $Call.ByID(196067889, id);
 }
 
+/**
+ * TranscriptAddEquivalenceWords adds a pair the narrator typed: one script word, and one or two heard words.
+ */
+export function TranscriptAddEquivalenceWords(written: string, heard: string): $CancellablePromise<string> {
+    return $Call.ByID(1755513734, written, heard);
+}
+
 export function TranscriptCancel(): $CancellablePromise<string> {
     return $Call.ByID(2396207262);
+}
+
+/**
+ * TranscriptEquivalences lists the file's groups for the Words treated as the same dialog.
+ */
+export function TranscriptEquivalences(): $CancellablePromise<string> {
+    return $Call.ByID(3907348669);
 }
 
 export function TranscriptExportMarkers(): $CancellablePromise<string> {
@@ -3301,6 +3315,13 @@ export function TranscriptHints(): $CancellablePromise<string> {
 
 export function TranscriptLastCompleted(): $CancellablePromise<string> {
     return $Call.ByID(695536997);
+}
+
+/**
+ * TranscriptRemoveEquivalence takes one group out of the file.
+ */
+export function TranscriptRemoveEquivalence(written: string, heard: string[]): $CancellablePromise<string> {
+    return $Call.ByID(1971038284, written, heard);
 }
 
 export function TranscriptReset(): $CancellablePromise<string> {
@@ -3317,6 +3338,13 @@ export function TranscriptStart(options: { [_ in string]?: string }): $Cancellab
 
 export function TranscriptSuggestHints(): $CancellablePromise<string> {
     return $Call.ByID(3967109440);
+}
+
+/**
+ * TranscriptUndoEquivalence takes back one add or removal of this start of the app, by the change id that answered it.
+ */
+export function TranscriptUndoEquivalence(change: string): $CancellablePromise<string> {
+    return $Call.ByID(496949082, change);
 }
 
 export function TtsInstall(voiceID: string): $CancellablePromise<string> {

@@ -31,7 +31,7 @@ import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { proofProgress } from './proof.selectors';
 import { noteAppMoved } from '../../hooks/useAppHistory';
 import * as CheckCardModule from './checkcard/CheckCard';
-import { resetEquivalenceRequests } from './inspector/equivalence';
+import { resetSameWordsRequests } from '../sameWords/sameWords';
 import { ProofPage } from './ProofPage';
 import { inspectorFinding } from './inspector/testFinding';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
@@ -1588,7 +1588,7 @@ describe('ProofPage later read failures', () => {
   });
 
   it('a refused "Treat as the same" reads the notes again, and a failure of that keeps the Retry of the notes', async () => {
-    resetEquivalenceRequests();
+    resetSameWordsRequests();
     const note = inspectorFinding({ id: 'f1', manuscript: { expected: 'Dinah', recorded: 'Dina', chapter_id: 'chapter-1' }, evidence: { kind: 'MISREAD' } });
     const api = createMockApi({ transcriptAddEquivalence: () => Promise.reject(new Error('This note changed.')) }, { findings: [note] });
     const notes = controlled(api, 'findingsList');
