@@ -136,6 +136,8 @@ import { apiErrorMessage, describeApiError } from './api/errorMessage';
 import { useCommand } from './input/useCommand';
 import { useSaveShortcut } from './components/editing/page/useSaveInDaw';
 import { useRecordingEngine } from './components/booth/useRecorder';
+import { guideOf } from './tips/tips.catalog';
+import { useTips } from './tips/useFirstUseTip';
 
 /** Why a command that needs an open project is off while the picker is all there is. */
 const NO_PROJECT_REASON = 'Open a project first';
@@ -605,6 +607,7 @@ function AppRoutes() {
       });
   };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const { forget: forgetTip } = useTips();
   // The engine panel: one panel for the app, opened from the header's
   // engine chip and from every pointer to the retired Tracks page.
   // The engine chip's state: the project's recording engine, REAPER by default.
@@ -1907,10 +1910,20 @@ function AppRoutes() {
   );
 
   // Drawn on every screen the app can be on, the picker and the no-project Settings included: "Show keyboard shortcuts" is a jump-menu row there too.
+  const pageGuide = guideOf(pageOfPath(location.pathname));
   const shortcutSheet = shortcutsOpen && (
     <ShortcutSheet
       onPage={pageOfPath(location.pathname)}
       onClose={() => setShortcutsOpen(false)}
+      onShowGuide={
+        pageGuide &&
+        (() => {
+          setShortcutsOpen(false);
+          void forgetTip(pageGuide).then((problem) => {
+            if (problem) overlay.toast(`The guide could not be shown again: ${problem}`, { tone: 'error' });
+          });
+        })
+      }
       onShowAll={() => {
         setShortcutsOpen(false);
         guardedNavigate('/settings#shortcuts');

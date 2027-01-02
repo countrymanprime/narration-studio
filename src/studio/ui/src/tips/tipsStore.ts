@@ -18,6 +18,8 @@ export type TipsStore = {
   dismiss(id: string): Promise<string | null>;
   /** Forgets every dismissed tip at once and saves the empty list, so each tip shows again. Same return as `dismiss`. */
   reset(): Promise<string | null>;
+  /** Forgets one dismissed tip, so it shows again. Same return as `dismiss`. */
+  forget(id: string): Promise<string | null>;
   /** Whether the host's list could not be read: the snapshot is `null` for that as it is while loading. `load()` tries again. */
   failed(): boolean;
 };
@@ -25,8 +27,13 @@ export type TipsStore = {
 const parse = (value: unknown): Set<string> => new Set((typeof value === 'string' ? value : '').split(/\s+/).filter(Boolean));
 
 /** A change not yet confirmed by the host: one tip dismissed, or `null` for every tip forgotten. */
-type Change = { id: string } | null;
-const apply = (base: ReadonlySet<string>, change: Change): Set<string> => (change === null ? new Set() : new Set([...base, change.id]));
+type Change = { id: string; forget?: true } | null;
+const apply = (base: ReadonlySet<string>, change: Change): Set<string> => {
+  if (change === null) return new Set();
+  const next = new Set(base).add(change.id);
+  if (change.forget) next.delete(change.id);
+  return next;
+};
 
 /**
  * One store for each host, so every tip on a page shares one read and writes merge instead of overwriting each other. The list the host
@@ -92,5 +99,6 @@ export function createTipsStore(system: SystemPort): TipsStore {
     load,
     dismiss: (id) => change({ id }),
     reset: () => change(null),
+    forget: (id) => change({ id, forget: true }),
   };
 }

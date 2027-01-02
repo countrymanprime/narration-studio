@@ -131,6 +131,7 @@ import { useBoothFind } from './useBoothFind';
 import { useBoothPageCommands } from './useBoothPageCommands';
 import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
 import { HISTORY_RESTORED } from '../../../pageBoundaryKey';
+import { PageGuide } from '../../../tips/PageGuide';
 
 /** Where the Booth's links go. The page is mounted at `/booth` (SN-O10); every one of them passes the leave guard. */
 const BOOTH_LINKS = { script: '/script', settings: '/settings', storyBible: '/story-bible', pickups: '/pickups' } as const;
@@ -1493,6 +1494,7 @@ function BoothSession({
                       }
                     />
                     {/* Over the text, outside it: only while the keys are asked for, and never in a take or a cold read. */}
+                    <PageGuide id="guide.booth" ready={!(reading || inTake || panelOver)} keymap={keymap} />
                     <KeysLayer
                       page={page.root}
                       places={BOOTH_KEY_PLACES}
