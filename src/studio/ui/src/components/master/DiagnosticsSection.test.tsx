@@ -337,6 +337,26 @@ describe('a failed read of the diagnostics state', () => {
     expect(screen.getByRole('button', { name: /^Cancel/ })).toBeTruthy();
   });
 
+  it('drops a read sent before a Cancel, so its late answer does not put the check back', async () => {
+    let late: (job: DiagnosticsJob) => void = () => undefined;
+    const running: DiagnosticsJob = { ...contract('diagnostics-success.json'), phase: 'running' };
+    const diagnosticsState = vi
+      .fn<NarrationApi['diagnosticsState']>()
+      .mockResolvedValueOnce(running)
+      // The poll fails, so the app reads again by itself: that read is the one out when Cancel is pressed.
+      .mockRejectedValueOnce(new Error('the host did not answer'))
+      .mockImplementation(() => new Promise((resolve) => (late = resolve)));
+    const { user } = await openDiagnostics({
+      overrides: { diagnosticsState, diagnosticsCancel: async () => contract('diagnostics-idle.json') },
+    });
+    await screen.findByRole('button', { name: 'Read the diagnostics again' });
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(3));
+    await user.click(screen.getByRole('button', { name: /^Cancel/ }));
+    await act(async () => late(running));
+    expect(screen.queryByRole('button', { name: /^Cancel/ })).toBeNull();
+  });
+
   it('keeps the keyboard on that button while the read is out and when it fails again (#3850)', async () => {
     let refuse: (reason: Error) => void = () => undefined;
     const diagnosticsState = vi
