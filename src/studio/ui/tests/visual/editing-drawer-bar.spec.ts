@@ -39,7 +39,7 @@ const covered = (page: Page) =>
     }),
   );
 
-// A press on a bar leaves the keyboard in the drawer that lies over the text, and Escape closes it from there and from a button of either bar.
+// A press on a bar leaves the keyboard on the drawer that lies over the text itself, not on one of its buttons: Escape closes it and Tab stays in it.
 for (const [bar, name] of [
   ['Playback and selection', 'Go to the previous word'],
   ['Playback and selection', 'Play the selection'],
@@ -52,11 +52,26 @@ for (const [bar, name] of [
     await page.locator('#drawertoggle').click();
     await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
     await page.locator(`[role="toolbar"][aria-label="${bar}"]`).getByRole('button', { name }).first().click();
-    await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+    await expect(page.locator('[data-drawer-slot]')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#drawer')).toHaveCount(0);
   });
 }
+
+test('Editing: with the drawer over the text, Play on the bar and then Space pauses, and Tab goes on into the drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page);
+  await words(page).nth(9).click();
+  await page.locator('#drawertoggle').click();
+  await expect(page.locator('#drawer [role="tab"][aria-selected="true"]')).toBeFocused();
+  const transport = page.locator('[role="toolbar"][aria-label="Playback and selection"]');
+  await transport.getByRole('button', { name: /^Play/ }).click();
+  await expect(transport.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(transport.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('#drawer'))).toBe(true);
+});
 
 test('Editing: "Takes of this line" with the drawer over the text shows takes that can be pressed', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 900 });

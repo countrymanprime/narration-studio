@@ -31,10 +31,13 @@ const KEEPS_AFTER_CLICK = '[aria-haspopup], [data-keeps-after-click], [role="che
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], #drawer';
 
 /** Whether a click on `control` leaves it the keyboard: not one of the page's own buttons on a page where Space plays. */
-/** A drawer lying over the page's text holds the keyboard, so a click on a button outside it gives the keyboard back to what had it in there (#5001). */
-const inDrawerOverText = (el: Element): boolean => {
-  const slot = el.closest('[data-drawer-slot]');
-  return !!slot && window.getComputedStyle(slot).position === 'absolute';
+/**
+ * The drawer `el` is in, where it lies over the page's text. It holds the keyboard there, so a click on a button outside it gives the keyboard
+ * back to the drawer itself, not to one of its buttons: Space still plays, Escape closes it and Tab stays in it (#5001).
+ */
+const drawerOverText = (el: Element): HTMLElement | null => {
+  const slot = el.closest<HTMLElement>('[data-drawer-slot]');
+  return slot && window.getComputedStyle(slot).position === 'absolute' ? slot : null;
 };
 
 const keepsAfterClick = (control: HTMLElement): boolean =>
@@ -113,17 +116,13 @@ export function useGiveBackUnclickedPress(): void {
         const gone = !control.isConnected && focusIsLost();
         if ((document.activeElement !== control && !gone) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
         // A button that removes its own row leaves the page the keyboard: nobody was typing for it (#4961).
-        // Else never another button, except in a drawer over the text.
+        // Else never another button: from one in a drawer over the text, the drawer.
         const removes = control.matches('[data-row-remove]');
-        if (
-          !removes &&
-          before instanceof HTMLElement &&
-          before.isConnected &&
-          before !== document.body &&
-          (!before.matches(CLICKED) || inDrawerOverText(before))
-        ) {
+        const had = !removes && before instanceof HTMLElement && before.isConnected && before !== document.body ? before : null;
+        const back = had && (had.matches(CLICKED) ? drawerOverText(had) : had);
+        if (back) {
           const ask = askFocus();
-          ask.give(() => before);
+          ask.give(() => back);
           ask.cancel();
           // What it went back to can go with what the press did (a note's box, at a chapter step): the keyboard is still the page's then.
           clickedAway = control;
