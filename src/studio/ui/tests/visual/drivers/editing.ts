@@ -428,6 +428,14 @@ export const editingDrivers: Record<string, Driver> = {
     await dialog.getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
     await dialog.getByRole('button', { name: 'Read again' }).waitFor();
   },
+  // The chapter has its audio, and REAPER holds a take recorded since the last save (#3307): the header says so and offers the save.
+  'newer-take': async (page) => {
+    await openEditingNoAudio(page, '?mockChapterLink=confirmed&mockNewerTake=1');
+    await page.locator('#noaudio').getByRole('button').click();
+    const dialog = page.getByRole('dialog', { name: 'There is newer audio to save' });
+    await dialog.getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
+    await dialog.getByText(/audio for this chapter that is not saved yet/).waitFor();
+  },
   // A folder of voice tracks holds nothing and nothing is unsaved: the record instruction stays and the save is still offered.
   'empty-folder': async (page) => {
     await openEditingNoAudio(page, '?mockEmptyTracks=1&mockVoiceFolders=1');
