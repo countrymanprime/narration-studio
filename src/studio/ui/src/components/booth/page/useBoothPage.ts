@@ -32,6 +32,7 @@ import type { BrowseView } from '../reading/useBrowseView';
 import { logUi } from '../../../api/uiLog';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { limited, PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
+import { pressMadeAt } from '../../primitives/echoGuard';
 import { sentenceOr } from '../record/sentenceOr';
 import { useStopFailedSentence } from '../listening/useStopFailedSentence';
 import { clamp } from '../../../clamp';
@@ -2026,7 +2027,7 @@ export function useBoothPage(options: BoothPageOptions) {
     // While it starts the button is busy, whatever the host already says of the session: a press calls it off, never stops or starts another.
     if (coldReadStarting.current) {
       // The second click of a double click that started it calls nothing off, as for a take.
-      if (Date.now() - coldPressedAt.current >= START_GUARD_MS) callOffColdRead();
+      if (pressMadeAt() - coldPressedAt.current >= START_GUARD_MS) callOffColdRead();
       return;
     }
     if (now.recording) return notify(coldWhyRef.current);
@@ -2189,7 +2190,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (!latest.current.recording && calledOffStopping()) ignoredWhileStopping.current = Date.now();
   }, []);
   /** A double tap or a key repeat: on the press that called a start off, or on one ignored while its take was being stopped. */
-  const justCalledOff = useCallback(() => Date.now() - Math.max(calledOffAt.current, ignoredWhileStopping.current) < START_GUARD_MS, []);
+  const justCalledOff = useCallback(() => pressMadeAt() - Math.max(calledOffAt.current, ignoredWhileStopping.current) < START_GUARD_MS, []);
   // Record pressed: what Back to the top or End said is about the narrator's last move, and left up it hid a refusal and its button at 960 (#5039).
   const dropTopNotice = useCallback(() => {
     overlay.dismissTopic(TOP_TOPIC);
@@ -2213,7 +2214,7 @@ export function useBoothPage(options: BoothPageOptions) {
           if (!(await control.stop())) stoppedWhileStarting.current = false;
           else endWait?.();
         } else await control.toggle();
-      } else if ((starting.current || roll.lookingUp) && Date.now() - startPressedAt.current >= START_GUARD_MS) callOffStart();
+      } else if ((starting.current || roll.lookingUp) && pressMadeAt() - startPressedAt.current >= START_GUARD_MS) callOffStart();
       else if (justCalledOff() || owedTakeTaken()) return;
       else if (startRefused()) return;
       else if (control.gate) blocked(control.gate);
@@ -2248,7 +2249,7 @@ export function useBoothPage(options: BoothPageOptions) {
         // R starts a take in Cold read mode too: while it is starting, the main button starts no cold read over it, and a later press calls it off
         // as it does in Record mode (#4355).
         if (modeSettled()) {
-          if ((starting.current || lookingUp.current) && Date.now() - startPressedAt.current >= START_GUARD_MS) return toggleTake(byEnter);
+          if ((starting.current || lookingUp.current) && pressMadeAt() - startPressedAt.current >= START_GUARD_MS) return toggleTake(byEnter);
           return notify(MODE_SETTLED);
         }
         if (justCalledOff()) return;
@@ -2272,7 +2273,7 @@ export function useBoothPage(options: BoothPageOptions) {
     noteIgnoredWhileStopping();
     if (!latest.current.recording && (justCalledOff() || (!starting.current && calledOffOut()))) return;
     // R before a take is Record, so pressed again while one is starting it calls the start off, as Space does (#4355).
-    if (!latest.current.recording && (starting.current || roll.lookingUp) && Date.now() - startPressedAt.current >= START_GUARD_MS) return callOffStart();
+    if (!latest.current.recording && (starting.current || roll.lookingUp) && pressMadeAt() - startPressedAt.current >= START_GUARD_MS) return callOffStart();
     if (!latest.current.recording && control.gate) return blocked(control.gate);
     // R before a take is Record (#3858) and during one it rolls again: either way a popup still leaving hands focus to the page, as for Space (#4181), not to its trigger (a ring and a tooltip over the text). R always
     // starts a take, never a cold read; a start under way is refused, so it takes nothing.
