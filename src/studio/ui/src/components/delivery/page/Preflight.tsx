@@ -1,5 +1,6 @@
+import { useReadAgain } from '../../layout/useReadAgain';
 import { useState } from 'react';
-import { hasMeasureProgress, MeasureControls, MeasureProgress, type MeasureRun } from '../../masterqc/page/MeasureRun';
+import { hasMeasureProgress, MeasureControls, MeasureProgress, type MeasureRun, useMeasureErrors } from '../../masterqc/page/MeasureRun';
 import { Button } from '../../primitives/Button';
 import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { IconButton } from '../../primitives/IconButton';
@@ -8,7 +9,6 @@ import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { statusTone, type StatusId } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import type { ChapterState } from './chapterStates';
-import { useErrorToast } from '../../../hooks/useErrorToast';
 import { plural, formatCount } from '../../../plural';
 
 const STATUS = { ok: 'pass', bad: 'fail', wait: 'waiting' } as const satisfies Record<string, StatusId>;
@@ -45,17 +45,20 @@ export function Preflight({
   run: MeasureRun;
   /** Why the latest read failed, in the host's words. */
   problem?: string;
-  onCheckAgain: () => void;
+  onCheckAgain: () => Promise<unknown> | void;
   onOpen: (chapterId: string) => void;
   onOpenMaster?: () => void;
 }) {
   const [all, setAll] = useState(false);
-  // A read that failed is a toast with Check again as its Retry, not a red paragraph that opens above the list (rule 7, #2632); the card
-  // says what it can still say (the list below, marked possibly out of date) without moving.
-  // A start the host refused and a measurement that ended in error are told here, as Master tells them; a read that failed is the toast above.
-  useErrorToast(run.problem);
-  useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
-  const sayUnread = useErrorToast(problem && `Can't tell which chapters pass: ${problem}${known ? ' The list below may be out of date.' : ''}`, onCheckAgain);
+  // A failed read is read again by the app and said by a toast with no button if it keeps failing (#5046), not a red paragraph that opens
+  // above the list (rule 7, #2632); the card keeps its button, and what it can still say (the list below) without moving.
+  // A start the host refused, a measurement that ended in error and a host gone quiet while one runs, said as Master says them.
+  useMeasureErrors(run);
+  const unread = useReadAgain(Boolean(problem), async () => onCheckAgain(), {
+    // A running measurement's own failed read is said above; a failed read of the chapters is still said here.
+    name: !(run.running && run.jobError) && 'which chapters pass',
+    why: known && problem ? `${problem.replace(/\.?$/, '.')} The list below may be out of date.` : problem,
+  });
   const shown = all ? states : states.slice(0, FIRST_ROWS);
   return (
     <Panel
@@ -63,15 +66,13 @@ export function Preflight({
       actions={
         <>
           {/* The message goes after a while; the way to read again stays (#3850). */}
-          {problem && (
+          {(problem || unread.busy) && (
             <IconButton
               ref={keepFocusOnRemoval}
               action="retry"
               label="Read the chapters and the measurement again"
-              onClick={() => {
-                onCheckAgain();
-                sayUnread();
-              }}
+              pending={unread.busy}
+              onClick={unread.press}
             />
           )}
           {onOpenMaster && <IconButton action="goTo" label="Open in Master & QC" onClick={onOpenMaster} />}

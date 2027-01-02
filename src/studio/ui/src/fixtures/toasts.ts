@@ -26,12 +26,6 @@ export const findToast = (match: string | RegExp): Promise<ToastMessage> =>
     if (!found) throw new Error(`No toast says ${String(match)}; toasts: ${JSON.stringify(toastTexts())}`);
     return found;
   });
-/** Presses the toast's own button (Retry), as the narrator would. */
-export const pressToastAction = (toast: ToastMessage): void => {
-  if (!toast.action) throw new Error(`The toast "${toast.text}" has no button`);
-  toast.action.onAction();
-  overlay.dismissToast(toast.id);
-};
 
 /** Waits for the question the app asks (a confirm, as a failed save raises one, #5046), by its title; answer it with `answer(true)` for its confirm button. */
 export const findQuestion = (title: string) =>

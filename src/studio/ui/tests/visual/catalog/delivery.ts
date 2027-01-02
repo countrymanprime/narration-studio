@@ -115,7 +115,7 @@ export const deliveryStates: StateEntry[] = [
     page: 'delivery',
     state: 'host-quiet',
     description:
-      'Delivery with a build running and the host no longer answering (?mockDelivery=quiet) - an error toast "Can\'t tell how the build is going" with Retry, Cancel still offered, and no "Every chapter passes." beside Build (it would be a stale fact)',
+      'Delivery with a build running and the host no longer answering (?mockDelivery=quiet) - an error toast "Can\'t tell how the build is going. The app keeps trying." with no button, Cancel still offered, and no "Every chapter passes." beside Build (it would be a stale fact)',
   },
   {
     page: 'delivery',

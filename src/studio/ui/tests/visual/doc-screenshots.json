@@ -1502,14 +1502,14 @@
     "state": "host-quiet",
     "viewport": "desktop",
     "docName": "delivery-host-quiet",
-    "caption": "Delivery with a running build and a host that no longer answers: the message with Check again"
+    "caption": "Delivery with a running build and a host that no longer answers: the message, which says the app keeps trying"
   },
   {
     "page": "delivery",
     "state": "host-quiet-cancelled",
     "viewport": "desktop",
     "docName": "delivery-host-quiet-cancelled",
-    "caption": "Delivery with a host that no longer answers, after Check again and Cancel: each press is answered, and the cancel is marked unconfirmed"
+    "caption": "Delivery with a host that no longer answers, after asking again and Cancel: each press is answered, and the cancel is marked unconfirmed"
   },
   {
     "page": "booth",
