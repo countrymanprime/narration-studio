@@ -48,7 +48,7 @@ async function checkHeld(page: Page, seed: 'hold' | 'hold-recheck' | 'hold-none'
   await page.getByText('Checking the recording against the script…').waitFor({ state: 'attached' });
 }
 
-const TREAT_AS_SAME = 'Treat these two words as the same in later checks';
+const TREAT_AS_SAME = 'Treat these as the same in later checks';
 
 // Opens Proof on a `?mockFindings=misread…` seed, selects the one-word misread and returns its equals button (#2736), after checking that
 // the button is inside the Inspector, nothing covers it and nothing in the Inspector sticks out of it (qa B3 on #2788: a long name once

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// #2736: "Treat these two words as the same in later checks" on a one-word Transcript Compare misread, one test per row of the
+// #2736: "Treat these as the same in later checks" on a one-word Transcript Compare misread, one test per row of the
 // issue's state matrix, plus the bounded wait, the stale selection and the re-read after a refusal.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,7 +11,7 @@ import { EQUIVALENCE_WAIT_MS, oneWordMisread, resetEquivalenceRequests, type Equ
 import { inspectorFinding } from './testFinding';
 import { TreatAsSame } from './TreatAsSame';
 
-const NAME = 'Treat these two words as the same in later checks';
+const NAME = 'Treat these as the same in later checks';
 const TREATED = 'Already treated as the same';
 const NEXT = 'Later checks count them as one word, so this note can be marked Fine as read.';
 
