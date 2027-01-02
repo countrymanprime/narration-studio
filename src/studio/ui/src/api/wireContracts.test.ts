@@ -1364,6 +1364,8 @@ describe('answers of the mock client for the manuscript, Story Bible and project
     await expect(api.guideTypeRename('Person', '')).rejects.toThrow('one line');
     if (character) await expect(api.guideTypeRemove('Person')).rejects.toThrow('in use');
     await api.guideTypeRemove('Creature');
+    await api.guideTypeRestore('Creature');
+    await api.guideTypeRemove('Creature');
     await expect(api.guideTypeRemove('Creature')).rejects.toThrow('no type');
     if (!character) expect(await api.guideTypesChanged()).toBe(false);
     expectMatches(guideTypesSchema, await api.guideTypes(), 'mock Story Bible types after edits');
@@ -5289,6 +5291,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'guideTypeSetColour',
       'guideTypeSetSpeaks',
       'guideTypeRemove',
+      'guideTypeRestore',
       'characterRevoke',
       'characterRemoveVoiceData',
       'assetsOpenFolder',

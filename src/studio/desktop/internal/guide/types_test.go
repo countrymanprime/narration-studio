@@ -133,3 +133,43 @@ func TestTypesChangedIsTrueForAnyListThatIsNotTheDefaults(t *testing.T) {
 		t.Error("a malformed list is refused")
 	}
 }
+
+// An Undo of a removal puts the type back where it stood, as it was (#3903).
+func TestRestoreTypePutsARemovedTypeBack(t *testing.T) {
+	s := hostEditService(t)
+	if err := s.SetTypeColour("Place", "rose"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Types()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveType("Place"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RestoreType("Place"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.Types()
+	if err != nil || !slices.Equal(before, after) {
+		t.Fatalf("after the undo %v (%v), want %v", after, err, before)
+	}
+	if err := s.RestoreType("Place"); err == nil {
+		t.Fatal("restoring a type that is there must be refused")
+	}
+	if err := s.RestoreType("Nowhere"); err == nil {
+		t.Fatal("a type never removed cannot be restored")
+	}
+}
+
+func TestATypeNameThatDrawsNothingIsRefused(t *testing.T) {
+	s := hostEditService(t)
+	for _, name := range []string{"\u200b", "\u2060", "\u3164", "\u202e"} {
+		if err := s.AddType(name); err == nil {
+			t.Errorf("AddType(%q) was accepted", name)
+		}
+		if err := s.RenameType("Place", name); err == nil {
+			t.Errorf("RenameType to %q was accepted", name)
+		}
+	}
+}

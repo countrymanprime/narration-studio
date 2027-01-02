@@ -71,6 +71,16 @@ func (h *Host) GuideTypeSetSpeaks(name string, speaks bool) (string, error) {
 	return encodeBinding(nil, err)
 }
 
+// GuideTypeRestore puts a type removed while this project is open back where it stood: the Undo of GuideTypeRemove.
+func (h *Host) GuideTypeRestore(name string) (string, error) {
+	defer h.holdProject()()
+	service := h.services().guide
+	if service == nil {
+		return "", fmt.Errorf("the Story Bible is unavailable")
+	}
+	return encodeBinding(nil, service.RestoreType(name))
+}
+
 // GuideTypeRemove removes a type no entry uses; the last type is kept.
 func (h *Host) GuideTypeRemove(name string) (string, error) {
 	defer h.holdProject()()

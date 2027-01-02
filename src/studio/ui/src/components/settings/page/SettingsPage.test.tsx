@@ -1211,6 +1211,13 @@ describe('Settings: the keyboard over Override for this project', () => {
 });
 
 describe('Settings: search and filters', () => {
+  it.each(['colour', 'category', 'kind'])('finds Entry types by “%s” (#3903)', async (word) => {
+    await renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search settings' }), word);
+    await waitFor(() => expect(row('project.types')).toBeTruthy());
+  });
+
   it('finds a setting by a word that is not in its name, across categories', async () => {
     await renderPage();
     await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });

@@ -49,6 +49,12 @@ func TestContractGuideTypeEditsReturnNothing(t *testing.T) {
 		"GuideTypeSetColour": func(h *Host) (string, error) { return h.GuideTypeSetColour("Place", "rose") },
 		"GuideTypeSetSpeaks": func(h *Host) (string, error) { return h.GuideTypeSetSpeaks("Place", true) },
 		"GuideTypeRemove":    func(h *Host) (string, error) { return h.GuideTypeRemove("Event") },
+		"GuideTypeRestore": func(h *Host) (string, error) {
+			if _, err := h.GuideTypeRemove("Event"); err != nil {
+				return "", err
+			}
+			return h.GuideTypeRestore("Event")
+		},
 	} {
 		service, _ := countingGuide(t)
 		if got, err := call(hostWithoutCueRefresh(service)); err != nil || got != "null" {

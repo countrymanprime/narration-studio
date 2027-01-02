@@ -422,6 +422,7 @@ export const wailsClient: NarrationApi = {
   guideTypeSetColour: (name, colour) => decode(voidResult, 'GuideTypeSetColour', host.GuideTypeSetColour(name, colour)),
   guideTypeSetSpeaks: (name, speaks) => decode(voidResult, 'GuideTypeSetSpeaks', host.GuideTypeSetSpeaks(name, speaks)),
   guideTypeRemove: (name) => decode(voidResult, 'GuideTypeRemove', host.GuideTypeRemove(name)),
+  guideTypeRestore: (name) => decode(voidResult, 'GuideTypeRestore', host.GuideTypeRestore(name)),
   characterListRegions: () => decode(characterRegionsSchema, 'CharacterListRegions', host.CharacterListRegions()),
   characterApprove: (characterId, regionGuid, note) =>
     decode(characterReferenceSchema, 'CharacterApprove', host.CharacterApprove(characterId, regionGuid, note ?? '')),

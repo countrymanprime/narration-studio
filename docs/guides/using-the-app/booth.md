@@ -768,7 +768,7 @@ its name and key. A chapter recorded part way opens with _Continuing at "…the 
 (the word after the last one recorded), and **Play** starts there. **Change** listens to the end of the recording to find a
 different start (the choices below), and **Start from the top** reads from the beginning. A chapter with nothing recorded, or
 recorded to the end, goes straight to those choices. After **Stop reading**, the "Where you stopped" choices come back above the
-text for the next start. **Full app** (or Esc twice) brings the Booth back on the same chapter. **Pickups** in the panel shows
+text for the next start. **Full app** (or your **Leave the Booth** key twice, Esc unless you changed it) brings the Booth back on the same chapter. **Pickups** in the panel shows
 the [Pickups](pickups.md) list: how many are left and the one you last jumped to. The note at the playhead has its place at the
 foot of the panel and is coming later. A window that could not be pinned, a listening that failed and a lookup of where you stopped
 that failed are messages (the last with **Retry**), so nothing above the script moves. A chapter whose text could not be read

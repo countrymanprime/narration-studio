@@ -271,8 +271,10 @@ describe('Settings: Project', () => {
       expect(count.className).toMatch(/(^| )min-w-\[60px\]/);
       expect(count.className).toContain('text-right');
       expect(count.parentElement!.className).toContain('pl-6');
-      expect(within(types()).getByRole('textbox', { name: 'New type' }).closest('[class*="max-w-[16rem]"]')).toBeTruthy();
-      expect(nameField('Place').closest('[class*="max-w-[16rem]"]')).toBeTruthy();
+      // The name boxes grow with the row, so a long name can be read whole.
+      expect(within(types()).getByRole('textbox', { name: 'New type' }).className).toContain('flex-1');
+      expect(nameField('Place').className).toContain('flex-1');
+      expect(nameField('Place').className).not.toContain('max-w-');
     });
 
     it('lists each type with its entry count', async () => {
