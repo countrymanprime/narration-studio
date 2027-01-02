@@ -1,12 +1,13 @@
 import { leftOutSentence, nothingChangedSentence } from '../../levelMatchWords';
 import type { LevelMatchPreviewResult } from '../../../../api/contracts/cleanup';
-import { retryAction } from '../../../primitives/Toast';
 import { useCallback, useEffect, useRef, useState, type ReactNode, useMemo } from 'react';
 import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
-import { describeApiError, apiErrorMessage } from '../../../../api/errorMessage';
+import { describeApiError } from '../../../../api/errorMessage';
 import { useApi } from '../../../../api/ApiContext';
 import { overlay, pressError } from '../../../../overlay/overlayService';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
+import { saveOrAsk } from '../../../layout/saveOrAsk';
 import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { suggestionFor } from '../evidence';
@@ -86,6 +87,7 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
   const [status, setStatus] = useState<Record<string, Status | undefined>>({});
   const [done, setDone] = useState<Record<string, readonly PrepStepId[]>>({});
   const running = useRef(new Set<string>());
+  const { alive } = useOwnToasts();
   // The step of a passage whose question is slow to come.
   const [slow, setSlow] = useState<Record<string, PrepStepId | undefined>>({});
   // The newest read of each passage's figures: an Undo starts one while the step's own may still be out.
@@ -217,16 +219,17 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
       const deps = canUndo ? trims.deps! : { ...trims.deps!, takeBack: undefined };
       return yes ? { command: trimCommand(passage, step, rows, deps, dawName, undone(passage, step)) } : null;
     }
-    let found: LevelMatchPreviewResult;
-    try {
-      found = await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE);
-    } catch (error) {
-      overlay.toast(`The levels could not be read: ${apiErrorMessage(error)}`, {
-        tone: 'error',
-        action: retryAction(() => void latest.current.run(passage, step)),
-      });
-      return null;
-    }
+    let found: LevelMatchPreviewResult | undefined;
+    // Listing changes nothing: asked again once by itself, then in a dialog (#5046).
+    const listed = await saveOrAsk(overlay, {
+      of: `prep-levels:${passage.id}`,
+      failed: 'The levels could not be read',
+      wanted: () => alive.current,
+      save: async () => {
+        found = await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE);
+      },
+    });
+    if (!listed || !found) return null;
     const items = found.candidates.length;
     if (items === 0) {
       overlay.toast(nothingChangedSentence(found) ?? 'Nothing to change: every take is already within the level.');

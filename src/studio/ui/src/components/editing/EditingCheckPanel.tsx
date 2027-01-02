@@ -2,6 +2,7 @@ import { useOverlay } from '../../overlay/OverlayProvider';
 import { isolatedIfRtl } from '../../visibleText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GuardedLink, SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
+import { forgetSaveReports, saveOrAsk } from '../layout/saveOrAsk';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
@@ -29,7 +30,7 @@ import { ProgressBar } from '../primitives/ProgressBar';
 import { SlideOver } from '../primitives/SlideOver';
 import { StatusBadge, type StatusTone } from '../primitives/StatusBadge';
 import { ToggleGroup } from '../primitives/ToggleGroup';
-import { type Notify, retryAction } from '../primitives/Toast';
+import type { Notify } from '../primitives/Toast';
 import { ChapterTrackLinkFix } from '../mapping/ChapterTrackLinkFix';
 import { formatWhen } from '../production/recordingCheckText';
 import { formatAge, SIGNAL_STATE_LABEL } from '../stages/stageText';
@@ -68,7 +69,7 @@ const SOURCE_CHOICE_OPTIONS = [
 
 // Why the source chips and "Check editing" are off while the source choice saves.
 const SAVING_SOURCE = 'Saving the source choice…';
-// The last source choice asked for each chapter, kept past the panel: an older save's message or Retry does nothing once a newer choice was made (#4002).
+// The last source choice asked for each chapter, kept past the panel: an older save that answers late does nothing once a newer choice was made (#4002).
 const latestSourceAsk = new Map<string, number>();
 
 const STATE_TONE: Record<StageSignalState, StatusTone> = { met: 'success', not_met: 'danger', unknown: 'neutral' };
@@ -209,14 +210,13 @@ export function EditingCheckPanel({
   const [candidatesRead, setCandidatesRead] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [sourceChoice, setSourceChoice] = useState<EditingSourceChoice>('items');
-  const [sourceChoiceError, setSourceChoiceError] = useState('');
   const [jobError, setJobError] = useState('');
   const [sourceReadError, setSourceReadError] = useState('');
   const documentIdRef = useRef<string | undefined>(undefined);
   // The document the links belong to comes from the shared chapter-track state, like the links the unmapped refusal offers (#3413).
   const trackState = useChapterTrackState({ enabled: true, tracks: false });
   const prevPhaseRef = useRef<EditingState['phase'] | undefined>(undefined);
-  // A save answers after the panel has gone: what it failed to do is said by name, since no line of the panel can (#4002).
+  // A save answers after the panel has gone: what it failed to do is said by name, and nothing is asked over another page (#4002).
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -279,50 +279,41 @@ export function EditingCheckPanel({
   }, [loadCandidates, loadSignals, loadJob, readSourceChoice]);
 
   const overlay = useOverlay();
-  // One message about the source choice per chapter; it goes once a newer choice makes it untrue.
-  const sourceTopic = `editing-source:${chapter.id}`;
-  const sayNotSaved = (choice: EditingSourceChoice, reason: string, asked: number) => {
-    const newest = () => latestSourceAsk.get(chapter.id) === asked;
-    if (open.current) setSourceChoiceError(reason);
-    else if (newest())
-      notify(
-        `The source choice of ${isolatedIfRtl(headingName(chapter))} could not be saved: ${reason}`,
-        'error',
-        retryAction(() => {
-          if (newest()) switchSource(choice);
-        }),
-        undefined,
-        undefined,
-        sourceTopic,
-      );
-  };
+  // A failed save is tried once more, then asked about; a newer choice takes over an older one (#5046, #4002).
   const switchSource = (choice: EditingSourceChoice) =>
     void action.run('source', async () => {
-      setSourceChoiceError('');
       const asked = (latestSourceAsk.get(chapter.id) ?? 0) + 1;
       latestSourceAsk.set(chapter.id, asked);
-      overlay.dismissTopic(sourceTopic);
-      const call = api.editingSetSourceChoice(chapter.id, choice);
-      try {
-        setSourceChoice(await withinSaveLimit(call));
-        setSourceReadError('');
-        await loadSignals();
-      } catch (error) {
-        sayNotSaved(choice, error instanceof SaveTimeout ? 'the app did not answer.' : apiErrorMessage(error), asked);
-        // Given up on, not stopped: if it lands after all, the chips say what is saved.
-        if (error instanceof SaveTimeout)
-          call.then(
-            (saved) => {
-              // A newer ask answered first: read what the host holds now.
-              if (asked !== latestSourceAsk.get(chapter.id)) return void readSourceChoice();
-              overlay.dismissTopic(sourceTopic);
-              setSourceChoice(saved);
-              setSourceChoiceError('');
-              void loadSignals();
-            },
-            () => undefined,
-          );
-      }
+      const of = `editing-source:${chapter.id}`;
+      forgetSaveReports(overlay, [of]);
+      await saveOrAsk(overlay, {
+        of,
+        failed: `The source choice of ${isolatedIfRtl(headingName(chapter))} was not saved`,
+        wanted: () => open.current,
+        save: async () => {
+          const call = api.editingSetSourceChoice(chapter.id, choice);
+          try {
+            setSourceChoice(await withinSaveLimit(call));
+            setSourceReadError('');
+            await loadSignals();
+          } catch (error) {
+            // Given up on, not stopped: if it lands after all, the chips say what is saved.
+            if (error instanceof SaveTimeout)
+              call.then(
+                (saved) => {
+                  // A newer ask answered first: read what the host holds now.
+                  if (asked !== latestSourceAsk.get(chapter.id)) return void readSourceChoice();
+                  forgetSaveReports(overlay, [of]);
+                  setSourceChoice(saved);
+                  setSourceReadError('');
+                  void loadSignals();
+                },
+                () => undefined,
+              );
+            throw error;
+          }
+        },
+      });
     });
 
   const thisChapterRunning = job?.phase === 'running' && job.chapterId === chapter.id;
@@ -367,20 +358,19 @@ export function EditingCheckPanel({
   const start = () =>
     action.run('start', async () => {
       setRefusal(undefined);
-      try {
-        if (!documentIdRef.current) documentIdRef.current = await trackState.readDocumentId();
-        const answer = await api.editingStart(documentIdRef.current, chapter.id, chapter.title);
-        if (answer.status === 'refused') {
-          setRefusal({ reason: answer.reason, message: answer.message });
-          setLinkAsked(true);
-        } else setJob(answer.state);
-      } catch (error) {
-        notify(
-          `The check could not be started: ${apiErrorMessage(error)}`,
-          'error',
-          retryAction(() => void start()),
-        );
-      }
+      await saveOrAsk(overlay, {
+        of: `editing-start:${chapter.id}`,
+        failed: 'The check could not be started',
+        wanted: () => open.current,
+        save: async () => {
+          if (!documentIdRef.current) documentIdRef.current = await trackState.readDocumentId();
+          const answer = await api.editingStart(documentIdRef.current, chapter.id, chapter.title);
+          if (answer.status === 'refused') {
+            setRefusal({ reason: answer.reason, message: answer.message });
+            setLinkAsked(true);
+          } else setJob(answer.state);
+        },
+      });
     });
 
   const cancel = () =>
@@ -399,7 +389,6 @@ export function EditingCheckPanel({
   const stopped = job?.phase === 'cancelled' && job.chapterId === chapter.id;
 
   // Each failure is an error toast, so nothing in the panel moves; a refusal for want of a track link asks in its own dialog.
-  useErrorToast(sourceChoiceError && `The source choice could not be saved: ${sourceChoiceError}`);
   // A failed read is read again by the app, and said with no button if it keeps failing (#5046). While a check runs the poll above is
   // what reads again, and the message says so at once.
   useReadAgain(Boolean(jobError) && !running, loadJob, { name: 'the editing check’s progress', why: jobError });

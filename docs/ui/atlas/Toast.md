@@ -36,7 +36,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/page/useBoothPage.ts`
 - `src/components/booth/passagemap/usePassageMapWriter.ts`
-- `src/components/booth/suspected/SuspectedLines.tsx`
 - `src/components/booth/useHeldToast.ts`
 - `src/components/booth/voices/useBoothVoices.ts`
 - `src/components/chapterTracks/ChapterTrackState.tsx`
@@ -49,7 +48,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/editing/cleanup/registerLevelsSection.tsx`
 - `src/components/editing/page/EditingBody.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
-- `src/components/editing/takes/prep/usePrepSteps.tsx`
 - `src/components/engine/AudacityLinkCard.tsx`
 - `src/components/engine/ChapterLinksTable.tsx`
 - `src/components/engine/ChapterSyncPanel.tsx`
@@ -76,10 +74,8 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/proof/ProofingStagePanel.tsx`
 - `src/components/proof/RenderAssociationSection.tsx`
 - `src/components/proof/useProofingRender.ts`
-- `src/components/script/bookmarks/model/useBookmarkCommands.ts`
 - `src/components/script/page/ScriptPage.tsx`
 - `src/components/script/page/rail/words/WordCard.tsx`
-- `src/components/script/scriptPageHost.ts`
 - `src/components/settings/CreditsPanel.tsx`
 - `src/components/settings/DeliveryProfilesPanel.tsx`
 - `src/components/settings/KeyboardPanel.tsx`

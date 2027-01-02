@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ProductionReportExport, ProductionReportInclude, ProductionReportPreview } from '../../../api/contracts/production';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
+import { saveOrAsk } from '../../layout/saveOrAsk';
 import { usePort } from '../../../ports/usePort';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { msSinceTab } from '../../primitives/echoGuard';
@@ -130,15 +132,16 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
     }
   };
 
-  // A failure is a toast (never an inline line in the dialog) with Retry: opening a folder changes nothing, so asking again is safe.
+  // Opening a folder changes nothing: a failure is tried once more by itself, then asked about (#5046).
+  const { alive } = useOwnToasts();
   const openFolder = () => {
     setOpening(true);
-    production
-      .productionOpenReportsFolder()
-      .catch((error: unknown) =>
-        overlay.toast(`The folder could not be opened: ${apiErrorMessage(error)}`, { tone: 'error', action: { label: 'Retry', onAction: openFolder } }),
-      )
-      .finally(() => setOpening(false));
+    void saveOrAsk(overlay, {
+      of: 'reports-folder',
+      failed: 'The folder could not be opened',
+      wanted: () => alive.current,
+      save: () => production.productionOpenReportsFolder(),
+    }).finally(() => setOpening(false));
   };
 
   const changeSection = (section: ReportSection, next: boolean) => {

@@ -90,10 +90,8 @@ export function DefinitionBlock({
 }) {
   const { answer, again } = useAnswer(word, source, host);
   const label = DEFINITION_SOURCES[source];
-  useErrorToast(
-    source !== 'web' && answer?.kind === 'failed' ? `${label} cannot be reached. The web links below still work. ${answer.message}` : '',
-    () => void again(),
-  );
+  // A report only: Retry is on the card. The app does not look a word up again by itself, since the narrator asks for each lookup.
+  useErrorToast(source !== 'web' && answer?.kind === 'failed' ? `${label} cannot be reached. The web links below still work. ${answer.message}` : '');
   // One box in every state, so the Retry that brings the answer in can hand the keyboard to it.
   const box = useRef<HTMLDivElement>(null);
   if (source === 'web' || !answer) return null;

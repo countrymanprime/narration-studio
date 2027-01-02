@@ -394,3 +394,45 @@ describe('a-stale-bookmark-is-drawn-flagged-not-moved', () => {
     expect(goToChapter).not.toHaveBeenCalled();
   });
 });
+
+// #5046: a B pressed while the list is not read marks the line of the press once the press's own read works.
+describe('b-pressed-while-the-bookmarks-are-not-read', () => {
+  it('marks the word of the press when its own read works', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const list = api.bookmarksList.bind(api);
+    let fails = true;
+    vi.spyOn(api, 'bookmarksList').mockImplementation(() => (fails ? Promise.reject(new Error('the project is locked')) : list()));
+    const add = vi.spyOn(api, 'bookmarksAdd');
+    keys = fakeSource();
+    const { result } = renderHook(
+      () =>
+        useBoothBookmarks({
+          chapterId: chapters[0].id,
+          chapters,
+          paragraphs,
+          units: boothUnits(paragraphs),
+          position: { paragraphId: paragraphs[0].id, word: 2 },
+          recording: false,
+          paragraphIndex: (id) => indexes.get(id) ?? null,
+          seek,
+          goToChapter,
+        }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <ApiProvider api={api}>
+            <StudioProvider>
+              <CommandRouter source={keys.source}>
+                <CommandScope kind="page">{children}</CommandScope>
+              </CommandRouter>
+            </StudioProvider>
+          </ApiProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    fails = false;
+    press('KeyB');
+    await waitFor(() => expect(result.current.bookmarks).toHaveLength(1));
+    expect(add).toHaveBeenCalledExactlyOnceWith(chapters[0].id, paragraphs[0].id, wordStart(paragraphs[0].text, 2));
+  });
+});

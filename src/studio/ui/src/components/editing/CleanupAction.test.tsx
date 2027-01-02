@@ -82,20 +82,20 @@ describe('CleanupAction', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
-  it('says the levels could not be read, with a Retry that reads again', async () => {
+  it('reads a failed listing again by itself, then asks Retry or Cancel', async () => {
     const user = userEvent.setup();
-    const { api, notify } = renderAction({ daw: {} });
-    const preview = vi.spyOn(api, 'levelMatchPreview').mockRejectedValueOnce(new Error('REAPER did not answer.'));
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+    const { api } = renderAction({ daw: {} });
+    const failure = new Error('REAPER did not answer.');
+    const preview = vi.spyOn(api, 'levelMatchPreview').mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
     const match = await screen.findByRole('button', { name: 'Match levels…' });
     await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
     await user.click(match);
-    await waitFor(() => expect(notify).toHaveBeenCalled());
-    const [text, tone, retry] = notify.mock.calls[0]!;
-    expect(text).toBe('The levels could not be read: REAPER did not answer.');
-    expect(tone).toBe('error');
-    act(() => retry.onAction());
     expect(await screen.findByRole('alertdialog', { name: 'Match levels' })).toBeTruthy();
-    expect(preview).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'The levels could not be read', body: 'REAPER did not answer.', confirmLabel: 'Retry' }),
+    );
+    expect(preview).toHaveBeenCalledTimes(3);
   });
 
   // #4988: what could not be judged is said as information, never as an error and never as "already level".

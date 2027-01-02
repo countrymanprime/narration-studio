@@ -46,37 +46,35 @@ const panel = () => screen.findByRole('dialog', { name: new RegExp(`^Editing che
 /** The dialog that asks for the track link a check was refused for want of. */
 const linkAsk = () => screen.findByRole('dialog', { name: /This chapter can.t be checked yet/ });
 
-describe('a refused start offers Retry', () => {
-  it('puts a Retry on the failure toast that starts the check again', async () => {
+describe('a start that fails is asked about', () => {
+  it('tries once more by itself, then asks Retry, which starts the check again', async () => {
     const real = createMockApi({}, {});
     let calls = 0;
     const api = createMockApi({
       editingStart: async (...args: Parameters<typeof real.editingStart>) => {
         calls += 1;
-        if (calls === 1) throw new Error('The host did not answer.');
+        if (calls <= 2) throw new Error('The host did not answer.');
         return real.editingStart(...args);
       },
     });
-    const notify = vi.fn();
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
     render(
       <MemoryRouter>
         <ApiProvider api={api}>
           <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
-            <EditingCheckPanel chapter={chapter} notify={notify} close={vi.fn()} />
+            <EditingCheckPanel chapter={chapter} notify={vi.fn()} close={vi.fn()} />
           </ChapterTrackStateProvider>
         </ApiProvider>
       </MemoryRouter>,
     );
     const dialog = await panel();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check editing' }));
-    await waitFor(() => expect(notify).toHaveBeenCalled());
+    await waitFor(() => expect(calls).toBe(3));
     // It says what failed, never "Error: …" (#4045).
-    expect(notify.mock.calls[0]![0]).toBe('The check could not be started: The host did not answer.');
-    const [, tone, action] = notify.mock.calls[0];
-    expect(tone).toBe('error');
-    expect(action?.label).toBe('Retry');
-    action.onAction();
-    await waitFor(() => expect(calls).toBe(2));
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'The check could not be started', body: 'The host did not answer.', confirmLabel: 'Retry' }),
+    );
+    confirm.mockRestore();
   });
 });
 
@@ -309,53 +307,42 @@ describe('EditingCheckPanel', () => {
     });
 
     // #4002: a save that answers after the panel closed, or never.
-    it('a source choice that fails after the panel closed is still reported, by the chapter’s name, with a Retry', async () => {
+    it('a source choice that fails after the panel closed is still reported, by the chapter’s name, with no button', async () => {
       const user = userEvent.setup();
-      const { api, notify } = renderPanel();
+      const service = createOverlayService();
+      const { api } = renderPanel({}, undefined, {}, service);
       let fail: () => void = () => undefined;
       vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
       const dialog = await panel();
       await user.click(await within(dialog).findByRole('button', { name: 'Rendered file' }));
       cleanup();
-      fail();
-      await waitFor(() => expect(notify).toHaveBeenCalled());
-      const [text, tone, action] = notify.mock.calls[0]!;
-      expect(text).toContain(chapter.title);
-      expect(text).toContain('The file is locked.');
-      expect(tone).toBe('error');
-      expect(action?.label).toBe('Retry');
+      await act(async () => fail());
+      const [said] = service.getSnapshot().toasts;
+      expect(said?.text).toContain(chapter.title);
+      expect(said?.text).toContain('The file is locked.');
+      expect(said?.action).toBeUndefined();
     });
 
-    it('the message about an old failure goes once a newer choice is made, and its Retry does nothing', async () => {
+    it('the message about an old failure goes once a newer choice is made', async () => {
       const user = userEvent.setup();
       const service = createOverlayService();
-      // The app's own wiring of a message onto the overlay, with its topic.
-      const say = vi.fn<Notify>((text, tone, action, _icon, _durationMs, topic) => service.toast(text, { tone, action, topic }));
-      const shown = () => service.getSnapshot().toasts.map((toast) => toast.text);
       const first = renderPanel({}, undefined, {}, service);
-      first.notify.mockImplementation(say);
       let fail: () => void = () => undefined;
       vi.spyOn(first.api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
       await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
       cleanup();
-      fail();
-      await waitFor(() => expect(shown()).toHaveLength(1));
+      await act(async () => fail());
+      expect(service.getSnapshot().toasts).toHaveLength(1);
       // The panel again, and another choice.
-      const second = renderPanel({}, undefined, {}, service);
-      const save = vi.spyOn(second.api, 'editingSetSourceChoice');
+      renderPanel({}, undefined, {}, service);
       await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
-      expect(shown()).toEqual([]);
-      const oldSave = vi.mocked(first.api.editingSetSourceChoice);
-      oldSave.mockClear();
-      say.mock.calls[0]![2]!.onAction();
-      expect(oldSave).not.toHaveBeenCalled();
-      expect(save).toHaveBeenCalledTimes(1);
+      expect(service.getSnapshot().toasts).toHaveLength(0);
     });
 
     it('a source save that does not answer is given up with a message, and the chips come back', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
-        const toast = vi.spyOn(overlay, 'toast');
+        const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(false);
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         const { api } = renderPanel();
         vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise(() => undefined));
@@ -369,7 +356,9 @@ describe('EditingCheckPanel', () => {
             .some((found) => !found.classList.contains('sr-only')),
         ).toBe(true);
         await act(() => vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS));
-        expect(toast).toHaveBeenCalledWith('The source choice could not be saved: the app did not answer.', expect.objectContaining({ tone: 'error' }));
+        // A host that has not answered in all that time is not waited for again in silence: it is asked about at once.
+        expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: expect.stringContaining('was not saved'), confirmLabel: 'Retry' }));
+        confirm.mockRestore();
         expect(chip.getAttribute('aria-disabled')).toBeNull();
       } finally {
         vi.useRealTimers();

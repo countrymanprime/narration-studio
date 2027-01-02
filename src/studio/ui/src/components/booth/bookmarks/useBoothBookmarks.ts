@@ -40,6 +40,8 @@ export type BoothBookmarksOptions = {
   position: ReadingPosition | undefined;
   /** A take is running: the chapter cannot change. */
   recording: boolean;
+  /** A take starts, runs or is being told: a failed read is not said meanwhile. */
+  hush?: boolean;
   /** Why a bookmark in another chapter is not gone to while a take records (a take the DAW started is stopped there); absent, "Not while recording. Stop the take first.". */
   whileRecording?: string;
   /** A paragraph's manuscript index (`ManuscriptParagraph.index`), which orders a spot against the host's bookmarks; null when unknown. */
@@ -181,10 +183,13 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   useBookmarkCommands({
     bookmarks,
     failure: model.failure,
+    hush: options.hush,
     chapters,
     lineText,
     onGoTo,
     onHere,
+    spotHere: () => here,
+    markAt: (spot) => void mark(spot),
     stepFrom,
     onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
     onWrapped: (dir) =>

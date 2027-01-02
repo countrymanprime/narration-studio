@@ -56,7 +56,7 @@ function setup(extra: Extra = {}) {
     () => {
       const model = useBookmarks();
       const chapters = [{ id: chapter.id, name: 'Down the Rabbit-Hole' }];
-      useBookmarkCommands({ bookmarks: model.bookmarks ?? [], failure: model.failure, chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
+      useBookmarkCommands({ bookmarks: model.bookmarks, failure: model.failure, chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
       return { model, journal: useJournal(), store: useStoreHandle() };
     },
     { wrapper },
@@ -325,7 +325,7 @@ describe('the store emptied while the bookmarks are shown (#4194)', () => {
 });
 
 describe('a bookmarks list that could not be read (#4608)', () => {
-  it('is said by B, the step keys and the jump menu, with Retry, and never as no bookmarks', async () => {
+  it('is said by B, the step keys and the jump menu, with no button, and never as no bookmarks', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const toast = vi.spyOn(overlay, 'toast');
     const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
@@ -335,33 +335,150 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     await waitFor(() => expect(result.current.model.failure).toBeDefined());
     // The keys and the menu learn of it in an effect after that draw.
     await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
-    const sentence = 'The bookmarks could not be read: the project is locked';
+    // A press reads again, and one that fails is said at once, in the one message the app's own reads use (#5046).
+    const sentence = 'The bookmarks could not be read. The app keeps trying. Reason: the project is locked';
     for (const [key, modifiers] of [
       ['KeyB', []],
       ['BracketRight', ['Alt']],
       ['BracketLeft', ['Alt']],
     ] as const) {
       toast.mockClear();
+      const reads = read.mock.calls.length;
       act(() => keys.press(key, [...modifiers]));
-      expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: expect.any(String) }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: 'unread-reads' })));
+      expect(read.mock.calls.length).toBe(reads + 1);
+      expect(toast.mock.calls.every(([text]) => text === sentence)).toBe(true);
     }
     expect(onNone).not.toHaveBeenCalled();
     expect(onHere).not.toHaveBeenCalled();
     const row = () => providedCommands().find((command) => command.id === 'bookmark.menu.retry');
     expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: 'Reading…' });
-    // Retry that fails again: the message is still said, so its going only ever means the list was read.
-    toast.mockClear();
-    act(() => keys.press('KeyB'));
-    const { action } = toast.mock.calls[0]![1] as { action: { onAction: () => void } };
-    toast.mockClear();
-    await act(async () => action.onAction());
-    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: expect.any(String) }));
-    const { topic } = toast.mock.calls[0]![1] as { topic: string };
+    const topic = 'unread-reads';
     read.mockRestore();
     const dismiss = vi.spyOn(overlay, 'dismissTopic');
     await act(async () => void (await row()!.run()));
     await waitFor(() => expect(result.current.model.failure).toBeUndefined());
     expect(row()).toBeUndefined();
     expect(dismiss).toHaveBeenCalledWith(topic);
+  });
+
+  /** The list is not read; the next read (the press's own) is held until `answer` says whether it works. */
+  async function unread() {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const list = api.bookmarksList.bind(api);
+    const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+    const at = { spot: spot(0, 0), chapter: chapter.id };
+    const markAt = vi.fn();
+    const onHere = vi.fn();
+    const { result, onGoTo } = setup({ onHere, spotHere: () => at.spot, markAt, stepFrom: () => ({ chapterId: at.chapter, paragraph: 0, offset: 0 }) });
+    await waitFor(() => expect(result.current.model.failure).toBeDefined());
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    let settle: (works: boolean) => void = () => {};
+    read.mockImplementationOnce(
+      () => new Promise((resolve, reject) => (settle = (works) => (works ? void list().then(resolve) : reject(new Error('still locked'))))),
+    );
+    read.mockImplementation(list);
+    const answer = async (works: boolean) => {
+      await act(async () => settle(works));
+      if (works) await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+      await act(async () => {});
+    };
+    return { at, markAt, onHere, onGoTo, answer, result };
+  }
+
+  it('carries out a B on the line of the press when its own read works', async () => {
+    const { at, markAt, onHere, answer } = await unread();
+    const pressed = at.spot;
+    act(() => keys.press('KeyB'));
+    at.spot = spot(1, 0);
+    await answer(true);
+    expect(markAt).toHaveBeenCalledExactlyOnceWith(pressed, false);
+    expect(onHere).not.toHaveBeenCalled();
+  });
+
+  it('carries out a step when its own read works', async () => {
+    const { onGoTo, answer } = await unread();
+    await api.bookmarksAdd(chapter.id, [...lines.keys()][1]!, 0);
+    act(() => keys.press('BracketRight', ['Alt']));
+    await answer(true);
+    await waitFor(() => expect(onGoTo).toHaveBeenCalledOnce());
+  });
+
+  it('marks the line quietly once the narrator has pressed something else', async () => {
+    const first = await unread();
+    act(() => keys.press('KeyB'));
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' })));
+    await first.answer(true);
+    expect(first.markAt).toHaveBeenCalledExactlyOnceWith(first.at.spot, true);
+  });
+
+  it('drops a step once the narrator has pressed something else', async () => {
+    const { onGoTo, answer } = await unread();
+    // A bookmark there is somewhere for the step to go, so only the press after it keeps it from going.
+    await api.bookmarksAdd(chapter.id, [...lines.keys()][1]!, 0);
+    act(() => keys.press('BracketRight', ['Alt']));
+    act(() => void window.dispatchEvent(new Event('pointerdown')));
+    await answer(true);
+    expect(onGoTo).not.toHaveBeenCalled();
+  });
+
+  it('drops a press whose own read fails, though a later read works', async () => {
+    const { markAt, answer, result } = await unread();
+    act(() => keys.press('KeyB'));
+    await answer(false);
+    await act(
+      async () =>
+        void (await providedCommands()
+          .find((command) => command.id === 'bookmark.menu.retry')!
+          .run()),
+    );
+    await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+    await act(async () => {});
+    expect(markAt).not.toHaveBeenCalled();
+  });
+
+  it('drops a held B when the narrator has changed chapter', async () => {
+    const { at, markAt, answer } = await unread();
+    act(() => keys.press('KeyB'));
+    at.chapter = 'elsewhere';
+    await answer(true);
+    expect(markAt).not.toHaveBeenCalled();
+  });
+
+  it('is read again by the app, and said once with no button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const toast = vi.spyOn(overlay, 'toast');
+      const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+      const { result } = setup();
+      await waitFor(() => expect(result.current.model.failure).toBeDefined());
+      const before = read.mock.calls.length;
+      for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(read.mock.calls.length).toBe(before + 2);
+      const said = toast.mock.calls.filter(([text]) => String(text).startsWith('The bookmarks could not be read.'));
+      expect(said).toHaveLength(1);
+      expect(said[0]![1]).not.toHaveProperty('action');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is not said by the app during a take, and a key still gets its answer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const toast = vi.spyOn(overlay, 'toast');
+      vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+      const { result } = setup({ hush: true, onHere: vi.fn() });
+      await waitFor(() => expect(result.current.model.failure).toBeDefined());
+      for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(toast).not.toHaveBeenCalled();
+      act(() => keys.press('KeyB'));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(toast.mock.calls.map(([text]) => text)).toEqual(['The bookmarks could not be read: the project is locked']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

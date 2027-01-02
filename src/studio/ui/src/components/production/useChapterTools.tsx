@@ -13,7 +13,7 @@ import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { TRACKS_READ_TOPIC } from '../engine/useLiveTracks';
 import { EditingCheckPanel } from '../editing/EditingCheckPanel';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
-import { retryAction, type Notify } from '../primitives/Toast';
+import type { Notify } from '../primitives/Toast';
 import { creditsCheckKind } from './recordingCheckText';
 import { ChapterTrackPanel } from './ChapterTrackPanel';
 import { destinationFor } from '../engine/destination';
@@ -161,17 +161,11 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
       try {
         await refreshLinks({ detail: true });
       } catch (error) {
-        notify(
-          afterWrite ? linkFailureSentence('unread', error) : linksUnreadSentence(error),
-          'error',
-          retryAction(linksRetry.run),
-          undefined,
-          undefined,
-          TRACKS_READ_TOPIC,
-        );
+        // A report: the app reads the links again by itself, and the page keeps its Retry (#5046).
+        notify(afterWrite ? linkFailureSentence('unread', error) : linksUnreadSentence(error), 'error', undefined, undefined, undefined, TRACKS_READ_TOPIC);
       }
     },
-    [notify, refreshLinks, linksRetry.run],
+    [notify, refreshLinks],
   );
   // The page coming back, a sync, a check that ended: the chapters are read again, the links only when the stamp says the project changed.
   const reload = useCallback(() => {

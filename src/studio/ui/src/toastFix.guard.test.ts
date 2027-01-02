@@ -68,6 +68,7 @@ const NOT_A_FIX = new Set(['Undo', 'Go back', 'Open', 'Show details']);
 /** Toast buttons that fix nothing under another label: how many each file holds, with why. A new button in the same file raises the count and fails. */
 const ALSO_NOT_A_FIX: Record<string, { count: number; why: string }> = {
   'src/App.tsx': { count: 1, why: 'A job-end toast’s button only opens what the job made (`follow.label`).' },
+  'src/components/credits/setupSaves.ts': { count: 1, why: '"Open credits setup" only opens the dialog that still holds the typed text.' },
   'src/components/recordingcheck/background/BackgroundChecks.tsx': { count: 1, why: '"Resume" takes back the Pause the narrator just pressed.' },
   'src/overlay/overlayService.ts': { count: 1, why: '`toastUndo`: its button undoes a change that worked, whatever its label.' },
   'src/main.tsx': { count: 3, why: 'The mock build’s test hook; the shipped build drops it.' },
@@ -111,29 +112,16 @@ const STILL_BEHIND_A_TOAST: Record<string, number> = {
   'src/components/booth/page/useBoothPage.ts': 2,
   'src/components/booth/record/useRecordControl.ts': 1,
   'src/components/booth/samples/useBoothSamples.ts': 1,
-  'src/components/booth/suspected/SuspectedLines.tsx': 1,
   'src/components/booth/voices/useBoothVoices.ts': 1,
-  'src/components/credits/setupSaves.ts': 1,
-  'src/components/editing/CleanupAction.tsx': 1,
-  'src/components/editing/EditingCheckPanel.tsx': 2,
   'src/components/editing/page/EditingBody.tsx': 1,
   'src/components/editing/range/cut/useCutWords.tsx': 1,
   'src/components/editing/range/replace/ReplaceDialog.tsx': 1,
-  'src/components/editing/takes/prep/usePrepSteps.tsx': 1,
-  'src/components/production/ManuscriptImport.tsx': 1,
-  'src/components/production/ProductionPage.tsx': 1,
-  'src/components/production/report/ReportDialog.tsx': 1,
-  'src/components/production/useChapterTools.tsx': 1,
-  'src/components/script/bookmarks/model/useBookmarkCommands.ts': 1,
   'src/components/script/page/ScriptPage.tsx': 1,
-  'src/components/script/page/rail/words/DefinitionBlock.tsx': 1,
-  'src/components/script/scriptPageHost.ts': 1,
   'src/hooks/useStaleRecordedNotice.ts': 1,
 };
 
 // While a Retry is still on the list above: a read's Retry acts for the page that asked, so its toast goes with that page (#3857).
 const GONE_WITH_THE_BOOTH = 'Its topic is dismissed when the Booth goes.';
-const SHELL_READ = 'A read of the shell, not of a page: its Retry works wherever the narrator is.';
 const A_WRITE = 'A change that was not kept: the narrator can still send it after leaving.';
 /** The error toasts with a button that do not go through `useOwnToasts`, with why. Settings is left out: its page is judged with #4849. */
 const OUTLIVES_ITS_PAGE: Record<string, string> = {
@@ -142,16 +130,6 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/booth/page/BoothNextPage.tsx#5': GONE_WITH_THE_BOOTH,
   'src/components/booth/page/useBoothPage.ts#7': GONE_WITH_THE_BOOTH,
   'src/components/booth/record/useRecordControl.ts#2': GONE_WITH_THE_BOOTH,
-  'src/components/booth/suspected/SuspectedLines.tsx#1': A_WRITE,
-  'src/components/editing/CleanupAction.tsx#1': 'A press that could not list the changes, not a read of the page.',
-  'src/components/editing/EditingCheckPanel.tsx#1': 'A save that failed after its panel closed: the Retry is what outlives it, on purpose.',
-  'src/components/editing/EditingCheckPanel.tsx#2': 'A check that did not start, not a read of the page.',
-  'src/components/editing/takes/prep/usePrepSteps.tsx#5': 'A press that could not list the changes, not a read of the page.',
-  'src/components/production/ManuscriptImport.tsx#1': A_WRITE,
-  'src/components/production/ProductionPage.tsx#1': A_WRITE,
-  'src/components/production/report/ReportDialog.tsx#1': 'A folder that did not open, not a read.',
-  'src/components/production/useChapterTools.tsx#2': SHELL_READ,
-  'src/components/script/scriptPageHost.ts#1': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#3': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#6': A_WRITE,
   'src/main.tsx#1': "The mock build's test hook.",

@@ -16,7 +16,8 @@ import type { MarkType } from '../../api/contracts/marks';
 import type { Marks, MarksApi } from '../../types';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { overlay } from '../../overlay/overlayService';
-import { retryAction } from '../primitives/Toast';
+import { useOwnToasts } from '../../hooks/useErrorToast';
+import { saveOrAsk } from '../layout/saveOrAsk';
 import { usePort } from '../../ports/usePort';
 import { definitionSourceOf, definitionSourceSchema } from '../../api/schemas/settings';
 import type { DefinitionSource, WordsHost } from './page/rail/words/wordsHost';
@@ -157,21 +158,23 @@ export function useDefinitionSource(): [DefinitionSource, (source: DefinitionSou
     };
   }, [system, show]);
 
-  // Retry chooses the same source again (issue #2919): the menu went back to the old one, so the choice is made afresh.
+  // A failed save is tried once more, then asked about; Cancel puts the menu back (#5046).
+  const { alive } = useOwnToasts();
   const choose = useCallback(
     (next: DefinitionSource): void => {
       const before = shown.current;
       const mine = ++turn.current;
       show(next);
-      system.saveSettings(DEFINITION_TOOL, 'global', { [DEFINITION_KEY]: next }).catch((error: unknown) => {
-        if (mine === turn.current) show(before);
-        overlay.toast(`The definition source could not be saved: ${apiErrorMessage(error)}`, {
-          tone: 'error',
-          action: retryAction(() => choose(next)),
-        });
+      void saveOrAsk(overlay, {
+        of: 'definition-source',
+        failed: 'The definition source could not be saved',
+        wanted: () => alive.current,
+        save: () => system.saveSettings(DEFINITION_TOOL, 'global', { [DEFINITION_KEY]: next }),
+      }).then((saved) => {
+        if (!saved && mine === turn.current) show(before);
       });
     },
-    [system, show],
+    [system, show, alive],
   );
   return [source, choose];
 }
