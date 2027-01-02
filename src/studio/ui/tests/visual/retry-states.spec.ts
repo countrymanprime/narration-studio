@@ -369,17 +369,19 @@ for (const width of [960, 1440]) {
       await expect(toasts(page)).toHaveCount(0);
     });
 
+  // The takes are read again by the app (2 s, then 10 s), and one message with no button says so (#5046). T reads them again at once.
   test(`Editing / T while a failed read is asked again says only that it is being read / ${width}`, async ({ page }) => {
     const set = await host(page, ['workspaceTakes'], 'fail');
     await open(page, width);
     await goToPage(page, 'Editing');
     const script = page.getByRole('textbox', { name: 'Script with what was heard' });
-    const unread = toasts(page).filter({ hasText: 'The takes could not be read' });
+    const unread = toasts(page).filter({ hasText: 'The takes could not be read. The app keeps trying.' });
     const reading = toasts(page).filter({ hasText: 'The takes are still being read.' });
-    await expect(unread).toBeVisible();
+    await expect(unread).toBeVisible({ timeout: 20_000 });
+    await expect(unread.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     await set('workspaceTakes', 'hold');
-    await unread.getByRole('button', { name: 'Retry' }).click();
     await script.focus();
+    await page.keyboard.press('t');
     await page.keyboard.press('t');
     await expect(reading).toBeVisible();
     await expect(unread).toHaveCount(0);
@@ -390,8 +392,8 @@ for (const width of [960, 1440]) {
     await expect(toasts(page)).toHaveCount(1);
 
     await set('workspaceTakes', 'hold');
-    await unread.getByRole('button', { name: 'Retry' }).click();
     await script.focus();
+    await page.keyboard.press('t');
     await page.keyboard.press('t');
     await expect(reading).toBeVisible();
     await goToPage(page, 'Schedule');
@@ -409,19 +411,19 @@ for (const width of [960, 1440]) {
     await expect(page.getByText('This line has no takes.')).toHaveCount(0);
 
     await set('workspaceTakes', 'fail');
-    const unread = toasts(page).filter({ hasText: 'The takes could not be read: The project did not answer.' });
-    await expect(unread).toBeVisible();
     await expect(toasts(page).filter({ hasText: 'still being read' })).toHaveCount(0);
+    const unread = toasts(page).filter({ hasText: 'The takes could not be read. The app keeps trying.' });
+    await expect(unread).toBeVisible({ timeout: 20_000 });
     await unread.getByRole('button', { name: 'Dismiss message' }).click();
     await expect(unread).toHaveCount(0);
     await script.focus();
     await page.keyboard.press('t');
     await expect(unread).toHaveCount(1);
     await expect(toasts(page)).toHaveCount(1);
-    await expect(unread.getByRole('button', { name: 'Retry' })).toBeVisible();
 
     await set('workspaceTakes', 'ok');
-    await unread.getByRole('button', { name: 'Retry' }).click();
+    await script.focus();
+    await page.keyboard.press('t');
     await expect(unread).toHaveCount(0);
     await script.focus();
     await page.keyboard.press('t');

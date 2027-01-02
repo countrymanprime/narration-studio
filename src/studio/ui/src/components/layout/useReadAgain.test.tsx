@@ -76,4 +76,17 @@ describe('useReadAgain', () => {
     await act(async () => answer());
     expect(result.current.said).toBe(false);
   });
+
+  it('answers a press once the read it asked for has answered', async () => {
+    let answer = () => {};
+    const read = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const { result } = renderHook(() => useReadAgain(true, read));
+    const done = vi.fn();
+    act(() => void result.current.press().then(done));
+    await act(async () => {});
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => answer());
+    expect(done).toHaveBeenCalledOnce();
+    expect(result.current.said).toBe(true);
+  });
 });

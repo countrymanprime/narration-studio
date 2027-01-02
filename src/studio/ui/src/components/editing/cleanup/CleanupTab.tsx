@@ -18,7 +18,7 @@ import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { RepairInReaperButton } from '../../engine/RepairInReaperButton';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { drawerTab, focusDrawerTab } from '../drawer/focusDrawerTab';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { UnreadLine } from '../../layout/UnreadLine';
 
 const NO_TRIM = 'The DAW cannot trim ranges here yet.';
@@ -69,8 +69,8 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
   useEffect(() => {
     void readFindings();
   }, [readFindings, version]);
-  const sayUnread = useErrorToast(readError && `The findings could not be read: ${readError}`, () => void readFindings());
-  const rereadFindings = () => readFindings().then(sayUnread);
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046); the line's Retry reads now.
+  const again = useReadAgain(readError !== null, readFindings, { name: 'the findings', why: readError ?? undefined });
   // One line while the first read is out and once it failed, so the failure moves nothing below it.
   const unread = !read;
 
@@ -156,7 +156,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
             failed={readError !== null}
             reading="Reading the findings…"
             unread="The findings could not be read."
-            retry={rereadFindings}
+            retry={again.press}
             otherwise={drawerTab}
           />
         </div>

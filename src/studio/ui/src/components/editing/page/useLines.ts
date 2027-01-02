@@ -3,7 +3,7 @@ import type { PassageMark } from '../../../api/contracts/passageMap';
 import type { PassageTake, WorkspaceAlignmentResult } from '../../../api/contracts/workspace';
 import { mapPassages } from '../../../api/passageMapSpans';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { usePort } from '../../../ports/usePort';
 import type { LinePassage, LineTake } from '../takes/types';
 
@@ -70,12 +70,12 @@ export interface Lines {
   takesOf: (id: string | null) => 'reading' | 'unread' | 'read';
   /** Reads the takes again, after an edit moved one. */
   reread: () => void;
-  /** Says again why the takes were not read, with its Retry. */
+  /** Reads takes that were not read again now, and says at once if that fails. */
   sayUnread: () => void;
-  /** Takes the failure's toast down until the read that is out answers. */
+  /** Takes the failure's message down until the read that is out answers. */
   hushUnread: () => void;
-  /** Asks for the evidence of a line's takes (when they are opened). */
-  measure: (id: string) => void;
+  /** Asks for the evidence of a line's takes (when they are opened). One that is out, or that failed, is not asked for again by this: the app's own retry is. */
+  measure: (id: string) => Promise<void>;
 }
 
 /**
@@ -109,7 +109,8 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
   const [measureError, setMeasureError] = useState<{ id: string; why: string } | null>(null);
   const [version, setVersion] = useState(0);
   const [hushed, setHushed] = useState(false);
-  const answered = useRef<() => void>(() => {});
+  // Reads waiting for an answer: the app's own, and a press.
+  const waiting = useRef<(() => void)[]>([]);
   const ranges = useMemo(() => (ws ? paragraphTokens(ws) : []), [ws]);
 
   useEffect(() => {
@@ -150,19 +151,26 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
         setLines({ chapterId, byId, passageIds, failed: new Set(all.flatMap((one) => ('failed' in one ? [one.r.id] : []))), version });
         setEvidence({});
         setTakesError(all.map((one) => ('failed' in one ? one.failed : '')).find(Boolean) ?? '');
-        answered.current();
+        setHushed(false);
+        waiting.current.splice(0).forEach((done) => done());
       });
     return () => {
       live = false;
     };
   }, [workspace, passageMap, chapterId, ranges, ws, version]);
-  const sayUnread = useErrorToast(takesError && `The takes could not be read: ${takesError}`, () => setVersion((v) => v + 1), { held: hushed });
-  // A hushed failure that is still one comes back once, in the same words or new ones.
-  answered.current = () => {
-    if (!hushed) return;
-    setHushed(false);
-    sayUnread();
-  };
+  const reread = useCallback(() => setVersion((v) => v + 1), []);
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046).
+  const again = useReadAgain(
+    Boolean(takesError),
+    () =>
+      new Promise<void>((done) => {
+        waiting.current.push(done);
+        reread();
+      }),
+    { name: !hushed && 'the takes', why: takesError },
+  );
+  const { press } = again;
+  const sayUnread = useCallback(() => void press(), [press]);
   const hushUnread = useCallback(() => setHushed(true), []);
   // A line with takes is read. One without is not known before the first answer, nor while a failed one is asked again.
   const takesOf = useCallback(
@@ -176,20 +184,32 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     [lines, version],
   );
 
-  const measure = useCallback(
+  // The page asks on every render with the takes open, so a line is asked for once: a failed one would otherwise be asked for without end.
+  const measuring = useRef(new Set<string>());
+  const readMeasures = useCallback(
     (id: string) => {
       const line = lines.byId.get(id);
-      if (!line || evidence[id]) return;
+      if (!line || evidence[id] || measuring.current.has(id)) return Promise.resolve();
+      measuring.current.add(id);
       setMeasureError(null);
-      void takesPort.evidence(chapterId, line.firstToken, line.lastToken).then(
-        (answer) => setEvidence((e) => ({ ...e, [id]: Object.fromEntries(answer.takes.map((t) => [t.id, t])) })),
-        (e: unknown) => setMeasureError({ id, why: apiErrorMessage(e) }),
-      );
+      return takesPort
+        .evidence(chapterId, line.firstToken, line.lastToken)
+        .then(
+          (answer) => setEvidence((e) => ({ ...e, [id]: Object.fromEntries(answer.takes.map((t) => [t.id, t])) })),
+          (e: unknown) => setMeasureError({ id, why: apiErrorMessage(e) }),
+        )
+        .finally(() => measuring.current.delete(id));
     },
     [lines, evidence, takesPort, chapterId],
   );
+  const measure = useCallback((id: string) => (measureError?.id === id ? Promise.resolve() : readMeasures(id)), [measureError, readMeasures]);
 
-  useErrorToast(measureError && `The takes could not be measured: ${measureError.why}`, () => measureError && measure(measureError.id));
+  // A line that has gone, or that has its measurements, has nothing left to fail: the failure would otherwise be said for good.
+  if (measureError && (!lines.byId.has(measureError.id) || evidence[measureError.id])) setMeasureError(null);
+  // Which line's measurement failed is kept while the app's own read of it is out, which clears the failure.
+  const failedLine = useRef('');
+  if (measureError) failedLine.current = measureError.id;
+  useReadAgain(Boolean(measureError), () => readMeasures(failedLine.current), { name: 'the measurements of the takes', why: measureError?.why });
 
   const byId = useMemo(() => {
     const out = new Map<string, LinePassage>();
@@ -199,8 +219,6 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     }
     return out;
   }, [lines, evidence]);
-
-  const reread = useCallback(() => setVersion((v) => v + 1), []);
 
   return { byId, passageIds: lines.passageIds, takesOf, reread, sayUnread, hushUnread, measure };
 }
