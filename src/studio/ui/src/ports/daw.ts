@@ -1,4 +1,6 @@
 import type {
+  DawGap,
+  DawGapPlaces,
   DawActionKind,
   DawBackup,
   DawCapabilities,
@@ -209,6 +211,8 @@ export interface DawClient {
    * words. A trim splits its item, so a caller trims a chapter's gaps latest first. The DAW refuses an item that is gone or a gap outside
    * it (code `stale`). */
   trimRange(request: RangeTrimRequest): Promise<DawResult>;
+  /** Where the audio of listed gaps is now, one answer per gap in order; null is audio no one item holds whole. It changes nothing. */
+  locateGaps(chapterId: string, gaps: DawGap[]): Promise<DawGapPlaces>;
   /** Put one of the narrator's saved chains on the request's words: the DAW splits the item at both ends and the chain goes on the middle
    * piece. The chain must be one `fxChains()` listed. */
   applyFxToRange(request: FxRangeRequest): Promise<DawResult>;
@@ -305,6 +309,7 @@ export type DawHostApi = Pick<
   | 'dawRoll'
   | 'dawDeleteRange'
   | 'dawTrimRange'
+  | 'dawLocateGaps'
   | 'dawApplyFxToRange'
   | 'dawRemoveFxFromRange'
   | 'dawFxRangeParams'
@@ -540,6 +545,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
       api.dawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said),
     /** The binding answers a DawResult already: it looks the item up on the chapter's track and checks the gap is inside it. */
     trimRange: ({ chapterId, itemId, start, end, fadeMs }) => api.dawTrimRange(chapterId, itemId, start, end, fadeMs),
+    locateGaps: (chapterId, gaps) => api.dawLocateGaps(chapterId, gaps),
     /** The bindings answer a DawResult already: they resolve the range on the host and check the chain against the DAW's list. */
     applyFxToRange: ({ chapterId, firstToken, lastToken, chainName, fadeMs }) => api.dawApplyFxToRange(chapterId, firstToken, lastToken, chainName, fadeMs),
     removeFxFromRange: ({ chapterId, firstToken, lastToken, chainName }) => api.dawRemoveFxFromRange(chapterId, firstToken, lastToken, chainName),
@@ -732,6 +738,10 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
       if (sentence) return refused(sentence, 'trimRange');
       const answer = trimRangeAnswerOf(setup, project, chapterId, itemId, start, end, fadeMs);
       return 'refused' in answer ? refused(answer.refused, 'trimRange', answer.stale) : answer.result;
+    },
+    // The mock reads no track, so each gap is where it was asked.
+    async locateGaps(_chapterId, gaps) {
+      return { places: gaps.map((gap) => ({ ...gap })) };
     },
     async applyFxToRange({ chapterId, firstToken, lastToken, chainName, fadeMs }) {
       const sentence = unavailable(setup, 'fx_range', 'applyFxToRange');

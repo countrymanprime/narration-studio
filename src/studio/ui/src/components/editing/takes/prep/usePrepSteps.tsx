@@ -26,7 +26,7 @@ import {
   type LevelMatcher,
   type PrepStepId,
 } from './prepSteps';
-import type { Trims } from './useTrims';
+import { LineUnplaced, type Trims } from './useTrims';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 import { useRequestOut } from '../../../../hooks/useRequestOut';
 import { LEVELS_STILL_OUT, levelMatchKey } from '../../levelMatchKey';
@@ -188,7 +188,9 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
       try {
         rows = await trims.stretches(passage, step);
       } catch (error) {
-        overlay.toast(describeApiError(error), { tone: 'error' });
+        const why =
+          error instanceof LineUnplaced ? `Nothing was trimmed: ${dawName} could not say where this line plays now. Try again.` : describeApiError(error);
+        overlay.toast(why, { tone: 'error' });
         return null;
       }
       if (rows.length === 0) {

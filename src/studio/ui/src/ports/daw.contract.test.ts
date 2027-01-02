@@ -480,6 +480,7 @@ function hostApi(): DawHostApi {
       if (start !== TRIM.start || end !== TRIM.end || fadeMs !== TRIM.fadeMs) return Promise.reject(new Error(`no golden for ${start}..${end} s`));
       return Promise.resolve(read('daw-trim-range-done.json', dawResultSchema));
     },
+    dawLocateGaps: (_chapterId, gaps) => Promise.resolve({ places: gaps }),
     // DawRepairClick on REAPER: the clicks' shape is checked first, a take the fixture project's track does not hold and a click outside
     // the part of its file it plays are the stale refusals, and take-twice's clicks at 4..4.003 and 8.5..8.502 s are the done golden.
     // Anything else has no golden.
@@ -838,6 +839,10 @@ const cases: ReadonlyArray<ContractCase<DawClient>> = [
       await daw.reduceRangeGain({ ...GAIN, stretches: [{ start: 5, end: 4 }] }),
       await daw.reduceRangeGain({ ...GAIN, stretches: [{ start: -1, end: 4 }] }),
     ],
+  },
+  {
+    name: 'locate-gaps: a gap with nothing to follow is where it was asked, alike',
+    observe: (daw) => daw.locateGaps('chapter-1', [{ itemId: 'item-twice', start: 12.5, end: 14 }]),
   },
   { name: 'trim-range: a gap of an item shortened is answered alike', observe: (daw) => daw.trimRange(TRIM) },
   {
