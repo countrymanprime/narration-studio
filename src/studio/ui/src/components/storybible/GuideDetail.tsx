@@ -6,7 +6,7 @@ import { NEVER_PUT_BACK } from '../../api/contracts/storyBible';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { goneForGood } from '../../studio/commands/renames';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode, useLayoutEffect } from 'react';
 import { useInRouterContext } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCodeMerge, faFloppyDisk, faLock, faLockOpen, faPen, faRotate, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -365,6 +365,8 @@ export function GuideDetail({
   // The voice samples, the reference clips and the dialogue cues of a speaker: its lower sections wait for the three (#4060). Until the types are
   // read nothing says whether it is one, so they wait for the types too, or they would be drawn, taken away and drawn again.
   const reads = useEntryReads(isNewDraft ? 0 : typesUnread ? 1 : speaks ? 3 : 0);
+  // Whether the entry speaks also decides the lines above Properties, so everything from the talk fields down waits for the types (#5240).
+  const typed = useEntryReads(!isNewDraft && typesUnread ? 1 : 0);
   /** The dot beside a category: its type's colour (a Needs Review or Draft entry is amber), the same as its chip and its list swatch. */
   const dotOf = (category: string): string => `var(${entryColour(types, category).line})`;
   // The Find button navigates, so it needs the router every page has; a detail drawn outside one (a story, a unit test) has none.
@@ -515,6 +517,13 @@ export function GuideDetail({
       return merged as Draft;
     });
   }, [entity, speaks]);
+
+  // The types answering moves the talk values out of Properties. In the read view that is done before paint, or a written talk field lands a frame
+  // after the rest (#5240). Only this: the effect above keeps its own time, which a save's reload depends on.
+  useLayoutEffect(() => {
+    if (entity && !editingNow.current) setDraft(draftOf(entity, speaks));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the types' answer alone; a new or reloaded entry is the effect above's.
+  }, [speaks]);
 
   // The entry list's menu asked this entry to do something: it does what its own button does, once per command.
   const commandRun = useRef<(kind: EntryCommand['kind']) => void>(undefined);
@@ -1558,148 +1567,150 @@ export function GuideDetail({
 
         <EntryText label="Description" value={draft.description} editing={!editingDisabled} onChange={(description) => setDraft({ ...draft, description })} />
 
-        {speaks &&
-          TALK_FIELDS.filter(({ key }) => !editingDisabled || draft.talk[key]).map(({ key, label }) => (
-            <EntryText
-              key={key}
-              label={label}
-              value={draft.talk[key]}
-              editing={!editingDisabled}
-              onChange={(value) => setDraft({ ...draft, talk: { ...draft.talk, [key]: value } })}
-            />
-          ))}
-        {/* Read view: the empty ones are one line, not a label and a dash each (R3SB1-9). */}
-        {speaks && editingDisabled && <NotWritten labels={TALK_FIELDS.filter(({ key }) => !draft.talk[key]).map(({ label }) => label)} />}
+        <div className={typed.ready ? 'space-y-4' : 'hidden'} data-entry-held={!typed.ready || undefined}>
+          {speaks &&
+            TALK_FIELDS.filter(({ key }) => !editingDisabled || draft.talk[key]).map(({ key, label }) => (
+              <EntryText
+                key={key}
+                label={label}
+                value={draft.talk[key]}
+                editing={!editingDisabled}
+                onChange={(value) => setDraft({ ...draft, talk: { ...draft.talk, [key]: value } })}
+              />
+            ))}
+          {/* Read view: the empty ones are one line, not a label and a dash each (R3SB1-9). */}
+          {speaks && editingDisabled && <NotWritten labels={TALK_FIELDS.filter(({ key }) => !draft.talk[key]).map(({ label }) => label)} />}
 
-        <PropertiesSection
-          saved={propertiesOf(entity, speaks).rest}
-          rows={draft.properties}
-          editing={editing && canEdit}
-          error={propertyError}
-          quiet={quietProperty}
-          invalidRow={propertyError ? findPropertyProblem(draft.properties, speaks)?.row : undefined}
-          onEnter={saveOnEnter}
-          onChange={(properties) => {
-            setPropertyError(undefined);
-            setDraft({ ...draft, properties });
-          }}
-        />
+          <PropertiesSection
+            saved={propertiesOf(entity, speaks).rest}
+            rows={draft.properties}
+            editing={editing && canEdit}
+            error={propertyError}
+            quiet={quietProperty}
+            invalidRow={propertyError ? findPropertyProblem(draft.properties, speaks)?.row : undefined}
+            onEnter={saveOnEnter}
+            onChange={(properties) => {
+              setPropertyError(undefined);
+              setDraft({ ...draft, properties });
+            }}
+          />
 
-        {speaks && (
-          <>
-            <EntryText
-              label="Personality notes"
-              value={draft.personality}
-              editing={!editingDisabled}
-              onChange={(personality) => setDraft({ ...draft, personality })}
-            />
-            {!isNewDraft && (
-              <>
-                <SpeakerColourField
-                  entity={editingDisabled ? entity : { id: entity.id, speaker_color: draft.speakerColour || undefined }}
-                  speaks
-                  disabled={mutation.isBusy}
-                  readOnly={editingDisabled}
-                  onChange={(index) => setDraft((current) => ({ ...current, speakerColour: index }))}
-                />
-                {/* Held until all three have read, then drawn at once (#4060). */}
-                <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
-                  {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
+          {speaks && (
+            <>
+              <EntryText
+                label="Personality notes"
+                value={draft.personality}
+                editing={!editingDisabled}
+                onChange={(personality) => setDraft({ ...draft, personality })}
+              />
+              {!isNewDraft && (
+                <>
+                  <SpeakerColourField
+                    entity={editingDisabled ? entity : { id: entity.id, speaker_color: draft.speakerColour || undefined }}
+                    speaks
+                    disabled={mutation.isBusy}
+                    readOnly={editingDisabled}
+                    onChange={(index) => setDraft((current) => ({ ...current, speakerColour: index }))}
+                  />
+                  {/* Held until all three have read, then drawn at once (#4060). */}
+                  <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+                    {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
-                  <div className={SECTION_RULE}>
-                    <EntryVoiceSamples
-                      entity={entity}
-                      firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
-                      entities={entities}
-                      types={types}
-                      canManage={editing && canEdit}
-                      player={samplePlayer}
-                      notify={notify}
-                      onRead={reads.report}
-                    />
+                    <div className={SECTION_RULE}>
+                      <EntryVoiceSamples
+                        entity={entity}
+                        firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
+                        entities={entities}
+                        types={types}
+                        canManage={editing && canEdit}
+                        player={samplePlayer}
+                        notify={notify}
+                        onRead={reads.report}
+                      />
+                    </div>
+                    <div className={SECTION_RULE}>
+                      <VoiceReferencesSection
+                        characterId={entity.id}
+                        characterLabel={entity.canonical_name}
+                        notify={notify}
+                        readOnly={editingDisabled}
+                        onRead={reads.report}
+                      />
+                    </div>
+                    <div className={SECTION_RULE}>
+                      <DialogueCueAttribution
+                        entity={entity}
+                        entities={entities}
+                        canSpeak={(category) => isCharacter(types, category)}
+                        types={types}
+                        chapters={chapters}
+                        readOnly={editingDisabled}
+                        picked={draft.cues}
+                        busy={mutation.isBusy}
+                        onPick={pickCue}
+                        onRead={reads.report}
+                      />
+                    </div>
                   </div>
-                  <div className={SECTION_RULE}>
-                    <VoiceReferencesSection
-                      characterId={entity.id}
-                      characterLabel={entity.canonical_name}
-                      notify={notify}
-                      readOnly={editingDisabled}
-                      onRead={reads.report}
-                    />
-                  </div>
-                  <div className={SECTION_RULE}>
-                    <DialogueCueAttribution
-                      entity={entity}
-                      entities={entities}
-                      canSpeak={(category) => isCharacter(types, category)}
-                      types={types}
-                      chapters={chapters}
-                      readOnly={editingDisabled}
-                      picked={draft.cues}
-                      busy={mutation.isBusy}
-                      onPick={pickCue}
-                      onRead={reads.report}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-          </>
-        )}
-        {entity.category === 'Place' && (
-          <EntryText label="Location context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
-        )}
-        {entity.category === 'Event' && (
-          <EntryText label="Timeline context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
-        )}
-        {entity.category === 'Item' && (
-          <EntryText label="Item context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
-        )}
-        {entity.category === 'Lore' && (
-          <EntryText label="Lore context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
-        )}
+                </>
+              )}
+            </>
+          )}
+          {entity.category === 'Place' && (
+            <EntryText label="Location context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
+          )}
+          {entity.category === 'Event' && (
+            <EntryText label="Timeline context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
+          )}
+          {entity.category === 'Item' && (
+            <EntryText label="Item context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
+          )}
+          {entity.category === 'Lore' && (
+            <EntryText label="Lore context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
+          )}
 
-        <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
-          {suggested}
+          <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+            {suggested}
 
-          <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-            <Relationships
-              key={`${entity.id}:${canEdit && editing}`}
+            <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+              <Relationships
+                key={`${entity.id}:${canEdit && editing}`}
+                entity={entity}
+                entries={entities}
+                types={types}
+                editing={canEdit && editing}
+                isPending={mutation.isPending}
+                isBlocked={waiting}
+                onChange={(row, change) => void changeRelationship(row, change)}
+                onAdd={addRelationship}
+                onRemove={(row) => void removeRelationship(row)}
+              />
+            </div>
+
+            <AppearsIn
               entity={entity}
-              entries={entities}
-              types={types}
-              editing={canEdit && editing}
-              isPending={mutation.isPending}
-              isBlocked={waiting}
-              onChange={(row, change) => void changeRelationship(row, change)}
-              onAdd={addRelationship}
-              onRemove={(row) => void removeRelationship(row)}
+              manuscript={chapters}
+              onGo={(chapterId) => goToManuscript(chapterId)}
+              action={
+                // Rescan has no mock equivalent: it re-reads where the entry's names occur, so it sits with the list it refreshes.
+                !isNewDraft && (
+                  <TooltipTarget text={busyReason('rescan') || 'Rescan occurrences for this entry'}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label="Rescan occurrences"
+                      disabledReason={busyReason('rescan')}
+                      pending={mutation.isPending('rescan')}
+                      onClick={() => void rescanOccurrences()}
+                    >
+                      <FontAwesomeIcon icon={faRotate} />
+                      Rescan
+                    </Button>
+                  </TooltipTarget>
+                )
+              }
             />
           </div>
-
-          <AppearsIn
-            entity={entity}
-            manuscript={chapters}
-            onGo={(chapterId) => goToManuscript(chapterId)}
-            action={
-              // Rescan has no mock equivalent: it re-reads where the entry's names occur, so it sits with the list it refreshes.
-              !isNewDraft && (
-                <TooltipTarget text={busyReason('rescan') || 'Rescan occurrences for this entry'}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Rescan occurrences"
-                    disabledReason={busyReason('rescan')}
-                    pending={mutation.isPending('rescan')}
-                    onClick={() => void rescanOccurrences()}
-                  >
-                    <FontAwesomeIcon icon={faRotate} />
-                    Rescan
-                  </Button>
-                </TooltipTarget>
-              )
-            }
-          />
         </div>
         {ttsPrompt && (
           <PreviewVoicePrompt
