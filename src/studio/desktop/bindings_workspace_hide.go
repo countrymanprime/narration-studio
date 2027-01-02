@@ -22,7 +22,7 @@ func (h *Host) WorkspaceHideTakes(chapterID string, firstToken int, lastToken in
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
 	if support := resolver.Support(dawport.CapTakes); !support.Available {
-		return encodeBinding(dawport.Refused(support.Message), nil)
+		return encodeBinding(dawport.RefusedSupport(support), nil)
 	}
 	resolved, _, err := h.workspaceTakesResolved(svc, chapterID, firstToken, lastToken)
 	if err != nil {

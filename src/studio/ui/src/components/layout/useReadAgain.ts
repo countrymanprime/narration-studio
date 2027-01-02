@@ -7,7 +7,7 @@ import { useBusyUntilAnswered } from './useBusyUntilAnswered';
 /** The waits before the app reads a failed read again by itself: then once a minute for as long as the page is open. */
 const READ_AGAIN_MS = [2000, 10_000, 60_000] as const;
 /** A read is reported once it has failed this many more times by itself. */
-const SAID_AFTER = 2;
+export const SAID_AFTER = 2;
 
 /** One toast for every read that is failing, however many there are. */
 const TOPIC = 'unread-reads';
@@ -29,6 +29,22 @@ function say(joined: boolean): void {
   if (names.length === 0) return overlay.dismissTopic(TOPIC);
   if (!joined && !overlay.getSnapshot().toasts.some((toast) => toast.topic === TOPIC)) return;
   overlay.toast(sentence(names, failing[0]?.why), { tone: 'error', topic: TOPIC });
+}
+
+/** Names a failing read in the one toast for as long as it is given a `name`: for a reader with retries of its own (the tracks' timer); `useReadAgain` uses it. */
+export function useUnreadReport(name: string | false | undefined, why?: string): void {
+  const id = useId();
+  const reported = name || undefined;
+  useEffect(() => {
+    if (!reported) return;
+    named.set(id, { name: reported, why });
+    say(true);
+    return () => {
+      named.delete(id);
+      say(false);
+    };
+    // The reason is the one it had when it was first said: a reason that changes does not raise the message again.
+  }, [id, reported]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
@@ -72,17 +88,6 @@ export function useReadAgain(
   }, [failed, run]);
   // A reader may take its failure back while it reads: what was said holds until our read has answered.
   const said = (failed || busy) && tries >= saidAfter;
-  const id = useId();
-  const reported = said && name ? name : undefined;
-  useEffect(() => {
-    if (!reported) return;
-    named.set(id, { name: reported, why });
-    say(true);
-    return () => {
-      named.delete(id);
-      say(false);
-    };
-    // The reason is the one it had when it was first said: a reason that changes does not raise the message again.
-  }, [id, reported]); // eslint-disable-line react-hooks/exhaustive-deps
+  useUnreadReport(said && name, why);
   return { busy, run, said };
 }

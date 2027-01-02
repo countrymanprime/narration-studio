@@ -115,7 +115,7 @@ func (h *Host) stackSourcesReading(svc hostServices, trackState dawport.Support,
 			reader := trackStateReaderFrom(svc)
 			if reader == nil {
 				if !trackState.Available {
-					result := dawport.Refused(trackState.Message)
+					result := dawport.RefusedSupport(trackState)
 					return nil, &result, nil
 				}
 				return nil, nil, bridge.ErrUnavailable
@@ -140,14 +140,14 @@ func (h *Host) stackSourcesReading(svc hostServices, trackState dawport.Support,
 func dawRestackIn(ctx context.Context, svc hostServices, support dawport.Support, stacker dawport.TakeStacker, sources stackSources,
 	chapterID string, passageIDs []string, unstack bool) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if len(passageIDs) > bridge.MaxStackGroups {
 		return dawport.Refused(fmt.Sprintf(stackTooManySentence, bridge.MaxStackGroups)), nil
 	}
 	name := readAloudAdapterName(svc)
 	if stacker == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	passages, err := sources.passages(chapterID)
 	if err != nil {
@@ -197,9 +197,9 @@ func stackRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(name))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	case errors.Is(err, context.DeadlineExceeded):
 		return dawport.Refused(fmt.Sprintf("%s did not answer the stack within %d seconds. Check the project before trying again.", name, int(stackTakesTimeout.Seconds())))
 	}

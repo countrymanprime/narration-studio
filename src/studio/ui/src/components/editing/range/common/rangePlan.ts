@@ -1,4 +1,4 @@
-import type { DawCapabilities } from '../../../../api/contracts/daw';
+import { dawOffCode, type DawCapabilities } from '../../../../api/contracts/daw';
 
 /** Who makes a change to a range of words, or why nobody will. */
 export type RangePlan =
@@ -8,7 +8,7 @@ export type RangePlan =
   | { kind: 'backup-then-daw'; dawName: string; steps: number }
   /** The built-in recorder keeps the change in the app's edit list (`app`). */
   | { kind: 'recorder'; dawName: string }
-  | { kind: 'refused'; reason: string };
+  | { kind: 'refused'; reason: string; code?: 'daw_off' };
 
 /** What the narrator calls the built-in recorder in a sentence. */
 export const BUILT_IN = 'the built-in recorder';
@@ -22,7 +22,10 @@ const isRecorder = (caps: DawCapabilities): boolean => caps.daw === 'none' || ca
  */
 export function planRange(caps: DawCapabilities, capability: 'cut_range' | 'fx_range'): RangePlan {
   const support = caps.capabilities[capability];
-  if (!support?.available) return { kind: 'refused', reason: support?.message ?? `${isRecorder(caps) ? BUILT_IN : caps.daw} cannot do this now.` };
+  if (!support?.available) {
+    const reason = support?.message ?? `${isRecorder(caps) ? BUILT_IN : caps.daw} cannot do this now.`;
+    return { kind: 'refused', reason, code: dawOffCode(support?.reason) };
+  }
   if (isRecorder(caps) || support.mode === 'app') return { kind: 'recorder', dawName: isRecorder(caps) ? BUILT_IN : caps.daw };
   if (support.mode === 'steps') return { kind: 'backup-then-daw', dawName: caps.daw, steps: 2 };
   return { kind: 'daw', dawName: caps.daw };

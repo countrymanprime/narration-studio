@@ -138,7 +138,7 @@ func backupSourcesIn(svc hostServices) backupSources {
 func dawBackupAroundIn(ctx context.Context, name string, support dawport.Support, keeper dawport.BackupKeeper, sources backupSources,
 	chapterID string, firstToken, lastToken int, label string, said ...int) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if !backupLabel(label) {
 		return dawport.Refused(backupLabelSentence), nil
@@ -170,7 +170,7 @@ func dawBackupAroundIn(ctx context.Context, name string, support dawport.Support
 // dawRestoreBackupIn is DawRestoreBackup with the launch's DAW name, backups support and role given.
 func dawRestoreBackupIn(ctx context.Context, name string, support dawport.Support, keeper dawport.BackupKeeper, backupID string) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if keeper == nil {
 		return dawport.Refused(fmt.Sprintf(backupNotConnectedSentence, name)), nil

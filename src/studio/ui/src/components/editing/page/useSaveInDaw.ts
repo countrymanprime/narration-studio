@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { useCommand } from '../../../input/useCommand';
 import { SaveTimeout, useUnsavedDrafts, withinSaveLimit, type StayingSave } from '../../../studio/drafts/unsavedDrafts';
 import { useDawFileLinked } from '../../connection/dawFileLinked';
@@ -74,7 +74,7 @@ function startSave(daw: DawClient): void {
   void askToSave(daw).then((result) => {
     // One topic with Ctrl+S over a form: the newest save message is the one showing (#4617).
     if (result.ok) overlay.toast(sayable(result.message, 'Saved the project.'), { topic: SAVE_TOPIC });
-    else overlay.toast(sayable(result.refused || result.message, NOT_SAVED), { tone: 'error', topic: SAVE_TOPIC });
+    else overlay.toast(sayable(result.refused || result.message, NOT_SAVED), { ...pressError(result.code), topic: SAVE_TOPIC });
   });
 }
 
@@ -88,7 +88,7 @@ let latestPress = 0;
 const listed = (items: string[]): string => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
 /** The DAW's part of a Ctrl+S: saved, not saved and why, or no project to save (no error). */
-type DawPart = { ok: boolean; why?: string; unlinked?: boolean };
+type DawPart = { ok: boolean; why?: string; code?: string; unlinked?: boolean };
 
 /** One message for the forms and the DAW together, the problem first (#4617, the council's table). A part not answered yet is left out. */
 export function saveSentence(
@@ -139,12 +139,14 @@ export function useSaveShortcut(): () => void {
     const say = () => {
       if (press !== latestPress) return;
       const { text, failed } = saveSentence(forms, part, dawName, notYet);
-      overlay.toast(sayable(text, NOT_SAVED), { topic: SAVE_TOPIC, ...(failed ? { tone: 'error' as const } : {}) });
+      // With only the project to save, a DAW that is off refused the whole press: its dialog answers it. A form's own result is always said.
+      const code = saves.length === 0 ? part?.code : undefined;
+      overlay.toast(sayable(text, NOT_SAVED), { topic: SAVE_TOPIC, ...(failed ? pressError(code) : {}) });
     };
     const project =
       caps?.daw === 'REAPER' && linked === false
         ? Promise.resolve<DawPart>({ ok: false, unlinked: true })
-        : askToSave(daw).then((result): DawPart => ({ ok: result.ok, why: sayable(result.refused || result.message, NOT_SAVED) }));
+        : askToSave(daw).then((result): DawPart => ({ ok: result.ok, why: sayable(result.refused || result.message, NOT_SAVED), code: result.code }));
     const slow = setTimeout(() => {
       if (part || forms.length > 0) say();
     }, SAY_DONE_AFTER_MS);

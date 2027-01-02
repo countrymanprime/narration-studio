@@ -10,6 +10,7 @@ import {
   DAW_RESULT_MAX_UNDO_STEPS,
 } from '../contracts/daw';
 import type {
+  DawGapPlaces,
   AudacityLink,
   AudacityLinkAction,
   AudacityLinkState,
@@ -336,3 +337,9 @@ export const dawBackupsFileSchema = z
     message: 'two rows share an id',
     path: ['backups'],
   }) satisfies z.ZodType<DawBackupsFile>;
+
+/** DawLocateGaps: where each gap asked about is now, or null. */
+export const dawGapPlacesSchema = z.object({
+  places: z.array(z.object({ itemId: z.string(), start: z.number().nonnegative(), end: z.number().nonnegative() }).nullable()),
+  unread: z.boolean().optional(),
+}) satisfies z.ZodType<DawGapPlaces>;

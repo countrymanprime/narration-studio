@@ -296,6 +296,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   // The track's items, the chapter folder's track list, then the command (#4516).
   dawDeleteRange: { steps: [READ_THEN_WRITE.steps[0], TRACKS, READ_THEN_WRITE.steps[1]] },
   dawTrimRange: READ_THEN_WRITE,
+  dawLocateGaps: { steps: [READ_THEN_WRITE.steps[0]] },
   dawSplitTake: READ_THEN_WRITE,
   dawStackTakes: READ_THEN_WRITE,
   dawUnstackTakes: READ_THEN_WRITE,

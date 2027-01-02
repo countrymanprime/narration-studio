@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { Finding } from '../../../api/contracts/findings';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import type { Journal } from '../../../studio/journal/createJournal';
 import { useDawKind } from '../../../useDawKind';
@@ -124,7 +124,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     setBusy(false);
     setPreview(null);
     if (!result.ok) {
-      overlay.toast(result.refusal.reason, { tone: 'error' });
+      overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       return;
     }
     applied.current = true;

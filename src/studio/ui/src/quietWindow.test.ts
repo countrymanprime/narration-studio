@@ -29,6 +29,42 @@ describe('the quiet window', () => {
     expect(quiet.quiet()).toBe(false);
   });
 
+  // A busy page: the press is made, waits, and only then reaches its handler (#5188).
+  const handledAfter = (waited: number, made: () => void) => {
+    const press = new MouseEvent('click', { detail: 1 });
+    Object.defineProperty(press, 'timeStamp', { value: performance.now() });
+    made();
+    vi.advanceTimersByTime(waited);
+    window.dispatchEvent(press);
+  };
+
+  it('counts from when the press was made, not from when a busy page handles it', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    const quiet = createQuietWindow();
+    quiet.start();
+    handledAfter(2 * QUIET_MS, () => {});
+    expect(quiet.quiet()).toBe(true);
+  });
+
+  it('is quiet for a press made before it opened and handled after', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    const quiet = createQuietWindow();
+    handledAfter(2 * QUIET_MS, () => {
+      vi.advanceTimersByTime(100);
+      quiet.start();
+    });
+    expect(quiet.quiet()).toBe(true);
+  });
+
+  it('lets a press made after it closed through, however late it is handled', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    const quiet = createQuietWindow();
+    quiet.start();
+    vi.advanceTimersByTime(QUIET_MS);
+    handledAfter(2 * QUIET_MS, () => {});
+    expect(quiet.quiet()).toBe(false);
+  });
+
   it('takes its own length', () => {
     vi.useFakeTimers();
     const quiet = createQuietWindow(50);

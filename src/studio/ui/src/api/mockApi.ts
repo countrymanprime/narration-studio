@@ -86,7 +86,7 @@ import type {
   DawSaveProjectApi,
   DawOpenProjectApi,
 } from './contracts/daw';
-import { DAW_CHOSEN_CHAIN } from './contracts/daw';
+import { DAW_CHOSEN_CHAIN, dawOffCode } from './contracts/daw';
 import type { WorkspaceApi } from './contracts/workspace';
 import type { TakeEvidenceApi } from './contracts/takeEvidence';
 import type { PassageMark } from './contracts/passageMap';
@@ -663,7 +663,7 @@ export function createMockApi(
       ready: manuscriptReady,
       available: async () => {
         const support = (await daw.dawCapabilities()).capabilities.replace_range;
-        return support?.available ? null : refusedResult(support?.message || 'Replacing words with audio is not available here.');
+        return support?.available ? null : refusedSupport(support, 'Replacing words with audio is not available here.');
       },
       alignment: workspace.workspaceAlignment,
       paragraphText: (chapterId, paragraphId) => s.paragraphs.find((paragraph) => paragraph.id === paragraphId && paragraph.chapterId === chapterId)?.text,
@@ -880,7 +880,7 @@ function createHideTakesMock(daw: DawCapabilitiesApi, takes: Pick<WorkspaceApi, 
     workspaceHideTakes: async (chapterId, firstToken, lastToken, keepCandidateId) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.takes;
-      if (!support?.available) return refused(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       const { candidates } = await takes.workspaceTakes(chapterId, firstToken, lastToken);
       const keep = candidates.find((candidate) => candidate.id === keepCandidateId);
       if (!keep) return refused(DAW_ANSWERS.staleHide, true);
@@ -894,6 +894,13 @@ function createHideTakesMock(daw: DawCapabilitiesApi, takes: Pick<WorkspaceApi, 
 
 const refusedResult = (sentence: string): DawResult => ({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence });
 
+/** A capability's own refusal, with `daw_off` where the DAW is off (`dawport.RefusedSupport`). */
+const refusedSupport = (support: { message?: string; reason?: string } | undefined, otherwise = ''): DawResult => {
+  const result = refusedResult(support?.message || otherwise);
+  const code = dawOffCode(support?.reason);
+  return code ? { ...result, code } : result;
+};
+
 /** DawRoll as bindings_daw_roll.go answers it: the punch capability's sentence first, then the time, the chapter (one the manuscript
  * does not have rejects), and the confirmation where punch is destructive; then what the launch's DAW answers a roll. */
 function createRollMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: string) => Promise<boolean>, recordingNotOurs: () => boolean): DawRollApi {
@@ -901,7 +908,7 @@ function createRollMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: string)
     dawRoll: async (chapterId, at, confirmed) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.punch;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (!Number.isFinite(at) || at < 0) return refusedResult(DAW_ANSWERS.rollBadTime);
       if (!(await hasChapter(chapterId))) throw new Error('that chapter is not part of the current manuscript');
       if (support.destructive && !confirmed) return refusedResult(DAW_ANSWERS.rollConfirm);
@@ -953,7 +960,7 @@ function createFilesMock(daw: DawCapabilitiesApi, preview: FilePreviewState): Da
   return {
     dawStopFilePreview: async () => {
       const support = (await daw.dawCapabilities()).capabilities.file_preview;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       const was = preview.playing;
       preview.playing = false;
       endPreview(preview);
@@ -981,7 +988,7 @@ function previewTakeMock(
     if (take.sourceLength <= 0 || !take.sourceFile) return refusedResult(DAW_ANSWERS.takePreviewEmpty);
     const setup = await daw.dawCapabilities();
     const preview = setup.capabilities.file_preview;
-    if (!preview?.available) return refusedResult(preview?.message ?? '');
+    if (!preview?.available) return refusedSupport(preview);
     // The bridge refuses a preview while the DAW records (narration_media_file.lua, bindings_daw_files.go).
     if (recording()) return { ...refusedResult(`${setup.daw} is recording. Stop recording first.`), code: 'recording' };
     const message = filePreviewAnswer(take.sourceFile, take.sourceStart, Math.min(take.sourceLength, MAX_PREVIEW_SECONDS));
@@ -999,7 +1006,7 @@ function createMasterFilesMock(daw: DawCapabilitiesApi, lastRun: () => readonly 
   return {
     masterPlayQuietest: async (fileId) => {
       const preview = (await daw.dawCapabilities()).capabilities.file_preview;
-      if (!preview?.available) return refusedResult(preview?.message ?? '');
+      if (!preview?.available) return refusedSupport(preview);
       const file = lastRun().find((candidate) => candidate.path === fileId);
       if (!file) return stale();
       const stretch = quietestOf(file);
@@ -1010,7 +1017,7 @@ function createMasterFilesMock(daw: DawCapabilitiesApi, lastRun: () => readonly 
     masterOpenInDaw: async (fileId) => {
       const setup = await daw.dawCapabilities();
       const reveal = setup.capabilities.file_reveal;
-      if (!reveal?.available) return refusedResult(reveal?.message ?? '');
+      if (!reveal?.available) return refusedSupport(reveal);
       if (!lastRun().some((candidate) => candidate.path === fileId)) return stale();
       return ok(fileRevealAnswer(fileId, setup.daw));
     },
@@ -1025,7 +1032,7 @@ function createDeleteRangeMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: 
     dawDeleteRange: async (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.cut_range;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (mode !== 'close' && mode !== 'gap') return refusedResult(DAW_ANSWERS.cutBadMode);
       if (!Number.isInteger(fadeMs) || fadeMs < 0 || fadeMs > 500) return refusedResult(DAW_ANSWERS.cutBadFade);
       if (!Number.isInteger(padMs) || padMs < 0 || padMs > 500) return refusedResult(DAW_ANSWERS.cutBadPad);
@@ -1038,11 +1045,13 @@ function createDeleteRangeMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: 
     dawTrimRange: async (chapterId, itemId, start, end, fadeMs) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.cut_range;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       const project = { ...DAW_PROJECT, chapterIds: (await hasChapter(chapterId)) ? [chapterId] : [] };
       const answer = trimRangeAnswerOf(setup, project, chapterId, itemId, start, end, fadeMs);
       return 'refused' in answer ? { ...refusedResult(answer.refused), ...(answer.stale ? { code: 'stale' as const } : {}) } : answer.result;
     },
+    /** DawLocateGaps: the mock reads no track, so each gap is where it was asked. */
+    dawLocateGaps: async (_chapterId, gaps) => ({ places: gaps.map((gap) => ({ ...gap })) }),
   };
 }
 
@@ -1059,7 +1068,7 @@ function createFxRangeMock(
     dawApplyFxToRange: async (chapterId, firstToken, lastToken, chainName, fadeMs) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.fx_range;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (!Number.isInteger(fadeMs) || fadeMs < 0 || fadeMs > 500) return refusedResult(DAW_ANSWERS.cutBadFade);
       if (!(await hasChapter(chapterId)) || firstToken < 0 || lastToken < firstToken) return stale;
       let names: string[];
@@ -1075,7 +1084,7 @@ function createFxRangeMock(
     dawRemoveFxFromRange: async (chapterId, firstToken, lastToken, chainName) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.fx_range;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (!(await hasChapter(chapterId)) || firstToken < 0 || lastToken < firstToken) return stale;
       if (chainName === DAW_CHOSEN_CHAIN) {
         const off = fxChosenRemovedOf(setup);
@@ -1113,7 +1122,7 @@ function createFxRangeMock(
     dawChooseFxForRange: async (chapterId, firstToken, lastToken, fadeMs) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.fx_range;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (!Number.isInteger(fadeMs) || fadeMs < 0 || fadeMs > 500) return refusedResult(DAW_ANSWERS.cutBadFade);
       if (!(await hasChapter(chapterId)) || firstToken < 0 || lastToken < firstToken) return stale;
       const opened = fxChooseAnswerOf(setup, lastToken - firstToken + 1);
@@ -1129,7 +1138,7 @@ function createFxRangeMock(
     dawStopFxCompare: async () => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.fx_range;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       return fxCompareStopAnswerOf(setup);
     },
   };
@@ -1143,7 +1152,7 @@ function createFxRangeMock(
   ): Promise<{ refused: DawResult } | { setup: Awaited<ReturnType<DawCapabilitiesApi['dawCapabilities']>> }> {
     const setup = await daw.dawCapabilities();
     const support = setup.capabilities.fx_range;
-    if (!support?.available) return { refused: refusedResult(support?.message ?? '') };
+    if (!support?.available) return { refused: refusedSupport(support) };
     if (!(await hasChapter(chapterId)) || firstToken < 0 || lastToken < firstToken) return { refused: stale };
     if (!plainChainName(chainName) && chainName !== DAW_CHOSEN_CHAIN) return { refused: refusedResult(DAW_ANSWERS.fxBadChain) };
     return { setup };
@@ -1158,7 +1167,7 @@ function createSplitTakeMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: st
     async dawSplitTake(chapterId, takeId, at) {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.takes;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (!Number.isFinite(at) || at < 0) return refusedResult(DAW_ANSWERS.splitBadTime);
       const take = (await hasChapter(chapterId)) ? DAW_PROJECT.splitTakes?.[takeId] : undefined;
       if (!take) return { ...refusedResult(splitTakeStaleAnswer(setup.daw)), code: 'stale' };
@@ -1178,7 +1187,7 @@ function createReduceRangeGainMock(daw: DawCapabilitiesApi, hasChapter: (chapter
     async dawReduceRangeGain(chapterId, takeId, stretches, reduceDb) {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.range_gain;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       const project = { ...DAW_PROJECT, chapterIds: (await hasChapter(chapterId)) ? [chapterId] : [] };
       const answer = rangeGainAnswerOf(setup, project, chapterId, takeId, stretches, reduceDb);
       if ('result' in answer) return answer.result;
@@ -1195,7 +1204,7 @@ function createRepairClickMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: 
     async dawRepairClick(chapterId, takeId, clicks) {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.click_repair;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       const project = { ...DAW_PROJECT, chapterIds: (await hasChapter(chapterId)) ? [chapterId] : [] };
       const answer = repairClickAnswerOf(setup, project, chapterId, takeId, clicks);
       if ('result' in answer) return answer.result;
@@ -1296,7 +1305,7 @@ function createSaveProjectMock(daw: DawCapabilitiesApi, neverSaved = false): Daw
     async dawSaveProject() {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.save_project;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (neverSaved) return refusedResult(DAW_ANSWERS.projectNeverSaved);
       return { ok: true, changed: false, message: DAW_ANSWERS.projectSaved, undoSteps: 0 };
     },
@@ -1309,7 +1318,7 @@ function createOpenProjectMock(daw: DawCapabilitiesApi, bringLinked: () => void)
     async dawOpenProject() {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.open_project;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       bringLinked();
       return { ok: true, changed: false, message: DAW_ANSWERS.projectOpened, undoSteps: 0 };
     },
@@ -1330,7 +1339,7 @@ function createUndoLastMock(daw: DawCapabilitiesApi, history: MockUndoHistory): 
       if (!knownActionKind(kind)) throw unknownKind(kind);
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.undo_last;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       return history.undoLast(setup, kind, steps);
     },
   };
@@ -1343,7 +1352,7 @@ function createStackTakesMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: s
   const restack = async (chapterId: string, passageIds: string[], unstack: boolean): Promise<DawResult> => {
     const setup = await daw.dawCapabilities();
     const support = setup.capabilities.stack_takes;
-    if (!support?.available) return refusedResult(support?.message ?? '');
+    if (!support?.available) return refusedSupport(support);
     if (passageIds.length === 0) return refusedResult(nothingToStackAnswer(setup.daw));
     if (!(await hasChapter(chapterId)) || passageIds.some((id) => !id.startsWith(`pm-${chapterId}-`))) {
       return { ...refusedResult(DAW_ANSWERS.stackNotAPassage), code: 'stale' };
@@ -1366,7 +1375,7 @@ function createBackupsMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: stri
     async dawBackupAround(chapterId, firstToken, lastToken, label, said) {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.backups;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       if (!backupLabelOk(label)) return refusedResult(DAW_ANSWERS.backupLabel);
       if (!(await hasChapter(chapterId)) || noRange(firstToken, lastToken, said.length)) return { ...refusedResult(DAW_ANSWERS.rangeStale), code: 'stale' };
       return table.backup(setup, chapterId, firstToken, lastToken, label);
@@ -1374,7 +1383,7 @@ function createBackupsMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: stri
     async dawRestoreBackup(backupId) {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.backups;
-      if (!support?.available) return refusedResult(support?.message ?? '');
+      if (!support?.available) return refusedSupport(support);
       return table.restore(setup, backupId);
     },
     dawBackups: () => Promise.resolve({ schemaVersion: 1, backups: table.list() }),

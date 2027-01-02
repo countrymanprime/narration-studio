@@ -83,7 +83,7 @@ func TestDawCompareFxRangeRefusesWhatTheOtherEditsRefuseAndSendsNothing(t *testi
 	{
 		comparer := &fakeRangeFXComparer{compare: comparing()}
 		host := fxRangeHost(t, "REAPER", daw.NewReachability(nil), comparer)
-		want := dawport.Refused(fxRangeSupport(t, host).Message)
+		want := dawport.RefusedSupport(fxRangeSupport(t, host))
 		if got := decodeFxCompare(t)(host.DawCompareFxRange("c-0001", 0, 0, fxRangeChain)); !reflect.DeepEqual(got, dawport.FXRangeCompare{Result: want}) {
 			t.Errorf("not answering: %+v", got)
 		}

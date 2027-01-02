@@ -170,7 +170,7 @@ func TestDawRollRefusesWithTheResolversSentenceAndSendsNothing(t *testing.T) {
 
 			got := decodeDawResult(t)(host.DawRoll(ids[0], 40, true))
 
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.rolled) != 0 || role.asked != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.rolled) != 0 || role.asked != 0 {
 				t.Fatalf("DawRoll = %+v, sent %v, asked %d; want Refused(%q) and nothing sent", got, role.rolled, role.asked, support.Message)
 			}
 		})

@@ -19,7 +19,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
       title="How this is worked out"
       actions={
         <HelpButton label="About these figures">
-          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${hoursPerDay(PACE)}. Pickups counts ${Number((PICKUP_HOURS * 60).toFixed(1))} minutes for each open one, not its measured length. Every line is rounded down to the minute, so together they can come to a little less than Work left.`}
+          {`Finished audio is words ÷ ${num(Math.round(wph))}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${hoursPerDay(PACE)}. Pickups counts ${Number((PICKUP_HOURS * 60).toFixed(1))} minutes for each open one, not its measured length. Every line is rounded down to the minute, so together they can come to a little less than Work left.`}
         </HelpButton>
       }
     >

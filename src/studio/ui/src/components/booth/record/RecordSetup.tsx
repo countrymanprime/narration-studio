@@ -359,6 +359,7 @@ function Connect({
           name={name}
           waitingFor={plan.notAnswering ? 'answer' : 'connect'}
           sentence={turnedAway ? sentence : (message ?? sentence)}
+          keepSentence={Boolean(turnedAway)}
           stillWorks="You can still read the script and rehearse. Record turns on here once it connects."
           checkedAt={check.checkedAt ?? null}
           readFailed={check.readFailed}

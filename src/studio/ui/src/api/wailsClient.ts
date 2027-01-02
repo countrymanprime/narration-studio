@@ -54,6 +54,7 @@ import {
   dawPositionSchema,
   dawPreviewSchema,
   dawProjectStateSchema,
+  dawGapPlacesSchema,
   dawResultSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
@@ -780,6 +781,7 @@ export const wailsClient: NarrationApi = {
   dawDeleteRange: (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said) =>
     decode(dawResultSchema, 'DawDeleteRange', host.DawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said)),
   dawTrimRange: (chapterId, itemId, start, end, fadeMs) => decode(dawResultSchema, 'DawTrimRange', host.DawTrimRange(chapterId, itemId, start, end, fadeMs)),
+  dawLocateGaps: (chapterId, gaps) => decode(dawGapPlacesSchema, 'DawLocateGaps', host.DawLocateGaps(chapterId, gaps)),
   dawApplyFxToRange: (chapterId, firstToken, lastToken, chainName, fadeMs) =>
     decode(dawResultSchema, 'DawApplyFxToRange', host.DawApplyFxToRange(chapterId, firstToken, lastToken, chainName, fadeMs)),
   dawRemoveFxFromRange: (chapterId, firstToken, lastToken, chainName) =>

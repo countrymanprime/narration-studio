@@ -88,7 +88,7 @@ export const ConnectReaper: Story = {
 export const ReaperNotAnswering: Story = {
   args: { capabilities: refused('not_running', 'REAPER is not answering. Check that REAPER is open, then try again.') },
   play: async () => {
-    await expect(within(await screen.findByRole('dialog')).getByText(/REAPER is not answering/)).toBeVisible();
+    await expect(within(await screen.findByRole('dialog')).getByText(/is not running or not connected\. Start it here/)).toBeVisible();
   },
 };
 

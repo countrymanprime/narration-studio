@@ -692,21 +692,34 @@ describe('proof-decisions-and-undo', () => {
   });
 
   // #3114 (qa-breaker): a double press decided the note and then the next one, which the first press had just moved to. A held key does the same.
+  // The guard is a window of 350 ms, so the clock is held: on a loaded machine the test's own second press could come after it, as a new press (#5184).
   it('a second press right after a decision does not decide the note it moved to', async () => {
-    const api = createMockApi();
-    const review = vi.spyOn(api, 'findingsReview');
-    renderPage({ api, at: '/proof?chapter=chapter-1' });
-    const user = userEvent.setup();
-    const rows = await noteRows();
-    await user.click(rows[rows.findIndex((row) => row.textContent?.includes('To review'))]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const api = createMockApi();
+      const review = vi.spyOn(api, 'findingsReview');
+      renderPage({ api, at: '/proof?chapter=chapter-1' });
+      const user = userEvent.setup();
+      const rows = await noteRows();
+      await user.click(rows[rows.findIndex((row) => row.textContent?.includes('To review'))]);
+      const note = () => within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading').textContent;
+      const first = note();
 
-    await user.click(await screen.findByRole('button', { name: /Needs pickup/ }));
-    await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
-    // The pointer has not moved: the second press lands on the button of the note the first one advanced to.
-    await user.click(screen.getByRole('button', { name: /Needs pickup/ }));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+      await user.click(await screen.findByRole('button', { name: /Needs pickup/ }));
+      // The decision is saved and the page has moved on.
+      await waitFor(() => expect(note()).not.toBe(first));
+      // The pointer has not moved: the second press lands on the button of the note the first one advanced to.
+      await user.click(screen.getByRole('button', { name: /Needs pickup/ }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(review).toHaveBeenCalledTimes(1);
 
-    expect(review).toHaveBeenCalledTimes(1);
+      // Once the window is over the same press decides it, so it was the window that held it back.
+      vi.setSystemTime(Date.now() + 400);
+      await user.click(screen.getByRole('button', { name: /Needs pickup/ }));
+      await waitFor(() => expect(review).toHaveBeenCalledTimes(2));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // #3115: the saved-decision message was in the Inspector's status line and in the toast's live region, so a screen reader said it twice.

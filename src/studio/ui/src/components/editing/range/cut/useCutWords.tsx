@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { EditCut } from '../../../../api/contracts/editCuts';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { registerSelectionAction } from '../../bar/selectionActions';
@@ -106,7 +106,7 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
     async (summary: SelSummary, options: CutOptions, mute: boolean, span?: Span) => {
       if (!plan || plan.kind === 'refused') return;
       const result = await journal.act(cutCommand({ daw, log, onCuts }, plan, { chapterId, summary, options, mute, locator, ...(span ? { span } : {}) }));
-      if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       const { id, value } = result.value;
       value.ids.forEach((cut) => entries.current.set(cut, id));
       overlay.toastUndo(
@@ -133,7 +133,7 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
       // Asked of every word asked for: the title's words may have no token, and would be dropped above before anyone looked (#4561).
       const title = plan && plan.kind !== 'refused' && inTitle(summarize(doc, [...asked], docCuts, (t) => t));
       const why = title ? inTitleReason(plan.kind === 'recorder' ? null : plan.dawName) : refusalOf(sum);
-      if (why) return overlay.toast(why, { tone: 'error' });
+      if (why) return overlay.toast(why, pressError(plan?.kind === 'refused' ? plan.code : undefined));
       if (!plan || plan.kind === 'refused') return;
       const snap = (at: number) => snapEnd(alignment, chapterId, locator, at);
       overlay.open({
