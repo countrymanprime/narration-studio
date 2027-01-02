@@ -9,12 +9,29 @@ import (
 	"desktop/internal/findings"
 )
 
-// quoteMarks carries reviews over from a comparison made before quote marks stopped being part of a word (#5200).
-var quoteMarks = findings.Carry{Written: marked, Match: unquoted}
+// rewritten carries reviews over from a comparison that wrote a flag's words another way: with quote marks, before they
+// stopped being part of a word (#5200), or in a spelling since folded into another (#3779).
+var rewritten = findings.Carry{Written: writtenBefore, Match: unquoted}
 
-// marked reports whether a flag's words carry a quote mark, as only an earlier comparison wrote them.
-func marked(f findings.Finding) bool {
-	return f.Manuscript != nil && (hasEdgeQuote(f.Manuscript.Expected) || hasEdgeQuote(f.Manuscript.Recorded))
+// writtenBefore reports whether a flag's words are not the ones a comparison writes for them now. A flag that quotes the
+// author (#5214) holds the matched words beside the quote, and those are what is looked at: the quote itself is not
+// folded, and reading it as old would move reviews between ordinary runs. A second take's Expected is the chapter's text
+// as written, so only what was heard is looked at there.
+func writtenBefore(f findings.Finding) bool {
+	differs := func(text string) bool {
+		return strings.Join(compare.CanonicalTokens(text), " ") != strings.TrimSuffix(text, " ...")
+	}
+	if f.Manuscript == nil {
+		return false
+	}
+	script, quoted := f.Evidence[evidenceMatched].(string)
+	switch {
+	case f.Category == findings.CategoryDuplicateRead:
+		script = ""
+	case !quoted:
+		script = f.Manuscript.Expected
+	}
+	return differs(script) || differs(f.Manuscript.Recorded)
 }
 
 // unquoted reports whether next is prior as written now: the same words without their marks or, for a marked prior, the
@@ -33,7 +50,7 @@ func unquoted(prior, next findings.Finding) (apart float64, ok bool) {
 	if sameWords(a.Expected, b.Expected) && sameWords(a.Recorded, b.Recorded) {
 		return apart, true
 	}
-	return apart + partPenalty, marked(prior) && keptWords(a.Expected, b.Expected) && keptWords(a.Recorded, b.Recorded)
+	return apart + partPenalty, hasMark(prior) && keptWords(a.Expected, b.Expected) && keptWords(a.Recorded, b.Recorded)
 }
 
 // partPenalty puts a whole match before a part match at the same time.
@@ -41,11 +58,23 @@ const partPenalty = 1e-3
 
 // sameWords reports whether two snippets are the same words without their quote marks, as far as a cut one goes.
 func sameWords(prior, next string) bool {
-	a, b := compare.CanonicalTokens(prior), compare.CanonicalTokens(next)
+	a, b := numbered(prior), numbered(next)
 	if strings.HasSuffix(prior, " ...") && len(a) < len(b) {
 		b = b[:len(a)]
 	}
 	return slices.Equal(a, b)
+}
+
+// numbered is a snippet's words as the comparison matches them: folded, with number words merged.
+func numbered(snippet string) []string {
+	tokens := compare.CanonicalTokens(snippet)
+	merged, _ := compare.MergeNumberWords(tokens, make([]int, len(tokens)))
+	return merged
+}
+
+// hasMark reports whether a flag's words carry a quote mark, as only a comparison before #5200 wrote them.
+func hasMark(f findings.Finding) bool {
+	return hasEdgeQuote(f.Manuscript.Expected) || hasEdgeQuote(f.Manuscript.Recorded)
 }
 
 func hasEdgeQuote(text string) bool {
@@ -56,7 +85,7 @@ func hasEdgeQuote(text string) bool {
 // only of nothing. A snippet cut short (" ...") holds its first words only, and one with fewer marks holds more of them,
 // so a longer one is compared as far as prior goes.
 func keptWords(prior, next string) bool {
-	a, b := compare.CanonicalTokens(prior), compare.CanonicalTokens(next)
+	a, b := numbered(prior), numbered(next)
 	if len(a) == 0 || len(b) == 0 {
 		return len(a) == len(b)
 	}

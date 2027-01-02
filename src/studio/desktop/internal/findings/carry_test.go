@@ -180,3 +180,32 @@ func TestATypeAloneMovesAndTheOldOwnersIsCleared(t *testing.T) {
 		t.Fatalf("types = %q, %q", saved["dinah-0"].Review.Type, saved["dinah-1"].Review.Type)
 	}
 }
+
+// The history is written and then the findings cannot be: the next run does not move the reviews again, from ids that
+// already hold what was moved onto them (#5205).
+func TestACarryThatFailedHalfWayIsNotMadeTwice(t *testing.T) {
+	store := NewStore(t.TempDir())
+	old := []Finding{worded("quoted-0", "v", "'dinah", 10), worded("dinah-0", "v", "dinah", 20), worded("dinah-1", "v", "dinah", 30)}
+	run(t, store, old...)
+	for i, note := range []string{"first", "second", "third"} {
+		answer(t, store, old[i], note)
+	}
+	now := []Finding{worded("dinah-0", "w", "dinah", 10), worded("dinah-1", "w", "dinah", 20), worded("dinah-2", "w", "dinah", 30)}
+	path := mustPath(t, store)
+	previous := writeFile
+	writeFile = func(name string, data []byte, mode os.FileMode) error {
+		if name == path {
+			return errors.New("disk full")
+		}
+		return previous(name, data, mode)
+	}
+	err := store.CarryReviews("words", "c", now, carried)
+	writeFile = previous
+	if err == nil {
+		t.Fatal("the failed write was not reported")
+	}
+	saved := run(t, store, now...)
+	for i, note := range []string{"first", "second", "third"} {
+		wantReview(t, saved[now[i].ID], note)
+	}
+}

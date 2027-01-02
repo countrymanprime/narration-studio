@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type KeyboardEvent } from 'react';
 import { useCommandProvider } from '../../input/commandProviders';
 import { useCommand } from '../../input/useCommand';
 import { gestureKeys } from '../../input/hints';
@@ -56,7 +56,7 @@ export function useProofKeys({
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
-}): string {
+}): { notice: string; onRowKeyDown: (event: KeyboardEvent<HTMLElement>) => void } {
   // Said to a screen reader when a decision key only showed the note, for the note it showed.
   const [shownFirst, setShownFirst] = useState<string | null>(null);
   const [selectedFirst, setSelectedFirst] = useState<string | null>(null);
@@ -119,6 +119,16 @@ export function useProofKeys({
       [step, next, prev],
     ),
   );
-  if (selectedFirst !== null && selectedFirst === selectedId) return SELECTED_FIRST;
-  return shownFirst !== null && shownFirst === selectedId ? BROUGHT_INTO_VIEW : '';
+  // Home and End from a note's row go to the first and last listed note, as on Master & QC and in the Story Bible (#4984).
+  const onRowKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if ((event.key !== 'Home' && event.key !== 'End') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!(event.target as Element).matches('section[aria-label="Notes"] tr[data-row]')) return;
+    event.preventDefault();
+    const end = order[event.key === 'Home' ? 0 : order.length - 1];
+    if (end !== undefined) select(end, true, event.code);
+  };
+  let notice = '';
+  if (selectedFirst !== null && selectedFirst === selectedId) notice = SELECTED_FIRST;
+  else if (shownFirst !== null && shownFirst === selectedId) notice = BROUGHT_INTO_VIEW;
+  return { notice, onRowKeyDown };
 }

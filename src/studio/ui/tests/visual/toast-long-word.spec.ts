@@ -13,7 +13,7 @@ async function pressTreatAsSame(page: Page, width: number, height: number): Prom
     .locator('tr[data-row]')
     .filter({ hasText: /Pneumono/ })
     .click();
-  const button = page.getByRole('complementary', { name: 'Note' }).getByRole('button', { name: 'Treat these two words as the same in later checks' });
+  const button = page.getByRole('complementary', { name: 'Note' }).getByRole('button', { name: 'Treat these as the same in later checks' });
   await button.scrollIntoViewIfNeeded();
   await button.click();
 }

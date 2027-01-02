@@ -34,6 +34,10 @@ import (
 
 const analyzerName = "transcript-compare"
 
+// evidenceMatched is the evidence key holding a flag's script words as the comparison matched them, where Expected quotes
+// them another way.
+const evidenceMatched = "matched"
+
 // AnalyzerName is the analyzer Transcript Compare's findings are saved under,
 // for readers that roll them up (src/studio/desktop/internal/proofing).
 const AnalyzerName = analyzerName
@@ -69,6 +73,8 @@ type markerEvidence struct {
 	confidence string // "high" | "medium" | "low" | "unknown", compare.py's label
 	timingGap  *float64
 	repeatOf   string // the chapter words an EXTRA says again (a second take), or ""
+	// matched is each marker's script words as matched, by its kind and shown words: two kinds can share a row id.
+	matched map[string]string
 }
 
 // BuildFindings converts one run's bridge-built discrepancy rows into
@@ -128,6 +134,12 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	if spanText == "" {
 		spanText = audioText
 	}
+	// The id keys on the words as the comparison matched them, so showing the author's own (#5214) leaves it, and the
+	// decision made on it, as it was. A results file with no such field holds them as docText.
+	matched := evidence[rowID(itemIndex, srcpos)].matched[kind+"|"+docText]
+	if matched != "" {
+		spanText = matched
+	}
 	ordinalKey := strings.Join([]string{chapterID, strconv.Itoa(paragraph), kind, spanText}, "\x1f")
 	ordinal := ordinals[ordinalKey]
 	ordinals[ordinalKey] = ordinal + 1
@@ -156,6 +168,9 @@ func buildFinding(row map[string]any, evidence map[string]markerEvidence, source
 	evidenceMap := map[string]any{
 		"kind": kind, "marker_state": markerState,
 		"script_context": scriptContext, "audio_context": audioContext,
+	}
+	if matched != "" {
+		evidenceMap[evidenceMatched] = matched
 	}
 	if existingMarkerName != "" {
 		evidenceMap["existing_marker_name"] = existingMarkerName
@@ -309,8 +324,8 @@ func parseResultsEvidence(path string) (map[string]markerEvidence, error) {
 		// 12 fields: item_index|srcpos|kind|name|doc_text|audio_text|
 		// chapter_title|paragraph|script_context|audio_context|
 		// confidence|timing_gap_seconds (compare.py's module docstring),
-		// and a 13th, repeat_of, from a sidecar that writes it.
-		fields := strings.SplitN(body, "|", 13)
+		// a 13th, repeat_of, and a 14th, the script words as matched (comparerun).
+		fields := strings.SplitN(body, "|", 14)
 		if len(fields) < 12 {
 			continue // an older sidecar without confidence/timing_gap_seconds; those two fields are skipped, not the whole run
 		}
@@ -323,7 +338,14 @@ func parseResultsEvidence(path string) (map[string]markerEvidence, error) {
 		if gap, err := strconv.ParseFloat(fields[11], 64); err == nil {
 			row.timingGap = &gap
 		}
-		if len(fields) == 13 && fields[2] == "EXTRA" {
+		row.matched = result[rowID(itemIndex, srcpos)].matched
+		if row.matched == nil {
+			row.matched = map[string]string{}
+		}
+		if len(fields) == 14 {
+			row.matched[fields[2]+"|"+fields[4]] = fields[13]
+		}
+		if len(fields) >= 13 && fields[2] == "EXTRA" {
 			row.repeatOf = fields[12]
 		}
 		result[rowID(itemIndex, srcpos)] = row

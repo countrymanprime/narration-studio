@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -77,7 +78,8 @@ func LoadEquivalenceGroups(text string) [][]string {
 // BuildCanon is spoken_forms.build_canon: every word of every group mapped to
 // the group's first member; a word in several groups takes the last group's,
 // as the Python dict comprehension does. A word's edge apostrophes are dropped,
-// as RawTokens drops them, so a listed "'em" still matches.
+// as RawTokens drops them. It builds the built-in canon; a project's list is
+// keyed as heard words are folded (NewTokenizer).
 func BuildCanon(groups [][]string) map[string]string {
 	canon := map[string]string{}
 	for _, group := range groups {
@@ -127,6 +129,52 @@ func RawTokens(text string) []string {
 	}
 	keep()
 	return out
+}
+
+// TokenSpans is where each of RawTokens' runs stands in word, as byte offsets, the run widened over the letters and
+// digits beside it that the tokens leave out (the é of "café"). It is how a flag quotes the part of a word it matched.
+func TokenSpans(word string) [][2]int {
+	var spans [][2]int
+	start, end := -1, 0
+	keep := func() {
+		if start < 0 {
+			return
+		}
+		from, to := start, end
+		for from > 0 {
+			r, size := utf8.DecodeLastRuneInString(word[:from])
+			if isTokenRune(r) || !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				break
+			}
+			from -= size
+		}
+		for to < len(word) {
+			r, size := utf8.DecodeRuneInString(word[to:])
+			if isTokenRune(r) || !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				break
+			}
+			to += size
+		}
+		spans = append(spans, [2]int{from, to})
+		start = -1
+	}
+	for i, r := range word {
+		folded := r
+		if f, ok := quoteFold[r]; ok {
+			folded = f
+		}
+		switch {
+		case !isTokenRune(folded):
+			keep()
+		case folded != '\'': // an apostrophe at a run's edge is not part of it
+			if start < 0 {
+				start = i
+			}
+			end = i + utf8.RuneLen(r)
+		}
+	}
+	keep()
+	return spans
 }
 
 // FoldToken is canonical_tokens' folding of one lowercased token: the

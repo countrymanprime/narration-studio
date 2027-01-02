@@ -91,13 +91,13 @@ export const EvidenceChanged: Story = {
   },
 };
 
-// #2736: a one-word misread (Dinah heard as Dina) has "Treat these two words as the same in later checks" in its icon row, after Add marker;
+// #2736: a one-word misread (Dinah heard as Dina) has "Treat these as the same in later checks" in its icon row, after Add marker;
 // a note of several words (every other story) has none.
 export const OneWordMisread: Story = {
   args: { finding: placed({ evidence: { kind: 'MISREAD' }, manuscript: { expected: 'Dinah', recorded: 'Dina', chapter_id: 'chapter-1' } }) },
   play: async ({ canvasElement }) => {
     const row = within(within(canvasElement).getByRole('group', { name: 'Actions' }));
-    await expect(row.getByRole('button', { name: 'Treat these two words as the same in later checks' }).getAttribute('aria-disabled')).toBeNull();
+    await expect(row.getByRole('button', { name: 'Treat these as the same in later checks' }).getAttribute('aria-disabled')).toBeNull();
   },
 };
 

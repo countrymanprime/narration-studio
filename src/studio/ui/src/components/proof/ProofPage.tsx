@@ -1052,7 +1052,7 @@ export function ProofPage({
       ask.cancel();
     };
   }, [selectedId]);
-  const keyNotice = useProofKeys({ order, selectedId, select: pickByKey, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
+  const noteKeys = useProofKeys({ order, selectedId, select: pickByKey, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({
     chapters,
     scope,
@@ -1110,7 +1110,7 @@ export function ProofPage({
     <CommandScope kind="page">
       <div ref={pageBox} className="relative flex min-h-full flex-col">
         <div role="status" className="sr-only">
-          {keyNotice}
+          {noteKeys.notice}
         </div>
         <div
           // `content-start`: in one column the cards keep their own heights and 16 px gaps instead of sharing out the window's spare
@@ -1212,6 +1212,7 @@ export function ProofPage({
             onKeyDownCapture={(event) => {
               if (event.key === 'Enter' && (event.target as Element).closest('tr[data-row]')) opening.current = true;
             }}
+            onKeyDown={noteKeys.onRowKeyDown}
           >
             <NotesPanel
               pinned={pinned}

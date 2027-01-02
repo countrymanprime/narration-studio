@@ -11,12 +11,45 @@ type Tokenizer struct {
 
 // NewTokenizer builds a tokenizer over a project's equivalence groups
 // (LoadEquivalenceGroups); nil or empty groups give the built-in canon only.
+//
+// A listed word is keyed as a heard one reaches the comparison (#3780): folded
+// by CanonicalTokens, so "dinah's" or "see" match what is heard. The words of
+// one token are listed first, then the words of several ("door mouse"), which
+// are keyed as Align joins them: with the first applied and numbers merged.
 func NewTokenizer(groups [][]string) Tokenizer {
 	if len(groups) == 0 {
 		return Tokenizer{}
 	}
-	return Tokenizer{custom: BuildCanon(groups)}
+	t := Tokenizer{custom: map[string]string{}}
+	for _, several := range []bool{false, true} {
+		for _, group := range groups {
+			value := strings.Join(CanonicalTokens(group[0]), "")
+			for _, word := range group {
+				tokens := CanonicalTokens(word)
+				if value == "" || len(tokens) == 0 || (len(tokens) > 1) != several {
+					continue
+				}
+				if !several {
+					t.custom[tokens[0]] = value
+					continue
+				}
+				t.custom[t.joined(t.Tokenize(word))] = value
+			}
+		}
+	}
+	return t
 }
+
+// joined is tokens as Align compares a run of them with one token: numbers
+// merged, then joined.
+func (t Tokenizer) joined(tokens []string) string {
+	merged, _ := MergeNumberWords(tokens, make([]int, len(tokens)))
+	return strings.Join(merged, "")
+}
+
+// Key is what text, one word or one heard as several, compares as: two texts
+// with one key are the same word to a comparison with this tokenizer.
+func (t Tokenizer) Key(text string) string { return t.Canon(t.joined(t.Tokenize(text))) }
 
 // Canon is the project's own canon for one token (compare.py's
 // _CUSTOM_CANON.get(token, token)): the token itself when the project has no

@@ -189,6 +189,18 @@ describe('Master & QC files', () => {
     expect(onSelected).toHaveBeenLastCalledWith(waiting().path);
   });
 
+  // #4984: a chapter with no file selects no row, so the keyboard rests on the first row. A step counts from that row, not from "none".
+  it('counts the first arrow from the row with the keyboard when no row is selected', async () => {
+    mount({ initial: 'no-such-chapter' });
+    const [first, second] = [...document.querySelectorAll<HTMLElement>('tr[data-row]')];
+    expect(document.querySelector('tr[aria-selected="true"]')).toBeNull();
+    expect(first!.tabIndex).toBe(0);
+    first!.focus();
+    await userEvent.setup().keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(second);
+    expect(second!.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('says under each failed check which stage puts it right, and nothing under a passing one (#3792)', () => {
     mount({ files: [failingTwo()], initial: failingTwo().path });
     const lines = screen.getAllByRole('listitem').filter((item) => item.querySelector('strong') !== null);

@@ -21,8 +21,8 @@ import (
 // The floor: the true and false flags measured over the corpus. A change that
 // does better lowers corpusFalseCeiling; one that raises it says why.
 const (
-	corpusPrecisionFloor = 0.138
-	corpusFalseCeiling   = 187
+	corpusPrecisionFloor = 0.142
+	corpusFalseCeiling   = 180
 )
 
 // corpusSlack is how far, in seconds, a flag may sit from its label: a skip is
@@ -64,18 +64,15 @@ type corpusFlag struct {
 }
 
 // covers reports whether the flag points at the label: at its time, showing its
-// words. Quote marks at a word's edge are not part of the word.
+// words, however they are written.
 func (f corpusFlag) covers(label corpusLabel) bool {
 	return label.At >= f.at-corpusSlack && label.At <= f.end+corpusSlack &&
 		hasWords(f.doc, label.Doc) && hasWords(f.heard, label.Heard)
 }
 
 func hasWords(text, want string) bool {
-	words := strings.Fields(text)
-	for i, word := range words {
-		words[i] = strings.Trim(word, "'")
-	}
-	return strings.Contains(" "+strings.Join(words, " ")+" ", " "+want+" ") || want == ""
+	words := func(s string) string { return " " + strings.Join(compare.CanonicalTokens(s), " ") + " " }
+	return want == "" || strings.Contains(words(text), words(want))
 }
 
 // corpusFlags runs the product's alignment and markers over one recording's
