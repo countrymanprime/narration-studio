@@ -347,3 +347,18 @@ describe('a press refused because the DAW is off (#5046, #5053)', () => {
     expect(errors()).toHaveLength(1);
   });
 });
+
+describe('a press while a word about the state is still waiting to be said', () => {
+  it('opens the dialog, and the waiting word does not then stand beside it (one press, one dialog)', async () => {
+    const { service, texts, view, wait } = setup();
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: CONNECTING, final: false }));
+    await wait(1_200);
+    page.rerender(view({ off: OFF, final: true }));
+    await wait(400);
+    act(() => service.toast('REAPER is not connected to this app.', { tone: 'error', code: 'daw_off' }));
+    page.rerender(view({ off: OFF, final: true, dialog: true }));
+    await wait(3_000);
+    expect(texts()).toEqual([]);
+  });
+});
