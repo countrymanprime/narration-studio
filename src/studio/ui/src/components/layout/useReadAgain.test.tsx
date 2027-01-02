@@ -107,4 +107,14 @@ describe('holdUnreadReports', () => {
     hook.unmount();
     toast.mockRestore();
   });
+
+  it('rewords a message that is already up when another read joins it', () => {
+    const first = renderHook(() => useUnreadReport('the voice setup'));
+    const release = holdUnreadReports(5000);
+    const second = renderHook(() => useUnreadReport('the pickups'));
+    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['The voice setup and the pickups could not be read. The app keeps trying.']);
+    release();
+    second.unmount();
+    first.unmount();
+  });
 });
