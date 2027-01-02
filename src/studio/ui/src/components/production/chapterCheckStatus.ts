@@ -116,7 +116,9 @@ export function chapterCheckStatusText(
       return { label: 'Current', detail, name: `Recording check for ${chapterTitle}: current, ${detail}` };
     }
     case 'stale': {
-      const parts = [status.reason && shortReasonText(status.reason), status.changedAt && relativeTime(status.changedAt, now)].filter(Boolean);
+      // The age is the last change to the audio: beside an app update to the check it would read as the update's age.
+      const changed = status.reason === 'analyzer_changed' ? null : status.changedAt;
+      const parts = [status.reason && shortReasonText(status.reason), changed && relativeTime(changed, now)].filter(Boolean);
       const detail = parts.join(' · ') || undefined;
       return { label: 'Out of date', detail, name: `Recording check for ${chapterTitle}: out of date${detail ? `, ${detail}` : ''}` };
     }

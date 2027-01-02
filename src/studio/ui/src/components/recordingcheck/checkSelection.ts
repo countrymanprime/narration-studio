@@ -2,6 +2,7 @@ import type { CoverageEngine, CoverageResult } from '../../api/contracts/coverag
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { audibleSeconds, hasAudio } from '../../recordedThrough';
 import { plural } from '../../plural';
+import { shortReasonText } from '../production/chapterCheckStatus';
 import { isolatedIfRtl, shortened } from '../../visibleText';
 
 /**
@@ -50,7 +51,12 @@ export function unmeasuredNote(unmeasured: number): string {
 
 const STATE_LABEL: Record<CoverageResult['state'], string> = { current: 'Checked, as of last save', stale: 'Out of date', never: 'Not checked yet' };
 
-export const checkStateLabel = (result: CoverageResult | undefined): string => STATE_LABEL[result?.state ?? 'never'];
+/** A row's state words; an out-of-date check adds why, in Production's short words. */
+export const checkStateLabel = (result: CoverageResult | undefined): string => {
+  const label = STATE_LABEL[result?.state ?? 'never'];
+  const reason = result?.state === 'stale' ? result.reasons[0] : undefined;
+  return reason ? `${label} · ${shortReasonText(reason)}` : label;
+};
 
 /** The unfinished paragraphs of a stored report, at the start and end. */
 const unfinishedCount = (result: CoverageResult): number => (result.result?.unfinished?.start ?? 0) + (result.result?.unfinished?.end ?? 0);

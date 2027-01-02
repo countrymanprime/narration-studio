@@ -30,7 +30,7 @@ export const CARD_GLYPH: Record<CardState, string> = { reading: '', none: '○',
 export const STALE_TEXT: Record<StaleWhy, string> = {
   text: 'The text changed since this check: check again',
   recording: 'Recording changed since this check: check again',
-  update: 'The recording check itself was updated since this check: check again',
+  update: 'An app update improved the recording check. Check this chapter again: what was transcribed is used again.',
   save: 'The project was saved again since this check: check again',
 };
 
