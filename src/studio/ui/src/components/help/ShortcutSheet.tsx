@@ -3,7 +3,7 @@ import { Dialog } from '../primitives/Dialog';
 import { KeyAlternatives, KeyChord } from '../primitives/KeyCap';
 import type { CommandDescriptor } from '../../input/commands.catalog';
 import { codeLabel, gestureKeys, nonKeyHints, type FooterSurface } from '../../input/hints';
-import { CommandScope } from '../../input/router';
+import { CommandScope, useCommandRegistry } from '../../input/router';
 import type { Scope } from '../../input/scopes';
 import { commandsFor } from '../../input/surfaces';
 import { useUserKeymap } from '../../input/useUserKeymap';
@@ -21,12 +21,22 @@ const PAGE_OF_GROUP: Readonly<Record<string, string>> = {
 };
 // The chapter keys sit in Editing's group (Settings lists them there) and run on every page with a chapter stepper (#4395).
 const CHAPTER_KEY_PAGES: readonly string[] = ['/editing', '/master', '/pickups', '/script'];
-/** Whether the sheet lists a row on a page: a page-scope row of a page's own group only there, the Booth's rows only on the Booth and its companion, every other row (global, Bookmarks, Go to) on every page. */
+// The bookmark keys are global (the Booth shuts page rows off) but only these two pages run them (#4995).
+const BOOKMARK_PAGES: readonly string[] = ['/script', '/booth'];
+// Booth keys that work only while a pickup session runs: the sheet lists them only then.
+const SESSION_KEYS: ReadonlySet<string> = new Set(['booth.pickup.next', 'booth.pickup.prev']);
+/** Whether the sheet lists a row on a page: a page-scope row of a page's own group only there, the Booth's rows only on the Booth and its companion, the bookmark rows where bookmarks are, every other row (global, Go to) on every page. */
 export function rowShowsOn(command: CommandDescriptor, onPage: string): boolean {
   if (command.scope === 'booth') return onPage === '/booth' || onPage === '/companion';
+  if (command.group === 'Bookmarks') return BOOKMARK_PAGES.includes(onPage);
   if (command.id === 'project.back') return onPage === '/';
   if (command.id === 'editing.chapter.next' || command.id === 'editing.chapter.prev') return CHAPTER_KEY_PAGES.includes(onPage);
   return !(command.scope === 'page' && command.group && PAGE_OF_GROUP[command.group] !== undefined && PAGE_OF_GROUP[command.group] !== onPage);
+}
+
+/** `rowShowsOn`, less the session keys while nothing runs them: what the sheet lists and the page's first-time guide hands on. */
+export function rowRunsOn(command: CommandDescriptor, onPage: string, has: (id: CommandDescriptor['id']) => boolean): boolean {
+  return rowShowsOn(command, onPage) && (!SESSION_KEYS.has(command.id) || has(command.id));
 }
 
 // Keys a list handles itself, on the line that has the keyboard: not commands, so they cannot be changed in Settings. By the page that holds the list.
@@ -90,9 +100,9 @@ export function ShortcutSheet({
 }) {
   const keymap = useUserKeymap(undefined, catalog);
   const all = commandsFor('help', catalog);
-  // A page-scope row of a page's own group belongs to that page's path: only that page can run it, so the sheet shows it there alone. A row in any other group (Bookmarks, Go to) runs on
-  // more than one page and always shows.
-  const shown = onPage === undefined ? all : all.filter((command) => rowShowsOn(command, onPage));
+  // A page-scope row of a page's own group belongs to that page's path: only that page can run it, so the sheet shows it there alone.
+  const registry = useCommandRegistry();
+  const shown = onPage === undefined ? all : all.filter((command) => rowRunsOn(command, onPage, registry.has));
   const groups = groupByScope(shown);
   const order = onPage === '/booth' || onPage === '/companion' ? BOOTH_FIRST : SCOPE_ORDER;
   const extras = extrasByCommand();

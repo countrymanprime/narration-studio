@@ -30,8 +30,6 @@ function reachPipelineRow(id: string, index: number, retries: number): void {
   row.querySelector<HTMLElement>('button')?.focus();
 }
 
-type Gate = { run: () => void; disabledReason?: string };
-
 /**
  * What the jump menu lists while Production is showing: the pipeline's chapters (choosing one stays on the page, so they replace the global
  * "Go to <chapter>" rows), the checks and the header's actions. With no manuscript the page is the import, so that is all it offers: Replace
@@ -46,7 +44,7 @@ export function useProductionPageCommands(page: {
   check: { chapterIds: readonly string[]; reading?: boolean; unavailable?: string; open: (chapterIds: string[]) => void };
   stages: { reading: boolean; refresh: () => void };
   report: () => void;
-  session: Gate;
+  session: { run: () => void };
   timer: { running: boolean; stopping: boolean; stop: () => void };
   importing: { open: () => void; busy: boolean };
 }): void {
@@ -101,7 +99,7 @@ export function useProductionPageCommands(page: {
         run: page.stages.refresh,
       },
       { id: 'action.export', label: 'Export status report', group: 'Actions', icon: 'export', disabledReason: loading, run: page.report },
-      { id: 'action.session', label: 'Start session', group: 'Actions', icon: 'record', disabledReason: page.session.disabledReason, run: page.session.run },
+      { id: 'action.session', label: 'Start session', group: 'Actions', icon: 'record', disabledReason: loading, run: page.session.run },
       {
         id: 'action.timer',
         label: 'Stop timer',
