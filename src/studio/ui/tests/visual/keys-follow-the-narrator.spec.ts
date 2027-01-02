@@ -13,27 +13,57 @@ async function labels(page: Page): Promise<Box[]> {
   return (await Promise.all(all.map((label) => label.boundingBox()))).filter((box): box is Box => box !== null);
 }
 
-test('Proof: going down the notes, no label lies on the selected row and its keys stay named', async ({ page }) => {
-  await page.setViewportSize({ width: 960, height: 640 });
-  await page.goto('/');
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+])
+  test(`Proof at ${size.width}: the group at the foot stands still through the decisions, off the selected row and their buttons`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Proof');
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    const foot = page.locator('[data-keys-bottom] [data-keys-always]');
+    const row = page.locator('tbody tr[data-row][aria-current="true"]');
+    const edge = async () => {
+      const box = (await foot.boundingBox())!;
+      return [Math.round(box.x), Math.round(box.y + box.height)];
+    };
+    const stood = await edge();
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'p', 'e', 'w', 'd']) {
+      const before = await row.innerText();
+      // A decision pressed straight after another is held off (#5187): a narrator's pace.
+      await page.waitForTimeout(800);
+      await page.keyboard.press(key);
+      await expect.poll(() => row.innerText(), { message: `no next note after ${key}` }).not.toBe(before);
+      await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+      await expect(shown(page, 'proof.note.hear')).toHaveCount(1);
+      await expect.poll(async () => (await edge()).join(), { message: `the group moved after ${key}` }).toBe(stood.join());
+      await expect
+        .poll(
+          async () => {
+            const targets = [
+              (await row.boundingBox())!,
+              ...(await Promise.all((await page.locator('[aria-label="Resolution"] button').all()).map((b) => b.boundingBox()))),
+            ];
+            const group = (await foot.boundingBox())!;
+            // Nor does the decision's message lie on the group.
+            const messages = await Promise.all((await page.locator('[data-toast-stack] > *').all()).map((message) => message.boundingBox()));
+            if (messages.some((box) => box && meets(group, box))) return -1;
+            return targets.filter((box) => box && meets(group, box)).length;
+          },
+          { message: `the group covers the row or a decision after ${key}` },
+        )
+        .toBe(0);
+    }
+  });
+
+test('Script: Shift and an arrow select words with the keyboard on nothing', async ({ page }) => {
+  await page.goto('/script');
   await settlePage(page);
-  await goToPage(page, 'Proof');
-  await page.getByRole('button', { name: 'Keys', exact: true }).click();
-  const row = page.locator('tbody tr[data-row][aria-current="true"]');
-  for (let presses = 0; presses < 6; presses += 1) {
-    await page.keyboard.press('ArrowDown');
-    await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
-    await expect(shown(page, 'proof.note.hear')).toHaveCount(1);
-    await expect
-      .poll(
-        async () => {
-          const at = (await row.boundingBox())!;
-          return (await labels(page)).filter((box) => meets(box, at)).length;
-        },
-        { message: `after ${presses + 1} presses` },
-      )
-      .toBe(0);
-  }
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => page.evaluate(() => window.getSelection()!.toString())).not.toBe('');
 });
 
 test('Script: words selected low on the page keep their place, and Word and Select words are named below or above them', async ({ page }) => {

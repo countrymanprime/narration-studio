@@ -458,7 +458,7 @@ describe('proof-route-draws-the-mock-page', () => {
     expect(screen.getByRole('combobox', { name: 'Sort notes' })).toBeTruthy();
     expect(screen.getByText(/^Sources:/)).toBeTruthy();
     const keys = showKeys();
-    expect(keys.textContent).toContain('Pickup');
+    expect(keys.textContent).toContain('Needs pickup');
     expect(keys.textContent).not.toContain('All chapters');
     expect(keys.textContent).not.toContain('Play');
   });
