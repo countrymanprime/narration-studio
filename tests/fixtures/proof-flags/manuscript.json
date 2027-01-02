@@ -1,0 +1,2480 @@
+{
+ "schemaVersion": 1,
+ "documentId": "doc-proof-flags",
+ "chapters": [
+  {
+   "id": "c-0001",
+   "title": "Chapter I",
+   "subtitle": "Down the Rabbit-Hole",
+   "contentKind": "narration"
+  },
+  {
+   "id": "c-0002",
+   "title": "Chapter II",
+   "subtitle": "The Pool of Tears",
+   "contentKind": "narration"
+  },
+  {
+   "id": "c-0007",
+   "title": "Chapter VII",
+   "subtitle": "A Mad Tea-Party",
+   "contentKind": "narration"
+  },
+  {
+   "id": "c-0009",
+   "title": "Chapter IX",
+   "subtitle": "The Mock Turtle’s Story",
+   "contentKind": "narration"
+  },
+  {
+   "id": "c-0010",
+   "title": "Chapter X",
+   "subtitle": "The Lobster Quadrille",
+   "contentKind": "narration"
+  },
+  {
+   "id": "c-0011",
+   "title": "Chapter XI",
+   "subtitle": "Who Stole the Tarts?",
+   "contentKind": "narration"
+  }
+ ],
+ "paragraphs": [
+  {
+   "id": "c-0001-p001",
+   "chapterId": "c-0001",
+   "index": 0,
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, ‘and what is the use of a book,’ thought Alice ‘without pictures or conversations?’"
+  },
+  {
+   "id": "c-0001-p002",
+   "chapterId": "c-0001",
+   "index": 1,
+   "text": "So she was considering in her own mind (as well as she could, for the hot day made her feel very sleepy and stupid), whether the pleasure of making a daisy-chain would be worth the trouble of getting up and picking the daisies, when suddenly a White Rabbit with pink eyes ran close by her."
+  },
+  {
+   "id": "c-0001-p003",
+   "chapterId": "c-0001",
+   "index": 2,
+   "text": "There was nothing so VERY remarkable in that; nor did Alice think it so VERY much out of the way to hear the Rabbit say to itself, ‘Oh dear! Oh dear! I shall be late!’ (when she thought it over afterwards, it occurred to her that she ought to have wondered at this, but at the time it all seemed quite natural); but when the Rabbit actually TOOK A WATCH OUT OF ITS WAISTCOAT-POCKET, and looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and burning with curiosity, she ran across the field after it, and fortunately was just in time to see it pop down a large rabbit-hole under the hedge."
+  },
+  {
+   "id": "c-0001-p004",
+   "chapterId": "c-0001",
+   "index": 3,
+   "text": "In another moment down went Alice after it, never once considering how in the world she was to get out again."
+  },
+  {
+   "id": "c-0001-p005",
+   "chapterId": "c-0001",
+   "index": 4,
+   "text": "The rabbit-hole went straight on like a tunnel for some way, and then dipped suddenly down, so suddenly that Alice had not a moment to think about stopping herself before she found herself falling down a very deep well."
+  },
+  {
+   "id": "c-0001-p006",
+   "chapterId": "c-0001",
+   "index": 5,
+   "text": "Either the well was very deep, or she fell very slowly, for she had plenty of time as she went down to look about her and to wonder what was going to happen next. First, she tried to look down and make out what she was coming to, but it was too dark to see anything; then she looked at the sides of the well, and noticed that they were filled with cupboards and book-shelves; here and there she saw maps and pictures hung upon pegs. She took down a jar from one of the shelves as she passed; it was labelled ‘ORANGE MARMALADE’, but to her great disappointment it was empty: she did not like to drop the jar for fear of killing somebody, so managed to put it into one of the cupboards as she fell past it."
+  },
+  {
+   "id": "c-0001-p007",
+   "chapterId": "c-0001",
+   "index": 6,
+   "text": "‘Well!’ thought Alice to herself, ‘after such a fall as this, I shall think nothing of tumbling down stairs! How brave they’ll all think me at home! Why, I wouldn’t say anything about it, even if I fell off the top of the house!’ (Which was very likely true.)"
+  },
+  {
+   "id": "c-0001-p008",
+   "chapterId": "c-0001",
+   "index": 7,
+   "text": "Down, down, down. Would the fall NEVER come to an end! ‘I wonder how many miles I’ve fallen by this time?’ she said aloud. ‘I must be getting somewhere near the centre of the earth. Let me see: that would be four thousand miles down, I think--’ (for, you see, Alice had learnt several things of this sort in her lessons in the schoolroom, and though this was not a VERY good opportunity for showing off her knowledge, as there was no one to listen to her, still it was good practice to say it over) ‘--yes, that’s about the right distance--but then I wonder what Latitude or Longitude I’ve got to?’ (Alice had no idea what Latitude was, or Longitude either, but thought they were nice grand words to say.)"
+  },
+  {
+   "id": "c-0001-p009",
+   "chapterId": "c-0001",
+   "index": 8,
+   "text": "Presently she began again. ‘I wonder if I shall fall right THROUGH the earth! How funny it’ll seem to come out among the people that walk with their heads downward! The Antipathies, I think--’ (she was rather glad there WAS no one listening, this time, as it didn’t sound at all the right word) ‘--but I shall have to ask them what the name of the country is, you know. Please, Ma’am, is this New Zealand or Australia?’ (and she tried to curtsey as she spoke--fancy CURTSEYING as you’re falling through the air! Do you think you could manage it?) ‘And what an ignorant little girl she’ll think me for asking! No, it’ll never do to ask: perhaps I shall see it written up somewhere.’"
+  },
+  {
+   "id": "c-0001-p010",
+   "chapterId": "c-0001",
+   "index": 9,
+   "text": "Down, down, down. There was nothing else to do, so Alice soon began talking again. ‘Dinah’ll miss me very much to-night, I should think!’ (Dinah was the cat.) ‘I hope they’ll remember her saucer of milk at tea-time. Dinah my dear! I wish you were down here with me! There are no mice in the air, I’m afraid, but you might catch a bat, and that’s very like a mouse, you know. But do cats eat bats, I wonder?’ And here Alice began to get rather sleepy, and went on saying to herself, in a dreamy sort of way, ‘Do cats eat bats? Do cats eat bats?’ and sometimes, ‘Do bats eat cats?’ for, you see, as she couldn’t answer either question, it didn’t much matter which way she put it. She felt that she was dozing off, and had just begun to dream that she was walking hand in hand with Dinah, and saying to her very earnestly, ‘Now, Dinah, tell me the truth: did you ever eat a bat?’ when suddenly, thump! thump! down she came upon a heap of sticks and dry leaves, and the fall was over."
+  },
+  {
+   "id": "c-0001-p011",
+   "chapterId": "c-0001",
+   "index": 10,
+   "text": "Alice was not a bit hurt, and she jumped up on to her feet in a moment: she looked up, but it was all dark overhead; before her was another long passage, and the White Rabbit was still in sight, hurrying down it. There was not a moment to be lost: away went Alice like the wind, and was just in time to hear it say, as it turned a corner, ‘Oh my ears and whiskers, how late it’s getting!’ She was close behind it when she turned the corner, but the Rabbit was no longer to be seen: she found herself in a long, low hall, which was lit up by a row of lamps hanging from the roof."
+  },
+  {
+   "id": "c-0001-p012",
+   "chapterId": "c-0001",
+   "index": 11,
+   "text": "There were doors all round the hall, but they were all locked; and when Alice had been all the way down one side and up the other, trying every door, she walked sadly down the middle, wondering how she was ever to get out again."
+  },
+  {
+   "id": "c-0001-p013",
+   "chapterId": "c-0001",
+   "index": 12,
+   "text": "Suddenly she came upon a little three-legged table, all made of solid glass; there was nothing on it except a tiny golden key, and Alice’s first thought was that it might belong to one of the doors of the hall; but, alas! either the locks were too large, or the key was too small, but at any rate it would not open any of them. However, on the second time round, she came upon a low curtain she had not noticed before, and behind it was a little door about fifteen inches high: she tried the little golden key in the lock, and to her great delight it fitted!"
+  },
+  {
+   "id": "c-0001-p014",
+   "chapterId": "c-0001",
+   "index": 13,
+   "text": "Alice opened the door and found that it led into a small passage, not much larger than a rat-hole: she knelt down and looked along the passage into the loveliest garden you ever saw. How she longed to get out of that dark hall, and wander about among those beds of bright flowers and those cool fountains, but she could not even get her head through the doorway; ‘and even if my head would go through,’ thought poor Alice, ‘it would be of very little use without my shoulders. Oh, how I wish I could shut up like a telescope! I think I could, if I only knew how to begin.’ For, you see, so many out-of-the-way things had happened lately, that Alice had begun to think that very few things indeed were really impossible."
+  },
+  {
+   "id": "c-0001-p015",
+   "chapterId": "c-0001",
+   "index": 14,
+   "text": "There seemed to be no use in waiting by the little door, so she went back to the table, half hoping she might find another key on it, or at any rate a book of rules for shutting people up like telescopes: this time she found a little bottle on it, [‘which certainly was not here before,’ said Alice,) and round the neck of the bottle was a paper label, with the words ‘DRINK ME’ beautifully printed on it in large letters."
+  },
+  {
+   "id": "c-0001-p016",
+   "chapterId": "c-0001",
+   "index": 15,
+   "text": "It was all very well to say ‘Drink me,’ but the wise little Alice was not going to do THAT in a hurry. ‘No, I’ll look first,’ she said, ‘and see whether it’s marked “poison” or not’; for she had read several nice little histories about children who had got burnt, and eaten up by wild beasts and other unpleasant things, all because they WOULD not remember the simple rules their friends had taught them: such as, that a red-hot poker will burn you if you hold it too long; and that if you cut your finger VERY deeply with a knife, it usually bleeds; and she had never forgotten that, if you drink much from a bottle marked ‘poison,’ it is almost certain to disagree with you, sooner or later."
+  },
+  {
+   "id": "c-0001-p017",
+   "chapterId": "c-0001",
+   "index": 16,
+   "text": "However, this bottle was NOT marked ‘poison,’ so Alice ventured to taste it, and finding it very nice, (it had, in fact, a sort of mixed flavour of cherry-tart, custard, pine-apple, roast turkey, toffee, and hot buttered toast,) she very soon finished it off."
+  },
+  {
+   "id": "c-0001-p018",
+   "chapterId": "c-0001",
+   "index": 17,
+   "text": "‘What a curious feeling!’ said Alice; ‘I must be shutting up like a telescope.’"
+  },
+  {
+   "id": "c-0001-p019",
+   "chapterId": "c-0001",
+   "index": 18,
+   "text": "And so it was indeed: she was now only ten inches high, and her face brightened up at the thought that she was now the right size for going through the little door into that lovely garden. First, however, she waited for a few minutes to see if she was going to shrink any further: she felt a little nervous about this; ‘for it might end, you know,’ said Alice to herself, ‘in my going out altogether, like a candle. I wonder what I should be like then?’ And she tried to fancy what the flame of a candle is like after the candle is blown out, for she could not remember ever having seen such a thing."
+  },
+  {
+   "id": "c-0001-p020",
+   "chapterId": "c-0001",
+   "index": 19,
+   "text": "After a while, finding that nothing more happened, she decided on going into the garden at once; but, alas for poor Alice! when she got to the door, she found she had forgotten the little golden key, and when she went back to the table for it, she found she could not possibly reach it: she could see it quite plainly through the glass, and she tried her best to climb up one of the legs of the table, but it was too slippery; and when she had tired herself out with trying, the poor little thing sat down and cried."
+  },
+  {
+   "id": "c-0001-p021",
+   "chapterId": "c-0001",
+   "index": 20,
+   "text": "‘Come, there’s no use in crying like that!’ said Alice to herself, rather sharply; ‘I advise you to leave off this minute!’ She generally gave herself very good advice, (though she very seldom followed it), and sometimes she scolded herself so severely as to bring tears into her eyes; and once she remembered trying to box her own ears for having cheated herself in a game of croquet she was playing against herself, for this curious child was very fond of pretending to be two people. ‘But it’s no use now,’ thought poor Alice, ‘to pretend to be two people! Why, there’s hardly enough of me left to make ONE respectable person!’"
+  },
+  {
+   "id": "c-0001-p022",
+   "chapterId": "c-0001",
+   "index": 21,
+   "text": "Soon her eye fell on a little glass box that was lying under the table: she opened it, and found in it a very small cake, on which the words ‘EAT ME’ were beautifully marked in currants. ‘Well, I’ll eat it,’ said Alice, ‘and if it makes me grow larger, I can reach the key; and if it makes me grow smaller, I can creep under the door; so either way I’ll get into the garden, and I don’t care which happens!’"
+  },
+  {
+   "id": "c-0001-p023",
+   "chapterId": "c-0001",
+   "index": 22,
+   "text": "She ate a little bit, and said anxiously to herself, ‘Which way? Which way?’, holding her hand on the top of her head to feel which way it was growing, and she was quite surprised to find that she remained the same size: to be sure, this generally happens when one eats cake, but Alice had got so much into the way of expecting nothing but out-of-the-way things to happen, that it seemed quite dull and stupid for life to go on in the common way."
+  },
+  {
+   "id": "c-0001-p024",
+   "chapterId": "c-0001",
+   "index": 23,
+   "text": "So she set to work, and very soon finished off the cake."
+  },
+  {
+   "id": "c-0002-p001",
+   "chapterId": "c-0002",
+   "index": 0,
+   "text": "‘Curiouser and curiouser!’ cried Alice (she was so much surprised, that for the moment she quite forgot how to speak good English); ‘now I’m opening out like the largest telescope that ever was! Good-bye, feet!’ (for when she looked down at her feet, they seemed to be almost out of sight, they were getting so far off). ‘Oh, my poor little feet, I wonder who will put on your shoes and stockings for you now, dears? I’m sure _I_ shan’t be able! I shall be a great deal too far off to trouble myself about you: you must manage the best way you can;--but I must be kind to them,’ thought Alice, ‘or perhaps they won’t walk the way I want to go! Let me see: I’ll give them a new pair of boots every Christmas.’"
+  },
+  {
+   "id": "c-0002-p002",
+   "chapterId": "c-0002",
+   "index": 1,
+   "text": "And she went on planning to herself how she would manage it. ‘They must go by the carrier,’ she thought; ‘and how funny it’ll seem, sending presents to one’s own feet! And how odd the directions will look!"
+  },
+  {
+   "id": "c-0002-p003",
+   "chapterId": "c-0002",
+   "index": 2,
+   "text": "ALICE’S RIGHT FOOT, ESQ. HEARTHRUG, NEAR THE FENDER, (WITH ALICE’S LOVE)."
+  },
+  {
+   "id": "c-0002-p004",
+   "chapterId": "c-0002",
+   "index": 3,
+   "text": "Oh dear, what nonsense I’m talking!’"
+  },
+  {
+   "id": "c-0002-p005",
+   "chapterId": "c-0002",
+   "index": 4,
+   "text": "Just then her head struck against the roof of the hall: in fact she was now more than nine feet high, and she at once took up the little golden key and hurried off to the garden door."
+  },
+  {
+   "id": "c-0002-p006",
+   "chapterId": "c-0002",
+   "index": 5,
+   "text": "Poor Alice! It was as much as she could do, lying down on one side, to look through into the garden with one eye; but to get through was more hopeless than ever: she sat down and began to cry again."
+  },
+  {
+   "id": "c-0002-p007",
+   "chapterId": "c-0002",
+   "index": 6,
+   "text": "‘You ought to be ashamed of yourself,’ said Alice, ‘a great girl like you,’ (she might well say this), ‘to go on crying in this way! Stop this moment, I tell you!’ But she went on all the same, shedding gallons of tears, until there was a large pool all round her, about four inches deep and reaching half down the hall."
+  },
+  {
+   "id": "c-0002-p008",
+   "chapterId": "c-0002",
+   "index": 7,
+   "text": "After a time she heard a little pattering of feet in the distance, and she hastily dried her eyes to see what was coming. It was the White Rabbit returning, splendidly dressed, with a pair of white kid gloves in one hand and a large fan in the other: he came trotting along in a great hurry, muttering to himself as he came, ‘Oh! the Duchess, the Duchess! Oh! won’t she be savage if I’ve kept her waiting!’ Alice felt so desperate that she was ready to ask help of any one; so, when the Rabbit came near her, she began, in a low, timid voice, ‘If you please, sir--’ The Rabbit started violently, dropped the white kid gloves and the fan, and skurried away into the darkness as hard as he could go."
+  },
+  {
+   "id": "c-0002-p009",
+   "chapterId": "c-0002",
+   "index": 8,
+   "text": "Alice took up the fan and gloves, and, as the hall was very hot, she kept fanning herself all the time she went on talking: ‘Dear, dear! How queer everything is to-day! And yesterday things went on just as usual. I wonder if I’ve been changed in the night? Let me think: was I the same when I got up this morning? I almost think I can remember feeling a little different. But if I’m not the same, the next question is, Who in the world am I? Ah, THAT’S the great puzzle!’ And she began thinking over all the children she knew that were of the same age as herself, to see if she could have been changed for any of them."
+  },
+  {
+   "id": "c-0002-p010",
+   "chapterId": "c-0002",
+   "index": 9,
+   "text": "‘I’m sure I’m not Ada,’ she said, ‘for her hair goes in such long ringlets, and mine doesn’t go in ringlets at all; and I’m sure I can’t be Mabel, for I know all sorts of things, and she, oh! she knows such a very little! Besides, SHE’S she, and I’m I, and--oh dear, how puzzling it all is! I’ll try if I know all the things I used to know. Let me see: four times five is twelve, and four times six is thirteen, and four times seven is--oh dear! I shall never get to twenty at that rate! However, the Multiplication Table doesn’t signify: let’s try Geography. London is the capital of Paris, and Paris is the capital of Rome, and Rome--no, THAT’S all wrong, I’m certain! I must have been changed for Mabel! I’ll try and say “How doth the little--“’ and she crossed her hands on her lap as if she were saying lessons, and began to repeat it, but her voice sounded hoarse and strange, and the words did not come the same as they used to do:--"
+  },
+  {
+   "id": "c-0002-p011",
+   "chapterId": "c-0002",
+   "index": 10,
+   "text": "‘How doth the little crocodile Improve his shining tail, And pour the waters of the Nile On every golden scale!"
+  },
+  {
+   "id": "c-0002-p012",
+   "chapterId": "c-0002",
+   "index": 11,
+   "text": "‘How cheerfully he seems to grin, How neatly spread his claws, And welcome little fishes in With gently smiling jaws!’"
+  },
+  {
+   "id": "c-0002-p013",
+   "chapterId": "c-0002",
+   "index": 12,
+   "text": "‘I’m sure those are not the right words,’ said poor Alice, and her eyes filled with tears again as she went on, ‘I must be Mabel after all, and I shall have to go and live in that poky little house, and have next to no toys to play with, and oh! ever so many lessons to learn! No, I’ve made up my mind about it; if I’m Mabel, I’ll stay down here! It’ll be no use their putting their heads down and saying “Come up again, dear!” I shall only look up and say “Who am I then? Tell me that first, and then, if I like being that person, I’ll come up: if not, I’ll stay down here till I’m somebody else”--but, oh dear!’ cried Alice, with a sudden burst of tears, ‘I do wish they WOULD put their heads down! I am so VERY tired of being all alone here!’"
+  },
+  {
+   "id": "c-0002-p014",
+   "chapterId": "c-0002",
+   "index": 13,
+   "text": "As she said this she looked down at her hands, and was surprised to see that she had put on one of the Rabbit’s little white kid gloves while she was talking. ‘How CAN I have done that?’ she thought. ‘I must be growing small again.’ She got up and went to the table to measure herself by it, and found that, as nearly as she could guess, she was now about two feet high, and was going on shrinking rapidly: she soon found out that the cause of this was the fan she was holding, and she dropped it hastily, just in time to avoid shrinking away altogether."
+  },
+  {
+   "id": "c-0002-p015",
+   "chapterId": "c-0002",
+   "index": 14,
+   "text": "‘That WAS a narrow escape!’ said Alice, a good deal frightened at the sudden change, but very glad to find herself still in existence; ‘and now for the garden!’ and she ran with all speed back to the little door: but, alas! the little door was shut again, and the little golden key was lying on the glass table as before, ‘and things are worse than ever,’ thought the poor child, ‘for I never was so small as this before, never! And I declare it’s too bad, that it is!’"
+  },
+  {
+   "id": "c-0002-p016",
+   "chapterId": "c-0002",
+   "index": 15,
+   "text": "As she said these words her foot slipped, and in another moment, splash! she was up to her chin in salt water. Her first idea was that she had somehow fallen into the sea, ‘and in that case I can go back by railway,’ she said to herself. (Alice had been to the seaside once in her life, and had come to the general conclusion, that wherever you go to on the English coast you find a number of bathing machines in the sea, some children digging in the sand with wooden spades, then a row of lodging houses, and behind them a railway station.) However, she soon made out that she was in the pool of tears which she had wept when she was nine feet high."
+  },
+  {
+   "id": "c-0002-p017",
+   "chapterId": "c-0002",
+   "index": 16,
+   "text": "‘I wish I hadn’t cried so much!’ said Alice, as she swam about, trying to find her way out. ‘I shall be punished for it now, I suppose, by being drowned in my own tears! That WILL be a queer thing, to be sure! However, everything is queer to-day.’"
+  },
+  {
+   "id": "c-0002-p018",
+   "chapterId": "c-0002",
+   "index": 17,
+   "text": "Just then she heard something splashing about in the pool a little way off, and she swam nearer to make out what it was: at first she thought it must be a walrus or hippopotamus, but then she remembered how small she was now, and she soon made out that it was only a mouse that had slipped in like herself."
+  },
+  {
+   "id": "c-0002-p019",
+   "chapterId": "c-0002",
+   "index": 18,
+   "text": "‘Would it be of any use, now,’ thought Alice, ‘to speak to this mouse? Everything is so out-of-the-way down here, that I should think very likely it can talk: at any rate, there’s no harm in trying.’ So she began: ‘O Mouse, do you know the way out of this pool? I am very tired of swimming about here, O Mouse!’ (Alice thought this must be the right way of speaking to a mouse: she had never done such a thing before, but she remembered having seen in her brother’s Latin Grammar, ‘A mouse--of a mouse--to a mouse--a mouse--O mouse!’) The Mouse looked at her rather inquisitively, and seemed to her to wink with one of its little eyes, but it said nothing."
+  },
+  {
+   "id": "c-0002-p020",
+   "chapterId": "c-0002",
+   "index": 19,
+   "text": "‘Perhaps it doesn’t understand English,’ thought Alice; ‘I daresay it’s a French mouse, come over with William the Conqueror.’ (For, with all her knowledge of history, Alice had no very clear notion how long ago anything had happened.) So she began again: ‘Ou est ma chatte?’ which was the first sentence in her French lesson-book. The Mouse gave a sudden leap out of the water, and seemed to quiver all over with fright. ‘Oh, I beg your pardon!’ cried Alice hastily, afraid that she had hurt the poor animal’s feelings. ‘I quite forgot you didn’t like cats.’"
+  },
+  {
+   "id": "c-0002-p021",
+   "chapterId": "c-0002",
+   "index": 20,
+   "text": "‘Not like cats!’ cried the Mouse, in a shrill, passionate voice. ‘Would YOU like cats if you were me?’"
+  },
+  {
+   "id": "c-0002-p022",
+   "chapterId": "c-0002",
+   "index": 21,
+   "text": "‘Well, perhaps not,’ said Alice in a soothing tone: ‘don’t be angry about it. And yet I wish I could show you our cat Dinah: I think you’d take a fancy to cats if you could only see her. She is such a dear quiet thing,’ Alice went on, half to herself, as she swam lazily about in the pool, ‘and she sits purring so nicely by the fire, licking her paws and washing her face--and she is such a nice soft thing to nurse--and she’s such a capital one for catching mice--oh, I beg your pardon!’ cried Alice again, for this time the Mouse was bristling all over, and she felt certain it must be really offended. ‘We won’t talk about her any more if you’d rather not.’"
+  },
+  {
+   "id": "c-0002-p023",
+   "chapterId": "c-0002",
+   "index": 22,
+   "text": "‘We indeed!’ cried the Mouse, who was trembling down to the end of his tail. ‘As if I would talk on such a subject! Our family always HATED cats: nasty, low, vulgar things! Don’t let me hear the name again!’"
+  },
+  {
+   "id": "c-0002-p024",
+   "chapterId": "c-0002",
+   "index": 23,
+   "text": "‘I won’t indeed!’ said Alice, in a great hurry to change the subject of conversation. ‘Are you--are you fond--of--of dogs?’ The Mouse did not answer, so Alice went on eagerly: ‘There is such a nice little dog near our house I should like to show you! A little bright-eyed terrier, you know, with oh, such long curly brown hair! And it’ll fetch things when you throw them, and it’ll sit up and beg for its dinner, and all sorts of things--I can’t remember half of them--and it belongs to a farmer, you know, and he says it’s so useful, it’s worth a hundred pounds! He says it kills all the rats and--oh dear!’ cried Alice in a sorrowful tone, ‘I’m afraid I’ve offended it again!’ For the Mouse was swimming away from her as hard as it could go, and making quite a commotion in the pool as it went."
+  },
+  {
+   "id": "c-0002-p025",
+   "chapterId": "c-0002",
+   "index": 24,
+   "text": "So she called softly after it, ‘Mouse dear! Do come back again, and we won’t talk about cats or dogs either, if you don’t like them!’ When the Mouse heard this, it turned round and swam slowly back to her: its face was quite pale (with passion, Alice thought), and it said in a low trembling voice, ‘Let us get to the shore, and then I’ll tell you my history, and you’ll understand why it is I hate cats and dogs.’"
+  },
+  {
+   "id": "c-0002-p026",
+   "chapterId": "c-0002",
+   "index": 25,
+   "text": "It was high time to go, for the pool was getting quite crowded with the birds and animals that had fallen into it: there were a Duck and a Dodo, a Lory and an Eaglet, and several other curious creatures. Alice led the way, and the whole party swam to the shore."
+  },
+  {
+   "id": "c-0007-p001",
+   "chapterId": "c-0007",
+   "index": 0,
+   "text": "There was a table set out under a tree in front of the house, and the March Hare and the Hatter were having tea at it: a Dormouse was sitting between them, fast asleep, and the other two were using it as a cushion, resting their elbows on it, and talking over its head. ‘Very uncomfortable for the Dormouse,’ thought Alice; ‘only, as it’s asleep, I suppose it doesn’t mind.’"
+  },
+  {
+   "id": "c-0007-p002",
+   "chapterId": "c-0007",
+   "index": 1,
+   "text": "The table was a large one, but the three were all crowded together at one corner of it: ‘No room! No room!’ they cried out when they saw Alice coming. ‘There’s PLENTY of room!’ said Alice indignantly, and she sat down in a large arm-chair at one end of the table."
+  },
+  {
+   "id": "c-0007-p003",
+   "chapterId": "c-0007",
+   "index": 2,
+   "text": "‘Have some wine,’ the March Hare said in an encouraging tone."
+  },
+  {
+   "id": "c-0007-p004",
+   "chapterId": "c-0007",
+   "index": 3,
+   "text": "Alice looked all round the table, but there was nothing on it but tea. ‘I don’t see any wine,’ she remarked."
+  },
+  {
+   "id": "c-0007-p005",
+   "chapterId": "c-0007",
+   "index": 4,
+   "text": "‘There isn’t any,’ said the March Hare."
+  },
+  {
+   "id": "c-0007-p006",
+   "chapterId": "c-0007",
+   "index": 5,
+   "text": "‘Then it wasn’t very civil of you to offer it,’ said Alice angrily."
+  },
+  {
+   "id": "c-0007-p007",
+   "chapterId": "c-0007",
+   "index": 6,
+   "text": "‘It wasn’t very civil of you to sit down without being invited,’ said the March Hare."
+  },
+  {
+   "id": "c-0007-p008",
+   "chapterId": "c-0007",
+   "index": 7,
+   "text": "‘I didn’t know it was YOUR table,’ said Alice; ‘it’s laid for a great many more than three.’"
+  },
+  {
+   "id": "c-0007-p009",
+   "chapterId": "c-0007",
+   "index": 8,
+   "text": "‘Your hair wants cutting,’ said the Hatter. He had been looking at Alice for some time with great curiosity, and this was his first speech."
+  },
+  {
+   "id": "c-0007-p010",
+   "chapterId": "c-0007",
+   "index": 9,
+   "text": "‘You should learn not to make personal remarks,’ Alice said with some severity; ‘it’s very rude.’"
+  },
+  {
+   "id": "c-0007-p011",
+   "chapterId": "c-0007",
+   "index": 10,
+   "text": "The Hatter opened his eyes very wide on hearing this; but all he SAID was, ‘Why is a raven like a writing-desk?’"
+  },
+  {
+   "id": "c-0007-p012",
+   "chapterId": "c-0007",
+   "index": 11,
+   "text": "‘Come, we shall have some fun now!’ thought Alice. ‘I’m glad they’ve begun asking riddles.--I believe I can guess that,’ she added aloud."
+  },
+  {
+   "id": "c-0007-p013",
+   "chapterId": "c-0007",
+   "index": 12,
+   "text": "‘Do you mean that you think you can find out the answer to it?’ said the March Hare."
+  },
+  {
+   "id": "c-0007-p014",
+   "chapterId": "c-0007",
+   "index": 13,
+   "text": "‘Exactly so,’ said Alice."
+  },
+  {
+   "id": "c-0007-p015",
+   "chapterId": "c-0007",
+   "index": 14,
+   "text": "‘Then you should say what you mean,’ the March Hare went on."
+  },
+  {
+   "id": "c-0007-p016",
+   "chapterId": "c-0007",
+   "index": 15,
+   "text": "‘I do,’ Alice hastily replied; ‘at least--at least I mean what I say--that’s the same thing, you know.’"
+  },
+  {
+   "id": "c-0007-p017",
+   "chapterId": "c-0007",
+   "index": 16,
+   "text": "‘Not the same thing a bit!’ said the Hatter. ‘You might just as well say that “I see what I eat” is the same thing as “I eat what I see”!’"
+  },
+  {
+   "id": "c-0007-p018",
+   "chapterId": "c-0007",
+   "index": 17,
+   "text": "‘You might just as well say,’ added the March Hare, ‘that “I like what I get” is the same thing as “I get what I like”!’"
+  },
+  {
+   "id": "c-0007-p019",
+   "chapterId": "c-0007",
+   "index": 18,
+   "text": "‘You might just as well say,’ added the Dormouse, who seemed to be talking in his sleep, ‘that “I breathe when I sleep” is the same thing as “I sleep when I breathe”!’"
+  },
+  {
+   "id": "c-0007-p020",
+   "chapterId": "c-0007",
+   "index": 19,
+   "text": "‘It IS the same thing with you,’ said the Hatter, and here the conversation dropped, and the party sat silent for a minute, while Alice thought over all she could remember about ravens and writing-desks, which wasn’t much."
+  },
+  {
+   "id": "c-0007-p021",
+   "chapterId": "c-0007",
+   "index": 20,
+   "text": "The Hatter was the first to break the silence. ‘What day of the month is it?’ he said, turning to Alice: he had taken his watch out of his pocket, and was looking at it uneasily, shaking it every now and then, and holding it to his ear."
+  },
+  {
+   "id": "c-0007-p022",
+   "chapterId": "c-0007",
+   "index": 21,
+   "text": "Alice considered a little, and then said ‘The fourth.’"
+  },
+  {
+   "id": "c-0007-p023",
+   "chapterId": "c-0007",
+   "index": 22,
+   "text": "‘Two days wrong!’ sighed the Hatter. ‘I told you butter wouldn’t suit the works!’ he added looking angrily at the March Hare."
+  },
+  {
+   "id": "c-0007-p024",
+   "chapterId": "c-0007",
+   "index": 23,
+   "text": "‘It was the BEST butter,’ the March Hare meekly replied."
+  },
+  {
+   "id": "c-0007-p025",
+   "chapterId": "c-0007",
+   "index": 24,
+   "text": "‘Yes, but some crumbs must have got in as well,’ the Hatter grumbled: ‘you shouldn’t have put it in with the bread-knife.’"
+  },
+  {
+   "id": "c-0007-p026",
+   "chapterId": "c-0007",
+   "index": 25,
+   "text": "The March Hare took the watch and looked at it gloomily: then he dipped it into his cup of tea, and looked at it again: but he could think of nothing better to say than his first remark, ‘It was the BEST butter, you know.’"
+  },
+  {
+   "id": "c-0007-p027",
+   "chapterId": "c-0007",
+   "index": 26,
+   "text": "Alice had been looking over his shoulder with some curiosity. ‘What a funny watch!’ she remarked. ‘It tells the day of the month, and doesn’t tell what o’clock it is!’"
+  },
+  {
+   "id": "c-0007-p028",
+   "chapterId": "c-0007",
+   "index": 27,
+   "text": "‘Why should it?’ muttered the Hatter. ‘Does YOUR watch tell you what year it is?’"
+  },
+  {
+   "id": "c-0007-p029",
+   "chapterId": "c-0007",
+   "index": 28,
+   "text": "‘Of course not,’ Alice replied very readily: ‘but that’s because it stays the same year for such a long time together.’"
+  },
+  {
+   "id": "c-0007-p030",
+   "chapterId": "c-0007",
+   "index": 29,
+   "text": "‘Which is just the case with MINE,’ said the Hatter."
+  },
+  {
+   "id": "c-0007-p031",
+   "chapterId": "c-0007",
+   "index": 30,
+   "text": "Alice felt dreadfully puzzled. The Hatter’s remark seemed to have no sort of meaning in it, and yet it was certainly English. ‘I don’t quite understand you,’ she said, as politely as she could."
+  },
+  {
+   "id": "c-0007-p032",
+   "chapterId": "c-0007",
+   "index": 31,
+   "text": "‘The Dormouse is asleep again,’ said the Hatter, and he poured a little hot tea upon its nose."
+  },
+  {
+   "id": "c-0007-p033",
+   "chapterId": "c-0007",
+   "index": 32,
+   "text": "The Dormouse shook its head impatiently, and said, without opening its eyes, ‘Of course, of course; just what I was going to remark myself.’"
+  },
+  {
+   "id": "c-0007-p034",
+   "chapterId": "c-0007",
+   "index": 33,
+   "text": "‘Have you guessed the riddle yet?’ the Hatter said, turning to Alice again."
+  },
+  {
+   "id": "c-0007-p035",
+   "chapterId": "c-0007",
+   "index": 34,
+   "text": "‘No, I give it up,’ Alice replied: ‘what’s the answer?’"
+  },
+  {
+   "id": "c-0007-p036",
+   "chapterId": "c-0007",
+   "index": 35,
+   "text": "‘I haven’t the slightest idea,’ said the Hatter."
+  },
+  {
+   "id": "c-0007-p037",
+   "chapterId": "c-0007",
+   "index": 36,
+   "text": "‘Nor I,’ said the March Hare."
+  },
+  {
+   "id": "c-0007-p038",
+   "chapterId": "c-0007",
+   "index": 37,
+   "text": "Alice sighed wearily. ‘I think you might do something better with the time,’ she said, ‘than waste it in asking riddles that have no answers.’"
+  },
+  {
+   "id": "c-0007-p039",
+   "chapterId": "c-0007",
+   "index": 38,
+   "text": "‘If you knew Time as well as I do,’ said the Hatter, ‘you wouldn’t talk about wasting IT. It’s HIM.’"
+  },
+  {
+   "id": "c-0007-p040",
+   "chapterId": "c-0007",
+   "index": 39,
+   "text": "‘I don’t know what you mean,’ said Alice."
+  },
+  {
+   "id": "c-0007-p041",
+   "chapterId": "c-0007",
+   "index": 40,
+   "text": "‘Of course you don’t!’ the Hatter said, tossing his head contemptuously. ‘I dare say you never even spoke to Time!’"
+  },
+  {
+   "id": "c-0007-p042",
+   "chapterId": "c-0007",
+   "index": 41,
+   "text": "‘Perhaps not,’ Alice cautiously replied: ‘but I know I have to beat time when I learn music.’"
+  },
+  {
+   "id": "c-0007-p043",
+   "chapterId": "c-0007",
+   "index": 42,
+   "text": "‘Ah! that accounts for it,’ said the Hatter. ‘He won’t stand beating. Now, if you only kept on good terms with him, he’d do almost anything you liked with the clock. For instance, suppose it were nine o’clock in the morning, just time to begin lessons: you’d only have to whisper a hint to Time, and round goes the clock in a twinkling! Half-past one, time for dinner!’"
+  },
+  {
+   "id": "c-0007-p044",
+   "chapterId": "c-0007",
+   "index": 43,
+   "text": "[‘I only wish it was,’ the March Hare said to itself in a whisper.)"
+  },
+  {
+   "id": "c-0007-p045",
+   "chapterId": "c-0007",
+   "index": 44,
+   "text": "‘That would be grand, certainly,’ said Alice thoughtfully: ‘but then--I shouldn’t be hungry for it, you know.’"
+  },
+  {
+   "id": "c-0007-p046",
+   "chapterId": "c-0007",
+   "index": 45,
+   "text": "‘Not at first, perhaps,’ said the Hatter: ‘but you could keep it to half-past one as long as you liked.’"
+  },
+  {
+   "id": "c-0007-p047",
+   "chapterId": "c-0007",
+   "index": 46,
+   "text": "‘Is that the way YOU manage?’ Alice asked."
+  },
+  {
+   "id": "c-0007-p048",
+   "chapterId": "c-0007",
+   "index": 47,
+   "text": "The Hatter shook his head mournfully. ‘Not I!’ he replied. ‘We quarrelled last March--just before HE went mad, you know--’ (pointing with his tea spoon at the March Hare,) ‘--it was at the great concert given by the Queen of Hearts, and I had to sing"
+  },
+  {
+   "id": "c-0007-p049",
+   "chapterId": "c-0007",
+   "index": 48,
+   "text": "“Twinkle, twinkle, little bat! How I wonder what you’re at!”"
+  },
+  {
+   "id": "c-0007-p050",
+   "chapterId": "c-0007",
+   "index": 49,
+   "text": "You know the song, perhaps?’"
+  },
+  {
+   "id": "c-0007-p051",
+   "chapterId": "c-0007",
+   "index": 50,
+   "text": "‘I’ve heard something like it,’ said Alice."
+  },
+  {
+   "id": "c-0007-p052",
+   "chapterId": "c-0007",
+   "index": 51,
+   "text": "‘It goes on, you know,’ the Hatter continued, ‘in this way:--"
+  },
+  {
+   "id": "c-0007-p053",
+   "chapterId": "c-0007",
+   "index": 52,
+   "text": "“Up above the world you fly, Like a tea-tray in the sky. Twinkle, twinkle--“’"
+  },
+  {
+   "id": "c-0007-p054",
+   "chapterId": "c-0007",
+   "index": 53,
+   "text": "Here the Dormouse shook itself, and began singing in its sleep ‘Twinkle, twinkle, twinkle, twinkle--’ and went on so long that they had to pinch it to make it stop."
+  },
+  {
+   "id": "c-0007-p055",
+   "chapterId": "c-0007",
+   "index": 54,
+   "text": "‘Well, I’d hardly finished the first verse,’ said the Hatter, ‘when the Queen jumped up and bawled out, “He’s murdering the time! Off with his head!”’"
+  },
+  {
+   "id": "c-0007-p056",
+   "chapterId": "c-0007",
+   "index": 55,
+   "text": "‘How dreadfully savage!’ exclaimed Alice."
+  },
+  {
+   "id": "c-0007-p057",
+   "chapterId": "c-0007",
+   "index": 56,
+   "text": "‘And ever since that,’ the Hatter went on in a mournful tone, ‘he won’t do a thing I ask! It’s always six o’clock now.’"
+  },
+  {
+   "id": "c-0007-p058",
+   "chapterId": "c-0007",
+   "index": 57,
+   "text": "A bright idea came into Alice’s head. ‘Is that the reason so many tea-things are put out here?’ she asked."
+  },
+  {
+   "id": "c-0007-p059",
+   "chapterId": "c-0007",
+   "index": 58,
+   "text": "‘Yes, that’s it,’ said the Hatter with a sigh: ‘it’s always tea-time, and we’ve no time to wash the things between whiles.’"
+  },
+  {
+   "id": "c-0007-p060",
+   "chapterId": "c-0007",
+   "index": 59,
+   "text": "‘Then you keep moving round, I suppose?’ said Alice."
+  },
+  {
+   "id": "c-0007-p061",
+   "chapterId": "c-0007",
+   "index": 60,
+   "text": "‘Exactly so,’ said the Hatter: ‘as the things get used up.’"
+  },
+  {
+   "id": "c-0007-p062",
+   "chapterId": "c-0007",
+   "index": 61,
+   "text": "‘But what happens when you come to the beginning again?’ Alice ventured to ask."
+  },
+  {
+   "id": "c-0007-p063",
+   "chapterId": "c-0007",
+   "index": 62,
+   "text": "‘Suppose we change the subject,’ the March Hare interrupted, yawning. ‘I’m getting tired of this. I vote the young lady tells us a story.’"
+  },
+  {
+   "id": "c-0007-p064",
+   "chapterId": "c-0007",
+   "index": 63,
+   "text": "‘I’m afraid I don’t know one,’ said Alice, rather alarmed at the proposal."
+  },
+  {
+   "id": "c-0007-p065",
+   "chapterId": "c-0007",
+   "index": 64,
+   "text": "‘Then the Dormouse shall!’ they both cried. ‘Wake up, Dormouse!’ And they pinched it on both sides at once."
+  },
+  {
+   "id": "c-0007-p066",
+   "chapterId": "c-0007",
+   "index": 65,
+   "text": "The Dormouse slowly opened his eyes. ‘I wasn’t asleep,’ he said in a hoarse, feeble voice: ‘I heard every word you fellows were saying.’"
+  },
+  {
+   "id": "c-0007-p067",
+   "chapterId": "c-0007",
+   "index": 66,
+   "text": "‘Tell us a story!’ said the March Hare."
+  },
+  {
+   "id": "c-0007-p068",
+   "chapterId": "c-0007",
+   "index": 67,
+   "text": "‘Yes, please do!’ pleaded Alice."
+  },
+  {
+   "id": "c-0007-p069",
+   "chapterId": "c-0007",
+   "index": 68,
+   "text": "‘And be quick about it,’ added the Hatter, ‘or you’ll be asleep again before it’s done.’"
+  },
+  {
+   "id": "c-0007-p070",
+   "chapterId": "c-0007",
+   "index": 69,
+   "text": "‘Once upon a time there were three little sisters,’ the Dormouse began in a great hurry; ‘and their names were Elsie, Lacie, and Tillie; and they lived at the bottom of a well--’"
+  },
+  {
+   "id": "c-0007-p071",
+   "chapterId": "c-0007",
+   "index": 70,
+   "text": "‘What did they live on?’ said Alice, who always took a great interest in questions of eating and drinking."
+  },
+  {
+   "id": "c-0007-p072",
+   "chapterId": "c-0007",
+   "index": 71,
+   "text": "‘They lived on treacle,’ said the Dormouse, after thinking a minute or two."
+  },
+  {
+   "id": "c-0007-p073",
+   "chapterId": "c-0007",
+   "index": 72,
+   "text": "‘They couldn’t have done that, you know,’ Alice gently remarked; ‘they’d have been ill.’"
+  },
+  {
+   "id": "c-0007-p074",
+   "chapterId": "c-0007",
+   "index": 73,
+   "text": "‘So they were,’ said the Dormouse; ‘VERY ill.’"
+  },
+  {
+   "id": "c-0007-p075",
+   "chapterId": "c-0007",
+   "index": 74,
+   "text": "Alice tried to fancy to herself what such an extraordinary ways of living would be like, but it puzzled her too much, so she went on: ‘But why did they live at the bottom of a well?’"
+  },
+  {
+   "id": "c-0007-p076",
+   "chapterId": "c-0007",
+   "index": 75,
+   "text": "‘Take some more tea,’ the March Hare said to Alice, very earnestly."
+  },
+  {
+   "id": "c-0007-p077",
+   "chapterId": "c-0007",
+   "index": 76,
+   "text": "‘I’ve had nothing yet,’ Alice replied in an offended tone, ‘so I can’t take more.’"
+  },
+  {
+   "id": "c-0007-p078",
+   "chapterId": "c-0007",
+   "index": 77,
+   "text": "‘You mean you can’t take LESS,’ said the Hatter: ‘it’s very easy to take MORE than nothing.’"
+  },
+  {
+   "id": "c-0007-p079",
+   "chapterId": "c-0007",
+   "index": 78,
+   "text": "‘Nobody asked YOUR opinion,’ said Alice."
+  },
+  {
+   "id": "c-0007-p080",
+   "chapterId": "c-0007",
+   "index": 79,
+   "text": "‘Who’s making personal remarks now?’ the Hatter asked triumphantly."
+  },
+  {
+   "id": "c-0007-p081",
+   "chapterId": "c-0007",
+   "index": 80,
+   "text": "Alice did not quite know what to say to this: so she helped herself to some tea and bread-and-butter, and then turned to the Dormouse, and repeated her question. ‘Why did they live at the bottom of a well?’"
+  },
+  {
+   "id": "c-0007-p082",
+   "chapterId": "c-0007",
+   "index": 81,
+   "text": "The Dormouse again took a minute or two to think about it, and then said, ‘It was a treacle-well.’"
+  },
+  {
+   "id": "c-0007-p083",
+   "chapterId": "c-0007",
+   "index": 82,
+   "text": "‘There’s no such thing!’ Alice was beginning very angrily, but the Hatter and the March Hare went ‘Sh! sh!’ and the Dormouse sulkily remarked, ‘If you can’t be civil, you’d better finish the story for yourself.’"
+  },
+  {
+   "id": "c-0007-p084",
+   "chapterId": "c-0007",
+   "index": 83,
+   "text": "‘No, please go on!’ Alice said very humbly; ‘I won’t interrupt again. I dare say there may be ONE.’"
+  },
+  {
+   "id": "c-0007-p085",
+   "chapterId": "c-0007",
+   "index": 84,
+   "text": "‘One, indeed!’ said the Dormouse indignantly. However, he consented to go on. ‘And so these three little sisters--they were learning to draw, you know--’"
+  },
+  {
+   "id": "c-0007-p086",
+   "chapterId": "c-0007",
+   "index": 85,
+   "text": "‘What did they draw?’ said Alice, quite forgetting her promise."
+  },
+  {
+   "id": "c-0007-p087",
+   "chapterId": "c-0007",
+   "index": 86,
+   "text": "‘Treacle,’ said the Dormouse, without considering at all this time."
+  },
+  {
+   "id": "c-0007-p088",
+   "chapterId": "c-0007",
+   "index": 87,
+   "text": "‘I want a clean cup,’ interrupted the Hatter: ‘let’s all move one place on.’"
+  },
+  {
+   "id": "c-0007-p089",
+   "chapterId": "c-0007",
+   "index": 88,
+   "text": "He moved on as he spoke, and the Dormouse followed him: the March Hare moved into the Dormouse’s place, and Alice rather unwillingly took the place of the March Hare. The Hatter was the only one who got any advantage from the change: and Alice was a good deal worse off than before, as the March Hare had just upset the milk-jug into his plate."
+  },
+  {
+   "id": "c-0007-p090",
+   "chapterId": "c-0007",
+   "index": 89,
+   "text": "Alice did not wish to offend the Dormouse again, so she began very cautiously: ‘But I don’t understand. Where did they draw the treacle from?’"
+  },
+  {
+   "id": "c-0007-p091",
+   "chapterId": "c-0007",
+   "index": 90,
+   "text": "‘You can draw water out of a water-well,’ said the Hatter; ‘so I should think you could draw treacle out of a treacle-well--eh, stupid?’"
+  },
+  {
+   "id": "c-0007-p092",
+   "chapterId": "c-0007",
+   "index": 91,
+   "text": "‘But they were IN the well,’ Alice said to the Dormouse, not choosing to notice this last remark."
+  },
+  {
+   "id": "c-0007-p093",
+   "chapterId": "c-0007",
+   "index": 92,
+   "text": "‘Of course they were’, said the Dormouse; ‘--well in.’"
+  },
+  {
+   "id": "c-0007-p094",
+   "chapterId": "c-0007",
+   "index": 93,
+   "text": "This answer so confused poor Alice, that she let the Dormouse go on for some time without interrupting it."
+  },
+  {
+   "id": "c-0007-p095",
+   "chapterId": "c-0007",
+   "index": 94,
+   "text": "‘They were learning to draw,’ the Dormouse went on, yawning and rubbing its eyes, for it was getting very sleepy; ‘and they drew all manner of things--everything that begins with an M--’"
+  },
+  {
+   "id": "c-0007-p096",
+   "chapterId": "c-0007",
+   "index": 95,
+   "text": "‘Why with an M?’ said Alice."
+  },
+  {
+   "id": "c-0007-p097",
+   "chapterId": "c-0007",
+   "index": 96,
+   "text": "‘Why not?’ said the March Hare."
+  },
+  {
+   "id": "c-0007-p098",
+   "chapterId": "c-0007",
+   "index": 97,
+   "text": "Alice was silent."
+  },
+  {
+   "id": "c-0007-p099",
+   "chapterId": "c-0007",
+   "index": 98,
+   "text": "The Dormouse had closed its eyes by this time, and was going off into a doze; but, on being pinched by the Hatter, it woke up again with a little shriek, and went on: ‘--that begins with an M, such as mouse-traps, and the moon, and memory, and muchness--you know you say things are “much of a muchness”--did you ever see such a thing as a drawing of a muchness?’"
+  },
+  {
+   "id": "c-0007-p100",
+   "chapterId": "c-0007",
+   "index": 99,
+   "text": "‘Really, now you ask me,’ said Alice, very much confused, ‘I don’t think--’"
+  },
+  {
+   "id": "c-0007-p101",
+   "chapterId": "c-0007",
+   "index": 100,
+   "text": "‘Then you shouldn’t talk,’ said the Hatter."
+  },
+  {
+   "id": "c-0007-p102",
+   "chapterId": "c-0007",
+   "index": 101,
+   "text": "This piece of rudeness was more than Alice could bear: she got up in great disgust, and walked off; the Dormouse fell asleep instantly, and neither of the others took the least notice of her going, though she looked back once or twice, half hoping that they would call after her: the last time she saw them, they were trying to put the Dormouse into the teapot."
+  },
+  {
+   "id": "c-0007-p103",
+   "chapterId": "c-0007",
+   "index": 102,
+   "text": "‘At any rate I’ll never go THERE again!’ said Alice as she picked her way through the wood. ‘It’s the stupidest tea-party I ever was at in all my life!’"
+  },
+  {
+   "id": "c-0007-p104",
+   "chapterId": "c-0007",
+   "index": 103,
+   "text": "Just as she said this, she noticed that one of the trees had a door leading right into it. ‘That’s very curious!’ she thought. ‘But everything’s curious today. I think I may as well go in at once.’ And in she went."
+  },
+  {
+   "id": "c-0007-p105",
+   "chapterId": "c-0007",
+   "index": 104,
+   "text": "Once more she found herself in the long hall, and close to the little glass table. ‘Now, I’ll manage better this time,’ she said to herself, and began by taking the little golden key, and unlocking the door that led into the garden. Then she went to work nibbling at the mushroom (she had kept a piece of it in her pocket) till she was about a foot high: then she walked down the little passage: and THEN--she found herself at last in the beautiful garden, among the bright flower-beds and the cool fountains."
+  },
+  {
+   "id": "c-0009-p001",
+   "chapterId": "c-0009",
+   "index": 0,
+   "text": "‘You can’t think how glad I am to see you again, you dear old thing!’ said the Duchess, as she tucked her arm affectionately into Alice’s, and they walked off together."
+  },
+  {
+   "id": "c-0009-p002",
+   "chapterId": "c-0009",
+   "index": 1,
+   "text": "Alice was very glad to find her in such a pleasant temper, and thought to herself that perhaps it was only the pepper that had made her so savage when they met in the kitchen."
+  },
+  {
+   "id": "c-0009-p003",
+   "chapterId": "c-0009",
+   "index": 2,
+   "text": "‘When I’M a Duchess,’ she said to herself, (not in a very hopeful tone though), ‘I won’t have any pepper in my kitchen AT ALL. Soup does very well without--Maybe it’s always pepper that makes people hot-tempered,’ she went on, very much pleased at having found out a new kind of rule, ‘and vinegar that makes them sour--and camomile that makes them bitter--and--and barley-sugar and such things that make children sweet-tempered. I only wish people knew that: then they wouldn’t be so stingy about it, you know--’"
+  },
+  {
+   "id": "c-0009-p004",
+   "chapterId": "c-0009",
+   "index": 3,
+   "text": "She had quite forgotten the Duchess by this time, and was a little startled when she heard her voice close to her ear. ‘You’re thinking about something, my dear, and that makes you forget to talk. I can’t tell you just now what the moral of that is, but I shall remember it in a bit.’"
+  },
+  {
+   "id": "c-0009-p005",
+   "chapterId": "c-0009",
+   "index": 4,
+   "text": "‘Perhaps it hasn’t one,’ Alice ventured to remark."
+  },
+  {
+   "id": "c-0009-p006",
+   "chapterId": "c-0009",
+   "index": 5,
+   "text": "‘Tut, tut, child!’ said the Duchess. ‘Everything’s got a moral, if only you can find it.’ And she squeezed herself up closer to Alice’s side as she spoke."
+  },
+  {
+   "id": "c-0009-p007",
+   "chapterId": "c-0009",
+   "index": 6,
+   "text": "Alice did not much like keeping so close to her: first, because the Duchess was VERY ugly; and secondly, because she was exactly the right height to rest her chin upon Alice’s shoulder, and it was an uncomfortably sharp chin. However, she did not like to be rude, so she bore it as well as she could."
+  },
+  {
+   "id": "c-0009-p008",
+   "chapterId": "c-0009",
+   "index": 7,
+   "text": "‘The game’s going on rather better now,’ she said, by way of keeping up the conversation a little."
+  },
+  {
+   "id": "c-0009-p009",
+   "chapterId": "c-0009",
+   "index": 8,
+   "text": "‘’Tis so,’ said the Duchess: ‘and the moral of that is--“Oh, ‘tis love, ‘tis love, that makes the world go round!”’"
+  },
+  {
+   "id": "c-0009-p010",
+   "chapterId": "c-0009",
+   "index": 9,
+   "text": "‘Somebody said,’ Alice whispered, ‘that it’s done by everybody minding their own business!’"
+  },
+  {
+   "id": "c-0009-p011",
+   "chapterId": "c-0009",
+   "index": 10,
+   "text": "‘Ah, well! It means much the same thing,’ said the Duchess, digging her sharp little chin into Alice’s shoulder as she added, ‘and the moral of THAT is--“Take care of the sense, and the sounds will take care of themselves.”’"
+  },
+  {
+   "id": "c-0009-p012",
+   "chapterId": "c-0009",
+   "index": 11,
+   "text": "‘How fond she is of finding morals in things!’ Alice thought to herself."
+  },
+  {
+   "id": "c-0009-p013",
+   "chapterId": "c-0009",
+   "index": 12,
+   "text": "‘I dare say you’re wondering why I don’t put my arm round your waist,’ the Duchess said after a pause: ‘the reason is, that I’m doubtful about the temper of your flamingo. Shall I try the experiment?’"
+  },
+  {
+   "id": "c-0009-p014",
+   "chapterId": "c-0009",
+   "index": 13,
+   "text": "‘HE might bite,’ Alice cautiously replied, not feeling at all anxious to have the experiment tried."
+  },
+  {
+   "id": "c-0009-p015",
+   "chapterId": "c-0009",
+   "index": 14,
+   "text": "‘Very true,’ said the Duchess: ‘flamingoes and mustard both bite. And the moral of that is--“Birds of a feather flock together.”’"
+  },
+  {
+   "id": "c-0009-p016",
+   "chapterId": "c-0009",
+   "index": 15,
+   "text": "‘Only mustard isn’t a bird,’ Alice remarked."
+  },
+  {
+   "id": "c-0009-p017",
+   "chapterId": "c-0009",
+   "index": 16,
+   "text": "‘Right, as usual,’ said the Duchess: ‘what a clear way you have of putting things!’"
+  },
+  {
+   "id": "c-0009-p018",
+   "chapterId": "c-0009",
+   "index": 17,
+   "text": "‘It’s a mineral, I THINK,’ said Alice."
+  },
+  {
+   "id": "c-0009-p019",
+   "chapterId": "c-0009",
+   "index": 18,
+   "text": "‘Of course it is,’ said the Duchess, who seemed ready to agree to everything that Alice said; ‘there’s a large mustard-mine near here. And the moral of that is--“The more there is of mine, the less there is of yours.”’"
+  },
+  {
+   "id": "c-0009-p020",
+   "chapterId": "c-0009",
+   "index": 19,
+   "text": "‘Oh, I know!’ exclaimed Alice, who had not attended to this last remark, ‘it’s a vegetable. It doesn’t look like one, but it is.’"
+  },
+  {
+   "id": "c-0009-p021",
+   "chapterId": "c-0009",
+   "index": 20,
+   "text": "‘I quite agree with you,’ said the Duchess; ‘and the moral of that is--“Be what you would seem to be”--or if you’d like it put more simply--“Never imagine yourself not to be otherwise than what it might appear to others that what you were or might have been was not otherwise than what you had been would have appeared to them to be otherwise.”’"
+  },
+  {
+   "id": "c-0009-p022",
+   "chapterId": "c-0009",
+   "index": 21,
+   "text": "‘I think I should understand that better,’ Alice said very politely, ‘if I had it written down: but I can’t quite follow it as you say it.’"
+  },
+  {
+   "id": "c-0009-p023",
+   "chapterId": "c-0009",
+   "index": 22,
+   "text": "‘That’s nothing to what I could say if I chose,’ the Duchess replied, in a pleased tone."
+  },
+  {
+   "id": "c-0009-p024",
+   "chapterId": "c-0009",
+   "index": 23,
+   "text": "‘Pray don’t trouble yourself to say it any longer than that,’ said Alice."
+  },
+  {
+   "id": "c-0009-p025",
+   "chapterId": "c-0009",
+   "index": 24,
+   "text": "‘Oh, don’t talk about trouble!’ said the Duchess. ‘I make you a present of everything I’ve said as yet.’"
+  },
+  {
+   "id": "c-0009-p026",
+   "chapterId": "c-0009",
+   "index": 25,
+   "text": "‘A cheap sort of present!’ thought Alice. ‘I’m glad they don’t give birthday presents like that!’ But she did not venture to say it out loud."
+  },
+  {
+   "id": "c-0009-p027",
+   "chapterId": "c-0009",
+   "index": 26,
+   "text": "‘Thinking again?’ the Duchess asked, with another dig of her sharp little chin."
+  },
+  {
+   "id": "c-0009-p028",
+   "chapterId": "c-0009",
+   "index": 27,
+   "text": "‘I’ve a right to think,’ said Alice sharply, for she was beginning to feel a little worried."
+  },
+  {
+   "id": "c-0009-p029",
+   "chapterId": "c-0009",
+   "index": 28,
+   "text": "‘Just about as much right,’ said the Duchess, ‘as pigs have to fly; and the m--’"
+  },
+  {
+   "id": "c-0009-p030",
+   "chapterId": "c-0009",
+   "index": 29,
+   "text": "But here, to Alice’s great surprise, the Duchess’s voice died away, even in the middle of her favourite word ‘moral,’ and the arm that was linked into hers began to tremble. Alice looked up, and there stood the Queen in front of them, with her arms folded, frowning like a thunderstorm."
+  },
+  {
+   "id": "c-0009-p031",
+   "chapterId": "c-0009",
+   "index": 30,
+   "text": "‘A fine day, your Majesty!’ the Duchess began in a low, weak voice."
+  },
+  {
+   "id": "c-0009-p032",
+   "chapterId": "c-0009",
+   "index": 31,
+   "text": "‘Now, I give you fair warning,’ shouted the Queen, stamping on the ground as she spoke; ‘either you or your head must be off, and that in about half no time! Take your choice!’"
+  },
+  {
+   "id": "c-0009-p033",
+   "chapterId": "c-0009",
+   "index": 32,
+   "text": "The Duchess took her choice, and was gone in a moment."
+  },
+  {
+   "id": "c-0009-p034",
+   "chapterId": "c-0009",
+   "index": 33,
+   "text": "‘Let’s go on with the game,’ the Queen said to Alice; and Alice was too much frightened to say a word, but slowly followed her back to the croquet-ground."
+  },
+  {
+   "id": "c-0009-p035",
+   "chapterId": "c-0009",
+   "index": 34,
+   "text": "The other guests had taken advantage of the Queen’s absence, and were resting in the shade: however, the moment they saw her, they hurried back to the game, the Queen merely remarking that a moment’s delay would cost them their lives."
+  },
+  {
+   "id": "c-0009-p036",
+   "chapterId": "c-0009",
+   "index": 35,
+   "text": "All the time they were playing the Queen never left off quarrelling with the other players, and shouting ‘Off with his head!’ or ‘Off with her head!’ Those whom she sentenced were taken into custody by the soldiers, who of course had to leave off being arches to do this, so that by the end of half an hour or so there were no arches left, and all the players, except the King, the Queen, and Alice, were in custody and under sentence of execution."
+  },
+  {
+   "id": "c-0009-p037",
+   "chapterId": "c-0009",
+   "index": 36,
+   "text": "Then the Queen left off, quite out of breath, and said to Alice, ‘Have you seen the Mock Turtle yet?’"
+  },
+  {
+   "id": "c-0009-p038",
+   "chapterId": "c-0009",
+   "index": 37,
+   "text": "‘No,’ said Alice. ‘I don’t even know what a Mock Turtle is.’"
+  },
+  {
+   "id": "c-0009-p039",
+   "chapterId": "c-0009",
+   "index": 38,
+   "text": "‘It’s the thing Mock Turtle Soup is made from,’ said the Queen."
+  },
+  {
+   "id": "c-0009-p040",
+   "chapterId": "c-0009",
+   "index": 39,
+   "text": "‘I never saw one, or heard of one,’ said Alice."
+  },
+  {
+   "id": "c-0009-p041",
+   "chapterId": "c-0009",
+   "index": 40,
+   "text": "‘Come on, then,’ said the Queen, ‘and he shall tell you his history,’"
+  },
+  {
+   "id": "c-0009-p042",
+   "chapterId": "c-0009",
+   "index": 41,
+   "text": "As they walked off together, Alice heard the King say in a low voice, to the company generally, ‘You are all pardoned.’ ‘Come, THAT’S a good thing!’ she said to herself, for she had felt quite unhappy at the number of executions the Queen had ordered."
+  },
+  {
+   "id": "c-0009-p043",
+   "chapterId": "c-0009",
+   "index": 42,
+   "text": "They very soon came upon a Gryphon, lying fast asleep in the sun. (IF you don’t know what a Gryphon is, look at the picture.) ‘Up, lazy thing!’ said the Queen, ‘and take this young lady to see the Mock Turtle, and to hear his history. I must go back and see after some executions I have ordered’; and she walked off, leaving Alice alone with the Gryphon. Alice did not quite like the look of the creature, but on the whole she thought it would be quite as safe to stay with it as to go after that savage Queen: so she waited."
+  },
+  {
+   "id": "c-0009-p044",
+   "chapterId": "c-0009",
+   "index": 43,
+   "text": "The Gryphon sat up and rubbed its eyes: then it watched the Queen till she was out of sight: then it chuckled. ‘What fun!’ said the Gryphon, half to itself, half to Alice."
+  },
+  {
+   "id": "c-0009-p045",
+   "chapterId": "c-0009",
+   "index": 44,
+   "text": "‘What IS the fun?’ said Alice."
+  },
+  {
+   "id": "c-0009-p046",
+   "chapterId": "c-0009",
+   "index": 45,
+   "text": "‘Why, SHE,’ said the Gryphon. ‘It’s all her fancy, that: they never executes nobody, you know. Come on!’"
+  },
+  {
+   "id": "c-0009-p047",
+   "chapterId": "c-0009",
+   "index": 46,
+   "text": "‘Everybody says “come on!” here,’ thought Alice, as she went slowly after it: ‘I never was so ordered about in all my life, never!’"
+  },
+  {
+   "id": "c-0009-p048",
+   "chapterId": "c-0009",
+   "index": 47,
+   "text": "They had not gone far before they saw the Mock Turtle in the distance, sitting sad and lonely on a little ledge of rock, and, as they came nearer, Alice could hear him sighing as if his heart would break. She pitied him deeply. ‘What is his sorrow?’ she asked the Gryphon, and the Gryphon answered, very nearly in the same words as before, ‘It’s all his fancy, that: he hasn’t got no sorrow, you know. Come on!’"
+  },
+  {
+   "id": "c-0009-p049",
+   "chapterId": "c-0009",
+   "index": 48,
+   "text": "So they went up to the Mock Turtle, who looked at them with large eyes full of tears, but said nothing."
+  },
+  {
+   "id": "c-0009-p050",
+   "chapterId": "c-0009",
+   "index": 49,
+   "text": "‘This here young lady,’ said the Gryphon, ‘she wants for to know your history, she do.’"
+  },
+  {
+   "id": "c-0009-p051",
+   "chapterId": "c-0009",
+   "index": 50,
+   "text": "‘I’ll tell it her,’ said the Mock Turtle in a deep, hollow tone: ‘sit down, both of you, and don’t speak a word till I’ve finished.’"
+  },
+  {
+   "id": "c-0009-p052",
+   "chapterId": "c-0009",
+   "index": 51,
+   "text": "So they sat down, and nobody spoke for some minutes. Alice thought to herself, ‘I don’t see how he can EVEN finish, if he doesn’t begin.’ But she waited patiently."
+  },
+  {
+   "id": "c-0009-p053",
+   "chapterId": "c-0009",
+   "index": 52,
+   "text": "‘Once,’ said the Mock Turtle at last, with a deep sigh, ‘I was a real Turtle.’"
+  },
+  {
+   "id": "c-0009-p054",
+   "chapterId": "c-0009",
+   "index": 53,
+   "text": "These words were followed by a very long silence, broken only by an occasional exclamation of ‘Hjckrrh!’ from the Gryphon, and the constant heavy sobbing of the Mock Turtle. Alice was very nearly getting up and saying, ‘Thank you, sir, for your interesting story,’ but she could not help thinking there MUST be more to come, so she sat still and said nothing."
+  },
+  {
+   "id": "c-0009-p055",
+   "chapterId": "c-0009",
+   "index": 54,
+   "text": "‘When we were little,’ the Mock Turtle went on at last, more calmly, though still sobbing a little now and then, ‘we went to school in the sea. The master was an old Turtle--we used to call him Tortoise--’"
+  },
+  {
+   "id": "c-0009-p056",
+   "chapterId": "c-0009",
+   "index": 55,
+   "text": "‘Why did you call him Tortoise, if he wasn’t one?’ Alice asked."
+  },
+  {
+   "id": "c-0009-p057",
+   "chapterId": "c-0009",
+   "index": 56,
+   "text": "‘We called him Tortoise because he taught us,’ said the Mock Turtle angrily: ‘really you are very dull!’"
+  },
+  {
+   "id": "c-0009-p058",
+   "chapterId": "c-0009",
+   "index": 57,
+   "text": "‘You ought to be ashamed of yourself for asking such a simple question,’ added the Gryphon; and then they both sat silent and looked at poor Alice, who felt ready to sink into the earth. At last the Gryphon said to the Mock Turtle, ‘Drive on, old fellow! Don’t be all day about it!’ and he went on in these words:"
+  },
+  {
+   "id": "c-0009-p059",
+   "chapterId": "c-0009",
+   "index": 58,
+   "text": "‘Yes, we went to school in the sea, though you mayn’t believe it--’"
+  },
+  {
+   "id": "c-0009-p060",
+   "chapterId": "c-0009",
+   "index": 59,
+   "text": "‘I never said I didn’t!’ interrupted Alice."
+  },
+  {
+   "id": "c-0009-p061",
+   "chapterId": "c-0009",
+   "index": 60,
+   "text": "‘You did,’ said the Mock Turtle."
+  },
+  {
+   "id": "c-0009-p062",
+   "chapterId": "c-0009",
+   "index": 61,
+   "text": "‘Hold your tongue!’ added the Gryphon, before Alice could speak again. The Mock Turtle went on."
+  },
+  {
+   "id": "c-0009-p063",
+   "chapterId": "c-0009",
+   "index": 62,
+   "text": "‘We had the best of educations--in fact, we went to school every day--’"
+  },
+  {
+   "id": "c-0009-p064",
+   "chapterId": "c-0009",
+   "index": 63,
+   "text": "‘I’VE been to a day-school, too,’ said Alice; ‘you needn’t be so proud as all that.’"
+  },
+  {
+   "id": "c-0009-p065",
+   "chapterId": "c-0009",
+   "index": 64,
+   "text": "‘With extras?’ asked the Mock Turtle a little anxiously."
+  },
+  {
+   "id": "c-0009-p066",
+   "chapterId": "c-0009",
+   "index": 65,
+   "text": "‘Yes,’ said Alice, ‘we learned French and music.’"
+  },
+  {
+   "id": "c-0009-p067",
+   "chapterId": "c-0009",
+   "index": 66,
+   "text": "‘And washing?’ said the Mock Turtle."
+  },
+  {
+   "id": "c-0009-p068",
+   "chapterId": "c-0009",
+   "index": 67,
+   "text": "‘Certainly not!’ said Alice indignantly."
+  },
+  {
+   "id": "c-0009-p069",
+   "chapterId": "c-0009",
+   "index": 68,
+   "text": "‘Ah! then yours wasn’t a really good school,’ said the Mock Turtle in a tone of great relief. ‘Now at OURS they had at the end of the bill, “French, music, AND WASHING--extra.”’"
+  },
+  {
+   "id": "c-0009-p070",
+   "chapterId": "c-0009",
+   "index": 69,
+   "text": "‘You couldn’t have wanted it much,’ said Alice; ‘living at the bottom of the sea.’"
+  },
+  {
+   "id": "c-0009-p071",
+   "chapterId": "c-0009",
+   "index": 70,
+   "text": "‘I couldn’t afford to learn it.’ said the Mock Turtle with a sigh. ‘I only took the regular course.’"
+  },
+  {
+   "id": "c-0009-p072",
+   "chapterId": "c-0009",
+   "index": 71,
+   "text": "‘What was that?’ inquired Alice."
+  },
+  {
+   "id": "c-0009-p073",
+   "chapterId": "c-0009",
+   "index": 72,
+   "text": "‘Reeling and Writhing, of course, to begin with,’ the Mock Turtle replied; ‘and then the different branches of Arithmetic--Ambition, Distraction, Uglification, and Derision.’"
+  },
+  {
+   "id": "c-0009-p074",
+   "chapterId": "c-0009",
+   "index": 73,
+   "text": "‘I never heard of “Uglification,”’ Alice ventured to say. ‘What is it?’"
+  },
+  {
+   "id": "c-0009-p075",
+   "chapterId": "c-0009",
+   "index": 74,
+   "text": "The Gryphon lifted up both its paws in surprise. ‘What! Never heard of uglifying!’ it exclaimed. ‘You know what to beautify is, I suppose?’"
+  },
+  {
+   "id": "c-0009-p076",
+   "chapterId": "c-0009",
+   "index": 75,
+   "text": "‘Yes,’ said Alice doubtfully: ‘it means--to--make--anything--prettier.’"
+  },
+  {
+   "id": "c-0009-p077",
+   "chapterId": "c-0009",
+   "index": 76,
+   "text": "‘Well, then,’ the Gryphon went on, ‘if you don’t know what to uglify is, you ARE a simpleton.’"
+  },
+  {
+   "id": "c-0009-p078",
+   "chapterId": "c-0009",
+   "index": 77,
+   "text": "Alice did not feel encouraged to ask any more questions about it, so she turned to the Mock Turtle, and said ‘What else had you to learn?’"
+  },
+  {
+   "id": "c-0009-p079",
+   "chapterId": "c-0009",
+   "index": 78,
+   "text": "‘Well, there was Mystery,’ the Mock Turtle replied, counting off the subjects on his flappers, ‘--Mystery, ancient and modern, with Seaography: then Drawling--the Drawling-master was an old conger-eel, that used to come once a week: HE taught us Drawling, Stretching, and Fainting in Coils.’"
+  },
+  {
+   "id": "c-0009-p080",
+   "chapterId": "c-0009",
+   "index": 79,
+   "text": "‘What was THAT like?’ said Alice."
+  },
+  {
+   "id": "c-0009-p081",
+   "chapterId": "c-0009",
+   "index": 80,
+   "text": "‘Well, I can’t show it you myself,’ the Mock Turtle said: ‘I’m too stiff. And the Gryphon never learnt it.’"
+  },
+  {
+   "id": "c-0009-p082",
+   "chapterId": "c-0009",
+   "index": 81,
+   "text": "‘Hadn’t time,’ said the Gryphon: ‘I went to the Classics master, though. He was an old crab, HE was.’"
+  },
+  {
+   "id": "c-0009-p083",
+   "chapterId": "c-0009",
+   "index": 82,
+   "text": "‘I never went to him,’ the Mock Turtle said with a sigh: ‘he taught Laughing and Grief, they used to say.’"
+  },
+  {
+   "id": "c-0009-p084",
+   "chapterId": "c-0009",
+   "index": 83,
+   "text": "‘So he did, so he did,’ said the Gryphon, sighing in his turn; and both creatures hid their faces in their paws."
+  },
+  {
+   "id": "c-0009-p085",
+   "chapterId": "c-0009",
+   "index": 84,
+   "text": "‘And how many hours a day did you do lessons?’ said Alice, in a hurry to change the subject."
+  },
+  {
+   "id": "c-0009-p086",
+   "chapterId": "c-0009",
+   "index": 85,
+   "text": "‘Ten hours the first day,’ said the Mock Turtle: ‘nine the next, and so on.’"
+  },
+  {
+   "id": "c-0009-p087",
+   "chapterId": "c-0009",
+   "index": 86,
+   "text": "‘What a curious plan!’ exclaimed Alice."
+  },
+  {
+   "id": "c-0009-p088",
+   "chapterId": "c-0009",
+   "index": 87,
+   "text": "‘That’s the reason they’re called lessons,’ the Gryphon remarked: ‘because they lessen from day to day.’"
+  },
+  {
+   "id": "c-0009-p089",
+   "chapterId": "c-0009",
+   "index": 88,
+   "text": "This was quite a new idea to Alice, and she thought it over a little before she made her next remark. ‘Then the eleventh day must have been a holiday?’"
+  },
+  {
+   "id": "c-0009-p090",
+   "chapterId": "c-0009",
+   "index": 89,
+   "text": "‘Of course it was,’ said the Mock Turtle."
+  },
+  {
+   "id": "c-0009-p091",
+   "chapterId": "c-0009",
+   "index": 90,
+   "text": "‘And how did you manage on the twelfth?’ Alice went on eagerly."
+  },
+  {
+   "id": "c-0009-p092",
+   "chapterId": "c-0009",
+   "index": 91,
+   "text": "‘That’s enough about lessons,’ the Gryphon interrupted in a very decided tone: ‘tell her something about the games now.’"
+  },
+  {
+   "id": "c-0010-p001",
+   "chapterId": "c-0010",
+   "index": 0,
+   "text": "The Mock Turtle sighed deeply, and drew the back of one flapper across his eyes. He looked at Alice, and tried to speak, but for a minute or two sobs choked his voice. ‘Same as if he had a bone in his throat,’ said the Gryphon: and it set to work shaking him and punching him in the back. At last the Mock Turtle recovered his voice, and, with tears running down his cheeks, he went on again:--"
+  },
+  {
+   "id": "c-0010-p002",
+   "chapterId": "c-0010",
+   "index": 1,
+   "text": "‘You may not have lived much under the sea--’ [‘I haven’t,’ said Alice)--‘and perhaps you were never even introduced to a lobster--’ (Alice began to say ‘I once tasted--’ but checked herself hastily, and said ‘No, never’) ‘--so you can have no idea what a delightful thing a Lobster Quadrille is!’"
+  },
+  {
+   "id": "c-0010-p003",
+   "chapterId": "c-0010",
+   "index": 2,
+   "text": "‘No, indeed,’ said Alice. ‘What sort of a dance is it?’"
+  },
+  {
+   "id": "c-0010-p004",
+   "chapterId": "c-0010",
+   "index": 3,
+   "text": "‘Why,’ said the Gryphon, ‘you first form into a line along the sea-shore--’"
+  },
+  {
+   "id": "c-0010-p005",
+   "chapterId": "c-0010",
+   "index": 4,
+   "text": "‘Two lines!’ cried the Mock Turtle. ‘Seals, turtles, salmon, and so on; then, when you’ve cleared all the jelly-fish out of the way--’"
+  },
+  {
+   "id": "c-0010-p006",
+   "chapterId": "c-0010",
+   "index": 5,
+   "text": "‘THAT generally takes some time,’ interrupted the Gryphon."
+  },
+  {
+   "id": "c-0010-p007",
+   "chapterId": "c-0010",
+   "index": 6,
+   "text": "‘--you advance twice--’"
+  },
+  {
+   "id": "c-0010-p008",
+   "chapterId": "c-0010",
+   "index": 7,
+   "text": "‘Each with a lobster as a partner!’ cried the Gryphon."
+  },
+  {
+   "id": "c-0010-p009",
+   "chapterId": "c-0010",
+   "index": 8,
+   "text": "‘Of course,’ the Mock Turtle said: ‘advance twice, set to partners--’"
+  },
+  {
+   "id": "c-0010-p010",
+   "chapterId": "c-0010",
+   "index": 9,
+   "text": "‘--change lobsters, and retire in same order,’ continued the Gryphon."
+  },
+  {
+   "id": "c-0010-p011",
+   "chapterId": "c-0010",
+   "index": 10,
+   "text": "‘Then, you know,’ the Mock Turtle went on, ‘you throw the--’"
+  },
+  {
+   "id": "c-0010-p012",
+   "chapterId": "c-0010",
+   "index": 11,
+   "text": "‘The lobsters!’ shouted the Gryphon, with a bound into the air."
+  },
+  {
+   "id": "c-0010-p013",
+   "chapterId": "c-0010",
+   "index": 12,
+   "text": "‘--as far out to sea as you can--’"
+  },
+  {
+   "id": "c-0010-p014",
+   "chapterId": "c-0010",
+   "index": 13,
+   "text": "‘Swim after them!’ screamed the Gryphon."
+  },
+  {
+   "id": "c-0010-p015",
+   "chapterId": "c-0010",
+   "index": 14,
+   "text": "‘Turn a somersault in the sea!’ cried the Mock Turtle, capering wildly about."
+  },
+  {
+   "id": "c-0010-p016",
+   "chapterId": "c-0010",
+   "index": 15,
+   "text": "‘Change lobsters again!’ yelled the Gryphon at the top of its voice."
+  },
+  {
+   "id": "c-0010-p017",
+   "chapterId": "c-0010",
+   "index": 16,
+   "text": "‘Back to land again, and that’s all the first figure,’ said the Mock Turtle, suddenly dropping his voice; and the two creatures, who had been jumping about like mad things all this time, sat down again very sadly and quietly, and looked at Alice."
+  },
+  {
+   "id": "c-0010-p018",
+   "chapterId": "c-0010",
+   "index": 17,
+   "text": "‘It must be a very pretty dance,’ said Alice timidly."
+  },
+  {
+   "id": "c-0010-p019",
+   "chapterId": "c-0010",
+   "index": 18,
+   "text": "‘Would you like to see a little of it?’ said the Mock Turtle."
+  },
+  {
+   "id": "c-0010-p020",
+   "chapterId": "c-0010",
+   "index": 19,
+   "text": "‘Very much indeed,’ said Alice."
+  },
+  {
+   "id": "c-0010-p021",
+   "chapterId": "c-0010",
+   "index": 20,
+   "text": "‘Come, let’s try the first figure!’ said the Mock Turtle to the Gryphon. ‘We can do without lobsters, you know. Which shall sing?’"
+  },
+  {
+   "id": "c-0010-p022",
+   "chapterId": "c-0010",
+   "index": 21,
+   "text": "‘Oh, YOU sing,’ said the Gryphon. ‘I’ve forgotten the words.’"
+  },
+  {
+   "id": "c-0010-p023",
+   "chapterId": "c-0010",
+   "index": 22,
+   "text": "So they began solemnly dancing round and round Alice, every now and then treading on her toes when they passed too close, and waving their forepaws to mark the time, while the Mock Turtle sang this, very slowly and sadly:--"
+  },
+  {
+   "id": "c-0010-p024",
+   "chapterId": "c-0010",
+   "index": 23,
+   "text": "‘“Will you walk a little faster?” said a whiting to a snail. “There’s a porpoise close behind us, and he’s treading on my tail."
+  },
+  {
+   "id": "c-0010-p025",
+   "chapterId": "c-0010",
+   "index": 24,
+   "text": "See how eagerly the lobsters and the turtles all advance! They are waiting on the shingle--will you come and join the dance?"
+  },
+  {
+   "id": "c-0010-p026",
+   "chapterId": "c-0010",
+   "index": 25,
+   "text": "Will you, won’t you, will you, won’t you, will you join the dance? Will you, won’t you, will you, won’t you, won’t you join the dance?"
+  },
+  {
+   "id": "c-0010-p027",
+   "chapterId": "c-0010",
+   "index": 26,
+   "text": "“You can really have no notion how delightful it will be When they take us up and throw us, with the lobsters, out to sea!” But the snail replied “Too far, too far!” and gave a look askance-- Said he thanked the whiting kindly, but he would not join the dance."
+  },
+  {
+   "id": "c-0010-p028",
+   "chapterId": "c-0010",
+   "index": 27,
+   "text": "Would not, could not, would not, could not, would not join the dance. Would not, could not, would not, could not, could not join the dance."
+  },
+  {
+   "id": "c-0010-p029",
+   "chapterId": "c-0010",
+   "index": 28,
+   "text": "‘“What matters it how far we go?” his scaly friend replied. “There is another shore, you know, upon the other side. The further off from England the nearer is to France-- Then turn not pale, beloved snail, but come and join the dance."
+  },
+  {
+   "id": "c-0010-p030",
+   "chapterId": "c-0010",
+   "index": 29,
+   "text": "Will you, won’t you, will you, won’t you, will you join the dance? Will you, won’t you, will you, won’t you, won’t you join the dance?”’"
+  },
+  {
+   "id": "c-0010-p031",
+   "chapterId": "c-0010",
+   "index": 30,
+   "text": "‘Thank you, it’s a very interesting dance to watch,’ said Alice, feeling very glad that it was over at last: ‘and I do so like that curious song about the whiting!’"
+  },
+  {
+   "id": "c-0010-p032",
+   "chapterId": "c-0010",
+   "index": 31,
+   "text": "‘Oh, as to the whiting,’ said the Mock Turtle, ‘they--you’ve seen them, of course?’"
+  },
+  {
+   "id": "c-0010-p033",
+   "chapterId": "c-0010",
+   "index": 32,
+   "text": "‘Yes,’ said Alice, ‘I’ve often seen them at dinn--’ she checked herself hastily."
+  },
+  {
+   "id": "c-0010-p034",
+   "chapterId": "c-0010",
+   "index": 33,
+   "text": "‘I don’t know where Dinn may be,’ said the Mock Turtle, ‘but if you’ve seen them so often, of course you know what they’re like.’"
+  },
+  {
+   "id": "c-0010-p035",
+   "chapterId": "c-0010",
+   "index": 34,
+   "text": "‘I believe so,’ Alice replied thoughtfully. ‘They have their tails in their mouths--and they’re all over crumbs.’"
+  },
+  {
+   "id": "c-0010-p036",
+   "chapterId": "c-0010",
+   "index": 35,
+   "text": "‘You’re wrong about the crumbs,’ said the Mock Turtle: ‘crumbs would all wash off in the sea. But they HAVE their tails in their mouths; and the reason is--’ here the Mock Turtle yawned and shut his eyes.--‘Tell her about the reason and all that,’ he said to the Gryphon."
+  },
+  {
+   "id": "c-0010-p037",
+   "chapterId": "c-0010",
+   "index": 36,
+   "text": "‘The reason is,’ said the Gryphon, ‘that they WOULD go with the lobsters to the dance. So they got thrown out to sea. So they had to fall a long way. So they got their tails fast in their mouths. So they couldn’t get them out again. That’s all.’"
+  },
+  {
+   "id": "c-0010-p038",
+   "chapterId": "c-0010",
+   "index": 37,
+   "text": "‘Thank you,’ said Alice, ‘it’s very interesting. I never knew so much about a whiting before.’"
+  },
+  {
+   "id": "c-0010-p039",
+   "chapterId": "c-0010",
+   "index": 38,
+   "text": "‘I can tell you more than that, if you like,’ said the Gryphon. ‘Do you know why it’s called a whiting?’"
+  },
+  {
+   "id": "c-0010-p040",
+   "chapterId": "c-0010",
+   "index": 39,
+   "text": "‘I never thought about it,’ said Alice. ‘Why?’"
+  },
+  {
+   "id": "c-0010-p041",
+   "chapterId": "c-0010",
+   "index": 40,
+   "text": "‘IT DOES THE BOOTS AND SHOES.’ the Gryphon replied very solemnly."
+  },
+  {
+   "id": "c-0010-p042",
+   "chapterId": "c-0010",
+   "index": 41,
+   "text": "Alice was thoroughly puzzled. ‘Does the boots and shoes!’ she repeated in a wondering tone."
+  },
+  {
+   "id": "c-0010-p043",
+   "chapterId": "c-0010",
+   "index": 42,
+   "text": "‘Why, what are YOUR shoes done with?’ said the Gryphon. ‘I mean, what makes them so shiny?’"
+  },
+  {
+   "id": "c-0010-p044",
+   "chapterId": "c-0010",
+   "index": 43,
+   "text": "Alice looked down at them, and considered a little before she gave her answer. ‘They’re done with blacking, I believe.’"
+  },
+  {
+   "id": "c-0010-p045",
+   "chapterId": "c-0010",
+   "index": 44,
+   "text": "‘Boots and shoes under the sea,’ the Gryphon went on in a deep voice, ‘are done with a whiting. Now you know.’"
+  },
+  {
+   "id": "c-0010-p046",
+   "chapterId": "c-0010",
+   "index": 45,
+   "text": "‘And what are they made of?’ Alice asked in a tone of great curiosity."
+  },
+  {
+   "id": "c-0010-p047",
+   "chapterId": "c-0010",
+   "index": 46,
+   "text": "‘Soles and eels, of course,’ the Gryphon replied rather impatiently: ‘any shrimp could have told you that.’"
+  },
+  {
+   "id": "c-0010-p048",
+   "chapterId": "c-0010",
+   "index": 47,
+   "text": "‘If I’d been the whiting,’ said Alice, whose thoughts were still running on the song, ‘I’d have said to the porpoise, “Keep back, please: we don’t want YOU with us!”’"
+  },
+  {
+   "id": "c-0010-p049",
+   "chapterId": "c-0010",
+   "index": 48,
+   "text": "‘They were obliged to have him with them,’ the Mock Turtle said: ‘no wise fish would go anywhere without a porpoise.’"
+  },
+  {
+   "id": "c-0010-p050",
+   "chapterId": "c-0010",
+   "index": 49,
+   "text": "‘Wouldn’t it really?’ said Alice in a tone of great surprise."
+  },
+  {
+   "id": "c-0010-p051",
+   "chapterId": "c-0010",
+   "index": 50,
+   "text": "‘Of course not,’ said the Mock Turtle: ‘why, if a fish came to ME, and told me he was going a journey, I should say “With what porpoise?”’"
+  },
+  {
+   "id": "c-0010-p052",
+   "chapterId": "c-0010",
+   "index": 51,
+   "text": "‘Don’t you mean “purpose”?’ said Alice."
+  },
+  {
+   "id": "c-0010-p053",
+   "chapterId": "c-0010",
+   "index": 52,
+   "text": "‘I mean what I say,’ the Mock Turtle replied in an offended tone. And the Gryphon added ‘Come, let’s hear some of YOUR adventures.’"
+  },
+  {
+   "id": "c-0010-p054",
+   "chapterId": "c-0010",
+   "index": 53,
+   "text": "‘I could tell you my adventures--beginning from this morning,’ said Alice a little timidly: ‘but it’s no use going back to yesterday, because I was a different person then.’"
+  },
+  {
+   "id": "c-0010-p055",
+   "chapterId": "c-0010",
+   "index": 54,
+   "text": "‘Explain all that,’ said the Mock Turtle."
+  },
+  {
+   "id": "c-0010-p056",
+   "chapterId": "c-0010",
+   "index": 55,
+   "text": "‘No, no! The adventures first,’ said the Gryphon in an impatient tone: ‘explanations take such a dreadful time.’"
+  },
+  {
+   "id": "c-0010-p057",
+   "chapterId": "c-0010",
+   "index": 56,
+   "text": "So Alice began telling them her adventures from the time when she first saw the White Rabbit. She was a little nervous about it just at first, the two creatures got so close to her, one on each side, and opened their eyes and mouths so VERY wide, but she gained courage as she went on. Her listeners were perfectly quiet till she got to the part about her repeating ‘YOU ARE OLD, FATHER WILLIAM,’ to the Caterpillar, and the words all coming different, and then the Mock Turtle drew a long breath, and said ‘That’s very curious.’"
+  },
+  {
+   "id": "c-0010-p058",
+   "chapterId": "c-0010",
+   "index": 57,
+   "text": "‘It’s all about as curious as it can be,’ said the Gryphon."
+  },
+  {
+   "id": "c-0010-p059",
+   "chapterId": "c-0010",
+   "index": 58,
+   "text": "‘It all came different!’ the Mock Turtle repeated thoughtfully. ‘I should like to hear her try and repeat something now. Tell her to begin.’ He looked at the Gryphon as if he thought it had some kind of authority over Alice."
+  },
+  {
+   "id": "c-0010-p060",
+   "chapterId": "c-0010",
+   "index": 59,
+   "text": "‘Stand up and repeat “‘TIS THE VOICE OF THE SLUGGARD,”’ said the Gryphon."
+  },
+  {
+   "id": "c-0010-p061",
+   "chapterId": "c-0010",
+   "index": 60,
+   "text": "‘How the creatures order one about, and make one repeat lessons!’ thought Alice; ‘I might as well be at school at once.’ However, she got up, and began to repeat it, but her head was so full of the Lobster Quadrille, that she hardly knew what she was saying, and the words came very queer indeed:--"
+  },
+  {
+   "id": "c-0010-p062",
+   "chapterId": "c-0010",
+   "index": 61,
+   "text": "‘’Tis the voice of the Lobster; I heard him declare, “You have baked me too brown, I must sugar my hair.” As a duck with its eyelids, so he with his nose Trims his belt and his buttons, and turns out his toes.’"
+  },
+  {
+   "id": "c-0010-p063",
+   "chapterId": "c-0010",
+   "index": 62,
+   "text": "[later editions continued as follows When the sands are all dry, he is gay as a lark, And will talk in contemptuous tones of the Shark, But, when the tide rises and sharks are around, His voice has a timid and tremulous sound.]"
+  },
+  {
+   "id": "c-0010-p064",
+   "chapterId": "c-0010",
+   "index": 63,
+   "text": "‘That’s different from what I used to say when I was a child,’ said the Gryphon."
+  },
+  {
+   "id": "c-0010-p065",
+   "chapterId": "c-0010",
+   "index": 64,
+   "text": "‘Well, I never heard it before,’ said the Mock Turtle; ‘but it sounds uncommon nonsense.’"
+  },
+  {
+   "id": "c-0010-p066",
+   "chapterId": "c-0010",
+   "index": 65,
+   "text": "Alice said nothing; she had sat down with her face in her hands, wondering if anything would EVER happen in a natural way again."
+  },
+  {
+   "id": "c-0010-p067",
+   "chapterId": "c-0010",
+   "index": 66,
+   "text": "‘I should like to have it explained,’ said the Mock Turtle."
+  },
+  {
+   "id": "c-0010-p068",
+   "chapterId": "c-0010",
+   "index": 67,
+   "text": "‘She can’t explain it,’ said the Gryphon hastily. ‘Go on with the next verse.’"
+  },
+  {
+   "id": "c-0010-p069",
+   "chapterId": "c-0010",
+   "index": 68,
+   "text": "‘But about his toes?’ the Mock Turtle persisted. ‘How COULD he turn them out with his nose, you know?’"
+  },
+  {
+   "id": "c-0010-p070",
+   "chapterId": "c-0010",
+   "index": 69,
+   "text": "‘It’s the first position in dancing.’ Alice said; but was dreadfully puzzled by the whole thing, and longed to change the subject."
+  },
+  {
+   "id": "c-0010-p071",
+   "chapterId": "c-0010",
+   "index": 70,
+   "text": "‘Go on with the next verse,’ the Gryphon repeated impatiently: ‘it begins “I passed by his garden.”’"
+  },
+  {
+   "id": "c-0010-p072",
+   "chapterId": "c-0010",
+   "index": 71,
+   "text": "Alice did not dare to disobey, though she felt sure it would all come wrong, and she went on in a trembling voice:--"
+  },
+  {
+   "id": "c-0010-p073",
+   "chapterId": "c-0010",
+   "index": 72,
+   "text": "‘I passed by his garden, and marked, with one eye, How the Owl and the Panther were sharing a pie--’"
+  },
+  {
+   "id": "c-0010-p074",
+   "chapterId": "c-0010",
+   "index": 73,
+   "text": "[later editions continued as follows The Panther took pie-crust, and gravy, and meat, While the Owl had the dish as its share of the treat. When the pie was all finished, the Owl, as a boon, Was kindly permitted to pocket the spoon: While the Panther received knife and fork with a growl, And concluded the banquet--]"
+  },
+  {
+   "id": "c-0010-p075",
+   "chapterId": "c-0010",
+   "index": 74,
+   "text": "‘What IS the use of repeating all that stuff,’ the Mock Turtle interrupted, ‘if you don’t explain it as you go on? It’s by far the most confusing thing I ever heard!’"
+  },
+  {
+   "id": "c-0010-p076",
+   "chapterId": "c-0010",
+   "index": 75,
+   "text": "‘Yes, I think you’d better leave off,’ said the Gryphon: and Alice was only too glad to do so."
+  },
+  {
+   "id": "c-0010-p077",
+   "chapterId": "c-0010",
+   "index": 76,
+   "text": "‘Shall we try another figure of the Lobster Quadrille?’ the Gryphon went on. ‘Or would you like the Mock Turtle to sing you a song?’"
+  },
+  {
+   "id": "c-0010-p078",
+   "chapterId": "c-0010",
+   "index": 77,
+   "text": "‘Oh, a song, please, if the Mock Turtle would be so kind,’ Alice replied, so eagerly that the Gryphon said, in a rather offended tone, ‘Hm! No accounting for tastes! Sing her “Turtle Soup,” will you, old fellow?’"
+  },
+  {
+   "id": "c-0010-p079",
+   "chapterId": "c-0010",
+   "index": 78,
+   "text": "The Mock Turtle sighed deeply, and began, in a voice sometimes choked with sobs, to sing this:--"
+  },
+  {
+   "id": "c-0010-p080",
+   "chapterId": "c-0010",
+   "index": 79,
+   "text": "‘Beautiful Soup, so rich and green, Waiting in a hot tureen! Who for such dainties would not stoop? Soup of the evening, beautiful Soup! Soup of the evening, beautiful Soup! Beau--ootiful Soo--oop! Beau--ootiful Soo--oop! Soo--oop of the e--e--evening, Beautiful, beautiful Soup!"
+  },
+  {
+   "id": "c-0010-p081",
+   "chapterId": "c-0010",
+   "index": 80,
+   "text": "‘Beautiful Soup! Who cares for fish, Game, or any other dish? Who would not give all else for two Pennyworth only of beautiful Soup? Pennyworth only of beautiful Soup? Beau--ootiful Soo--oop! Beau--ootiful Soo--oop! Soo--oop of the e--e--evening, Beautiful, beauti--FUL SOUP!’"
+  },
+  {
+   "id": "c-0010-p082",
+   "chapterId": "c-0010",
+   "index": 81,
+   "text": "‘Chorus again!’ cried the Gryphon, and the Mock Turtle had just begun to repeat it, when a cry of ‘The trial’s beginning!’ was heard in the distance."
+  },
+  {
+   "id": "c-0010-p083",
+   "chapterId": "c-0010",
+   "index": 82,
+   "text": "‘Come on!’ cried the Gryphon, and, taking Alice by the hand, it hurried off, without waiting for the end of the song."
+  },
+  {
+   "id": "c-0010-p084",
+   "chapterId": "c-0010",
+   "index": 83,
+   "text": "‘What trial is it?’ Alice panted as she ran; but the Gryphon only answered ‘Come on!’ and ran the faster, while more and more faintly came, carried on the breeze that followed them, the melancholy words:--"
+  },
+  {
+   "id": "c-0010-p085",
+   "chapterId": "c-0010",
+   "index": 84,
+   "text": "‘Soo--oop of the e--e--evening, Beautiful, beautiful Soup!’"
+  },
+  {
+   "id": "c-0011-p001",
+   "chapterId": "c-0011",
+   "index": 0,
+   "text": "The King and Queen of Hearts were seated on their throne when they arrived, with a great crowd assembled about them--all sorts of little birds and beasts, as well as the whole pack of cards: the Knave was standing before them, in chains, with a soldier on each side to guard him; and near the King was the White Rabbit, with a trumpet in one hand, and a scroll of parchment in the other. In the very middle of the court was a table, with a large dish of tarts upon it: they looked so good, that it made Alice quite hungry to look at them--‘I wish they’d get the trial done,’ she thought, ‘and hand round the refreshments!’ But there seemed to be no chance of this, so she began looking at everything about her, to pass away the time."
+  },
+  {
+   "id": "c-0011-p002",
+   "chapterId": "c-0011",
+   "index": 1,
+   "text": "Alice had never been in a court of justice before, but she had read about them in books, and she was quite pleased to find that she knew the name of nearly everything there. ‘That’s the judge,’ she said to herself, ‘because of his great wig.’"
+  },
+  {
+   "id": "c-0011-p003",
+   "chapterId": "c-0011",
+   "index": 2,
+   "text": "The judge, by the way, was the King; and as he wore his crown over the wig, (look at the frontispiece if you want to see how he did it,) he did not look at all comfortable, and it was certainly not becoming."
+  },
+  {
+   "id": "c-0011-p004",
+   "chapterId": "c-0011",
+   "index": 3,
+   "text": "‘And that’s the jury-box,’ thought Alice, ‘and those twelve creatures,’ (she was obliged to say ‘creatures,’ you see, because some of them were animals, and some were birds,) ‘I suppose they are the jurors.’ She said this last word two or three times over to herself, being rather proud of it: for she thought, and rightly too, that very few little girls of her age knew the meaning of it at all. However, ‘jury-men’ would have done just as well."
+  },
+  {
+   "id": "c-0011-p005",
+   "chapterId": "c-0011",
+   "index": 4,
+   "text": "The twelve jurors were all writing very busily on slates. ‘What are they doing?’ Alice whispered to the Gryphon. ‘They can’t have anything to put down yet, before the trial’s begun.’"
+  },
+  {
+   "id": "c-0011-p006",
+   "chapterId": "c-0011",
+   "index": 5,
+   "text": "‘They’re putting down their names,’ the Gryphon whispered in reply, ‘for fear they should forget them before the end of the trial.’"
+  },
+  {
+   "id": "c-0011-p007",
+   "chapterId": "c-0011",
+   "index": 6,
+   "text": "‘Stupid things!’ Alice began in a loud, indignant voice, but she stopped hastily, for the White Rabbit cried out, ‘Silence in the court!’ and the King put on his spectacles and looked anxiously round, to make out who was talking."
+  },
+  {
+   "id": "c-0011-p008",
+   "chapterId": "c-0011",
+   "index": 7,
+   "text": "Alice could see, as well as if she were looking over their shoulders, that all the jurors were writing down ‘stupid things!’ on their slates, and she could even make out that one of them didn’t know how to spell ‘stupid,’ and that he had to ask his neighbour to tell him. ‘A nice muddle their slates’ll be in before the trial’s over!’ thought Alice."
+  },
+  {
+   "id": "c-0011-p009",
+   "chapterId": "c-0011",
+   "index": 8,
+   "text": "One of the jurors had a pencil that squeaked. This of course, Alice could not stand, and she went round the court and got behind him, and very soon found an opportunity of taking it away. She did it so quickly that the poor little juror (it was Bill, the Lizard) could not make out at all what had become of it; so, after hunting all about for it, he was obliged to write with one finger for the rest of the day; and this was of very little use, as it left no mark on the slate."
+  },
+  {
+   "id": "c-0011-p010",
+   "chapterId": "c-0011",
+   "index": 9,
+   "text": "‘Herald, read the accusation!’ said the King."
+  },
+  {
+   "id": "c-0011-p011",
+   "chapterId": "c-0011",
+   "index": 10,
+   "text": "On this the White Rabbit blew three blasts on the trumpet, and then unrolled the parchment scroll, and read as follows:--"
+  },
+  {
+   "id": "c-0011-p012",
+   "chapterId": "c-0011",
+   "index": 11,
+   "text": "‘The Queen of Hearts, she made some tarts, All on a summer day: The Knave of Hearts, he stole those tarts, And took them quite away!’"
+  },
+  {
+   "id": "c-0011-p013",
+   "chapterId": "c-0011",
+   "index": 12,
+   "text": "‘Consider your verdict,’ the King said to the jury."
+  },
+  {
+   "id": "c-0011-p014",
+   "chapterId": "c-0011",
+   "index": 13,
+   "text": "‘Not yet, not yet!’ the Rabbit hastily interrupted. ‘There’s a great deal to come before that!’"
+  },
+  {
+   "id": "c-0011-p015",
+   "chapterId": "c-0011",
+   "index": 14,
+   "text": "‘Call the first witness,’ said the King; and the White Rabbit blew three blasts on the trumpet, and called out, ‘First witness!’"
+  },
+  {
+   "id": "c-0011-p016",
+   "chapterId": "c-0011",
+   "index": 15,
+   "text": "The first witness was the Hatter. He came in with a teacup in one hand and a piece of bread-and-butter in the other. ‘I beg pardon, your Majesty,’ he began, ‘for bringing these in: but I hadn’t quite finished my tea when I was sent for.’"
+  },
+  {
+   "id": "c-0011-p017",
+   "chapterId": "c-0011",
+   "index": 16,
+   "text": "‘You ought to have finished,’ said the King. ‘When did you begin?’"
+  },
+  {
+   "id": "c-0011-p018",
+   "chapterId": "c-0011",
+   "index": 17,
+   "text": "The Hatter looked at the March Hare, who had followed him into the court, arm-in-arm with the Dormouse. ‘Fourteenth of March, I think it was,’ he said."
+  },
+  {
+   "id": "c-0011-p019",
+   "chapterId": "c-0011",
+   "index": 18,
+   "text": "‘Fifteenth,’ said the March Hare."
+  },
+  {
+   "id": "c-0011-p020",
+   "chapterId": "c-0011",
+   "index": 19,
+   "text": "‘Sixteenth,’ added the Dormouse."
+  },
+  {
+   "id": "c-0011-p021",
+   "chapterId": "c-0011",
+   "index": 20,
+   "text": "‘Write that down,’ the King said to the jury, and the jury eagerly wrote down all three dates on their slates, and then added them up, and reduced the answer to shillings and pence."
+  },
+  {
+   "id": "c-0011-p022",
+   "chapterId": "c-0011",
+   "index": 21,
+   "text": "‘Take off your hat,’ the King said to the Hatter."
+  },
+  {
+   "id": "c-0011-p023",
+   "chapterId": "c-0011",
+   "index": 22,
+   "text": "‘It isn’t mine,’ said the Hatter."
+  },
+  {
+   "id": "c-0011-p024",
+   "chapterId": "c-0011",
+   "index": 23,
+   "text": "‘Stolen!’ the King exclaimed, turning to the jury, who instantly made a memorandum of the fact."
+  },
+  {
+   "id": "c-0011-p025",
+   "chapterId": "c-0011",
+   "index": 24,
+   "text": "‘I keep them to sell,’ the Hatter added as an explanation; ‘I’ve none of my own. I’m a hatter.’"
+  },
+  {
+   "id": "c-0011-p026",
+   "chapterId": "c-0011",
+   "index": 25,
+   "text": "Here the Queen put on her spectacles, and began staring at the Hatter, who turned pale and fidgeted."
+  },
+  {
+   "id": "c-0011-p027",
+   "chapterId": "c-0011",
+   "index": 26,
+   "text": "‘Give your evidence,’ said the King; ‘and don’t be nervous, or I’ll have you executed on the spot.’"
+  },
+  {
+   "id": "c-0011-p028",
+   "chapterId": "c-0011",
+   "index": 27,
+   "text": "This did not seem to encourage the witness at all: he kept shifting from one foot to the other, looking uneasily at the Queen, and in his confusion he bit a large piece out of his teacup instead of the bread-and-butter."
+  },
+  {
+   "id": "c-0011-p029",
+   "chapterId": "c-0011",
+   "index": 28,
+   "text": "Just at this moment Alice felt a very curious sensation, which puzzled her a good deal until she made out what it was: she was beginning to grow larger again, and she thought at first she would get up and leave the court; but on second thoughts she decided to remain where she was as long as there was room for her."
+  },
+  {
+   "id": "c-0011-p030",
+   "chapterId": "c-0011",
+   "index": 29,
+   "text": "‘I wish you wouldn’t squeeze so.’ said the Dormouse, who was sitting next to her. ‘I can hardly breathe.’"
+  },
+  {
+   "id": "c-0011-p031",
+   "chapterId": "c-0011",
+   "index": 30,
+   "text": "‘I can’t help it,’ said Alice very meekly: ‘I’m growing.’"
+  },
+  {
+   "id": "c-0011-p032",
+   "chapterId": "c-0011",
+   "index": 31,
+   "text": "‘You’ve no right to grow here,’ said the Dormouse."
+  },
+  {
+   "id": "c-0011-p033",
+   "chapterId": "c-0011",
+   "index": 32,
+   "text": "‘Don’t talk nonsense,’ said Alice more boldly: ‘you know you’re growing too.’"
+  },
+  {
+   "id": "c-0011-p034",
+   "chapterId": "c-0011",
+   "index": 33,
+   "text": "‘Yes, but I grow at a reasonable pace,’ said the Dormouse: ‘not in that ridiculous fashion.’ And he got up very sulkily and crossed over to the other side of the court."
+  },
+  {
+   "id": "c-0011-p035",
+   "chapterId": "c-0011",
+   "index": 34,
+   "text": "All this time the Queen had never left off staring at the Hatter, and, just as the Dormouse crossed the court, she said to one of the officers of the court, ‘Bring me the list of the singers in the last concert!’ on which the wretched Hatter trembled so, that he shook both his shoes off."
+  },
+  {
+   "id": "c-0011-p036",
+   "chapterId": "c-0011",
+   "index": 35,
+   "text": "‘Give your evidence,’ the King repeated angrily, ‘or I’ll have you executed, whether you’re nervous or not.’"
+  },
+  {
+   "id": "c-0011-p037",
+   "chapterId": "c-0011",
+   "index": 36,
+   "text": "‘I’m a poor man, your Majesty,’ the Hatter began, in a trembling voice, ‘--and I hadn’t begun my tea--not above a week or so--and what with the bread-and-butter getting so thin--and the twinkling of the tea--’"
+  },
+  {
+   "id": "c-0011-p038",
+   "chapterId": "c-0011",
+   "index": 37,
+   "text": "‘The twinkling of the what?’ said the King."
+  },
+  {
+   "id": "c-0011-p039",
+   "chapterId": "c-0011",
+   "index": 38,
+   "text": "‘It began with the tea,’ the Hatter replied."
+  },
+  {
+   "id": "c-0011-p040",
+   "chapterId": "c-0011",
+   "index": 39,
+   "text": "‘Of course twinkling begins with a T!’ said the King sharply. ‘Do you take me for a dunce? Go on!’"
+  },
+  {
+   "id": "c-0011-p041",
+   "chapterId": "c-0011",
+   "index": 40,
+   "text": "‘I’m a poor man,’ the Hatter went on, ‘and most things twinkled after that--only the March Hare said--’"
+  },
+  {
+   "id": "c-0011-p042",
+   "chapterId": "c-0011",
+   "index": 41,
+   "text": "‘I didn’t!’ the March Hare interrupted in a great hurry."
+  },
+  {
+   "id": "c-0011-p043",
+   "chapterId": "c-0011",
+   "index": 42,
+   "text": "‘You did!’ said the Hatter."
+  },
+  {
+   "id": "c-0011-p044",
+   "chapterId": "c-0011",
+   "index": 43,
+   "text": "‘I deny it!’ said the March Hare."
+  },
+  {
+   "id": "c-0011-p045",
+   "chapterId": "c-0011",
+   "index": 44,
+   "text": "‘He denies it,’ said the King: ‘leave out that part.’"
+  },
+  {
+   "id": "c-0011-p046",
+   "chapterId": "c-0011",
+   "index": 45,
+   "text": "‘Well, at any rate, the Dormouse said--’ the Hatter went on, looking anxiously round to see if he would deny it too: but the Dormouse denied nothing, being fast asleep."
+  },
+  {
+   "id": "c-0011-p047",
+   "chapterId": "c-0011",
+   "index": 46,
+   "text": "‘After that,’ continued the Hatter, ‘I cut some more bread-and-butter--’"
+  },
+  {
+   "id": "c-0011-p048",
+   "chapterId": "c-0011",
+   "index": 47,
+   "text": "‘But what did the Dormouse say?’ one of the jury asked."
+  },
+  {
+   "id": "c-0011-p049",
+   "chapterId": "c-0011",
+   "index": 48,
+   "text": "‘That I can’t remember,’ said the Hatter."
+  },
+  {
+   "id": "c-0011-p050",
+   "chapterId": "c-0011",
+   "index": 49,
+   "text": "‘You MUST remember,’ remarked the King, ‘or I’ll have you executed.’"
+  },
+  {
+   "id": "c-0011-p051",
+   "chapterId": "c-0011",
+   "index": 50,
+   "text": "The miserable Hatter dropped his teacup and bread-and-butter, and went down on one knee. ‘I’m a poor man, your Majesty,’ he began."
+  },
+  {
+   "id": "c-0011-p052",
+   "chapterId": "c-0011",
+   "index": 51,
+   "text": "‘You’re a very poor speaker,’ said the King."
+  },
+  {
+   "id": "c-0011-p053",
+   "chapterId": "c-0011",
+   "index": 52,
+   "text": "Here one of the guinea-pigs cheered, and was immediately suppressed by the officers of the court. (As that is rather a hard word, I will just explain to you how it was done. They had a large canvas bag, which tied up at the mouth with strings: into this they slipped the guinea-pig, head first, and then sat upon it.)"
+  },
+  {
+   "id": "c-0011-p054",
+   "chapterId": "c-0011",
+   "index": 53,
+   "text": "‘I’m glad I’ve seen that done,’ thought Alice. ‘I’ve so often read in the newspapers, at the end of trials, “There was some attempts at applause, which was immediately suppressed by the officers of the court,” and I never understood what it meant till now.’"
+  },
+  {
+   "id": "c-0011-p055",
+   "chapterId": "c-0011",
+   "index": 54,
+   "text": "‘If that’s all you know about it, you may stand down,’ continued the King."
+  },
+  {
+   "id": "c-0011-p056",
+   "chapterId": "c-0011",
+   "index": 55,
+   "text": "‘I can’t go no lower,’ said the Hatter: ‘I’m on the floor, as it is.’"
+  },
+  {
+   "id": "c-0011-p057",
+   "chapterId": "c-0011",
+   "index": 56,
+   "text": "‘Then you may SIT down,’ the King replied."
+  },
+  {
+   "id": "c-0011-p058",
+   "chapterId": "c-0011",
+   "index": 57,
+   "text": "Here the other guinea-pig cheered, and was suppressed."
+  },
+  {
+   "id": "c-0011-p059",
+   "chapterId": "c-0011",
+   "index": 58,
+   "text": "‘Come, that finished the guinea-pigs!’ thought Alice. ‘Now we shall get on better.’"
+  },
+  {
+   "id": "c-0011-p060",
+   "chapterId": "c-0011",
+   "index": 59,
+   "text": "‘I’d rather finish my tea,’ said the Hatter, with an anxious look at the Queen, who was reading the list of singers."
+  },
+  {
+   "id": "c-0011-p061",
+   "chapterId": "c-0011",
+   "index": 60,
+   "text": "‘You may go,’ said the King, and the Hatter hurriedly left the court, without even waiting to put his shoes on."
+  },
+  {
+   "id": "c-0011-p062",
+   "chapterId": "c-0011",
+   "index": 61,
+   "text": "‘--and just take his head off outside,’ the Queen added to one of the officers: but the Hatter was out of sight before the officer could get to the door."
+  },
+  {
+   "id": "c-0011-p063",
+   "chapterId": "c-0011",
+   "index": 62,
+   "text": "‘Call the next witness!’ said the King."
+  },
+  {
+   "id": "c-0011-p064",
+   "chapterId": "c-0011",
+   "index": 63,
+   "text": "The next witness was the Duchess’s cook. She carried the pepper-box in her hand, and Alice guessed who it was, even before she got into the court, by the way the people near the door began sneezing all at once."
+  },
+  {
+   "id": "c-0011-p065",
+   "chapterId": "c-0011",
+   "index": 64,
+   "text": "‘Give your evidence,’ said the King."
+  },
+  {
+   "id": "c-0011-p066",
+   "chapterId": "c-0011",
+   "index": 65,
+   "text": "‘Shan’t,’ said the cook."
+  },
+  {
+   "id": "c-0011-p067",
+   "chapterId": "c-0011",
+   "index": 66,
+   "text": "The King looked anxiously at the White Rabbit, who said in a low voice, ‘Your Majesty must cross-examine THIS witness.’"
+  },
+  {
+   "id": "c-0011-p068",
+   "chapterId": "c-0011",
+   "index": 67,
+   "text": "‘Well, if I must, I must,’ the King said, with a melancholy air, and, after folding his arms and frowning at the cook till his eyes were nearly out of sight, he said in a deep voice, ‘What are tarts made of?’"
+  },
+  {
+   "id": "c-0011-p069",
+   "chapterId": "c-0011",
+   "index": 68,
+   "text": "‘Pepper, mostly,’ said the cook."
+  },
+  {
+   "id": "c-0011-p070",
+   "chapterId": "c-0011",
+   "index": 69,
+   "text": "‘Treacle,’ said a sleepy voice behind her."
+  },
+  {
+   "id": "c-0011-p071",
+   "chapterId": "c-0011",
+   "index": 70,
+   "text": "‘Collar that Dormouse,’ the Queen shrieked out. ‘Behead that Dormouse! Turn that Dormouse out of court! Suppress him! Pinch him! Off with his whiskers!’"
+  },
+  {
+   "id": "c-0011-p072",
+   "chapterId": "c-0011",
+   "index": 71,
+   "text": "For some minutes the whole court was in confusion, getting the Dormouse turned out, and, by the time they had settled down again, the cook had disappeared."
+  },
+  {
+   "id": "c-0011-p073",
+   "chapterId": "c-0011",
+   "index": 72,
+   "text": "‘Never mind!’ said the King, with an air of great relief. ‘Call the next witness.’ And he added in an undertone to the Queen, ‘Really, my dear, YOU must cross-examine the next witness. It quite makes my forehead ache!’"
+  },
+  {
+   "id": "c-0011-p074",
+   "chapterId": "c-0011",
+   "index": 73,
+   "text": "Alice watched the White Rabbit as he fumbled over the list, feeling very curious to see what the next witness would be like, ‘--for they haven’t got much evidence YET,’ she said to herself. Imagine her surprise, when the White Rabbit read out, at the top of his shrill little voice, the name ‘Alice!’"
+  }
+ ]
+}
