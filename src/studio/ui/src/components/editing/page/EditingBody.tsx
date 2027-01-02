@@ -393,13 +393,18 @@ export function EditingBody(props: EditingBodyProps) {
   // The word menu: play and copy, marks, takes.
   useEditingWordMenu(playback.playFrom);
   useMarkMenuSections(chapterId);
-  const latest = useRef({ lines, gate, keep, setLineOpen, keymap });
-  latest.current = { lines, gate, keep, setLineOpen, keymap };
+  // Takes open under their line, which is behind the dim where the drawer lies over the text: asking for them closes the drawer (#5001).
+  const showTakes = (id: string): void => {
+    if (compact && panels.drawer.open) panels.drawer.close();
+    setLineOpen(id, true);
+  };
+  const latest = useRef({ lines, gate, keep, showTakes, keymap });
+  latest.current = { lines, gate, keep, showTakes, keymap };
   useEffect(
     () =>
       registerTakesMenuSection({
         passageOf: (sel) => lineOfKey(sel.doc, latest.current.lines.byId, sel.keys[0]),
-        show: (line) => latest.current.setLineOpen(line.id, true),
+        show: (line) => latest.current.showTakes(line.id),
         keep: (line, take) => void latest.current.keep.keep(line, take),
         gate: () => latest.current.gate,
         keymap: () => latest.current.keymap,
@@ -431,12 +436,7 @@ export function EditingBody(props: EditingBodyProps) {
           const line = lineOfKey(d, latest.current.lines.byId, keys[0]);
           if (!line || line.takes.length < 1) return null;
           return (
-            <SelectionActionButton
-              icon="showTakes"
-              label="Takes of this line"
-              command="editing.takes.next"
-              onClick={() => latest.current.setLineOpen(line.id, true)}
-            />
+            <SelectionActionButton icon="showTakes" label="Takes of this line" command="editing.takes.next" onClick={() => latest.current.showTakes(line.id)} />
           );
         },
       }),

@@ -58,6 +58,20 @@ for (const [bar, name] of [
   });
 }
 
+test('Editing: "Takes of this line" with the drawer over the text shows takes that can be pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 900 });
+  await open(page);
+  await words(page).nth(30).click();
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.locator('#drawertoggle').click();
+  await page
+    .locator('[role="toolbar"][aria-label="Selection"]')
+    .getByRole('button', { name: /Takes of/ })
+    .click();
+  await expect(page.locator('#drawer')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Play Take 2' }).click({ trial: true });
+});
+
 test('Editing: Escape on a button of a bar closes the drawer over the text', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 640 });
   await open(page);
