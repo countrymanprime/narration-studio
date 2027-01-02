@@ -1,4 +1,4 @@
-import { startingDetail, startingTitle } from '../../../daw/dawSession';
+import { startingDetail, startingStatement, startingTitle } from '../../../daw/dawSession';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { isolatedIfRtl } from '../../../visibleText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -322,7 +322,7 @@ export function EngineBody() {
                 size="sm"
                 pending={starting}
                 disabled={busy}
-                disabledReason={state === 'connected' ? `${daw} is already running.` : state === 'starting' ? `${daw} is starting.` : ''}
+                disabledReason={state === 'connected' ? `${daw} is already running.` : state === 'starting' ? startingStatement(daw) : ''}
                 onClick={() => void start()}
               >
                 {`Start ${daw}`}
