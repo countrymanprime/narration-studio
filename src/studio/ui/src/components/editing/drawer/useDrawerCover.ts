@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
 /** Narrower than this, the part the drawer leaves free holds no bar: the drawer is all there is to use then. */
-export const MIN_FREE_WIDTH = 200;
+export const MIN_FREE_WIDTH = 150;
 
 /** How much of `box`'s right side a drawer at `drawerLeft` lies over, or 0 when it lies over none of it or leaves too little free to use. */
 export function coverOf(box: { left: number; right: number }, drawerLeft: number): number {

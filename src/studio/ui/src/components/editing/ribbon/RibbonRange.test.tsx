@@ -718,6 +718,19 @@ describe('a stretch with nothing to draw (#5000)', () => {
     await waitFor(() => expect(sentences()).toHaveLength(0));
   });
 
+  it('pages on from a silent stretch to sound, with the keyboard still there', async () => {
+    mountPart(async () => part(7, 13));
+    await ready();
+    const lane = surface();
+    lane.focus();
+    fireEvent.keyDown(lane, { key: 'Home' });
+    await waitFor(() => expect(sentences()).toHaveLength(1));
+    for (let i = 0; i < 20 && sentences().length > 0; i += 1) fireEvent.keyDown(lane, { key: 'PageDown' });
+    expect(sentences()).toHaveLength(0);
+    expect(surface()).toBe(lane);
+    expect(document.activeElement).toBe(lane);
+  });
+
   it('keeps the keyboard while the waveform is read again', async () => {
     let answer: (p: WorkspacePeaks) => void = () => {};
     let reads = 0;
