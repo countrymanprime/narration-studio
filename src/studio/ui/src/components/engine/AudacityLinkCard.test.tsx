@@ -79,6 +79,14 @@ describe('AudacityLinkCard states', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlink' })).toBeNull());
   });
 
+  it('Start is busy while Audacity starts, and keeps its name (#5192)', async () => {
+    const api = createMockApi({}, { daw: { daw: 'Audacity' }, audacityLink: { module: 'on' } });
+    api.launchDaw = () => new Promise(() => {});
+    renderCard({ module: 'on' }, api);
+    await userEvent.click(await screen.findByRole('button', { name: 'Start Audacity' }));
+    expect(screen.getByRole('button', { name: 'Start Audacity' }).getAttribute('aria-busy')).toBe('true');
+  });
+
   it('Check again that finds the same thing still answers with the time it checked (#3382 b)', async () => {
     const user = userEvent.setup();
     renderCard({ module: 'on', running: true, pipe: 'silent' });
