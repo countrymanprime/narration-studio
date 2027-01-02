@@ -32,8 +32,10 @@ for (const size of [
     const stood = await edge();
     for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'p', 'e', 'w', 'd']) {
       const before = await row.innerText();
+      // A decision pressed straight after another is held off (#5187): a narrator's pace.
+      await page.waitForTimeout(800);
       await page.keyboard.press(key);
-      await expect.poll(() => row.innerText()).not.toBe(before);
+      await expect.poll(() => row.innerText(), { message: `no next note after ${key}` }).not.toBe(before);
       await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
       await expect(shown(page, 'proof.note.hear')).toHaveCount(1);
       await expect.poll(async () => (await edge()).join(), { message: `the group moved after ${key}` }).toBe(stood.join());
@@ -45,6 +47,9 @@ for (const size of [
               ...(await Promise.all((await page.locator('[aria-label="Resolution"] button').all()).map((b) => b.boundingBox()))),
             ];
             const group = (await foot.boundingBox())!;
+            // Nor does the decision's message lie on the group.
+            const messages = await Promise.all((await page.locator('[data-toast-stack] > *').all()).map((message) => message.boundingBox()));
+            if (messages.some((box) => box && meets(group, box))) return -1;
             return targets.filter((box) => box && meets(group, box)).length;
           },
           { message: `the group covers the row or a decision after ${key}` },

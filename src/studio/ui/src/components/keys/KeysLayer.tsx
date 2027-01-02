@@ -9,6 +9,7 @@ import { KeyHint } from '../primitives/KeyHint';
 import { useHeldHints, type KeyHintItem } from '../../input/keyHint';
 import { overlaps } from '../primitives/toastPlacement';
 import type { KeysShown } from '../../input/useKeysShown';
+import { useToastClearance } from '../../hooks/useToastClearance';
 
 /** What is opened over the page: it closes the keys. A message is not listed: the toasts keep off the page's controls by themselves. */
 const OVER_THE_PAGE = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-popover-popup]';
@@ -286,7 +287,10 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     for (const twin of spills) if (!drawnElsewhere(twin)) twin.style.display = '';
   }
   for (const label of bottom?.querySelectorAll<HTMLElement>(':scope > [data-keys-rest] [data-key-label]') ?? []) fit(label);
-  if (places.toWindow) makeRoom(page, bottom);
+  if (places.toWindow) {
+    makeRoom(page, bottom);
+    clearOfGroup(layer, word, Number.parseFloat(page.style.paddingBottom) || 0);
+  }
 }
 
 /** The nearest box that scrolls the page. */
@@ -305,6 +309,23 @@ function makeRoom(page: HTMLElement, group: HTMLElement | null): void {
   page.style.paddingBottom = `${room}px`;
   const scroller = scrollerOf(page);
   if (scroller) scroller.style.scrollPaddingBottom = `${room}px`;
+}
+
+/** The current line each layer last saw. */
+const lastLine = new WeakMap<HTMLElement, Element>();
+
+/**
+ * A newly selected row stands clear of the group. The page moves to a row by itself only when it is out of sight, not when it is merely under
+ * the group; a row the narrator has not changed is left where they scrolled it.
+ */
+function clearOfGroup(layer: HTMLElement, row: Element | null, room: number): void {
+  if (!row) return;
+  const before = lastLine.get(layer);
+  lastLine.set(layer, row);
+  if (!before || before === row) return;
+  const box = row.getBoundingClientRect();
+  // Against the room the group takes of the window, not the group's place, which a page that just grew has not caught up with.
+  if (box.bottom > window.innerHeight - room && box.top < window.innerHeight) row.scrollIntoView?.({ block: 'nearest' });
 }
 
 /**
@@ -420,6 +441,9 @@ export function KeysLayer({
   onShowAll: () => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  // The group at the window's foot is a bar there while it shows: messages stand above it.
+  useToastClearance(foot, !!shown && !!places.toWindow, true);
   const [topGone, setTopGone] = useState(false);
   const textOf = useCallback(() => page.current?.querySelector<HTMLElement>(places.text), [page, places]);
   const now = useHeldHints(hints);
@@ -440,12 +464,13 @@ export function KeysLayer({
     const later = () => {
       frame ||= requestAnimationFrame(look);
     };
-    look();
     // The text moves by a transform with no event of its own. The layer's own changes are left out, or placing would ask for another placing.
     const changes = new MutationObserver((records) => {
       if (records.some((record) => !layer.current?.contains(record.target))) later();
     });
     changes.observe(document.body, { childList: true, subtree: true, attributes: true });
+    // Watching first: placing can change the page (the room at its end), which asks for another placing.
+    look();
     const events = ['resize', 'transitionend', 'animationend', 'scroll', 'focusin', 'focusout', 'selectionchange'] as const;
     for (const name of events) (name === 'selectionchange' ? document : window).addEventListener(name, later, true);
     const padded = page.current;
@@ -617,6 +642,7 @@ export function KeysLayer({
             ))}
           </div>
           <div
+            ref={foot}
             data-keys-bottom=""
             className={`absolute right-2 flex ${places.toWindow ? 'items-start [&>[data-keys-always]]:justify-start' : 'max-w-[60%] items-end'} flex-col gap-1 [&>[data-keys-always]]:max-w-full`}
           >
