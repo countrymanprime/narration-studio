@@ -315,3 +315,34 @@ func TestWordsSaidAlikeCompareAsOneWord(t *testing.T) {
 		}
 	}
 }
+
+// A word split or joined by the recogniser is the same word, judged before each piece is folded; one word heard as
+// another, or pieces that spell something else, is not (#5226).
+func TestASplitOrJoinedWordIsTheSameWord(t *testing.T) {
+	differs := func(written, heard string) bool {
+		var tokenizer Tokenizer
+		words := []Word{}
+		for k, word := range strings.Fields("then " + heard + " spoke") {
+			words = append(words, Word{Text: word, Start: float64(k), End: float64(k) + 0.5})
+		}
+		for _, op := range tokenizer.Align(tokenizer.BuildChapterUnits("", []string{"Then " + written + " spoke."}), words).Opcodes {
+			if op.Tag != "equal" {
+				return true
+			}
+		}
+		return false
+	}
+	for _, pair := range [][2]string{
+		{"harebrained", "hare brained"}, {"hare-brained", "harebrained"}, {"harebell", "hare bell"}, {"hairpin", "hare pin"},
+		{"nobody", "no body"}, {"soulmates", "soul mates"}, {"o’clock", "o clock"}, {"Ma’am", "ma am"}, {"Good-bye", "goodbye"},
+	} {
+		if differs(pair[0], pair[1]) {
+			t.Errorf("%q heard as %q is flagged", pair[0], pair[1])
+		}
+	}
+	for _, pair := range [][2]string{{"nobody", "no buddy"}, {"o’clock", "a clock"}, {"I’m", "i am"}, {"handsome", "hand some more"}} {
+		if !differs(pair[0], pair[1]) {
+			t.Errorf("%q heard as %q is not flagged", pair[0], pair[1])
+		}
+	}
+}

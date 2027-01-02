@@ -51,6 +51,8 @@ type Registry = {
   catalog: readonly CommandDescriptor[];
   /** Runs what is registered for a command, as its key would: a page's button for a command another part of the app handles. */
   run(id: CommandId): void;
+  /** Whether something mounted runs the command now: one offered only for a while (a pickup session) is registered only then. */
+  has(id: CommandId): boolean;
 };
 const RegistryContext = createContext<Registry | undefined>(undefined);
 
@@ -212,7 +214,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         !(KEY_ROLE_TARGET(event.target) && !isSlider(event.target)) &&
         !BUTTON_KEYS.includes(event.gesture.code);
       // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
-      const guarded = isGuardedTarget(event.target, event.gesture.code) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
+      const ownedByTarget = isGuardedTarget(event.target, event.gesture.code) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
+      // Pressing a tab that is already chosen does nothing, so Space and Enter on one are the page's (#5211, #4339).
+      const chosenTab =
+        event.target instanceof Element && event.target.matches('[role="tab"][aria-selected="true"]') && BUTTON_KEYS.includes(event.gesture.code);
+      const guarded = ownedByTarget && !chosenTab;
       // A row that reaches past every layer (`throughLayers`: F6 to the toasts) is not a key a menu or a list uses, so it runs from one; a text field still keeps it (#4253).
       const typing = event.target instanceof Element && (event.target.closest(EDITABLE) !== null || TYPED_ROLES.has(event.target.getAttribute('role') ?? ''));
       const reachesPast =
@@ -272,7 +278,8 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   }, [source]);
 
   const run = useCallback<Registry['run']>((id) => handlers.current.get(id)?.({ target: null }), []);
-  const registry = useMemo<Registry>(() => ({ register, catalog, run }), [register, catalog, run]);
+  const has = useCallback<Registry['has']>((id) => handlers.current.has(id), []);
+  const registry = useMemo<Registry>(() => ({ register, catalog, run, has }), [register, catalog, run, has]);
   return (
     <ScopeStackContext.Provider value={push}>
       <RegistryContext.Provider value={registry}>{children}</RegistryContext.Provider>

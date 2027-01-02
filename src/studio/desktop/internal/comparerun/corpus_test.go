@@ -21,8 +21,8 @@ import (
 // The floor: the true and false flags measured over the corpus. A change that
 // does better lowers corpusFalseCeiling; one that raises it says why.
 const (
-	corpusPrecisionFloor = 0.238
-	corpusFalseCeiling   = 96
+	corpusPrecisionFloor = 0.25
+	corpusFalseCeiling   = 90
 )
 
 // corpusSlack is how far, in seconds, a flag may sit from its label: a skip is

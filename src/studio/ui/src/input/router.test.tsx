@@ -709,3 +709,27 @@ describe('a popup that owns the keyboard keeps the page behind it from acting', 
     expect(onToasts).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Space and Enter on a tab (#5211)', () => {
+  it.each([
+    ['true', 'Space', 1],
+    ['true', 'Enter', 1],
+    ['false', 'Space', 0],
+    ['false', 'Enter', 0],
+    ['true', 'ArrowRight', 0],
+  ])('a tab with aria-selected %s: %s reaches the page %i times', (selected, code, fired) => {
+    const source = fakeSource();
+    const onFire = vi.fn();
+    const tab = document.createElement('button');
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', selected);
+    render(
+      <CommandRouter source={source} catalog={[GLOBAL_COMMAND]} keymap={{ 'test.global': [gesture('keyboard', code)] }}>
+        <Registrar id="test.global" onFire={onFire} />
+      </CommandRouter>,
+    );
+    // As in the browser, the tab has marked the key as used by the time the page hears it.
+    act(() => source.emit({ gesture: gesture('keyboard', code), target: tab, consumed: () => true }));
+    expect(onFire).toHaveBeenCalledTimes(fired);
+  });
+});
