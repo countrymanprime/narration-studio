@@ -33,8 +33,10 @@ and **false** otherwise. Each deviation makes at most one flag true.
 
 ## Measured on 2027-01-02
 
-30 true, 180 false: precision 0.143. All 11 planted changes are flagged. Before British and American spellings compared as
-one word ([#3779](https://github.com/countrymanprime/narration-studio/issues/3779)): 30 true, 187 false.
+30 true, 96 false: precision 0.238. All 11 planted changes are flagged. Before words said alike but spelled differently
+(hare and hair, gryphon and griffin) compared as one ([#5226](https://github.com/countrymanprime/narration-studio/issues/5226)):
+30 true, 180 false. Before British and American spellings did ([#3779](https://github.com/countrymanprime/narration-studio/issues/3779)):
+30 true, 187 false.
 
 Before quote marks at a word's edge were dropped ([#5200](https://github.com/countrymanprime/narration-studio/issues/5200))
 the same words gave 30 true and 699 false (precision 0.041): 284 false flags were a mark left on a word (`‘and` against
