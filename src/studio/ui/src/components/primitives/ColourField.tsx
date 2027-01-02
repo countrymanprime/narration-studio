@@ -160,7 +160,7 @@ function Palette<V extends string>({
     // It may be narrower than the name (`min-w-0`): a row with no room shrinks the box, which then draws the swatch alone.
     <TooltipTarget text={open ? '' : shownName} className={`min-w-0 ${className}`}>
       {/* The box sits in a list that scrolls (a dialog's body, a Settings page), so the swatches stay inside the window when the box scrolls away or the window shrinks. */}
-      <Popover trigger={trigger} label={label} align="start" sideOffset={4} compact fitToWindow open={open} onOpenChange={setOpen}>
+      <Popover trigger={trigger} label={label} align="start" sideOffset={4} compact fitToWindow closeOutOfView open={open} onOpenChange={setOpen}>
         {row(popover)}
       </Popover>
     </TooltipTarget>

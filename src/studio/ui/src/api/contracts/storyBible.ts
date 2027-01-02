@@ -210,4 +210,6 @@ export interface StoryBibleApi {
   guideTypeSetSpeaks(name: string, speaks: boolean): Promise<void>;
   /** Removes a type no entry uses. The last type cannot be removed. */
   guideTypeRemove(name: string): Promise<void>;
+  /** Puts a type removed while this project is open back where it stood (the Undo of a removal). */
+  guideTypeRestore(name: string): Promise<void>;
 }

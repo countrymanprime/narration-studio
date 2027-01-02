@@ -4,7 +4,10 @@ import { overlay } from '../../../overlay/overlayService';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { GUIDE_TYPE_COLOURS, type GuideType, type GuideTypeColour } from '../../../types';
-import { projectDataChanged } from '../data/projectDataSignal';
+import { onProjectDataChanged, projectDataChanged } from '../data/projectDataSignal';
+import type { Result } from '../../../studio/journal/createJournal';
+import { named } from '../../../studio/commands/named';
+import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import { kindSwatch } from '../../storybible/entryList';
 import { typeHueColour } from '../../../kinds/entityColour';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -92,7 +95,7 @@ function TypeRow({
           label={`Type name: ${type.name}`}
           value={value}
           dir="auto"
-          className="min-w-[8rem] flex-1 @[28.5rem]:max-w-[16rem] @[28.5rem]:min-w-[6.75rem]"
+          className="min-w-[8rem] flex-1 @[28.5rem]:min-w-[6.75rem]"
           disabled={busy}
           onChange={setValue}
           onBlur={commit}
@@ -116,9 +119,11 @@ function TypeRow({
         />
         <TooltipTarget text="Entries of this type can be picked as the speaker of a quoted line">
           <Checkbox checked={type.speaks} disabled={busy} onChange={(speaks) => onSpeaks(type.name, speaks)}>
-            <span className="whitespace-nowrap text-[var(--text-muted)]">
-              Can speak<span className="sr-only">: {type.name}</span>
+            <span aria-hidden="true" className="whitespace-nowrap text-[var(--text-muted)]">
+              Can speak
             </span>
+            {/* One node, so it is read as "Can speak: Place" and not with a space before the colon. */}
+            <span className="sr-only">{`Can speak: ${type.name}`}</span>
           </Checkbox>
         </TooltipTarget>
         <span data-type-count={type.name} className="ml-auto min-w-[60px] text-right text-sm whitespace-nowrap text-[var(--text-muted)] @[28.5rem]:ml-0">
@@ -248,10 +253,11 @@ export function StoryBibleTypesList({
               aria-invalid={error && name === refused ? true : undefined}
               placeholder="New type"
               value={name}
-              className="min-w-[8rem] flex-1 @[28.5rem]:max-w-[16rem] @[28.5rem]:min-w-[6.75rem]"
+              className="min-w-[8rem] flex-1 @[28.5rem]:min-w-[6.75rem]"
               disabled={busy}
               onChange={setName}
-              onEnter={add}
+              // Enter in an empty box does nothing: after an add the box is empty, and a second Enter is not a mistake to answer.
+              onEnter={() => name.trim() !== '' && add()}
             />
             <IconButton data-row-add action="add" label="Add type" pending={busy} onClick={add} />
           </div>
@@ -279,6 +285,7 @@ export function StoryBibleTypesPanel() {
 /** The host's types, their entry counts and the calls that change them, as the props of `StoryBibleTypesView` and `StoryBibleTypesList`. */
 export function useStoryBibleTypes(): StoryBibleTypesViewProps {
   const port = usePort('storyBible');
+  const journal = useJournalOrOwn();
   const [types, setTypes] = useState<GuideType[]>();
   const [counts, setCounts] = useState<Record<string, number>>();
   const [error, setError] = useState<string>();
@@ -343,7 +350,9 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
       try {
         await call();
         await read();
+        changing.current = true;
         projectDataChanged();
+        changing.current = false;
         clear();
         return true;
       } catch (failure) {
@@ -359,6 +368,35 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
   };
   const busy = waiting > 0;
 
+  // An Undo of a removal (the message, Ctrl+Z or History) changes the list without this panel asking: read it again.
+  const changing = useRef(false);
+  useEffect(() => onProjectDataChanged(() => void (changing.current || readAgain.current?.())), []);
+
+  /** Removes a type as one change the journal can take back, and offers that in a message. */
+  const remove = async (name: string) => {
+    const host = async (call: () => Promise<void>): Promise<Result<null>> => {
+      try {
+        await call();
+        return { ok: true, value: null };
+      } catch (error) {
+        return { ok: false, refusal: { code: 'host-refused', reason: apiErrorMessage(error) } };
+      }
+    };
+    const result = await journal.act({
+      ...named(name, (quoted) => `Removed the type ${quoted}`, 'Removed a type'),
+      touches: [`guide-types/${name}`],
+      run: () => host(() => port.guideTypeRemove(name)),
+      undo: async () => {
+        const undone = await host(() => port.guideTypeRestore(name));
+        if (undone.ok) projectDataChanged();
+        return undone;
+      },
+    });
+    if (!result.ok) throw new Error(result.refusal.reason);
+    const { id } = result.value;
+    overlay.toastUndo(`Removed the type “${isolatedIfRtl(shortName(name, 40))}”.`, () => journal.undo(id), { entry: id });
+  };
+
   return {
     types,
     counts,
@@ -367,7 +405,7 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     onRename: (name, to) => change('rename', () => port.guideTypeRename(name, to)),
     onColour: (name, colour) => void change('colour', () => port.guideTypeSetColour(name, colour)),
     onSpeaks: (name, speaks) => void change('speaks', () => port.guideTypeSetSpeaks(name, speaks)),
-    onRemove: (name) => void change('remove', () => port.guideTypeRemove(name)),
+    onRemove: (name) => void change('remove', () => remove(name)),
     onAdd: (name) => change('add', () => port.guideTypeAdd(name)),
     onRefuse: say,
     onRetry: () => readAgain.current?.(),

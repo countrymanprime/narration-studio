@@ -1982,6 +1982,13 @@ export function GuideTypeRename(name: string, to: string): $CancellablePromise<s
 }
 
 /**
+ * GuideTypeRestore puts a type removed while this project is open back where it stood: the Undo of GuideTypeRemove.
+ */
+export function GuideTypeRestore(name: string): $CancellablePromise<string> {
+    return $Call.ByID(3630694732, name);
+}
+
+/**
  * GuideTypeSetColour sets a type's colour: green, blue, violet, amber, teal or rose.
  */
 export function GuideTypeSetColour(name: string, colour: string): $CancellablePromise<string> {

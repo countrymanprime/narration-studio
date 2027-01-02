@@ -126,6 +126,8 @@ export function createStoryBibleMock(
     if (!row) throw new Error(`There is no type named '${name}'.`);
     return row;
   };
+  // The types removed, by name, for the Undo of a removal.
+  const removedTypes = new Map<string, { row: GuideType; index: number }>();
   const changeType = (name: string, change: Partial<GuideType>) => {
     const row = typeNamed(name);
     types = types.map((value) => (value === row ? { ...value, ...change } : value));
@@ -520,7 +522,16 @@ export function createStoryBibleMock(
       const row = typeNamed(name);
       if (s.entities.some((entity) => entity.category === row.name)) throw new Error(`${row.name} is in use; give its entries another type first.`);
       if (types.length < 2) throw new Error('The last type cannot be removed.');
+      removedTypes.set(name, { row, index: types.indexOf(row) });
       types = types.filter((value) => value !== row);
+    },
+    guideTypeRestore: async (name) => {
+      const removed = removedTypes.get(name);
+      if (!removed) throw new Error(`The type '${name}' can no longer be put back.`);
+      if (types.some((row) => row.name.toLowerCase() === name.toLowerCase()))
+        throw new Error(`${name} was not put back: there is a type with that name already.`);
+      types = [...types.slice(0, removed.index), removed.row, ...types.slice(removed.index)];
+      removedTypes.delete(name);
     },
   } satisfies Partial<NarrationApi>;
   return { bindings };
