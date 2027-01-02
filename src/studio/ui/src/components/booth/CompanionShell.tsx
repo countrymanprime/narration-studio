@@ -286,6 +286,7 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
                     failed={textFailed}
                     reading="Reading the chapter’s text…"
                     unread="The text was not read."
+                    busy={textAgain.busy}
                     retry={() => {
                       askForScript();
                       return textAgain.press();

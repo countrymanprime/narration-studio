@@ -550,7 +550,7 @@ function BoothSession({
   const textWaiters = useRef<((read: boolean) => void)[]>([]);
   const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC });
   // The page keeps its Retry (the whole-page error); the app reads the text again by itself too (#5046).
-  useReadAgain(textFailed, () => Promise.resolve(textState.current.retry()));
+  const textAgain = useReadAgain(textFailed, () => Promise.resolve(textState.current.retry()));
   // A take waits for two reads of a chapter just opened, the text and the microphone: the press is kept until both are in (#4543, #5019).
   const textRead = () => {
     if (textState.current.ready && listeningReady.current) return null;
@@ -1436,7 +1436,12 @@ function BoothSession({
               <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
                 {textFailed ? (
                   <BoothGutter>
-                    <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
+                    <LoadErrorPanel
+                      title="The chapter’s text could not be read"
+                      message={session.textError ?? ''}
+                      retry={() => void textAgain.press()}
+                      busy={textAgain.busy}
+                    />
                   </BoothGutter>
                 ) : !textReady ? (
                   <LoadingRegion label="Loading the chapter’s text" status="Reading the chapter’s text…" className="flex flex-col gap-6 p-[var(--page-gutter)]">

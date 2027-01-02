@@ -32,11 +32,12 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const locate = useCallback(
-    (trackGuid?: string) => {
+    (trackGuid?: string, again = false) => {
       if (!enabledRef.current) return Promise.resolve();
       const id = ++latest.current;
       trackRef.current = trackGuid;
-      setState({ kind: 'loading' });
+      // A read again keeps the failure said until it answers, so its Retry keeps its place and the keyboard.
+      setState((held) => (again && held.kind === 'failed' ? held : { kind: 'loading' }));
       const options = { model: modelRef.current, ...(trackGuid ? { trackGuid } : {}) };
       // The promise settles with the read, so a Retry stays busy until then.
       return api
@@ -74,7 +75,7 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
     modelInstall.reset();
   };
   // Stable, so a subscription can hold it (ResumePrompt re-runs the lookup when REAPER's cursor settles).
-  const retry = useCallback(() => locate(trackRef.current), [locate]);
+  const retry = useCallback(() => locate(trackRef.current, true), [locate]);
 
   // A locate only ever runs Whisper; the shared model prompt names the engine it installs for.
   const modelPrompt = asking && prompt ? { ...prompt, engine: 'whisper' as const } : undefined;

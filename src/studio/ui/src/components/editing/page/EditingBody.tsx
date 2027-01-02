@@ -1,4 +1,5 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
+import { useDawState } from '../../../daw/useDawSession';
 import { useReadAgain } from '../../layout/useReadAgain';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
@@ -853,6 +854,8 @@ function useOpenAt(
   const done = useRef({ passage: false, finding: false, t: false });
   // The finding's words are the selection once they are chosen; the passage's first word is only where the cursor goes when no finding chose them.
   const chosen = useRef(false);
+  // The narrator pressed something since the page opened on the link.
+  const wentOn = useRef(false);
   // A retake's note asks for the focus when its link opens the page, so a narrator who goes on while the takes are read keeps it (#5114).
   const retakeFocus = useRef<ReturnType<typeof askFocus> | null>(null);
   useEffect(() => {
@@ -899,16 +902,38 @@ function useOpenAt(
       });
     }
   }, [link.passageId, link.findingId, doc, lines, dispatch, setLineOpen]);
-  // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
+  // A failed read of the finding a link names is made again by the app (#2919, #5046), until the narrator goes on: then the link is used up,
+  // so a late answer never takes the place or the selection from them.
+  const recording = useDawState((state) => state.transport.recording);
   const [findingAttempt, setFindingAttempt] = useState(0);
   const [unreadFinding, setUnreadFinding] = useState('');
+  const usedUp = useCallback(() => {
+    done.current.finding = true;
+    wentOn.current = true;
+    setUnreadFinding('');
+  }, []);
+  useEffect(() => {
+    if (!link.findingId) return undefined;
+    // Any press is the narrator going on, but for the keys that only move focus and for the app's messages.
+    const pressed = (event: Event) => {
+      if (event instanceof KeyboardEvent && ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      if (event.target instanceof Element && event.target.closest('[data-toast-region]')) return;
+      usedUp();
+    };
+    const events = ['pointerdown', 'keydown'] as const;
+    events.forEach((name) => window.addEventListener(name, pressed, true));
+    return () => events.forEach((name) => window.removeEventListener(name, pressed, true));
+  }, [link.findingId, usedUp]);
+  useEffect(() => {
+    if (recording) usedUp();
+  }, [recording, usedUp]);
   useEffect(() => {
     if (!link.findingId || done.current.finding) return;
     let live = true;
     // Marked done only once answered, so a document read again meanwhile does not lose the link.
     findings.findingsGet(link.findingId).then(
       (f) => {
-        if (!live) return;
+        if (!live || wentOn.current) return;
         done.current.finding = true;
         setUnreadFinding('');
         const span = f.manuscript?.span;
@@ -937,7 +962,7 @@ function useOpenAt(
         if (flag) dispatch({ type: 'openFlag', key: flag });
       },
       (e: unknown) => {
-        if (!live) return;
+        if (!live || wentOn.current) return;
         done.current.finding = true;
         setUnreadFinding(e instanceof Error ? e.message : String(e));
       },

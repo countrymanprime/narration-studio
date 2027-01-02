@@ -318,15 +318,17 @@ function PromptBody({
   onChoose,
   onRetry,
   onAskForModel,
+  busy,
 }: {
   state: LocateState;
   onChoose: (word: number | null, label?: string) => void;
   onRetry: () => Promise<unknown>;
   onAskForModel: () => void;
+  busy: boolean;
 }) {
   // One line for both, so a failed lookup moves nothing: the failure itself is the toast's.
   if (state.kind === 'loading' || state.kind === 'failed')
-    return <UnreadLine failed={state.kind === 'failed'} reading="Checking where you stopped…" unread="Play starts at the top." retry={onRetry} />;
+    return <UnreadLine failed={state.kind === 'failed'} reading="Checking where you stopped…" unread="Play starts at the top." retry={onRetry} busy={busy} />;
   const { result } = state;
   if (result.status === 'asset_required')
     return (
@@ -596,7 +598,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
       ) : offerRecorded && recorded ? (
         <RecordedNotice recorded={recorded} onChange={() => setChanged(true)} onTop={() => choose(null)} />
       ) : (
-        <PromptBody state={lookup.state} onChoose={choose} onRetry={again.press} onAskForModel={lookup.askForModel} />
+        <PromptBody state={lookup.state} onChoose={choose} onRetry={again.press} busy={again.busy} onAskForModel={lookup.askForModel} />
       )}
       {lookup.prompt && (
         <WhisperModelPrompt

@@ -1404,6 +1404,24 @@ describe('EditingPage', () => {
         vi.useRealTimers();
       }
     });
+    it('leaves the narrator their own word once they have clicked, and reads the finding no more (#5046)', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const findingsGet = vi.fn().mockRejectedValueOnce(new Error('the findings are locked'));
+        findingsGet.mockImplementation(async () => FINDING);
+        mount({ findingId: FINDING.id, api: { findingsGet } as never });
+        await script();
+        await waitFor(() => expect(word('p1:1')).not.toBeNull());
+        fireEvent.pointerDown(word('p1:1'));
+        fireEvent.click(word('p1:1'));
+        const chosen = cursorKey();
+        for (const wait of [2000, 10_000, 60_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+        expect(findingsGet).toHaveBeenCalledTimes(1);
+        expect(cursorKey()).toBe(chosen);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
     it('opens a finding on all the words it names: its expected text in its paragraph, not the first word', async () => {
       const named = { id: 'f-run', manuscript: { chapter_id: 'c1', expected: 'turned and walked', span: { paragraph_id: 'p2' } } };
       mount({ findingId: 'f-run', api: { findingsGet: async () => named } as never });
