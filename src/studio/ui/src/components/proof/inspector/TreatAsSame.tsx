@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+import { useQuietWindow } from '../../../quietWindow';
 import type { Finding } from '../../../types';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import { IconButton } from '../../primitives/IconButton';
@@ -32,6 +34,17 @@ function Button({
   const group = groupOf(pairs, finding.manuscript?.expected ?? '', finding.manuscript?.recorded ?? '');
   const adding = useSameWordsPending(finding.id);
   const removing = useSameWordsPending(group ? groupKey(group) : '');
+  // The answer swaps what a press does, in the same spot: the second press of a double press must not take the change back.
+  const swapped = useQuietWindow();
+  const on = Boolean(group);
+  const read = pairs !== null;
+  const shown = useRef({ id: finding.id, on, read });
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { id: finding.id, on, read };
+    // Not for the first read of the list, or another note: neither was a press.
+    if (before.read && before.id === finding.id && before.on !== on) swapped.start();
+  }, [finding.id, on, read, swapped]);
   return (
     <IconButton
       action="treatAsSame"
@@ -39,7 +52,10 @@ function Button({
       tinted={Boolean(group)}
       disabled={inert}
       pending={adding || removing}
-      onClick={() => void (group ? removeSameWords(journal, api, group) : addFromNote(journal, api, finding, onReadAgain))}
+      onClick={() => {
+        if (swapped.quiet()) return;
+        void (group ? removeSameWords(journal, api, group) : addFromNote(journal, api, finding, onReadAgain));
+      }}
     />
   );
 }

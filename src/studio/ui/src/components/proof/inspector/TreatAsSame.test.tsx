@@ -10,6 +10,7 @@ import { overlay } from '../../../overlay/overlayService';
 import type { Finding } from '../../../types';
 import { SAME_WORDS_WAIT_MS, resetSameWordsRequests } from '../../sameWords/sameWords';
 import { oneWordMisread, type EquivalenceApi } from './equivalence';
+import { QUIET_MS } from '../../../quietWindow';
 import { inspectorFinding } from './testFinding';
 import { TreatAsSame } from './TreatAsSame';
 
@@ -189,6 +190,32 @@ describe('TreatAsSame', () => {
     expect(onReadAgain).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(sentence)).toBeNull();
     expect(button().getAttribute('aria-busy')).toBeNull();
+  });
+});
+
+// The answer swaps what the button does, in the same spot (code review on #5236): a double press must not add and then remove.
+describe('TreatAsSame: a second press right after the swap', () => {
+  const pause = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, QUIET_MS + 50)));
+
+  it('is ignored after an add and after a removal, and counts once the moment has passed', async () => {
+    const api = mockApi();
+    const add = vi.spyOn(api, 'transcriptAddEquivalence');
+    const remove = vi.spyOn(api, 'transcriptRemoveEquivalence');
+    // The list has been read before the first press, as it has by the time a narrator presses.
+    const read = vi.spyOn(api, 'transcriptEquivalences');
+    show(misread(), api);
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => {});
+    await userEvent.click(button());
+    await userEvent.click(await screen.findByRole('button', { name: STOP }));
+    expect(remove).not.toHaveBeenCalled();
+    await pause();
+    await userEvent.click(button(STOP));
+    await userEvent.click(await screen.findByRole('button', { name: NAME }));
+    expect(add).toHaveBeenCalledTimes(1);
+    await pause();
+    await userEvent.click(button());
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(2));
   });
 });
 

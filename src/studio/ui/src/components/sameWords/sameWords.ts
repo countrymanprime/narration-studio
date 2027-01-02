@@ -123,10 +123,16 @@ async function change(
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(NO_ANSWER)), SAME_WORDS_WAIT_MS);
     });
+    const working = work();
     try {
-      return { ok: true, value: await Promise.race([work(), late]) };
+      return { ok: true, value: await Promise.race([working, late]) };
     } catch (error) {
       const reason = apiErrorMessage(error);
+      // A host that answers late may still have changed the file: the list is read now, and again once it answers.
+      if (reason === NO_ANSWER) {
+        changed();
+        working.then(changed, changed);
+      }
       return { ok: false, refusal: { code: reason === NO_ANSWER ? TIMED_OUT : 'host-refused', reason } };
     } finally {
       clearTimeout(timer);

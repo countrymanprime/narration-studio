@@ -8,7 +8,7 @@ import { createMockApi } from '../../api/mockApi';
 import { overlay } from '../../overlay/overlayService';
 import type { NarrationApi } from '../../types';
 import { SameWordsList } from './SameWordsDialog';
-import { resetSameWordsRequests } from './sameWords';
+import { SAME_WORDS_WAIT_MS, resetSameWordsRequests } from './sameWords';
 
 const EMPTY = 'No words yet. On Proof, the equals button on a misread adds them.';
 
@@ -150,6 +150,64 @@ describe('Words treated as the same', () => {
     fail = false;
     await userEvent.click(within(notRead.parentElement!).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText(EMPTY)).toBeTruthy();
+  });
+
+  it('reads a failed list again by itself, never shows it as empty, and its message has no button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const toast = vi.spyOn(overlay, 'toast');
+    const api = createMockApi();
+    await api.transcriptAddEquivalenceWords('mad', 'made');
+    const read = api.transcriptEquivalences;
+    let failures = 3;
+    const reads = vi.fn(() => (failures-- > 0 ? Promise.reject(new Error('locked')) : read()));
+    api.transcriptEquivalences = reads;
+    show(api);
+    expect(await screen.findByText('Not read')).toBeTruthy();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+    expect(reads).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    const said = toast.mock.calls.find(([text]) => /could not be read/.test(text));
+    expect(said).toBeTruthy();
+    expect(said![1]).not.toHaveProperty('action');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(await screen.findByRole('button', { name: removeName('mad', 'made') })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('reads the list again once a host that did not answer in time answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const api = createMockApi();
+    const add = api.transcriptAddEquivalenceWords;
+    let answer = () => {};
+    api.transcriptAddEquivalenceWords = (written, heard) => new Promise((resolve) => (answer = () => void add(written, heard).then(resolve)));
+    show(api);
+    await userEvent.type(box('Script'), 'mad');
+    await userEvent.type(box('Heard as'), 'made{Enter}');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SAME_WORDS_WAIT_MS + 100)));
+    expect(screen.queryByRole('button', { name: removeName('mad', 'made') })).toBeNull();
+    await act(async () => answer());
+    expect(await screen.findByRole('button', { name: removeName('mad', 'made') })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('sends one add for a second press while the first is out', async () => {
+    const api = createMockApi();
+    const add = vi.fn(() => new Promise<never>(() => {}));
+    api.transcriptAddEquivalenceWords = add;
+    show(api);
+    await userEvent.type(box('Script'), 'mad');
+    await userEvent.type(box('Heard as'), 'made{Enter}{Enter}');
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives back what was typed and not added when it is opened again', async () => {
+    const api = show();
+    await userEvent.type(box('Script'), 'mad');
+    cleanup();
+    show(api);
+    expect(box('Script').value).toBe('mad');
   });
 
   it('holds long, right-to-left and emoji words', async () => {
