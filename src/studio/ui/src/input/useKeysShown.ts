@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { listenForAltHold } from './altHold';
 import type { CommandId } from './commands.catalog';
 import { serializeGesture } from './gestures';
@@ -53,7 +53,8 @@ export function useKeysShown(off: boolean): { shown: KeysShown; toggle: () => vo
 /** While Alt holds the keys up, the ones `ids` name do what their labels say with Alt still down (`heldAlt.ts`). */
 export function useKeysUnderAlt(shown: KeysShown, ids: readonly CommandId[], keymap: Keymap): void {
   const gestures = shown === 'held' ? ids.flatMap((id) => keymap[id]?.map(serializeGesture) ?? []).join(' ') : null;
-  useEffect(() => {
+  // In the same commit as the labels, so a key pressed the moment they show is already read without Alt.
+  useLayoutEffect(() => {
     holdKeysUnderAlt(gestures === null ? null : new Set(gestures.split(' ')));
     return () => holdKeysUnderAlt(null);
   }, [gestures]);

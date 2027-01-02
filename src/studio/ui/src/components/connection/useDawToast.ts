@@ -263,7 +263,8 @@ export function useDawToast(off: string | null, final: boolean, details: (() => 
     }
     if (off === null) return;
     if (byPress) {
-      // One press, one dialog: the state's own message does not stand beside it.
+      // One press, one dialog: the state's own message does not stand beside it, nor does a word still waiting out its settle time.
+      cancelPending();
       offered.current = false;
       markSaid(off, isFinal.current);
       overlay.dismissTopic(DAW_TOPIC);

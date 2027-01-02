@@ -89,6 +89,27 @@ test('a shown key does what its label says with Alt held, both ways of "Select w
   await page.keyboard.up('Alt');
 });
 
+// The labels and the keys under them arrive together: a key pressed the moment a label shows was read with its Alt, and did nothing.
+test('a shown key pressed the instant the labels appear does what they say', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { selected: false });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+  // Pressed from inside the page, before anything else can run after the labels are drawn.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-keys-layer]')) return;
+      observer.disconnect();
+      const press = { key: 'ArrowRight', code: 'ArrowRight', altKey: true, shiftKey: true, bubbles: true, cancelable: true };
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', press));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.down('Alt');
+  await expect.poll(() => page.locator('[data-bar-summary] b').textContent()).toBe('2 words');
+  await page.keyboard.up('Alt');
+});
+
 test("the takes' keys stand by the line's takes button only while it is in view", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, { selected: false });
