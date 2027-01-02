@@ -6,7 +6,7 @@ import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
 import { describeApiError, apiErrorMessage } from '../../../../api/errorMessage';
 import { useApi } from '../../../../api/ApiContext';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { suggestionFor } from '../evidence';
@@ -26,7 +26,7 @@ import {
   type LevelMatcher,
   type PrepStepId,
 } from './prepSteps';
-import type { Trims } from './useTrims';
+import { LineUnplaced, type Trims } from './useTrims';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 import { useRequestOut } from '../../../../hooks/useRequestOut';
 import { LEVELS_STILL_OUT, levelMatchKey } from '../../levelMatchKey';
@@ -53,6 +53,8 @@ const omitEvidence = ({ evidence: _evidence, ...rest }: LineTake): LineTake => r
 
 const STEPS: readonly PrepStepId[] = ['trim-silence', 'trim-breaths', 'normalise'];
 const CHECKING = 'Checking what the DAW can do.';
+/** A question that takes longer than this to ask shows its button busy. */
+const BUSY_AFTER_MS = 300;
 
 /**
  * The three prep steps (trim white space, trim breaths, normalise) as footer controls under a line's takes. Each is offered when the suggestion would
@@ -84,6 +86,8 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
   const [status, setStatus] = useState<Record<string, Status | undefined>>({});
   const [done, setDone] = useState<Record<string, readonly PrepStepId[]>>({});
   const running = useRef(new Set<string>());
+  // The step of a passage whose question is slow to come.
+  const [slow, setSlow] = useState<Record<string, PrepStepId | undefined>>({});
   // The newest read of each passage's figures: an Undo starts one while the step's own may still be out.
   const reads = useRef(new Map<string, number>());
 
@@ -119,14 +123,19 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
       const hold = holdOf(step);
       if (hold) return void overlay.toast(hold, { tone: 'error' });
       running.current.add(passage.id);
+      const busy = window.setTimeout(() => setSlow((s) => ({ ...s, [passage.id]: step })), BUSY_AFTER_MS);
+      const answered = () => {
+        window.clearTimeout(busy);
+        setSlow((s) => ({ ...s, [passage.id]: undefined }));
+      };
       try {
-        const asked = await ask(passage, step);
+        const asked = await ask(passage, step, answered);
         if (!asked) return;
         setStatus((s) => ({ ...s, [passage.id]: 'updating' }));
         const result = await journal.act<unknown>(asked.command);
         if (!result.ok) {
           setStatus((s) => ({ ...s, [passage.id]: undefined }));
-          return void overlay.toast(result.refusal.reason, { tone: 'error' });
+          return void overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         }
         const { id, value } = result.value;
         const stopped = (value as TrimOutcome).stopped;
@@ -142,6 +151,7 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
         const unmeasured = canUndo ? (failure: string) => overlay.toastUndo(failure, undo, { entry: id, tone: 'error' }) : undefined;
         await measureAgain(passage, said, lead, unmeasured);
       } finally {
+        answered();
         running.current.delete(passage.id);
       }
     },
@@ -181,20 +191,23 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
   };
 
   /** The confirmation for the step, then the command to run, or null when the narrator said no or there is nothing to do. */
-  async function ask(passage: LinePassage, step: PrepStepId) {
+  async function ask(passage: LinePassage, step: PrepStepId, answered: () => void) {
     const label = STEP_TEXT[step].label;
     if (isTrim(step)) {
       let rows;
       try {
         rows = await trims.stretches(passage, step);
       } catch (error) {
-        overlay.toast(describeApiError(error), { tone: 'error' });
+        const why =
+          error instanceof LineUnplaced ? `Nothing was trimmed: ${dawName} could not say where this line plays now. Try again.` : describeApiError(error);
+        overlay.toast(why, { tone: 'error' });
         return null;
       }
       if (rows.length === 0) {
         overlay.toast(`Nothing to trim: no ${step === 'trim-silence' ? 'long pauses' : 'breaths'} were found in this passage.`);
         return null;
       }
+      answered();
       const yes = await overlay.confirm({
         title: `${label}?`,
         body: <PrepConfirmBody step={step} dawName={dawName} cuts={rows.length} canUndo={canUndo} />,
@@ -219,6 +232,7 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
       overlay.toast(nothingChangedSentence(found) ?? 'Nothing to change: every take is already within the level.');
       return null;
     }
+    answered();
     const yes = await overlay.confirm({
       title: `${label}?`,
       body: <PrepConfirmBody step={step} dawName={dawName} items={items} leftOut={leftOutSentence(found)} canUndo={canUndo} />,
@@ -228,8 +242,8 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
     return yes ? { command: normaliseCommand(matcher, passage, dawName, takeBack) } : null;
   }
 
-  const latest = useRef({ run, prepared, hidden, hold: holdOf, done, status });
-  latest.current = { run, prepared, hidden, hold: holdOf, done, status };
+  const latest = useRef({ run, prepared, hidden, hold: holdOf, done, status, slow });
+  latest.current = { run, prepared, hidden, hold: holdOf, done, status, slow };
 
   useEffect(() => {
     const offs = STEPS.map((step, i) =>
@@ -242,7 +256,16 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
           const state = l.status[passage.id];
           const shown = l.prepared(passage).takes.filter((t) => !(l.hidden?.(passage.id) ?? []).includes(t.id));
           const needed = state === undefined && suggestionFor(shown).steps.some((s) => s.id === step && s.needed);
-          if (needed) return <PrepStepButton id={step} label={STEP_TEXT[step].label} reason={l.hold(step)} onRun={() => void l.run(passage, step)} />;
+          if (needed)
+            return (
+              <PrepStepButton
+                id={step}
+                label={STEP_TEXT[step].label}
+                reason={l.hold(step)}
+                busy={l.slow[passage.id] === step}
+                onRun={() => void l.run(passage, step)}
+              />
+            );
           return (l.done[passage.id] ?? []).includes(step) ? <PrepStepDone id={step} label={STEP_TEXT[step].label} /> : null;
         },
       }),
@@ -259,7 +282,7 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
       offs.forEach((off) => off());
       offStatus();
     };
-  }, [caps, fresh, status, done, trims, hidden]);
+  }, [caps, fresh, status, done, slow, trims, hidden]);
 
   return { prepared, run };
 }

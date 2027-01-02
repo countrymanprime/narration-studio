@@ -147,7 +147,7 @@ func TestMasterFileBindingsRefuseWithTheCapabilitySentenceFirst(t *testing.T) {
 		dawport.CapFilePreview: host.MasterPlayQuietest,
 		dawport.CapFileReveal:  host.MasterOpenInDaw,
 	} {
-		want := dawport.Refused(resolver.Support(capability).Message)
+		want := dawport.RefusedSupport(resolver.Support(capability))
 		if got := decodeDawResult(t)(call(path + ".not-in-the-run.wav")); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s = %+v, want %+v", capability, got, want)
 		}

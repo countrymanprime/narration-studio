@@ -1293,3 +1293,21 @@ describe('the link dialog on a relaunch whose host is slow', () => {
     expect(chapterTrackCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('the not-connected dialog does not send the narrator out of the app (#5053)', () => {
+  const hand = 'REAPER is not connected to this app. Open REAPER; the app connects to it by itself.';
+
+  it('says to start it here where Start can, in place of the host’s sentence', () => {
+    view(<ConnectionResolveDialog {...off} sentence={hand} />);
+    expect(screen.getByText(/REAPER.? is not running or not connected\. Start it here; the app connects by itself\./)).toBeTruthy();
+    expect(screen.queryByText(hand)).toBeNull();
+  });
+
+  it.each([
+    ['no project file is linked, so the app cannot start it', { linked: false }],
+    ['the sentence says what Start does not', { keepSentence: true }],
+  ])('keeps the host’s sentence where %s', (_name, props) => {
+    view(<ConnectionResolveDialog {...off} sentence={hand} {...props} />);
+    expect(screen.getByText(hand)).toBeTruthy();
+  });
+});

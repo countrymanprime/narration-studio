@@ -760,16 +760,17 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     expect(notify.mock.calls.filter(([text]) => text === 'The chapters’ track links could not be read.')).toHaveLength(1);
   });
 
-  it('a Retry pressed on that toast that the host refuses again says so with a toast again', async () => {
+  it('a Retry pressed that the host refuses again says so with a message again', async () => {
     installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
-    const { notify } = mountWith(api, 'doc-NEW');
+    const { notify, seen } = mountWith(api, 'doc-NEW');
     await act(async () => vi.advanceTimersByTimeAsync(120_000));
     const said = () => notify.mock.calls.filter(([text]) => text === 'The chapters’ track links could not be read.');
     expect(said()).toHaveLength(1);
-    await act(async () => said()[0][2].onAction());
+    expect(said()[0][2]).toBeUndefined();
+    await act(async () => seen.current!.linksRetry.run());
     await waitFor(() => expect(said()).toHaveLength(2));
   });
 

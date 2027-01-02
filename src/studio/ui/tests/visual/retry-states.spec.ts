@@ -55,11 +55,13 @@ async function open(page: Page, width: number): Promise<void> {
 }
 
 for (const width of [960, 1440]) {
-  test(`Check recordings / the track links Retry reads the links until they are read and never leaves the keyboard on Check / ${width}`, async ({ page }) => {
+  test(`Check recordings / unread track links are read again by the app, and the keyboard never moves to Check / ${width}`, async ({ page }) => {
     const set = await host(page, ['chapterTrackLinks'], 'fail', ['coverageStart']);
     await open(page, width);
-    const links = toasts(page).filter({ hasText: 'track links could not be read' });
-    await expect(links).toBeVisible();
+    const links = toasts(page).filter({ hasText: 'The track links could not be read. The app keeps trying.' });
+    // Said once the app's own two reads have failed too.
+    await expect(links).toBeVisible({ timeout: 25_000 });
+    await expect(links.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     await goToPage(page, 'Editing');
     await page
       .getByRole('button', { name: /Check recording/ })
@@ -67,23 +69,15 @@ for (const width of [960, 1440]) {
       .click();
     const dialog = page.getByRole('dialog', { name: 'Check recordings' });
     const check = dialog.getByRole('button', { name: /^Check \d+ chapter/ });
-    const first = dialog.getByRole('checkbox').filter({ visible: true }).and(dialog.locator('[data-retry-home] [role="checkbox"]')).first();
-
-    for (const attempt of ['fails', 'fails again', 'works']) {
-      if (attempt === 'works') await set('chapterTrackLinks', 'ok');
-      await check.focus();
-      await page.keyboard.press('F6');
-      await expect(links.getByRole('button', { name: 'Retry' })).toBeFocused();
-      const before = await calls(page, 'chapterTrackLinks');
-      await page.keyboard.press('Enter');
-      await expect.poll(() => calls(page, 'chapterTrackLinks'), attempt).toBeGreaterThan(before);
-      await expect(first, attempt).toBeFocused();
-      if (attempt === 'works') await expect(links).toHaveCount(0);
-      else await expect(links, attempt).toHaveCount(1);
-      await settledEnter(page);
-      await expect(check, 'a second Enter starts nothing').toBeVisible();
-      expect(await calls(page, 'coverageStart')).toBe(0);
-    }
+    await check.focus();
+    await set('chapterTrackLinks', 'ok');
+    const before = await calls(page, 'chapterTrackLinks');
+    // Coming back to the window reads at once, as the app's own timer would in a moment.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => calls(page, 'chapterTrackLinks')).toBeGreaterThan(before);
+    await expect(links).toHaveCount(0);
+    await expect(check).toBeFocused();
+    expect(await calls(page, 'coverageStart')).toBe(0);
   });
 
   for (const [name, what] of [

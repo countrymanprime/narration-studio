@@ -39,4 +39,4 @@ export interface LinePassage {
 export const choosableTakes = <T extends { retake?: string }>(takes: readonly T[]): T[] => takes.filter((t) => !t.retake);
 
 /** Whether the DAW can choose a take now, and the DAW's own sentence when it cannot. */
-export type TakesGate = { ok: true } | { ok: false; reason: string };
+export type TakesGate = { ok: true } | { ok: false; reason: string; code?: 'daw_off' };

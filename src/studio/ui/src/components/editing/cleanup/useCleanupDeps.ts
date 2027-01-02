@@ -55,7 +55,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   );
   return useMemo(() => {
     if (!caps) return undefined;
-    const cutOf = ({ chapterId, itemGuid, start, end }: RangeTrim, undoSteps: number) => {
+    const cutOf = ({ chapterId, itemGuid, start, end, listed }: RangeTrim, undoSteps: number) => {
       const a = r3(origRange(latest.current.cuts, start, end).a);
       const b = r3(a + (end - start));
       return {
@@ -69,7 +69,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         mode: 'close' as const,
         fadeMs: TRIM_FADE_MS,
         daw: dawName,
-        guid: `${chapterId}/${itemGuid}@${start}`,
+        guid: `${chapterId}/${listed?.itemGuid ?? itemGuid}@${listed?.start ?? start}`,
         undoSteps,
       };
     };
@@ -102,6 +102,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
     };
     return {
       trim,
+      locate: (chapterId: string, gaps) => daw.locateGaps(chapterId, gaps),
       checkTrim,
       record,
       takeBack,

@@ -262,7 +262,7 @@ func TestDawStackTakesRefusesWithTheResolversSentenceAndSendsNothing(t *testing.
 			}
 			stacked := decodeDawResult(t)(host.DawStackTakes("c-0001", []string{stackPassage}))
 			unstacked := decodeDawResult(t)(host.DawUnstackTakes("c-0001", []string{stackPassage}))
-			want := dawport.Refused(support.Message)
+			want := dawport.RefusedSupport(support)
 			if !reflect.DeepEqual(stacked, want) || !reflect.DeepEqual(unstacked, want) || role.sent() != 0 {
 				t.Fatalf("stack %+v, unstack %+v, sent %d; want Refused(%q)", stacked, unstacked, role.sent(), support.Message)
 			}
@@ -276,7 +276,7 @@ func TestDawStackTakesAnswersAnEnginesOwnReason(t *testing.T) {
 	stacker := &fakeStacker{answer: stackedInREAPER()}
 	for _, unstack := range []bool{false, true} {
 		got, err := dawRestackIn(t.Context(), hostServices{}, support, stacker, newFakeStackSources().sources(), "c-0001", []string{stackPassage}, unstack)
-		if err != nil || !reflect.DeepEqual(got, dawport.Refused(support.Message)) {
+		if err != nil || !reflect.DeepEqual(got, dawport.RefusedSupport(support)) {
 			t.Fatalf("unstack %v: %+v, %v", unstack, got, err)
 		}
 	}

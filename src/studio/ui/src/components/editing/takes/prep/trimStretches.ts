@@ -1,3 +1,4 @@
+import type { DawGap } from '../../../../api/contracts/daw';
 import type { Finding } from '../../../../api/contracts/findings';
 import type { WorkspaceAlignmentResult } from '../../../../api/contracts/workspace';
 import { DEAD_AIR_LIMIT } from '../../cleanup/cleanupOps';
@@ -33,7 +34,24 @@ function lineSpans(ws: WorkspaceAlignmentResult, passage: LinePassage): Map<stri
   return spans;
 }
 
-/** The long pauses, or the breaths, that lie inside the line and that the chapter's cuts do not already hold. */
+/** The chapter's long pauses, or breaths, that its cuts do not already hold. */
+export function chapterStretches(candidates: readonly Finding[], step: TrimStepId, trimmed?: TrimmedCheck): CleanupRow[] {
+  const rows = step === 'trim-silence' ? proposals(candidates, KIND[step], TRIM_PARAMS[step], trimmed) : cleanupRows(candidates, KIND[step]);
+  return rows.filter((r) => !r.done && !trimmed?.(r) && r.itemGuid !== undefined);
+}
+
+/** Those of `rows` whose audio, where it is now (`places`, one per row), lies in `line`, where the line's words play now. */
+export function stretchesNow(rows: readonly CleanupRow[], places: readonly (DawGap | null)[], line: { from: number; to: number }): CleanupRow[] {
+  return rows.filter((_row, i) => {
+    const place = places[i];
+    return place !== undefined && place !== null && place.start >= line.from - EDGE && place.end <= line.to + EDGE;
+  });
+}
+
+/**
+ * The long pauses, or the breaths, that lie inside the line and that the chapter's cuts do not already hold, by the saved project's
+ * places: what is used where the DAW gives no word times to judge by.
+ */
 export function trimStretches(
   candidates: readonly Finding[],
   step: TrimStepId,
@@ -42,10 +60,8 @@ export function trimStretches(
   trimmed?: TrimmedCheck,
 ): CleanupRow[] {
   const spans = lineSpans(ws, passage);
-  const rows =
-    step === 'trim-silence' ? proposals(candidates, KIND[step], TRIM_PARAMS[step], trimmed) : cleanupRows(candidates, KIND[step]).filter((r) => !trimmed?.(r));
-  return rows.filter((r) => {
-    const span = r.itemGuid === undefined ? undefined : spans.get(r.itemGuid);
-    return !r.done && span !== undefined && r.sec >= span.from - EDGE && r.end <= span.to + EDGE;
+  return chapterStretches(candidates, step, trimmed).filter((r) => {
+    const span = spans.get(r.itemGuid!);
+    return span !== undefined && r.sec >= span.from - EDGE && r.end <= span.to + EDGE;
   });
 }

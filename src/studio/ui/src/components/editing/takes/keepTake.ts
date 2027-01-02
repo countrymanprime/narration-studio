@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { isolatedIfRtl } from '../../../visibleText';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../api/contracts/daw';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import type { DawClient } from '../../../ports/daw';
 import type { Command, Journal, Result } from '../../../studio/journal/createJournal';
@@ -32,7 +32,7 @@ async function choose(daw: DawClient, passage: LinePassage, take: LineTake): Pro
   }
   if (result.ok) return { ok: true, value: result };
   const sentence = (result.refused ?? result.message ?? '').trim();
-  return { ok: false, refusal: { code: 'daw_refused', reason: sentence || `Could not keep ${isolatedIfRtl(take.label)}.` } };
+  return { ok: false, refusal: { code: result.code ?? 'daw_refused', reason: sentence || `Could not keep ${isolatedIfRtl(take.label)}.` } };
 }
 
 /**
@@ -111,7 +111,7 @@ export function useKeepTakes(
       if (id === undefined) return;
       const undone = await journal.undo(id);
       if (!undone.ok) {
-        overlay.toast(undone.refusal.reason, { tone: 'error' });
+        overlay.toast(undone.refusal.reason, pressError(undone.refusal.code));
         return;
       }
       delete entries.current[passageId];
@@ -131,7 +131,7 @@ export function useKeepTakes(
       const before = activeOf(passage);
       const result = await journal.act(keepTakeCommand(daw, passage, take));
       if (!result.ok) {
-        overlay.toast(result.refusal.reason, { tone: 'error' });
+        overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         return;
       }
       choose(passage.id, take.id, before);

@@ -367,7 +367,7 @@ func planReplacement(ctx context.Context, deps replaceDeps, chapterID string, fi
 		return replacePlanned{view: ReplacePlanView{Result: result, TargetLUFS: deps.target}}, nil
 	}
 	if !deps.support.Available {
-		return refuse(dawport.Refused(deps.support.Message))
+		return refuse(dawport.RefusedSupport(deps.support))
 	}
 	narrator, file, ok, err := deps.log.NarratorFileOf(fileID)
 	if err != nil {
@@ -483,7 +483,7 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 		return answer(planned.view.Result, "")
 	}
 	if deps.replacer == nil {
-		return answer(dawport.Refused(replaceNotConnected(deps.daw)), "")
+		return answer(dawport.RefusedOff(replaceNotConnected(deps.daw)), "")
 	}
 	from, to, section, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
 	if err != nil {
@@ -584,7 +584,7 @@ func dawRestoreReplacementIn(ctx context.Context, deps replaceDeps, chapterID, r
 		return ReplaceAnswer{Result: result, ReplacementID: replacementID, Replacements: list}, err
 	}
 	if !deps.support.Available {
-		return answer(dawport.Refused(deps.support.Message))
+		return answer(dawport.RefusedSupport(deps.support))
 	}
 	stored, ok, err := deps.log.ReplacementActive(chapterID, replacementID)
 	if err != nil {
@@ -594,7 +594,7 @@ func dawRestoreReplacementIn(ctx context.Context, deps replaceDeps, chapterID, r
 		return answer(dawport.Refused(replaceNoRecordSentence))
 	}
 	if deps.replacer == nil {
-		return answer(dawport.Refused(replaceNotConnected(deps.daw)))
+		return answer(dawport.RefusedOff(replaceNotConnected(deps.daw)))
 	}
 	got, err := deps.replacer.RestoreReplacement(ctx, dawport.RestoreRequest{ReplacementItem: stored.Item, ID: stored.ID, Words: len(stored.Words), ChapterTrack: deps.chapterFolder(chapterID)})
 	if err != nil {
@@ -664,9 +664,9 @@ func replaceRefusal(daw string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(daw))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(fmt.Sprintf("%s is not answering. Check that %s is open, then try again; the app reconnects by itself.", daw, daw))
+		return dawport.RefusedOff(fmt.Sprintf("%s is not answering. Check that %s is open, then try again; the app reconnects by itself.", daw, daw))
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(replaceNotConnected(daw))
+		return dawport.RefusedOff(replaceNotConnected(daw))
 	case errors.Is(err, context.DeadlineExceeded):
 		return dawport.Refused(fmt.Sprintf("%s did not answer within %d seconds. Check the project before trying again.", daw, int(replaceTimeout.Seconds())))
 	}

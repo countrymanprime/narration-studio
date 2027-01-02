@@ -20,6 +20,7 @@ import {
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
+  dawGapPlacesSchema,
   dawResultSchema,
   dawTransportSchema,
   dawRecordEndedSchema,
@@ -51,6 +52,8 @@ export const dawGoldens: Record<string, z.ZodType> = {
   'daw-project-state-recording.json': dawProjectStateSchema,
   'daw-project-state-builtin-recording.json': dawProjectStateSchema,
   'daw-result-ok.json': dawResultSchema,
+  // DawLocateGaps (bindings_daw_trim_moved_test.go, #5176): one gap followed to the piece that plays it, one nothing holds.
+  'daw-gap-places.json': dawGapPlacesSchema,
   'daw-result-refused-stale.json': dawResultSchema,
   'daw-result-refused-recording.json': dawResultSchema,
   'daw-result-multi-step.json': dawResultSchema,

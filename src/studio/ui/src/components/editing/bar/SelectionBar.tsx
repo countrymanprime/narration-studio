@@ -74,7 +74,7 @@ export function SelectionBar({
         />
         <IconButton action="nextWord" aria-keyshortcuts={nextKey} repeats onClick={() => playback.skip(1)} />
         {/* The position (12 characters in `full`) and the chapter's length: where the row is too narrow (a small window) the length drops under the position, never cut off. From 60 to 72 rem of bar it sits under the position in any case, so the summary beside the transport keeps the bar's height (#3696). */}
-        <span className="ml-1.5 min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[15px] font-medium @min-[60rem]/bar:@max-[72rem]/bar:leading-[1.125rem]">
+        <span className="ml-1.5 min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[15px] font-medium @min-[60rem]/bar:@max-[72rem]/bar:ml-0 @min-[60rem]/bar:@max-[72rem]/bar:leading-[1.125rem]">
           <span className="whitespace-nowrap">{clock(at, { full: true })}</span>{' '}
           <span className="text-[length:var(--font-size-label)] whitespace-nowrap text-[var(--text-muted)] @min-[60rem]/bar:@max-[72rem]/bar:block @min-[60rem]/bar:@max-[72rem]/bar:leading-3.5">
             / {clock(end, { full: true })}
@@ -114,7 +114,7 @@ export function SelectionBar({
           </>
         ) : null}
       </div>
-      <div data-bar-actions className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+      <div data-bar-actions className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 @min-[60rem]/bar:@max-[72rem]/bar:gap-1">
         {keysButton}
         {actions.map((a) => (
           <span key={a.id} className="contents">

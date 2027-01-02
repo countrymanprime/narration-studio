@@ -156,7 +156,7 @@ func TestDawReduceRangeGainRefusesWithTheResolversSentenceAndSendsNothing(t *tes
 				t.Fatalf("range_gain support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawReduceRangeGain("c-0001", splitTake, gainStretches, 9))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.sent) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.sent) != 0 {
 				t.Fatalf("DawReduceRangeGain = %+v, sent %v; want Refused(%q)", got, role.sent, support.Message)
 			}
 		})

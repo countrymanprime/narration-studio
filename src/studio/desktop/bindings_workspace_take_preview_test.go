@@ -91,7 +91,7 @@ func TestWorkspacePreviewTakeWithREAPERQuietRefusesWithTheResolversSentence(t *t
 
 	resolver, _ := host.dawResolverFor(host.services())
 	support := resolver.Support(dawport.CapFilePreview)
-	if support.Available || !reflect.DeepEqual(got, dawport.Refused(support.Message)) || role.sent() != 0 {
+	if support.Available || !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || role.sent() != 0 {
 		t.Fatalf("WorkspacePreviewTake = %+v, sent %d", got, role.sent())
 	}
 }

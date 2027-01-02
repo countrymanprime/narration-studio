@@ -96,10 +96,10 @@ func dawUndoLastIn(ctx context.Context, name string, support dawport.Support, un
 		return dawport.Result{}, dawport.ErrActionKind
 	}
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if undoer == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	result, err := undoer.UndoLast(ctx, dawport.ActionKind(kind), steps)
 	if err != nil {
@@ -125,9 +125,9 @@ func undoLastRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return unconfirmed(fmt.Sprintf(undoLastLateSentence, name))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	case errors.Is(err, context.DeadlineExceeded):
 		return unconfirmed(fmt.Sprintf(undoLastNoAnswerSentence, name, int(undoLastTimeout.Seconds())))
 	}

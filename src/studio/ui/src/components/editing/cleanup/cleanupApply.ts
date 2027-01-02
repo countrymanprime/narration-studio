@@ -1,4 +1,4 @@
-import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../api/contracts/daw';
+import { DAW_RESULT_MAX_UNDO_STEPS, type DawGap, type DawGapPlaces, type DawResult } from '../../../api/contracts/daw';
 import { PROJECT_CHANGED, takeBackUnsaved, undoInDaw, type Command } from '../../../studio/journal/createJournal';
 import type { MarkApplied } from './appliedRows';
 import type { ClickRepairRequest, RangeGainRequest } from '../../../ports/daw';
@@ -25,6 +25,8 @@ export interface RangeTrim {
   end: number;
   /** The piece is muted and goes to the Cuts track; it is never deleted. */
   mode: 'mute';
+  /** The item and start the finding listed, once the audio was found somewhere else: the cut is recorded under them, so it reads done. */
+  listed?: { itemGuid: string; start: number };
 }
 
 /**
@@ -48,6 +50,8 @@ export interface CleanupDeps {
   reduce?: (request: RangeGainRequest) => Promise<DawResult>;
   /** The DAW's repair of clicks in a take (Clicks). */
   repair?: (request: ClickRepairRequest) => Promise<DawResult>;
+  /** Where listed audio is now, after earlier cuts moved or split it (#5176); without it the listed places are cut. */
+  locate?: (chapterId: string, gaps: DawGap[]) => Promise<DawGapPlaces>;
   /** Whether the chapter's cuts already hold a trim of a gap, so the list shows it done and Apply leaves it. */
   trimmed?: TrimmedCheck;
 }
@@ -171,7 +175,7 @@ export function applyCleanupCommand(
             continue;
           }
           const reason = result.refused ?? result.message;
-          if (!outcome.applied.length) return { ok: false, refusal: { code: 'daw_refused', reason } };
+          if (!outcome.applied.length) return { ok: false, refusal: { code: result.code ?? 'daw_refused', reason } };
           return done({ ...outcome, refused: reason });
         }
         let recordError: string | undefined;
@@ -229,10 +233,17 @@ interface Call {
 
 /**
  * A gap is trimmed one piece at a time, latest first, each recorded in the cuts. A trim splits its item and moves the audio after it
- * up, so the earlier gaps keep the item and the times their findings recorded. A row with no item is stale before any call.
+ * up, so the earlier gaps keep their item and times. Where each is now, after trims made before this apply, is read once, before the
+ * first (#5176); a read that fails leaves the listed places, which the DAW's own check judges. A row with no item is stale before any call.
  */
 function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId: string, deps: CleanupDeps, outcome: ApplyOutcome): Call[] {
   const calls: Call[] = [];
+  const listed: DawGap[] = [];
+  let places: Promise<DawGapPlaces | undefined> | undefined;
+  const placeOf = async (i: number) => {
+    places ??= deps.locate?.(chapterId, listed).catch(() => undefined) ?? Promise.resolve(undefined);
+    return (await places)?.places[i];
+  };
   for (const row of [...todo].sort((x, y) => y.sec - x.sec)) {
     if (!row.itemGuid) {
       outcome.stale.push(row.key);
@@ -240,9 +251,27 @@ function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId
     }
     const range = trimRange(row, params);
     const trim: RangeTrim = { chapterId, itemGuid: row.itemGuid, start: range.start, end: range.end, mode: 'mute' };
-    calls.push({ keys: [row.key], check: () => deps.checkTrim?.(trim), send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
+    const at = listed.push({ itemId: row.itemGuid, start: range.start, end: range.end }) - 1;
+    calls.push({
+      keys: [row.key],
+      check: async () => follow(trim, await placeOf(at), deps),
+      send: () => deps.trim(trim),
+      done: (result) => deps.record(trim, result),
+    });
   }
   return calls;
+}
+
+/**
+ * Before a trim: its audio is where the earlier trims of the recording left it, as they moved it and gave it a new item, then the
+ * records' own rules are asked. Audio no one item holds any more is stale.
+ */
+async function follow(trim: RangeTrim, now: DawGap | null | undefined, deps: CleanupDeps): Promise<DawResult | null> {
+  if (now === null) return { ok: false, changed: false, message: STALE_ROW, undoSteps: 0, code: 'stale' };
+  if (now && (now.itemId !== trim.itemGuid || now.start !== trim.start)) {
+    Object.assign(trim, { itemGuid: now.itemId, start: now.start, end: now.end, listed: { itemGuid: trim.itemGuid, start: trim.start } });
+  }
+  return (await deps.checkTrim?.(trim)) ?? null;
 }
 
 /**

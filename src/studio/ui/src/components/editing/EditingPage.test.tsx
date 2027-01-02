@@ -905,8 +905,8 @@ describe('EditingPage', () => {
       mount({ setup: 'reaper-off', dawConnectGraceMs: 0 });
       await script();
       const open = await dawDialog();
-      const sentence = DAW_SETUPS['reaper-off'].capabilities['record'].message!;
-      expect(open.textContent).toContain(sentence);
+      // With Start there, the dialog does not send the narrator to open the DAW by hand (#5053).
+      expect(open.textContent).toContain('REAPER is not running or not connected. Start it here; the app connects by itself.');
       expect(within(open).getByRole('button', { name: 'Check again' })).toBeTruthy();
       expect(within(open).getByRole('button', { name: 'Start REAPER' })).toBeTruthy();
       expect(within(open).getByText(/You can look at takes, findings and effects/)).toBeTruthy();
@@ -2198,12 +2198,20 @@ describe('the take trims on the page', () => {
     })),
   };
 
-  function open(candidates: Finding[]) {
-    const daw = createMockDawClient(DAW_SETUPS.reaper, {
+  /** The DAW's word table: the first line's words from 0 to `end` project seconds, as the DAW has them when it is read. */
+  const wordsTo = (end: number) => ({
+    available: true,
+    version: `v${end}`,
+    changeCount: end,
+    items: ['{ITEM-1}'],
+    words: [0, 1, 2, 3, 4].map((i) => ({ i, state: 'placed' as const, start: (end / 5) * i, end: (end / 5) * (i + 1) })),
+  });
+  function open(candidates: Finding[], caps: DawCapabilities = DAW_SETUPS.reaper, extra: Partial<NarrationApi> = {}) {
+    const daw = createMockDawClient(caps, {
       chapterIds: ['c1'],
       candidateIds: ['t1', 't2'],
       findingIds: [],
-      trimItems: { '{ITEM-1}': { start: 0, length: 12 } },
+      trimItems: { '{ITEM-1}': { start: 0, length: 12 }, '{NEW}': { start: 0, length: 12 } },
     });
     const trimRange = vi.spyOn(daw, 'trimRange');
     const undoLast = vi.spyOn(daw, 'undoLast');
@@ -2227,9 +2235,11 @@ describe('the take trims on the page', () => {
           kept.length = 0;
           return { cuts: [], changed: [] };
         },
+        workspaceWordTimes: async () => wordsTo(3),
+        ...extra,
       } as never,
     });
-    return { trimRange, undoLast };
+    return { daw, trimRange, undoLast };
   }
   const trimButton = async () => {
     await script();
@@ -2262,6 +2272,160 @@ describe('the take trims on the page', () => {
     expect(undoLast).toHaveBeenCalledWith('cut_range', expect.any(Number));
     fireEvent.click(await trimButton());
     await waitFor(() => expect(trimRange).toHaveBeenCalledTimes(2));
+  });
+
+  /** A pause of the next line: where it plays after an earlier trim moved the audio up. */
+  const nextPause = { ...pause, id: 'pause-2', time_range: { start: 5, end: 6.4 } } as Finding;
+
+  // #5176: the page's stored table can be behind the DAW, and the places asked for are the DAW's now.
+  it('reads the word table again for the press, so a late one does not take in the next line', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(false);
+    let end = 10;
+    open([pause, nextPause], DAW_SETUPS.reaper, { workspaceWordTimes: async () => wordsTo(end) } as never);
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    // The DAW moved: the first line ends at 3 s now, and the page has not been told.
+    end = 3;
+    fireEvent.click(button);
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    render(<>{confirm.mock.calls[0]![0].body}</>);
+    expect(screen.getByText(/^Shorten the 1 long pause /)).toBeTruthy();
+  });
+
+  it('trims nothing and says so when the DAW does not say where the audio is now', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm');
+    const toast = vi.spyOn(overlay, 'toast');
+    const { trimRange, daw } = open([pause]);
+    vi.spyOn(daw, 'locateGaps').mockImplementation(async (_chapter, gaps) => ({ places: gaps, unread: true }));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Nothing was trimmed: REAPER could not say where this line plays now. Try again.', { tone: 'error' }),
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
+  });
+
+  it('trims nothing when the project changes between reading the line and reading the pauses', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm');
+    const toast = vi.spyOn(overlay, 'toast');
+    let end = 3;
+    const { trimRange, daw } = open([pause], DAW_SETUPS.reaper, { workspaceWordTimes: async () => wordsTo(end) } as never);
+    // Another line's cut lands while the places are being asked for.
+    vi.spyOn(daw, 'locateGaps').mockImplementation(async (_chapter, gaps) => {
+      end = 2.9;
+      return { places: gaps };
+    });
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Nothing was trimmed: REAPER could not say where this line plays now. Try again.', { tone: 'error' }),
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(trimRange).not.toHaveBeenCalled();
+  });
+
+  // The cut is recorded under what the check listed, not under the piece it was cut from, or the same pause would be offered again.
+  it('does not offer a pause again that was trimmed where an earlier cut had moved it', async () => {
+    vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+    const toast = vi.spyOn(overlay, 'toast');
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const { trimRange, daw } = open([pause]);
+    vi.spyOn(daw, 'locateGaps').mockImplementation(async (_chapter, gaps) => ({
+      places: gaps.map((gap) => ({ itemId: '{NEW}', start: gap.start - 0.5, end: gap.end - 0.5 })),
+    }));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Trimmed white space.', expect.any(Function), expect.anything()));
+    expect(trimRange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ itemId: '{NEW}' }));
+
+    fireEvent.click(await trimButton());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Nothing to trim: no long pauses were found in this passage.'));
+    expect(trimRange).toHaveBeenCalledTimes(1);
+  });
+
+  // #5185: two reads of a slow DAW come before the question, and the press showed nothing.
+  it('shows the button busy while the DAW is slow to answer, until the question is asked', async () => {
+    let decide: (yes: boolean) => void = () => {};
+    const confirm = vi.spyOn(overlay, 'confirm').mockImplementation(() => new Promise<boolean>((resolve) => (decide = resolve)));
+    const { daw } = open([pause]);
+    let answer: () => void = () => {};
+    vi.spyOn(daw, 'locateGaps').mockImplementation((_chapter, gaps) => new Promise((resolve) => (answer = () => resolve({ places: gaps }))));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    expect((await trimButton()).getAttribute('aria-busy')).toBeNull();
+    await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBe('true'));
+    await act(async () => answer());
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBeNull());
+    await act(async () => decide(false));
+  });
+
+  it.each([
+    ['there is nothing to trim', (gaps: unknown[]) => ({ places: gaps.map(() => null) })],
+    ['the read fails', () => Promise.reject(new Error('no answer'))],
+  ])('is no longer busy when a slow DAW ends with no question: %s', async (_name, end) => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const { daw } = open([pause]);
+    let answer: () => void = () => {};
+    vi.spyOn(daw, 'locateGaps').mockImplementation((_chapter, gaps) => new Promise((resolve) => (answer = () => resolve(end(gaps) as never))));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBe('true'));
+    await act(async () => answer());
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await waitFor(async () => expect((await trimButton()).getAttribute('aria-busy')).toBeNull());
+  });
+
+  it('is off with the notice’s own sentence when the chapter has no audio linked', async () => {
+    mount({
+      chapterId: 'c1',
+      passageId: 'ps-1',
+      api: {
+        editingCandidates: async () => [pause],
+        workspaceTakeEvidence: async () => evidence,
+        ...noAudioApi('unlinked'),
+      } as never,
+    });
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(true));
+    const notice = /Chapter One.*(track|audio)/;
+    await waitFor(async () => expect((await trimButton()).closest('[role="group"]')?.getAttribute('aria-label')).toMatch(notice));
+  });
+
+  it('is off with the page’s own reason when the chapter’s words must be placed again, which a second try never mends', async () => {
+    const api = pageApi();
+    const reason = 'The check ran before words were aligned: align the chapter again to read what was heard.';
+    mount({
+      chapterId: 'c1',
+      passageId: 'ps-1',
+      api: {
+        editingCandidates: async () => [pause],
+        workspaceTakeEvidence: async () => evidence,
+        workspaceAlignment: async (chapterId: string) => ({ ...(await api.workspaceAlignment(chapterId)), needsAlignAgain: true }),
+      } as never,
+    });
+    await waitFor(async () => expect((await trimButton()).disabled).toBe(true));
+    await waitFor(() => expect(screen.getAllByRole('group', { name: reason }).length).toBeGreaterThan(0));
+  });
+
+  // Clean up's gap trim keeps its Undo where the DAW has none to give, so the take's step has to leave it out.
+  it('offers no Undo after a trim where the DAW cannot take a step back', async () => {
+    vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+    const toast = vi.spyOn(overlay, 'toast');
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const caps = { ...DAW_SETUPS.reaper, capabilities: { ...DAW_SETUPS.reaper.capabilities, undo_last: { level: 'unavailable', available: false } } };
+    const { trimRange } = open([pause], caps as unknown as DawCapabilities);
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Trimmed white space. Undo it in REAPER.', undefined));
+    expect(trimRange).toHaveBeenCalledTimes(1);
+    expect(toastUndo).not.toHaveBeenCalled();
   });
 
   // #5046: the app reads it again by itself; no message carries a Retry.

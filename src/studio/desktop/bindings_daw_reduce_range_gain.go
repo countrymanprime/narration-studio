@@ -52,10 +52,10 @@ func (h *Host) DawReduceRangeGain(chapterID string, takeID string, stretches []D
 func dawReduceRangeGainIn(ctx context.Context, name string, support dawport.Support, reducer dawport.RangeGainReducer, live splitLive, section sectionStarts,
 	chapterID, takeID string, stretches []DawGainStretch, reduceDB float64) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if reducer == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	if math.IsNaN(reduceDB) || reduceDB < dawport.MinReduceDB || reduceDB > dawport.MaxReduceDB {
 		return dawport.Refused(gainBadDBSentence), nil
