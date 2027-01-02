@@ -1598,7 +1598,7 @@ export function GuideDetail({
                   onChange={(index) => setDraft((current) => ({ ...current, speakerColour: index }))}
                 />
                 {/* Held until all three have read, then drawn at once (#4060). */}
-                <div className={reads.ready ? 'contents' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+                <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
                   {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
                   <div className={SECTION_RULE}>
@@ -1654,7 +1654,7 @@ export function GuideDetail({
           <EntryText label="Lore context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
         )}
 
-        <div className={reads.ready ? 'contents' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+        <div className={reads.ready ? 'space-y-4' : 'hidden'} data-entry-held={!reads.ready || undefined}>
           {suggested}
 
           <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
