@@ -119,6 +119,7 @@ export type FooterSpec = readonly {
   stacked?: boolean;
   span?: boolean;
   unless?: string;
+  spill?: boolean;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string }[];
   /** What stands here while a slider has the keyboard (`KeyHintItem.held`): these caps and words, whatever the command's keys are. */
@@ -150,7 +151,6 @@ export const STOP_FIRST_FOR_VOICE = 'Stop this take first, then change the voice
 export const NARRATOR_OFF_REASON = 'The Narrator track is turned off as not a voice';
 const NARRATOR_OFF = { when: 'narratorOff', reason: NARRATOR_OFF_REASON } as const;
 
-const SELECTED_NOTE = 'tr[data-row][aria-current="true"]';
 const DECISIONS = '[aria-label="Resolution"] button';
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
@@ -179,8 +179,8 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   ],
   proof: [
     // With the keys shown (#5144): the notes' keys by the selected row, the chapter's at its picker. The decisions name their keys on their buttons.
-    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'], place: 'line' },
-    { id: 'proof.note.hear', label: 'Hear', place: 'line' },
+    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'], place: 'line', spill: true },
+    { id: 'proof.note.hear', label: 'Hear', place: 'line', spill: true },
     {
       id: 'proof.chapter.prev',
       with: ['proof.chapter.next'],
@@ -192,9 +192,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
       stacked: true,
       span: true,
     },
-    // With the selected row out of view, or a button too far down to see, their keys are named at the bottom of the window (`unless`).
-    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', place: 'keys', unless: SELECTED_NOTE },
-    { id: 'proof.note.hear', label: 'Hear', place: 'keys', unless: SELECTED_NOTE },
+    // With a button too far down to see, its key is named at the bottom of the window (`unless`).
     { id: 'proof.decide.pickup', label: 'Pickup', place: 'keys', unless: DECISIONS },
     { id: 'proof.decide.edit', label: 'Edit', place: 'keys', unless: DECISIONS },
     { id: 'proof.decide.waive', label: 'Fine', place: 'keys', unless: DECISIONS },
@@ -272,6 +270,7 @@ export function footerHints(
     stacked,
     span,
     unless,
+    spill,
     held: fixed,
     besideSlider,
   } of spec) {
@@ -294,6 +293,7 @@ export function footerHints(
         ...(stacked ? { stacked } : {}),
         ...(span ? { span } : {}),
         ...(unless ? { unless } : {}),
+        ...(spill ? { spill } : {}),
         ...(held ? { held } : {}),
         ...(struck ? { off: true, offReason: struck.reason } : {}),
       });

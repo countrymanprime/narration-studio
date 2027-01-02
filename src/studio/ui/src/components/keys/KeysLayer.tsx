@@ -128,7 +128,17 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const top = layer.querySelector<HTMLElement>('[data-keys-top]');
   if (top) top.style.top = `${area.top - frame.top + 8}px`;
   const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
-  if (bottom) bottom.style.bottom = `${frame.bottom - Math.min(places.toWindow ? frame.bottom : area.bottom, window.innerHeight) + 8}px`;
+  const rest = frame.bottom - Math.min(places.toWindow ? frame.bottom : area.bottom, window.innerHeight) + 8;
+  if (bottom) bottom.style.bottom = `${rest}px`;
+  // Twins of what stands elsewhere: hidden until its label turns out to have no room there.
+  const spills = [...layer.querySelectorAll<HTMLElement>('[data-keys-spill]')];
+  for (const twin of spills) twin.style.display = 'none';
+  // What the group must not lie on: the selected words, or on a page whose group stands at the window's edge, the current line.
+  const avoid = lines?.length ? { top: lines[0]!.top, bottom: at!.bottom } : places.toWindow ? (line?.getBoundingClientRect() ?? null) : null;
+  const covers = () => {
+    const box = bottom?.getBoundingClientRect();
+    return !!avoid && !!box && box.height > 0 && avoid.top < area.bottom && box.top < avoid.bottom && box.bottom > avoid.top;
+  };
 
   const boxes = (selector: string) => [...page.querySelectorAll(selector)].map((other) => other.getBoundingClientRect());
   const messages = [...document.querySelectorAll(MESSAGES)].map((other) => other.getBoundingClientRect());
@@ -239,7 +249,8 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     const tall = row.getBoundingClientRect().height;
     const inView = !!at && !!band && at.top >= area.top && at.bottom <= Math.min(area.bottom, window.innerHeight);
     const free = (y: number) => y >= area.top && y + tall <= area.bottom && !taken.some((other) => other.bottom > y && other.top < y + tall);
-    const spot = !inView ? undefined : [band.top - tall - 4, band.bottom + 4].find(free);
+    // With words selected the row stands under the last of them only: over it would be on the others.
+    const spot = !inView || covers() ? undefined : (lines?.length ? [at.bottom + 4] : [band.top - tall - 4, band.bottom + 4]).find(free);
     row.style.visibility = spot === undefined ? 'hidden' : '';
     if (spot !== undefined) {
       row.style.top = `${spot - frame.top}px`;
@@ -247,6 +258,21 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     }
   }
 
+  // A label with no room where it acts is named in the group instead.
+  const drawnElsewhere = (twin: HTMLElement) => {
+    const own = twin.querySelector<HTMLElement>('[data-key-label]')!.dataset.keyLabel!;
+    return [...layer.querySelectorAll<HTMLElement>(`[data-key-label="${own}"]`)].some(
+      (label) => !twin.contains(label) && !label.closest('[data-keys-spill]') && getComputedStyle(label).visibility !== 'hidden',
+    );
+  };
+  for (const twin of spills) twin.style.display = drawnElsewhere(twin) ? 'none' : '';
+  // The group stands just over the selected row or words where its own place would cover them.
+  if (bottom && covers()) {
+    if (row) row.style.visibility = 'hidden';
+    for (const twin of spills) if (twin.dataset.keysSpill === 'line') twin.style.display = '';
+    const over = frame.bottom - avoid!.top + 8;
+    if (avoid!.top - bottom.offsetHeight - 8 >= area.top) bottom.style.bottom = `${over}px`;
+  }
   for (const label of bottom?.querySelectorAll<HTMLElement>(':scope > [data-keys-rest] [data-key-label]') ?? []) fit(label);
 }
 
@@ -445,11 +471,18 @@ export function KeysLayer({
     shown === 'kept' && !now.some((hint) => hint.keys.join() === 'Esc')
       ? [...relabelled, { id: 'hint-keys.hide', keys: ['Esc'], label: 'Hide keys', place: 'keys' as const }]
       : relabelled;
+  // The bottom group: what found no room where it acts first, then the page's own, then Esc, then "All shortcuts".
+  const last = (hint: KeyHintItem) => (hint.id === 'hint-help.shortcuts' ? 2 : hint.keys.join() === 'Esc' ? 1 : 0);
   const at = (where: KeyHintItem['place']) => drawn.filter((hint) => hint.place === where);
+  const grouped = [...drawn.filter((hint) => hint.spill), ...at('keys')].sort((a, b) => last(a) - last(b));
   const always = (
     <div data-keys-always="" className={`flex flex-wrap items-center justify-end gap-2 ${places.keysBy ? 'absolute' : ''}`}>
-      {at('keys').map((hint) =>
-        hint.id === 'hint-help.shortcuts' ? (
+      {grouped.map((hint) =>
+        hint.spill ? (
+          <span key={`${hint.id}-spill`} aria-hidden="true" data-keys-spill={hint.place}>
+            <Label hint={hint} />
+          </span>
+        ) : hint.id === 'hint-help.shortcuts' ? (
           <span key={hint.id} data-key-label={hint.id} className="pointer-events-auto inline-flex">
             <Button variant="secondary" size="sm" className="shadow-[var(--shadow-lg)]" onClick={onShowAll}>
               {hint.label}
@@ -546,7 +579,10 @@ export function KeysLayer({
               </span>
             ))}
           </div>
-          <div data-keys-bottom="" className="absolute right-2 flex max-w-[60%] flex-col items-end gap-1 [&>[data-keys-always]]:max-w-full">
+          <div
+            data-keys-bottom=""
+            className={`absolute right-2 flex ${places.toWindow ? 'max-w-[calc(100%-1rem)]' : 'max-w-[60%]'} flex-col items-end gap-1 [&>[data-keys-always]]:max-w-full`}
+          >
             <div data-keys-rest="" aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
                 <Label key={hint.id} hint={hint} />
