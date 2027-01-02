@@ -7,7 +7,7 @@ export type DeviceListing = { phase: 'loading' } | ({ phase: 'ready' } & OutputL
 export const RECHECK_MS = 5000;
 
 /**
- * This computer's outputs, read when the picker opens, when the window gets focus, when the computer says one came or went, and every
+ * This computer's outputs, read when the page that draws the picker opens, when the window gets focus, when the computer says one came or went, and every
  * `RECHECK_MS` while `saved` (an output's name, '' when none) is not in the list. The reads say nothing of their own.
  */
 export function useOutputDevices(saved = ''): DeviceListing {

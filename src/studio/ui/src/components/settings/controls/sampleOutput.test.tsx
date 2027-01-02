@@ -136,14 +136,14 @@ describe('Voice sample output: the built-in recorder', () => {
     const toast = vi.spyOn(overlay, 'toast');
     await renderRow(api);
     const select = await picker();
-    await waitFor(() => expect(optionNames(select)).toContain('Studio monitors (Scarlett) (not connected)'));
+    await waitFor(() => expect(optionNames(select)).toContain('Not connected: Studio monitors (Scarlett)'));
     expect(select.value).toBe('Studio monitors (Scarlett)');
     expect(within(row()).queryByRole('button', { name: /Check again|Refresh/ })).toBeNull();
     expect(within(row()).queryByRole('alert')).toBeNull();
     expect(toast).not.toHaveBeenCalled();
     devices = [...devices, out('c3', 'Studio monitors (Scarlett)')];
     act(() => void mediaDevices.dispatchEvent(new Event('devicechange')));
-    await waitFor(() => expect(optionNames(select)).not.toContain('Studio monitors (Scarlett) (not connected)'));
+    await waitFor(() => expect(optionNames(select)).not.toContain('Not connected: Studio monitors (Scarlett)'));
   });
 
   it('an audio system that will not list its outputs says why; the choice stays on with the system default', async () => {
@@ -176,7 +176,7 @@ describe('Voice sample output: the built-in recorder', () => {
     const select = await picker();
     await waitFor(() => expect(select.value).toBe('Studio monitors (Scarlett)'));
     expect(select.disabled).toBe(false);
-    expect(optionNames(select)).toEqual(['System default', 'Studio monitors (Scarlett) (could not check)']);
+    expect(optionNames(select)).toEqual(['System default', 'Could not check: Studio monitors (Scarlett)']);
   });
 
   it('the list is read again when the window gets focus', async () => {
@@ -257,7 +257,7 @@ describe('Voice sample output: device changes', () => {
     expect(within(row()).queryByRole('alert')).toBeNull();
     devices = devices.filter((d) => d.label !== 'USB DAC');
     act(() => void mediaDevices.dispatchEvent(new Event('devicechange')));
-    await waitFor(async () => expect(optionNames(await picker())).toContain('USB DAC (not connected)'));
+    await waitFor(async () => expect(optionNames(await picker())).toContain('Not connected: USB DAC'));
     expect(within(row()).queryByRole('alert')).toBeNull();
     devices = [...devices, out('d5', 'USB DAC')];
     act(() => void mediaDevices.dispatchEvent(new Event('devicechange')));

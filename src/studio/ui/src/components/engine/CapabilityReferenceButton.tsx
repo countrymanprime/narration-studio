@@ -13,7 +13,7 @@ import { CapabilityReference } from './CapabilityReferenceDialog';
 export function CapabilityReferenceButton({ children, size = 'md' }: { children?: string; size?: 'sm' | 'md' }) {
   const [open, setOpen] = useState(false);
   const { report, loadError, reading, retry, readAgain } = useDawCapabilityReport();
-  useReadAgain(Boolean(loadError), readAgain, { name: 'what the recording tools can do', why: loadError });
+  useReadAgain(Boolean(loadError), readAgain, { name: 'the recording tool’s capabilities', why: loadError.replace(/^Error: /, '') });
   return (
     <>
       {children ? (

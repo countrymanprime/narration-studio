@@ -1,13 +1,14 @@
 import { Select } from '../../primitives/Select';
 import { outputChoices } from '../../voicesamples/audioOutputs';
-import { useOutputDevices } from './useOutputDevices';
+import type { DeviceListing } from './useOutputDevices';
 
 /**
  * The one picker of an output of this computer (Editing's Output popover, Settings > Editing playback and Voice sample output): the system
- * default, the named outputs, and a saved output that is not connected, kept chosen and said so. It stays on while there is no list, so a
- * saved output can be cleared; it is off only while loading or when the caller says.
+ * default, the named outputs, and a saved output that is not connected, kept chosen and said so. The caller reads the list with its page
+ * (`useOutputDevices`), so nothing moves when a popover opens; until the first answer the saved name stands, and the picker is off.
  */
 export function OutputSelect({
+  listing,
   label,
   id,
   value,
@@ -16,6 +17,7 @@ export function OutputSelect({
   className,
   fullWidth,
 }: {
+  listing: DeviceListing;
   label: string;
   id?: string;
   /** The saved output's name, '' for the system default. */
@@ -25,9 +27,9 @@ export function OutputSelect({
   className?: string;
   fullWidth?: boolean;
 }) {
-  const listing = useOutputDevices(value);
+  const loading = listing.phase === 'loading';
   const { options } = outputChoices(listing.phase === 'ready' ? listing : undefined, value);
-  const note = listing.phase === 'loading' ? 'Listing outputs…' : listing.status === 'unavailable' ? listing.message : '';
+  const note = listing.phase === 'ready' && listing.status === 'unavailable' ? listing.message : '';
   return (
     <>
       <Select
@@ -36,8 +38,8 @@ export function OutputSelect({
         className={className}
         fullWidth={fullWidth}
         value={value}
-        options={options}
-        disabled={disabled || listing.phase === 'loading'}
+        options={loading && value !== '' ? [...options, { value, label: value }] : options}
+        disabled={disabled || loading}
         onChange={onChange}
       />
       {note && <p className="m-0 text-xs text-[var(--text-muted)]">{note}</p>}

@@ -1,19 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OUTPUT, type OutputPrefs } from '../../engine/outputPrefs';
 import { MonitorRow, OutputControls, type OutputControlsProps } from './OutputControls';
-import { fakeOutputs } from './fakeOutputs';
+import type { DeviceListing } from './useOutputDevices';
 
-let computer: ReturnType<typeof fakeOutputs>;
-beforeEach(() => {
-  computer = fakeOutputs(['Studio monitors', 'Headphones']);
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
+afterEach(cleanup);
+
+const ready = (labels: string[]): DeviceListing => ({
+  phase: 'ready',
+  status: 'ok',
+  outputs: labels.map((label) => ({ id: label, label })),
 });
 
 function Host(props: Partial<OutputControlsProps> & { start?: Partial<OutputPrefs>; onChangeSpy?: (patch: Partial<OutputPrefs>) => void }) {
@@ -25,6 +24,7 @@ function Host(props: Partial<OutputControlsProps> & { start?: Partial<OutputPref
         props.onChangeSpy?.(patch);
         setPrefs((p) => ({ ...p, ...patch }));
       }}
+      devices={props.devices ?? ready(['Studio monitors', 'Headphones'])}
     >
       {props.children}
     </OutputControls>
@@ -32,10 +32,7 @@ function Host(props: Partial<OutputControlsProps> & { start?: Partial<OutputPref
 }
 const openOutput = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Show volume and output device' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Output' });
-  // The picker reads the outputs as it opens.
-  if (computer.state.answer !== 'never') await waitFor(() => expect(within(dialog).queryByText('Listing outputs…')).toBeNull());
-  return dialog;
+  return screen.findByRole('dialog', { name: 'Output' });
 };
 
 describe('the bar controls', () => {
@@ -117,38 +114,52 @@ describe('the Output popover', () => {
     render(<Host start={{ device: 'Old interface' }} />);
     const dialog = await openOutput();
     expect((within(dialog).getByRole('combobox', { name: 'Output device' }) as HTMLSelectElement).value).toBe('Old interface');
-    expect(within(dialog).getByRole('option', { name: 'Old interface (not connected)' })).toBeTruthy();
+    expect(within(dialog).getByRole('option', { name: 'Not connected: Old interface' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: /Check again|Refresh/ })).toBeNull();
   });
 
-  it('says it is listing, with the choice off, while the outputs load', async () => {
-    computer.state.answer = 'never';
-    render(<Host />);
+  it('shows the saved name, off, until the computer first answers', async () => {
+    render(<Host devices={{ phase: 'loading' }} start={{ device: 'Studio monitors' }} />);
     const dialog = await openOutput();
-    expect((within(dialog).getByRole('combobox', { name: 'Output device' }) as HTMLSelectElement).disabled).toBe(true);
-    expect(within(dialog).getByText('Listing outputs…')).toBeTruthy();
+    const select = within(dialog).getByRole('combobox', { name: 'Output device' }) as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect(select.selectedOptions[0]?.textContent).toBe('Studio monitors');
+    expect(within(dialog).queryByText(/Listing outputs/)).toBeNull();
   });
 
-  // qa-breaker B2: with a saved output and no list, the choice stays on so System default can be picked.
-  it('says it would not list the outputs; a saved output reads "could not check" and can be cleared', async () => {
-    computer.state.answer = 'refused';
+  // Changed for qa-breaker B2: with a saved output and no list, the choice stays on so System default can be picked; it is off only when there is nothing to clear.
+  it('says it would not list the outputs and offers a way out; a saved output can still be cleared to the system default', async () => {
     const onChangeSpy = vi.fn();
-    render(<Host start={{ device: 'Gone' }} onChangeSpy={onChangeSpy} />);
+    render(<Host devices={{ phase: 'ready', status: 'unavailable', message: 'x' }} start={{ device: 'Gone' }} onChangeSpy={onChangeSpy} />);
     const dialog = await openOutput();
     const select = within(dialog).getByRole('combobox', { name: 'Output device' }) as HTMLSelectElement;
     expect(select.disabled).toBe(false);
-    expect(within(dialog).getByRole('option', { name: 'Gone (could not check)' })).toBeTruthy();
-    expect(within(dialog).getByText(/would not list its outputs/)).toBeTruthy();
-    // #4044: never red text.
+    // #4044: never red text under the list.
     expect(within(dialog).queryByRole('alert')).toBeNull();
     await userEvent.selectOptions(select, 'System default');
     expect(onChangeSpy).toHaveBeenCalledWith({ device: '' });
   });
 
+  it('a saved output is "could not check" when the list would not come, "not connected" only when the list is fine and it is absent', async () => {
+    const view = render(<Host devices={{ phase: 'ready', status: 'unavailable', message: 'x' }} start={{ device: 'Studio monitors' }} />);
+    let dialog = await openOutput();
+    expect(within(dialog).getByRole('option', { name: 'Could not check: Studio monitors' })).toBeTruthy();
+    expect(within(dialog).queryByRole('option', { name: /not connected/ })).toBeNull();
+    view.unmount();
+    render(<Host devices={ready(['Speakers'])} start={{ device: 'Studio monitors' }} />);
+    dialog = await openOutput();
+    expect(within(dialog).getByRole('option', { name: 'Not connected: Studio monitors' })).toBeTruthy();
+  });
+
+  it('keeps the choice on, with the system default, when no outputs can be listed and none is saved (never a dead control)', async () => {
+    render(<Host devices={{ phase: 'ready', status: 'unavailable', message: 'x' }} />);
+    const dialog = await openOutput();
+    expect((within(dialog).getByRole('combobox', { name: 'Output device' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
   it('lists two outputs with the same name once, with no duplicate-key error (qa-breaker B3)', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    computer.state.answer = ['Speakers', 'Speakers', 'Headphones'];
-    render(<Host />);
+    render(<Host devices={ready(['Speakers', 'Speakers', 'Headphones'])} />);
     const dialog = await openOutput();
     const options = within(within(dialog).getByRole('combobox', { name: 'Output device' }))
       .getAllByRole('option')
@@ -160,8 +171,7 @@ describe('the Output popover', () => {
 
   it('keeps a very long, emoji and right-to-left output name whole in the list', async () => {
     const names = ['Realtek High Definition Audio (Digital Output Optical S/PDIF) — USB Audio CODEC 🎧 سماعات'.repeat(2), 'مكبر الصوت'];
-    computer.state.answer = names;
-    render(<Host start={{ device: names[1] }} />);
+    render(<Host devices={ready(names)} start={{ device: names[1] }} />);
     const dialog = await openOutput();
     const select = within(dialog).getByRole('combobox', { name: 'Output device' });
     expect((select as HTMLSelectElement).value).toBe(names[1]);

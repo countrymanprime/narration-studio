@@ -7,6 +7,7 @@ import { Popover } from '../../primitives/Popover';
 import { Slider } from '../../primitives/Slider';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import { OutputSelect } from './OutputSelect';
+import type { DeviceListing } from './useOutputDevices';
 import { SectionLabel } from '../../primitives/SectionLabel';
 
 /** The DAW's monitor level, offered only with a DAW whose `monitor_level` capability is on. It sets the DAW's own output, not this player's. */
@@ -15,6 +16,7 @@ export type DawMonitor = { name: string; level: MonitorLevelState; onLevel: (lev
 export type OutputControlsProps = {
   prefs: OutputPrefs;
   onChange: (patch: Partial<OutputPrefs>) => void;
+  devices: DeviceListing;
   /** Opens the popover at first; a story draws its states this way. */
   defaultOpen?: boolean;
   /** Rows a later change adds at the foot of the popover (the story draws the ones that need a new host call here). */
@@ -56,7 +58,7 @@ export function MonitorRow({ daw }: { daw: DawMonitor }) {
  * is the sound this page plays (the chapter and a take); `children` are the rows below the device: with a DAW, `DawMonitorRow`. No modal
  * (docs/design/editing-output-audio.md).
  */
-export function OutputControls({ prefs, onChange, defaultOpen, children }: OutputControlsProps) {
+export function OutputControls({ prefs, onChange, devices, defaultOpen, children }: OutputControlsProps) {
   return (
     <div role="group" aria-label="Output" className="flex items-center gap-1.5">
       <IconButton
@@ -89,7 +91,7 @@ export function OutputControls({ prefs, onChange, defaultOpen, children }: Outpu
           <Slider label="Volume" valueText={`${prefs.volume}%`} value={prefs.volume} onValueChange={(volume) => onChange({ volume })} />
           <div className="flex flex-col gap-1.5">
             <SectionLabel>Output</SectionLabel>
-            <OutputSelect label="Output device" fullWidth value={prefs.device} onChange={(device) => onChange({ device })} />
+            <OutputSelect listing={devices} label="Output device" fullWidth value={prefs.device} onChange={(device) => onChange({ device })} />
           </div>
           {children}
         </div>

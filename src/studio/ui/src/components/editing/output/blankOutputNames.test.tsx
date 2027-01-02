@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
 import { OutputSelect } from './OutputSelect';
+import { useOutputDevices } from './useOutputDevices';
 
 type Device = { kind: string; deviceId: string; label: string };
 let devices: Device[] = [];
@@ -22,7 +23,9 @@ afterEach(() => {
   enumerate.mockImplementation(async () => devices);
 });
 
-const Row = () => <OutputSelect label="Output device" value="" onChange={() => {}} />;
+function Row() {
+  return <OutputSelect listing={useOutputDevices()} label="Output device" value="" onChange={() => {}} />;
+}
 
 describe('the Editing page output list', () => {
   it('outputs with blank names are offered as Output 1 and Output 2, with no toast and no alert', async () => {

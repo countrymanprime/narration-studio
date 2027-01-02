@@ -3,6 +3,7 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import { useMonitorLevel } from '../../booth/frame/useMonitorLevel';
 import type { OutputPrefs } from '../../engine/outputPrefs';
 import { MonitorRow, OutputControls } from './OutputControls';
+import { useOutputDevices } from './useOutputDevices';
 
 /** The DAW name when a DAW answers `monitor_level` as a capability this build can ask; null otherwise (the built-in player has no monitor of its own). */
 export function monitorDaw(caps: DawCapabilities | null): string | null {
@@ -24,9 +25,10 @@ export interface EditingOutputProps {
 
 /** The page's output controls and, with a DAW that can set it, the DAW's monitor level. */
 export function EditingOutput({ prefs, onChange, caps }: EditingOutputProps) {
+  const devices = useOutputDevices(prefs.device);
   const daw = useMemo(() => monitorDaw(caps), [caps]);
   return (
-    <OutputControls prefs={prefs} onChange={onChange}>
+    <OutputControls prefs={prefs} onChange={onChange} devices={devices}>
       {daw ? <DawMonitorRow name={daw} /> : null}
     </OutputControls>
   );

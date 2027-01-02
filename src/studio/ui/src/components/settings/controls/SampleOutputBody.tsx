@@ -4,6 +4,7 @@ import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { OutputSelect } from '../../editing/output/OutputSelect';
+import { useOutputDevices } from '../../editing/output/useOutputDevices';
 import { setSampleOutput } from '../../voicesamples/samplePlayerStore';
 import { playTestSound } from '../../voicesamples/testSound';
 import { overlay } from '../../../overlay/overlayService';
@@ -36,6 +37,8 @@ export function SampleOutputBody() {
   const [hasProject, setHasProject] = useState(true);
   const { project } = store.fieldsOf(row);
   const value = project?.effectiveValue ?? '';
+  // Read with the row; with a DAW there is no choice, so no saved name to watch for.
+  const devices = useOutputDevices(engine === 'builtin' ? value : '');
   // The engine is read when the row opens and again whenever "Record with" is changed on this page.
   const readEngine = useCallback(() => {
     recording.recorderState().then(
@@ -89,6 +92,7 @@ export function SampleOutputBody() {
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-2">
       <OutputSelect
+        listing={devices}
         label="Voice sample output"
         id={`set-${row.id}`}
         className={FIELD_WIDTH}

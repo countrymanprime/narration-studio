@@ -21,6 +21,7 @@ import { DEFAULT_SORT, ENTRY_SORT_STORAGE_KEY, loadEntrySort, saveEntrySort, typ
 import { RATES, useOutputPrefs } from '../../engine/outputPrefs';
 import { timesLabel } from '../../../timesLabel';
 import { OutputSelect } from '../../editing/output/OutputSelect';
+import { useOutputDevices } from '../../editing/output/useOutputDevices';
 import { TEXT_SIZE, textSizePx } from '../../booth/reading/BoothText';
 import { changeReaderText, useReaderText } from './readerText';
 import { useSettingsHost } from '../row/SettingsHost';
@@ -126,6 +127,7 @@ export function BoothTextSizeBody() {
  */
 export function PlaybackBody() {
   const { prefs, change } = useOutputPrefs();
+  const devices = useOutputDevices(prefs.device);
   return (
     <div className={`flex flex-col gap-3 ${READER_FIELD}`}>
       <ToggleGroup
@@ -147,7 +149,7 @@ export function PlaybackBody() {
       <Checkbox checked={prefs.muted} onChange={(muted) => change({ muted })}>
         Silence playback
       </Checkbox>
-      <OutputSelect label="Output device" fullWidth value={prefs.device} onChange={(device) => change({ device })} />
+      <OutputSelect listing={devices} label="Output device" fullWidth value={prefs.device} onChange={(device) => change({ device })} />
     </div>
   );
 }

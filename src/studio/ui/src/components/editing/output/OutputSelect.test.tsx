@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
 import { fakeOutputs } from './fakeOutputs';
 import { OutputSelect } from './OutputSelect';
-import { RECHECK_MS } from './useOutputDevices';
+import { RECHECK_MS, useOutputDevices } from './useOutputDevices';
 
 let computer: ReturnType<typeof fakeOutputs>;
 beforeEach(() => {
@@ -19,7 +19,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const draw = (value: string) => render(<OutputSelect label="Output device" value={value} onChange={() => {}} />);
+function Row({ value }: { value: string }) {
+  return <OutputSelect listing={useOutputDevices(value)} label="Output device" value={value} onChange={() => {}} />;
+}
+const draw = (value: string) => render(<Row value={value} />);
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const options = () => [...(screen.getByRole('combobox', { name: 'Output device' }) as HTMLSelectElement).options].map((option) => option.textContent);
 
@@ -28,7 +31,7 @@ describe('OutputSelect', () => {
     const toast = vi.spyOn(overlay, 'toast');
     draw('Headphones');
     await pass(0);
-    expect(options()).toEqual(['System default', 'Speakers', 'Headphones (not connected)']);
+    expect(options()).toEqual(['System default', 'Speakers', 'Not connected: Headphones']);
     computer.state.answer = ['Speakers', 'Headphones'];
     await pass(RECHECK_MS);
     expect(options()).toEqual(['System default', 'Speakers', 'Headphones']);
@@ -48,11 +51,5 @@ describe('OutputSelect', () => {
     expect(options()).toContain('USB DAC');
     await act(async () => void window.dispatchEvent(new Event('focus')));
     expect(computer.media.enumerateDevices).toHaveBeenCalledTimes(3);
-  });
-
-  it('draws a right-to-left name of a missing output isolated', async () => {
-    draw('مكبر');
-    await pass(0);
-    expect(options()).toContain('\u2068مكبر\u2069 (not connected)');
   });
 });

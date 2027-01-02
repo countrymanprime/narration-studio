@@ -1,5 +1,5 @@
-// A saved output that is not connected (or whose list would not come) reads "<name> (not connected)" / "<name> (could not check)" (#4054), and a long name never
-// pushes the select out of the window (#4044). Checked on the Editing page's Output popover and Settings > Voice sample output, at 1024 and 390.
+// A saved output that is not connected (or whose list would not come) reads "Not connected: <name>" / "Could not check: <name>": the state first, so a long name cut
+// off by a narrow select never hides that the output is unusable (#4044). Checked on the Editing page's Output popover and Settings > Voice sample output, at 1024 and 390.
 import { expect, test, type Locator } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage, openSettings, showSettingsRow } from './drivers/shared';
@@ -8,8 +8,8 @@ const WIDTHS = [1024, 390];
 const LONG = 'Headphones (Focusrite USB Audio) with a name long enough to run out of any select, port 3';
 const STORAGE_KEY = 'narration-ui-editing-output';
 
-/** What a closed select has chosen: its text says the state, and the box stays inside the window. */
-async function expectState(select: Locator, state: RegExp): Promise<void> {
+/** What the narrator sees of a closed select: its text starts with the state, and the box stays inside the window. */
+async function expectStateFirst(select: Locator, state: RegExp): Promise<void> {
   const seen = await select.evaluate((el) => {
     const box = el.getBoundingClientRect();
     const chosen = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.textContent : el.textContent;
@@ -24,7 +24,7 @@ for (const width of WIDTHS) {
   test.describe(`at ${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
-    test('the Editing Output popover says a saved output that is gone is not connected', async ({ page }) => {
+    test('the Editing Output popover reads Not connected before the name of a saved output that is gone', async ({ page }) => {
       await page.addInitScript(
         ([key, device]) => window.localStorage.setItem(key!, JSON.stringify({ volume: 80, muted: false, rate: 1, device })),
         [STORAGE_KEY, LONG],
@@ -35,10 +35,10 @@ for (const width of WIDTHS) {
       await page.getByRole('toolbar', { name: 'Playback and selection' }).getByRole('button', { name: 'Show volume and output device' }).click();
       const dialog = page.getByRole('dialog', { name: 'Output' });
       await dialog.waitFor();
-      await expectState(dialog.getByRole('combobox', { name: 'Output device' }), / \(not connected\)$/);
+      await expectStateFirst(dialog.getByRole('combobox', { name: 'Output device' }), /^Not connected: /);
     });
 
-    test('the Editing Output popover says it could not check when the list would not come', async ({ page }) => {
+    test('the Editing Output popover reads Could not check before the name when the list would not come', async ({ page }) => {
       await page.addInitScript(
         ([key, device]) => window.localStorage.setItem(key!, JSON.stringify({ volume: 80, muted: false, rate: 1, device })),
         [STORAGE_KEY, LONG],
@@ -49,10 +49,10 @@ for (const width of WIDTHS) {
       await page.getByRole('toolbar', { name: 'Playback and selection' }).getByRole('button', { name: 'Show volume and output device' }).click();
       const dialog = page.getByRole('dialog', { name: 'Output' });
       await dialog.waitFor();
-      await expectState(dialog.getByRole('combobox', { name: 'Output device' }), / \(could not check\)$/);
+      await expectStateFirst(dialog.getByRole('combobox', { name: 'Output device' }), /^Could not check: /);
     });
 
-    test('the Settings Voice sample output says an output that was unplugged is not connected', async ({ page }) => {
+    test('the Settings Voice sample output reads Not connected before the name of an output that was unplugged', async ({ page }) => {
       await openSettings(page, undefined, '?mockAudioOutputs=long');
       await page.getByRole('radio', { name: /^Built-in recorder/ }).click();
       await page.getByRole('alertdialog', { name: 'Stop recording with REAPER?' }).getByRole('button', { name: 'Switch to the built-in recorder' }).click();
@@ -75,7 +75,7 @@ for (const width of WIDTHS) {
         };
         window.dispatchEvent(new Event('focus'));
       });
-      await expectState(select, / \(not connected\)$/);
+      await expectStateFirst(select, /^Not connected: /);
     });
   });
 }
