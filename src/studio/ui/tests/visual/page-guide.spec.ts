@@ -72,3 +72,74 @@ test('Proof: Esc closes the guide, and the shortcuts sheet brings it back', asyn
   await page.getByRole('button', { name: 'Show the guide for this page' }).click();
   await expect(guide(page)).toBeVisible();
 });
+
+const litCentre = async (page: Page, selector: string) => {
+  const box = (await page.locator(selector).first().boundingBox())!;
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+};
+async function booth(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, 'Booth');
+  await expect(guide(page).locator('[data-guide-card]')).toHaveCount(3);
+  await page.waitForTimeout(500);
+}
+
+test('Booth: a press on the lit Record button closes the guide and starts the take', async ({ page }) => {
+  await booth(page);
+  await page.mouse.click(...(await litCentre(page, '[data-keys-target="record"]')));
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+});
+
+test('Booth: a press on the lit Keys button, or a held Alt, closes the guide and shows the keys', async ({ page }) => {
+  await booth(page);
+  await page.mouse.click(...(await litCentre(page, '[data-keys-button]')));
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page.locator('[data-keys-layer]')).toBeVisible();
+
+  await booth(page);
+  await page.keyboard.down('Alt');
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page.locator('[data-keys-layer]')).toBeVisible();
+  await page.keyboard.up('Alt');
+});
+
+test('Booth: a press on the dimmed page only closes the guide, and every card holds its words', async ({ page }) => {
+  await booth(page);
+  for (const card of await guide(page).locator('[data-guide-card]').all())
+    expect(await card.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  await page.mouse.click(1300, 300);
+  await expect(guide(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+});
+
+test('a key pressed before the guide can open keeps it for the next visit', async ({ page }) => {
+  // Below the window at 960: the Script's guide would wait for the page to settle, and the narrator is already at work.
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockGuide=1&mockChapterLink=confirmed');
+  await settlePage(page);
+  await page.evaluate(() => {
+    new MutationObserver(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }))).observe(document.body, { childList: true, subtree: true });
+  });
+  await goToPage(page, 'Proof');
+  await page.waitForTimeout(1500);
+  await expect(guide(page)).toHaveCount(0);
+});
+
+test('Editing with no words picked asks for them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, 'Editing');
+  await expect(guide(page)).toContainText('Pick words to work on them.');
+  await expect(guide(page)).not.toContainText('The words you picked.');
+});
+
+test('at 150 % of the smallest window the shortcuts list offers no guide', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 427 });
+  await page.goto('/script');
+  await settlePage(page);
+  await page.keyboard.press('Shift+Slash');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show the guide for this page' })).toHaveCount(0);
+});

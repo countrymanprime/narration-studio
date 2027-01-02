@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '../components/primitives/Button';
 import { Dialog } from '../components/primitives/Dialog';
 import { CommandScope } from '../input/router';
+import { HOLD_ALT_MS } from '../input/useKeysShown';
 import type { Keymap } from '../input/keymap';
 import { questionLayerOpen } from '../input/targets';
 import { guideCards, type GuideCard } from './guideCards';
@@ -12,6 +13,16 @@ import { useFirstUseTip } from './useFirstUseTip';
 /** The window the guide needs for its cards to stand beside what they explain: under it (a window zoomed far in) none is drawn. */
 const ROOM = { width: 360, height: 500 };
 const LIT_MARGIN = 4;
+/** How long the page must draw nothing new before a guide opens without its first place: the page is as it will be. */
+const SETTLED_MS = 500;
+/** A guide is about to be read under a held Alt: it closes before the keys are due (`HOLD_ALT_MS`), and a tapped Alt does nothing. */
+const HELD_ALT_MS = HOLD_ALT_MS - 100;
+
+/** Whether the window has room for a guide; without it none is drawn, and the shortcuts sheet offers none. */
+export const guideFits = () => window.innerWidth >= ROOM.width && window.innerHeight >= ROOM.height;
+
+/** What says the narrator is at work on the page: from then on the guide waits for the next visit. */
+const AT_WORK = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
 
 const areaOf = (element: Element): Area => {
   const box = element.getBoundingClientRect();
@@ -30,6 +41,7 @@ function onScreen(element: Element): boolean {
 
 /** The first of the card's places that is on the screen. */
 function litOf(card: GuideCard): Area | undefined {
+  if (card.unless && [...document.querySelectorAll(card.unless)].some(onScreen)) return undefined;
   for (const selector of card.lit) {
     const element = [...document.querySelectorAll(selector)].find(onScreen);
     if (element) return areaOf(element);
@@ -54,25 +66,50 @@ export function PageGuide({
   /** Where the keyboard goes when the guide closes, as `Dialog`'s; absent, the page. */
   returnFocus?: () => HTMLElement | null;
 }) {
-  const { visible, dismiss } = useFirstUseTip(id);
+  const { visible, dismissed, dismiss } = useFirstUseTip(id);
   const [open, setOpen] = useState(false);
   const wanted = visible && ready;
+  // It opens when the page is ready, or not on this visit: never over the narrator's work.
+  const working = useRef(false);
+  // Brought back from the shortcuts sheet: asked for, whatever the narrator has done here.
+  const wasDismissed = useRef(dismissed);
+  useLayoutEffect(() => {
+    if (wasDismissed.current && !dismissed) working.current = false;
+    wasDismissed.current = dismissed;
+  }, [dismissed]);
+  useEffect(() => {
+    if (open) return;
+    const at = () => {
+      working.current = true;
+    };
+    for (const name of AT_WORK) window.addEventListener(name, at, true);
+    return () => {
+      for (const name of AT_WORK) window.removeEventListener(name, at, true);
+    };
+  }, [open]);
   useLayoutEffect(() => {
     if (!wanted) return setOpen(false);
-    // A frame on: the text has scrolled to its place. A question up then keeps the guide for the next visit.
-    // The first card's place is the page's own content, which can arrive after the page is ready: look again as it changes. A question up, or a
-    // window too small, waits the same way.
+    // The page's own content can arrive after it is ready: look as it changes, and once it has stopped changing take whatever is in view.
     let frame = 0;
-    const look = () => {
-      frame = 0;
-      const room = window.innerWidth >= ROOM.width && window.innerHeight >= ROOM.height;
-      if (!room || questionLayerOpen() || litOf(guideCards(id, keymap)[0]!) === undefined) return;
+    let settled = 0;
+    const done = () => {
       changes.disconnect();
+      window.clearTimeout(settled);
       window.removeEventListener('resize', later);
+    };
+    const look = (isSettled: boolean) => {
+      frame = 0;
+      if (working.current) return done();
+      if (!guideFits() || questionLayerOpen()) return;
+      const cards = guideCards(id, keymap);
+      if (!(isSettled ? cards.some(litOf) : litOf(cards[0]!) !== undefined)) return;
+      done();
       setOpen(true);
     };
     const later = () => {
-      frame ||= requestAnimationFrame(look);
+      frame ||= requestAnimationFrame(() => look(false));
+      window.clearTimeout(settled);
+      settled = window.setTimeout(() => look(true), SETTLED_MS);
     };
     const changes = new MutationObserver(later);
     changes.observe(document.body, { childList: true, subtree: true, attributes: true });
@@ -80,8 +117,7 @@ export function PageGuide({
     later();
     return () => {
       cancelAnimationFrame(frame);
-      changes.disconnect();
-      window.removeEventListener('resize', later);
+      done();
     };
   }, [wanted, id, keymap]);
   if (!open) return null;
@@ -116,6 +152,36 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
     setPlaces(next);
   }, [lit, layer]);
 
+  // Holding Alt is what the guide says to do: it closes, and the keys show.
+  useEffect(() => {
+    let timer = 0;
+    const down = (event: KeyboardEvent) => {
+      if (event.key === 'Alt' && !event.repeat) timer = window.setTimeout(onClose, HELD_ALT_MS);
+      else if (event.key !== 'Alt') window.clearTimeout(timer);
+    };
+    const up = () => window.clearTimeout(timer);
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+    };
+  }, [onClose]);
+
+  // A press on a lit place closes the guide and does its work there; on the dimmed part it only closes.
+  const press = (event: MouseEvent) => {
+    const { clientX: x, clientY: y } = event;
+    const onLit = shown.some(({ at }) => x >= at.left && x <= at.left + at.width && y >= at.top && y <= at.top + at.height);
+    onClose();
+    // Once the dialog is gone, what is there takes the press.
+    if (onLit)
+      window.setTimeout(() => {
+        const there = document.elementFromPoint(x, y);
+        (there?.closest<HTMLElement>('button, [data-word], [data-k], tr') ?? (there instanceof HTMLElement ? there : null))?.click();
+      });
+  };
+
   // A mask, not one path of holes: a lit button inside a lit bar stays lit.
   const holes = useId();
 
@@ -133,7 +199,7 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
         returnFocus={returnFocus}
       >
         <div ref={setLayer} data-page-guide={id} className="fixed inset-0">
-          <svg aria-hidden="true" className="absolute inset-0 size-full" onClick={onClose}>
+          <svg aria-hidden="true" className="absolute inset-0 size-full" onClick={press}>
             <mask id={holes}>
               <rect width="100%" height="100%" fill="white" />
               {shown.map(({ title, at }) => (

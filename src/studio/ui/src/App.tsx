@@ -136,6 +136,7 @@ import { apiErrorMessage, describeApiError } from './api/errorMessage';
 import { useCommand } from './input/useCommand';
 import { useSaveShortcut } from './components/editing/page/useSaveInDaw';
 import { useRecordingEngine } from './components/booth/useRecorder';
+import { guideFits } from './tips/PageGuide';
 import { guideOf } from './tips/tips.catalog';
 import { useTips } from './tips/useFirstUseTip';
 
@@ -1916,13 +1917,15 @@ function AppRoutes() {
       onPage={pageOfPath(location.pathname)}
       onClose={() => setShortcutsOpen(false)}
       onShowGuide={
-        pageGuide &&
-        (() => {
-          setShortcutsOpen(false);
-          void forgetTip(pageGuide).then((problem) => {
-            if (problem) overlay.toast(`The guide could not be shown again: ${problem}`, { tone: 'error' });
-          });
-        })
+        // Where the window has no room for a guide the button would do nothing.
+        pageGuide && guideFits()
+          ? () => {
+              setShortcutsOpen(false);
+              void forgetTip(pageGuide).then((problem) => {
+                if (problem) overlay.toast(`The guide could not be shown again: ${problem}`, { tone: 'error' });
+              });
+            }
+          : undefined
       }
       onShowAll={() => {
         setShortcutsOpen(false);

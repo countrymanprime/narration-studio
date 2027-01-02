@@ -17,7 +17,7 @@ function useTipsStore(): TipsStore {
 }
 
 /** Whether a tip should show now, and how to dismiss it. `visible` is false until the host has said what was dismissed. */
-export function useFirstUseTip(id: TipId): { visible: boolean; dismiss: () => void } {
+export function useFirstUseTip(id: TipId): { visible: boolean; dismissed: boolean; dismiss: () => void } {
   const store = useTipsStore();
   const seen = useSyncExternalStore(store.subscribe, store.snapshot);
   useEffect(() => {
@@ -28,7 +28,7 @@ export function useFirstUseTip(id: TipId): { visible: boolean; dismiss: () => vo
       if (problem) overlay.toast(`The guide could not be saved as read: ${problem}`, { tone: 'error' });
     });
   }, [store, id]);
-  return { visible: seen !== null && !seen.has(id), dismiss };
+  return { visible: seen !== null && !seen.has(id), dismissed: seen?.has(id) ?? false, dismiss };
 }
 
 /** The dismissed tips (`null` until the host has said, or when it could not be read: `failed`), read live, with a way to show them all again or read again. The Settings row and its Changed mark use it. */

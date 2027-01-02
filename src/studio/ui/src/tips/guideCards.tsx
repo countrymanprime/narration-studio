@@ -1,31 +1,42 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { KeyAlternatives } from '../components/primitives/KeyCap';
 import type { CommandId } from '../input/commands.catalog';
 import { gestureKeys, takeKeyChords } from '../input/hints';
 import type { Keymap } from '../input/keymap';
 import type { TipId } from './tips.catalog';
 
-/** One card: `lit` are the places it may explain, the first that is on the screen; with none there, the card is left out. */
-export type GuideCard = { lit: readonly string[]; title: string; text: ReactNode };
+/** One card: `lit` are the places it may explain, the first that is on the screen; with none there, or while `unless` is there, it is left out. */
+export type GuideCard = { lit: readonly string[]; unless?: string; title: string; text: ReactNode };
 
 /** The commands' first keys, or `null` where one has none: its sentence is left out. */
-function keys(keymap: Keymap, ...ids: readonly CommandId[]): ReactNode | null {
+function keys(keymap: Keymap, ...ids: readonly CommandId[]): string[][] | null {
   const chords = ids.map((id) => keymap[id]?.[0]).map((gesture) => gesture && gestureKeys(gesture));
-  return chords.every((chord) => chord) ? <KeyAlternatives chords={chords as string[][]} /> : null;
+  return chords.every((chord) => chord) ? (chords as string[][]) : null;
 }
 
-/** A sentence that names keys, or nothing when one of them has no key. */
-const said = (named: ReactNode | null, before: string, after: string): ReactNode =>
-  named === null ? null : (
+/** A sentence that names keys ("P, E, W or D."), or nothing when there are none to name. The line may wrap between them; `after` stays with the last. */
+function said(chords: string[][] | null, before: string, after: string): ReactNode {
+  if (!chords?.length) return null;
+  const last = chords.length - 1;
+  return (
     <>
       {before}
-      {/* The full stop stays with its caps. */}
-      <span className="whitespace-nowrap">
-        {named}
-        {after}
-      </span>{' '}
+      {chords.map((chord, i) => (
+        <Fragment key={chord.join('+')}>
+          {i > 0 && i < last && ', '}
+          {/* The full stop stays with its cap; more words than that wrap as text does. */}
+          <span className={i === last && after.length <= 1 ? 'whitespace-nowrap' : undefined}>
+            <KeyAlternatives chords={[chord]} leadingOr={i === last && i > 0} />
+            {i === last && after}
+          </span>
+        </Fragment>
+      ))}{' '}
     </>
   );
+}
+
+/** Editing's toolbar over the words picked: there only while some are. */
+const PICKED_TOOLBAR = '[role="toolbar"][aria-label="Selection"]';
 
 const keysCard = (more = ''): GuideCard => ({
   lit: ['[data-keys-button]'],
@@ -49,7 +60,7 @@ export function guideCards(id: TipId, keymap: Keymap): GuideCard[] {
           title: 'Record and stop.',
           text: (
             <>
-              {said(take.length ? <KeyAlternatives chords={take} /> : null, '', ' or your pedal.')}
+              {said(take, '', ' or your pedal.')}
               They always work, now too.
             </>
           ),
@@ -60,9 +71,15 @@ export function guideCards(id: TipId, keymap: Keymap): GuideCard[] {
     case 'guide.editing':
       return [
         {
-          lit: ['[role="toolbar"][aria-label="Selection"]', '[data-cursor]', '[data-script] [data-k]'],
+          lit: [PICKED_TOOLBAR],
           title: 'The words you picked.',
-          text: <>These keys act on them. Click a word, or hold Shift with the arrows for more.</>,
+          text: 'The keys act on them. Click a word, or hold Shift with the arrows for more.',
+        },
+        {
+          lit: ['[data-cursor]', '[data-script] [data-k]'],
+          unless: PICKED_TOOLBAR,
+          title: 'Pick words to work on them.',
+          text: 'Click a word, or hold Shift with the arrows for more.',
         },
         {
           lit: ['[aria-label="Playback and selection"]'],
