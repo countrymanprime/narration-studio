@@ -338,7 +338,7 @@ describe('F', () => {
     await flush();
     await select('p-1:0', 'p-1:1');
     press('KeyF');
-    expect(toast).toHaveBeenLastCalledWith(DAW_SETUPS['reaper-off'].capabilities.fx_range?.message, { tone: 'error' });
+    expect(toast).toHaveBeenLastCalledWith(DAW_SETUPS['reaper-off'].capabilities.fx_range?.message, { tone: 'error', code: 'daw_off' });
   });
 });
 

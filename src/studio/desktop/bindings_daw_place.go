@@ -113,7 +113,7 @@ func (h *Host) DawGoToChapter(chapterID, where string, seconds float64) (string,
 
 func dawGoToChapterIn(ctx context.Context, svc hostServices, name string, support dawport.Support, follower dawport.PlaceFollower, chapterID, where string, seconds float64) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	var target dawport.PlaceTarget
 	switch where {
@@ -137,7 +137,7 @@ func dawGoToChapterIn(ctx context.Context, svc hostServices, name string, suppor
 		return dawport.Refused(unlinked.Message), nil
 	}
 	if follower == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	if err := follower.GoTo(ctx, track, target); err != nil {
 		return dawport.Refused(placeRefusal(name, true, err)), nil

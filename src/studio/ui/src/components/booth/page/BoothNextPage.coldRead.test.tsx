@@ -937,3 +937,29 @@ describe('a-cold-read-that-is-slow-to-start', () => {
     await offAndQuiet(page);
   });
 });
+
+describe('a press refused because REAPER is off never puts the dialog over a cold read (#5046)', () => {
+  it('opens the dialog before the cold read, and only says it while one runs', async () => {
+    const page = renderPage('reaper-off');
+    await screen.findByText('Nobody', { exact: false });
+    const press = () => act(async () => void page.overlay.toast('REAPER is not answering.', { tone: 'error', code: 'daw_off' }));
+    const closeDialog = async () => {
+      await act(async () => void fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' })));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    // A press opens the connect dialog while the narrator is not reading.
+    // The connect notice is up once its state is said.
+    await waitFor(() => expect(page.overlay.getSnapshot().toasts.some((toast) => toast.topic === 'daw-connection')).toBe(true), { timeout: 5000 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await press();
+    await screen.findByRole('dialog');
+    await closeDialog();
+    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Stop'));
+    await press();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('REAPER is not answering.');
+  });
+});

@@ -28,10 +28,15 @@ function sourceFiles(dir: string): string[] {
 type Site = { key: string; kind: 'notify' | 'toast' | 'hook'; hasRetry: boolean; owned: boolean };
 
 const isError = (node: ts.Node | undefined) => !!node && ts.isStringLiteral(node) && node.text === 'error';
-const toneIsError = (node: ts.Node | undefined, file: ts.SourceFile) =>
+/** `pressError(code)` is the error tone too (`overlayService.ts`). */
+const isPressError = (node: ts.Node, file: ts.SourceFile) => ts.isCallExpression(node) && node.expression.getText(file) === 'pressError';
+const toneIsError = (node: ts.Node | undefined, file: ts.SourceFile): boolean =>
   !!node &&
-  ts.isObjectLiteralExpression(node) &&
-  node.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(file) === 'tone' && isError(p.initializer));
+  (isPressError(node, file) ||
+    (ts.isObjectLiteralExpression(node) &&
+      node.properties.some((p) =>
+        ts.isSpreadAssignment(p) ? isPressError(p.expression, file) : ts.isPropertyAssignment(p) && p.name.getText(file) === 'tone' && isError(p.initializer),
+      )));
 const hasAction = (node: ts.Node | undefined, file: ts.SourceFile) =>
   !!node && ts.isObjectLiteralExpression(node) && node.properties.some((p) => p.name?.getText(file) === 'action');
 

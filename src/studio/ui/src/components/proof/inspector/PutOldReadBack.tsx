@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Finding } from '../../../types';
 import { usePort } from '../../../ports/usePort';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { overlay } from '../../../overlay/overlayService';
+import { overlay, pressError } from '../../../overlay/overlayService';
 import { askFocus } from '../../../hooks/focusIsLost';
 import { Button } from '../../primitives/Button';
 
@@ -18,7 +18,7 @@ export function PutOldReadBack({ finding, disabled, onDone }: { finding: Finding
     const note = document.querySelector<HTMLElement>('aside[aria-label="Note"]');
     try {
       const { result } = await api.dawRestoreRetake(chapterId, finding.id);
-      if (!result.ok) return void overlay.toast(result.refused ?? result.message, { tone: 'error' });
+      if (!result.ok) return void overlay.toast(result.refused ?? result.message, pressError(result.code));
       overlay.toast(result.message);
       ask.give(() => note);
       onDone();

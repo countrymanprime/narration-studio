@@ -6,7 +6,7 @@ import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
 import { describeApiError, apiErrorMessage } from '../../../../api/errorMessage';
 import { useApi } from '../../../../api/ApiContext';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { suggestionFor } from '../evidence';
@@ -26,7 +26,7 @@ import {
   type LevelMatcher,
   type PrepStepId,
 } from './prepSteps';
-import type { Trims } from './useTrims';
+import { LineUnplaced, type Trims } from './useTrims';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 import { useRequestOut } from '../../../../hooks/useRequestOut';
 import { LEVELS_STILL_OUT, levelMatchKey } from '../../levelMatchKey';
@@ -126,7 +126,7 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
         const result = await journal.act<unknown>(asked.command);
         if (!result.ok) {
           setStatus((s) => ({ ...s, [passage.id]: undefined }));
-          return void overlay.toast(result.refusal.reason, { tone: 'error' });
+          return void overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         }
         const { id, value } = result.value;
         const stopped = (value as TrimOutcome).stopped;
@@ -188,7 +188,9 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
       try {
         rows = await trims.stretches(passage, step);
       } catch (error) {
-        overlay.toast(describeApiError(error), { tone: 'error' });
+        const why =
+          error instanceof LineUnplaced ? `Nothing was trimmed: ${dawName} could not say where this line plays now. Try again.` : describeApiError(error);
+        overlay.toast(why, { tone: 'error' });
         return null;
       }
       if (rows.length === 0) {

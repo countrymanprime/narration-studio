@@ -111,6 +111,7 @@ import { useArmBoothOnOpen, useFollowDawOnOpen, useLatchOnce, useMoveDawOnOpen, 
 import { useDawSoloesChapter } from '../../../hooks/useDawSoloesChapter';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
+import { useHoldDawDialog } from '../../connection/useDawToast';
 import { useBoothData, type BoothSource } from './useBoothData';
 import { useHeldInTake } from './useHeldInTake';
 import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
@@ -806,6 +807,7 @@ function BoothSession({
   }, [pressGestures]);
   // A take (the Booth's, one it is starting, or the DAW's own) or a cold read: the text is being read.
   const reading = control.recording || control.dawRecords || control.starting || page.coldRead.on;
+  useHoldDawDialog(reading);
   const startedInDaw = control.recording ? !control.startedByApp : control.dawRecords && !control.starting;
   // What a bookmark's editor says of its keys, the take keys that act in a box (Space types there) and the press key, and where it may stand.
   const editorKeys = useMemo(() => {

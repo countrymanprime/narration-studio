@@ -544,7 +544,7 @@ describe('Delete words and audio', () => {
     const sentence = DAW_SETUPS['reaper-off'].capabilities.cut_range!.message!;
     expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${sentence}`);
     act(() => cut.remove());
-    expect(toast).toHaveBeenLastCalledWith(sentence, { tone: 'error' });
+    expect(toast).toHaveBeenLastCalledWith(sentence, { tone: 'error', code: 'daw_off' });
     expect(screen.queryByRole('dialog')).toBeNull();
     cleanup();
 

@@ -215,7 +215,7 @@ export function EditingBody(props: EditingBodyProps) {
   const { prefs: output, change: changeOutput } = useOutputPrefs();
   const sound = useChapterSound(chapterId, clocks);
   // Where each word plays in the DAW project now (the host's word table): the one map the follow-along, play-from-a-word and play-a-range read.
-  const { clock, pending: clockPending } = useWordClock(chapterId, doc, locator.token, caps);
+  const { clock, pending: clockPending, readNow: readClock } = useWordClock(chapterId, doc, locator.token, caps);
   const auditionRef = useRef<{ stop: () => void } | null>(null);
   const playback = useScriptPlayback({
     playlist,
@@ -267,7 +267,7 @@ export function EditingBody(props: EditingBodyProps) {
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
   const cleanupDeps = useCleanupDeps({ cuts: read.cuts, onCuts: props.onCuts });
-  const trims = useTrims(chapterId, read.workspace, cleanupDeps);
+  const trims = useTrims(chapterId, read.workspace, cleanupDeps, readClock);
   const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, trims });
   const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread, hush: lines.hushUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());

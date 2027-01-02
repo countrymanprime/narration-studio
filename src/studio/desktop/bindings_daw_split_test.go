@@ -151,7 +151,7 @@ func TestDawSplitTakeRefusesWithTheResolversSentenceAndSendsNothing(t *testing.T
 				t.Fatalf("takes support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawSplitTake("c-0001", splitTake, 15.5))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.sent) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.sent) != 0 {
 				t.Fatalf("DawSplitTake = %+v, sent %v; want Refused(%q)", got, role.sent, support.Message)
 			}
 		})

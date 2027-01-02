@@ -156,7 +156,7 @@ func TestDawUndoLastRefusesWithTheResolversSentenceAndAsksNothing(t *testing.T) 
 				t.Fatalf("undo_last support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawUndoLast("cut_range", 1))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.kinds) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.kinds) != 0 {
 				t.Fatalf("DawUndoLast = %+v, asked %v; want Refused(%q)", got, role.kinds, support.Message)
 			}
 			if last := bindingAnswer[dawport.LastAction](t)(host.DawLastAction("cut_range")); last != dawport.LastActionUnknown || len(role.kinds) != 0 {
