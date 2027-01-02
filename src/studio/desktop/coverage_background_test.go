@@ -26,6 +26,7 @@ func (f fakeBackgroundHeartbeat) Reachable() bool                { return f.reac
 func (f fakeBackgroundHeartbeat) CurrentProject() (string, bool) { return "", false }
 func (f fakeBackgroundHeartbeat) Matches(string) bool            { return false }
 func (f fakeBackgroundHeartbeat) ChangeCount() (int, bool)       { return 0, false }
+func (f fakeBackgroundHeartbeat) Dirty() (time.Time, bool)       { return time.Time{}, false }
 func (f fakeBackgroundHeartbeat) Transport() (dawport.Transport, bool) {
 	return f.transport, f.hasTransport
 }

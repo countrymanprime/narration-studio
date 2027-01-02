@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
@@ -136,6 +137,7 @@ func (sliceBeat) Reachable() bool                      { return true }
 func (sliceBeat) CurrentProject() (string, bool)       { return "C:/Projects/Alice/Alice.rpp", false }
 func (b sliceBeat) Matches(string) bool                { return len(b.notes) == 0 }
 func (sliceBeat) ChangeCount() (int, bool)             { return 1, true }
+func (sliceBeat) Dirty() (time.Time, bool)             { return time.Time{}, false }
 func (sliceBeat) Transport() (dawport.Transport, bool) { return dawport.Transport{}, false }
 func (sliceBeat) TracksRevision() (string, bool)       { return "aaaaaaaaaaaaaaaa", true }
 

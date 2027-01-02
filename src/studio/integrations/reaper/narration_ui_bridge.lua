@@ -201,13 +201,22 @@ function M.run(session_dir, registry)
   -- counter does not count (an edit a script makes outside an undo block).
   -- A source that moves the counter on every tick must not make every tick read the list: between two heartbeats the revision is read at most
   -- once every REVISION_MIN_SECONDS, and a counter move inside that wait is read when it ends.
-  local last_revision, last_change_count, revision_read_at = '', nil, nil
+  local last_revision, last_change_count, revision_read_at, last_dirty = '', nil, nil, nil
   local function heartbeat()
     local now = reaper.time_precise()
     last_now = now
     local play_state = reaper.GetPlayState()
     local change_count = reaper.APIExists('GetProjectStateChangeCount') and reaper.GetProjectStateChangeCount(0) or ''
-    local due = not last_heartbeat_at or (now - last_heartbeat_at) >= M.HEARTBEAT_INTERVAL_SECONDS or play_state ~= last_play_state
+    -- A heartbeat goes at once when the project is saved (the unsaved flag clears), so the host hears it straight away. An edit waits for the
+    -- next one: a mute or an arm may mark the project changed and must not send a heartbeat each.
+    local dirty = ''
+    if reaper.APIExists('IsProjectDirty') then
+      dirty = reaper.IsProjectDirty(0) ~= 0 and '1' or '0'
+    end
+    local due = not last_heartbeat_at
+      or (now - last_heartbeat_at) >= M.HEARTBEAT_INTERVAL_SECONDS
+      or play_state ~= last_play_state
+      or (last_dirty == '1' and dirty == '0')
     local revision = last_revision
     local moved = change_count ~= last_change_count and (not revision_read_at or (now - revision_read_at) >= M.REVISION_MIN_SECONDS)
     if registry.tracks_revision and (due or moved) then
@@ -219,7 +228,7 @@ function M.run(session_dir, registry)
     if not due and revision == last_revision then
       return
     end
-    last_heartbeat_at, last_play_state, last_revision = now, play_state, revision
+    last_heartbeat_at, last_play_state, last_revision, last_dirty = now, play_state, revision, dirty
     -- EnumProjects(-1, '') returns the active tab's path for a saved project and the exact empty string (never
     -- nil) for an unsaved one (spike S6, docs/reference/daw/reaper.md); the run field
     -- (second argument to ctx.event) is deliberately empty, the broadcast shape events.go's fan-out already
@@ -235,7 +244,9 @@ function M.run(session_dir, registry)
     -- A seventh field, 1, only while the timing diagnostic is on: the host then writes its record-press timeline too
     -- (docs/research/record-press-timeline.md).
     -- The eighth field is the track list's revision, so the seventh is sent empty while the diagnostic is off.
-    ctx.event('PROJECT_STATUS', '', rpp, rpp == '' and '1' or '0', change_count, play_state, play_position, timing and '1' or '', revision)
+    -- The ninth is REAPER's own unsaved flag (IsProjectDirty, #3307): the host's edit counter cannot tell what was already unsaved when it
+    -- first looked. Empty on a REAPER without the call.
+    ctx.event('PROJECT_STATUS', '', rpp, rpp == '' and '1' or '0', change_count, play_state, play_position, timing and '1' or '', revision, dirty)
   end
   local function check_timing()
     if not last_now or (timing_checked_at and last_now - timing_checked_at < M.TIMING_CHECK_SECONDS) then

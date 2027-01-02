@@ -273,6 +273,9 @@ type Heartbeat interface {
 	CurrentProject() (path string, unsaved bool)
 	Matches(linkedPath string) bool
 	ChangeCount() (count int, ok bool)
+	// Dirty is the engine's own word that its project has edits the file lacks, and when it was heard (a word older than the file's
+	// last save is stale); false when it does not say.
+	Dirty() (heard time.Time, dirty bool)
 	Transport() (transport Transport, ok bool)
 }
 

@@ -130,3 +130,60 @@ func TestTheTickKeepsTheUnsavedBaselineBetweenReads(t *testing.T) {
 		t.Fatalf("a save must read as no unsaved changes with the new savedAt: %v", got)
 	}
 }
+
+// REAPER's own flag says what the edit counter cannot: an edit made before the host first looked, as when the app starts after a take was
+// recorded, or REAPER answers again after a gap (#3307). A heartbeat without the flag leaves the counter's answer.
+func TestReapersOwnFlagTellsWhatWasUnsavedBeforeTheHostLooked(t *testing.T) {
+	rpp := savedRPP(t)
+	host, reach := newTestHostWithHeartbeat(t)
+	beat := func(dirty string) map[string]any {
+		event := heartbeat(rpp, "7", "0", "1.000000")
+		event.Fields = append(event.Fields, "", "", dirty)
+		reach.Record(event)
+		raw, err := host.DawProjectState()
+		return decodeProjectState(t, raw, err)
+	}
+	for _, c := range []struct {
+		dirty string
+		want  bool
+	}{{"1", true}, {"0", false}, {"", false}, {"1", true}} {
+		if got := beat(c.dirty); got["unsavedChanges"] != c.want {
+			t.Fatalf("dirty %q on the first count seen: unsavedChanges = %v, want %v", c.dirty, got["unsavedChanges"], c.want)
+		}
+	}
+}
+
+// Straight after a save the last heartbeat is still the one from before it, saying unsaved: it says nothing of the file just written. The
+// next one that says unsaved is believed (edited again after the save).
+func TestAHeartbeatFromBeforeTheSaveDoesNotSayUnsaved(t *testing.T) {
+	rpp := savedRPP(t)
+	host, reach := newTestHostWithHeartbeat(t)
+	beat := func() {
+		event := heartbeat(rpp, "8", "0", "1.000000")
+		event.Fields = append(event.Fields, "", "", "1")
+		reach.Record(event)
+	}
+	unsaved := func() any {
+		raw, err := host.DawProjectState()
+		return decodeProjectState(t, raw, err)["unsavedChanges"]
+	}
+	beat()
+	if unsaved() != true {
+		t.Fatal("an unsaved project was not said")
+	}
+	saved := time.Now().Add(time.Second)
+	if err := os.Chtimes(rpp, saved, saved); err != nil {
+		t.Fatal(err)
+	}
+	if unsaved() != false {
+		t.Fatal("a heartbeat from before the save was believed")
+	}
+	saved = time.Now().Add(-time.Second)
+	if err := os.Chtimes(rpp, saved, saved); err != nil {
+		t.Fatal(err)
+	}
+	beat()
+	if unsaved() != true {
+		t.Fatal("an edit after the save was not said")
+	}
+}

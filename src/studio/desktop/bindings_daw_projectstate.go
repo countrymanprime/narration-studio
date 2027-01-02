@@ -43,7 +43,12 @@ func (h *Host) dawProjectState() dawport.ProjectState {
 		}
 	}
 	count, counted := heartbeat.ChangeCount()
-	in.UnsavedChanges = h.observeUnsaved(path, modTime, count, counted)
+	// The tracker takes the first count it sees as saved, so an edit made before the host looked (a take recorded before the app started, or
+	// while REAPER was not answering) is only REAPER's own flag's to tell (#3307).
+	tracked := h.observeUnsaved(path, modTime, count, counted)
+	// A heartbeat heard before the file was saved says nothing of the saved file: straight after a save it would still say unsaved.
+	heard, dirty := heartbeat.Dirty()
+	in.UnsavedChanges = tracked || (path != "" && dirty && heard.After(modTime))
 	in.Transport, in.HasTransport = heartbeat.Transport()
 	return dawport.NewProjectState(in)
 }
