@@ -226,6 +226,7 @@ describe('stale', () => {
     [['manuscript_changed'], 'The text changed since this check: check again'],
     [['item_moved'], 'Recording changed since this check: check again'],
     [['project_unreadable'], 'The project was saved again since this check: check again'],
+    [['analyzer_changed', 'params_changed'], 'The recording check itself was updated since this check: check again'],
   ] as const)('says why for %s, lists no findings and keeps the counts dimmed', async (reasons, sentence) => {
     mount({ result: result('stale', [gap('g1', 'missing', 20)], [...reasons]) });
     expect((await screen.findByRole('alert')).textContent).toContain(sentence);

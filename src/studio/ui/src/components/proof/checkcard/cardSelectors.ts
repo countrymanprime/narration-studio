@@ -14,7 +14,7 @@ import { plural } from '../../../plural';
 
 /** `reading` is the card before the chapter's check has been read: it is not "Not checked". */
 export type CardState = 'reading' | 'none' | 'checking' | 'current' | 'stale';
-export type StaleWhy = 'text' | 'recording' | 'save';
+export type StaleWhy = 'text' | 'recording' | 'update' | 'save';
 export type ReviewStatus = 'todo' | 'accepted' | 'ignored';
 
 /** The state as a word and a shape (never colour alone): the mock's labels, with a glyph that differs per state. */
@@ -30,6 +30,7 @@ export const CARD_GLYPH: Record<CardState, string> = { reading: '', none: '○',
 export const STALE_TEXT: Record<StaleWhy, string> = {
   text: 'The text changed since this check: check again',
   recording: 'Recording changed since this check: check again',
+  update: 'The recording check itself was updated since this check: check again',
   save: 'The project was saved again since this check: check again',
 };
 
@@ -48,11 +49,12 @@ export function cardState(result: CoverageResult | undefined, running: boolean, 
 const TEXT_REASONS: ReadonlySet<CoverageReason> = new Set(['manuscript_changed', 'credits_changed']);
 const SAVE_REASONS: ReadonlySet<CoverageReason> = new Set(['project_unreadable', 'result_missing', 'analyzer_changed', 'params_changed']);
 
-/** Why a stale result is out of date: the text first, then the recording (items, takes, files, the track link), else the saved project. */
+/** Why a stale result is out of date: the text first, then the recording (items, takes, files, the track link), then an app
+ * update to the check itself, else the saved project. */
 export function staleWhy(result: CoverageResult): StaleWhy {
   if (result.reasons.some((reason) => TEXT_REASONS.has(reason))) return 'text';
   if (result.reasons.some((reason) => !SAVE_REASONS.has(reason))) return 'recording';
-  return 'save';
+  return result.reasons.includes('analyzer_changed') ? 'update' : 'save';
 }
 
 /** Whether the chapter has a measured recording. Without one a stored check cannot be current: there is nothing for it to be a check of. */
