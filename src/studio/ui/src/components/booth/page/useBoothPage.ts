@@ -55,7 +55,7 @@ import {
 import { TAKE_MESSAGE_TOPIC } from '../record/takeMessage';
 import { AFTER_TAKE_MS, RECORDED_STALE_TOPIC, takeEndedIn, TAKE_SAVED, takeUndone } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
-import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
+import { TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
@@ -512,7 +512,6 @@ export function useBoothPage(options: BoothPageOptions) {
   const isCalledOff = useCallback(() => calledOff.current, []);
   useWaitingNote(held, control.starting || control.askingDaw, () => (calledOff.current || leavingStart.current ? null : startWaitingSentence(dawKind)));
   // The press of Record, for a message's Retry that is said before the press itself is defined.
-  const retryTake = useRef<() => Promise<void>>(async () => {});
   const { recording, toggle: recordToggle } = control;
   // A take under way has used it: from then on the voice owns the cursor, and R rolls from the word the voice is on.
   // A take the Booth takes back (its listening failed) gives the chosen start back, so `startAtPress` keeps the start the take used; null when
@@ -1075,7 +1074,7 @@ export function useBoothPage(options: BoothPageOptions) {
         setMovedTo(startAtPress.current);
         chosenAt.current = wordAtPress.current;
       }
-      // The narrator fixes the microphone or the model (Levels, Settings) and presses again: the message keeps the Retry for that.
+      // A report only: the narrator fixes the microphone or the model (Levels, Settings) and presses Record, which is the retry (#5046).
       const timedOut = 'timedOut' in heard && heard.timedOut;
       // A listening that never answered is its own sentence: the take ran meanwhile, so it is not said to have not started (the reason goes to the run log).
       if (timedOut) logUi('ui.record', 'Listening did not answer in time; the take it belonged to was dropped.');
@@ -1086,11 +1085,7 @@ export function useBoothPage(options: BoothPageOptions) {
             ? 'The text could not follow your voice in time, and the take is still in the DAW.'
             : 'The take was taken back because the text could not follow your voice in time.'
           : listeningFailedSentence(heard.reason, kept),
-        {
-          tone: 'error',
-          topic: PRESS_TOPIC,
-          action: retryAction(() => void retryTake.current()),
-        },
+        { tone: 'error', topic: PRESS_TOPIC },
       );
       return false;
     }
@@ -2231,7 +2226,6 @@ export function useBoothPage(options: BoothPageOptions) {
     [control, roll, blocked, startRefused, callOffStart, owedTakeTaken, justCalledOff, noteIgnoredWhileStopping, overlay, dropTopNotice],
   );
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
-  retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
   const coldReadFromJump = useCallback(async () => {
     const now = latest.current;
