@@ -39,7 +39,7 @@ import { BoothNextPage } from './BoothNextPage';
 import { tookThisRun } from './lastPlace';
 import { CHECK_OFFER, COLD_READ_CHAPTER_CHANGED, START_CALLED_OFF, START_CALLED_OFF_SENT } from '../toastSentences';
 import { COLD_SETTLED, MODE_SETTLED } from './useBoothPage';
-import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
+import { BoothHost, dawFor, newJournal, pageApi, latePress } from './testPage';
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {
@@ -922,6 +922,19 @@ describe('a-cold-read-that-is-slow-to-start', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a second press of a double press handled late by a busy page calls nothing off (#5196)', async () => {
+    const { page, release } = await started('before');
+    await pastGuard();
+    await latePress(1000, main());
+    await settle();
+    expect(main().getAttribute('aria-busy')).toBe('true');
+    await latePress(100, main());
+    await settle();
+    await release();
+    await settle();
+    await offAndQuiet(page);
   });
 
   it('pressed again while the called-off one is still out, then called off too, never asks for a second start', async () => {

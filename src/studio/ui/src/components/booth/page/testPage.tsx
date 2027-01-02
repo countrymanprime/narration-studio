@@ -1,6 +1,7 @@
 // Shared by the page's tests and stories: the Booth page over the mock api, the mock DAW client of one of the mock's setups, the
 // command router, the shell's journal (its leave guard) and the overlay host, at an address. As in the shell, nothing around the page
 // hosts a context menu: the Booth has its own.
+import { act, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -169,3 +170,12 @@ export function BoothHost({
     </MemoryRouter>
   );
 }
+
+/** A press made `agoMs` before a busy page handles it (#5196): a click on `target`, or a key. */
+export const latePress = (agoMs: number, target: Element, code?: string) => {
+  const event = code
+    ? new KeyboardEvent('keydown', { code, key: code === 'Space' ? ' ' : code.slice(-1).toLowerCase(), bubbles: true, cancelable: true })
+    : new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'timeStamp', { value: performance.now() - agoMs });
+  return act(async () => void fireEvent(target, event));
+};
