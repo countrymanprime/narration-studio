@@ -6,6 +6,7 @@ import { CAPABILITY_GUIDE, placeLabel } from '../../daw/capabilityGuide';
 import { CAPABILITY_MATRIX, MATRIX_TOOLS, type MatrixCell } from '../../daw/capabilityMatrix';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { CheckedStamp, useCheckedAt } from '../primitives/CheckedStamp';
+import { handledPress } from '../primitives/echoGuard';
 import { IconButton } from '../primitives/IconButton';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
@@ -82,10 +83,13 @@ export function availableCount(report: DawCapabilities | undefined): { available
 export function CapabilityReference({
   report,
   loadError,
+  reading = false,
   onRetry,
 }: {
   report: DawCapabilities | undefined;
   loadError: string;
+  /** A read is out, whoever started it: Retry is busy. */
+  reading?: boolean;
   onRetry: () => void | Promise<void>;
 }) {
   const keys = useMemo(() => keysOf(report), [report]);
@@ -94,18 +98,21 @@ export function CapabilityReference({
   // still answers with the time it finished, so the press never looks dead.
   const pending = usePendingAction();
   const [checkedAt, markChecked, reads] = useCheckedAt();
-  const retry = () =>
-    pending.run('retry', async () => {
+  const retry = () => {
+    // A held key's repeats are the press already made: a read that fails at once must not start one per repeat (#3927).
+    if (reading || handledPress()?.held) return undefined;
+    return pending.run('retry', async () => {
       // onRetry does not reject: the caller shows why a read failed (loadError), and the button only has to come back.
       await onRetry();
       markChecked();
     });
+  };
   return (
     <div className="flex w-full flex-col gap-3">
       {loadError && !report && (
         <div className="flex flex-wrap items-center gap-3 text-[0.8125rem] text-[var(--danger-text)]" role="alert">
           <span>The recording tool’s capabilities could not be read: {loadError.replace(/^Error: /, '').replace(/\.+$/, '')}.</span>
-          <IconButton action="retry" ref={keepFocusOnRemoval} size="sm" pending={pending.isPending('retry')} onClick={() => void retry()} />
+          <IconButton action="retry" ref={keepFocusOnRemoval} size="sm" pending={reading || pending.isPending('retry')} onClick={() => void retry()} />
           <CheckedStamp at={checkedAt} reads={reads} />
         </div>
       )}

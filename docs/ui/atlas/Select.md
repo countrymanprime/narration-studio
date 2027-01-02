@@ -24,7 +24,7 @@ Storybook title: `Primitives/Select`. Source: `src/components/primitives/Select.
 - `src/components/delivery/ImportProfileField.tsx`
 - `src/components/delivery/profile/ProfileMenu.tsx`
 - `src/components/editing/menu/marks/NoteDialog.tsx`
-- `src/components/editing/output/OutputControls.tsx`
+- `src/components/editing/output/OutputSelect.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
 - `src/components/editing/range/fx/FxDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
@@ -56,7 +56,6 @@ Storybook title: `Primitives/Select`. Source: `src/components/primitives/Select.
 - `src/components/settings/controls/AppearanceBodies.tsx`
 - `src/components/settings/controls/DeliveryBodies.tsx`
 - `src/components/settings/controls/MicBody.tsx`
-- `src/components/settings/controls/SampleOutputBody.tsx`
 - `src/components/settings/row/ValueControl.tsx`
 - `src/components/storybible/VoiceReferencesSection.tsx`
 - `src/components/storybible/voicesamples/MoveVoiceSampleDialog.tsx`

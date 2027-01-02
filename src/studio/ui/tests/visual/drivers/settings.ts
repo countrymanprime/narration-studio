@@ -49,7 +49,7 @@ async function openSampleOutput(page: Page, outputs: 'usual' | 'long', choose: s
     .waitFor();
   const row = await showSettingsRow(page, 'daw.sampleOutput');
   await row.getByRole('combobox', { name: 'Voice sample output' }).selectOption(choose);
-  await row.getByRole('button', { name: 'Refresh the list' }).waitFor();
+  await row.getByRole('button', { name: 'Test sound' }).waitFor();
 }
 
 /** Brings the connection card under Record with to the top of the page area, where the engine's state and its actions are. */

@@ -61,7 +61,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'recording-sample-output-builtin',
     description:
-      'Settings, Recording & DAW with the built-in recorder chosen on a computer with two named outputs: the Voice sample output row with Headphones chosen, Refresh the list, Test sound and what the choice changes',
+      'Settings, Recording & DAW with the built-in recorder chosen on a computer with two named outputs: the Voice sample output row with Headphones chosen, Test sound and what the choice changes',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },

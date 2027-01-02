@@ -20,9 +20,7 @@ import { readBoothSize, writeBoothSize } from '../../booth/page/boothSize';
 import { DEFAULT_SORT, ENTRY_SORT_STORAGE_KEY, loadEntrySort, saveEntrySort, type ColumnKey } from '../../storybible/entryTableModel';
 import { RATES, useOutputPrefs } from '../../engine/outputPrefs';
 import { timesLabel } from '../../../timesLabel';
-import { DeviceRow } from '../../editing/output/OutputControls';
-import { useOutputDevices } from '../../editing/output/useOutputDevices';
-import { missingOutputSentence } from '../../voicesamples/audioOutputs';
+import { OutputSelect } from '../../editing/output/OutputSelect';
 import { TEXT_SIZE, textSizePx } from '../../booth/reading/BoothText';
 import { changeReaderText, useReaderText } from './readerText';
 import { useSettingsHost } from '../row/SettingsHost';
@@ -128,10 +126,6 @@ export function BoothTextSizeBody() {
  */
 export function PlaybackBody() {
   const { prefs, change } = useOutputPrefs();
-  const { listing, refresh } = useOutputDevices({
-    saved: prefs.device,
-    missingSentence: (name) => missingOutputSentence(name, 'Sound plays'),
-  });
   return (
     <div className={`flex flex-col gap-3 ${READER_FIELD}`}>
       <ToggleGroup
@@ -153,7 +147,7 @@ export function PlaybackBody() {
       <Checkbox checked={prefs.muted} onChange={(muted) => change({ muted })}>
         Silence playback
       </Checkbox>
-      <DeviceRow prefs={prefs} devices={listing} onChange={change} onCheckDevices={refresh} heading={false} />
+      <OutputSelect label="Output device" fullWidth value={prefs.device} onChange={(device) => change({ device })} />
     </div>
   );
 }

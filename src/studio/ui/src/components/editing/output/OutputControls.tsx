@@ -2,14 +2,11 @@ import type { ReactNode } from 'react';
 import { RATES, type OutputPrefs } from '../../engine/outputPrefs';
 import type { MonitorLevelState } from '../../booth/frame/useMonitorLevel';
 import { timesLabel } from '../../../timesLabel';
-import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { Popover } from '../../primitives/Popover';
-import { Select } from '../../primitives/Select';
 import { Slider } from '../../primitives/Slider';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
-import { outputChoices } from '../../voicesamples/audioOutputs';
-import type { DeviceListing } from './useOutputDevices';
+import { OutputSelect } from './OutputSelect';
 import { SectionLabel } from '../../primitives/SectionLabel';
 
 /** The DAW's monitor level, offered only with a DAW whose `monitor_level` capability is on. It sets the DAW's own output, not this player's. */
@@ -18,9 +15,6 @@ export type DawMonitor = { name: string; level: MonitorLevelState; onLevel: (lev
 export type OutputControlsProps = {
   prefs: OutputPrefs;
   onChange: (patch: Partial<OutputPrefs>) => void;
-  devices: DeviceListing;
-  /** Reads the outputs again now. */
-  onCheckDevices: () => void;
   /** Opens the popover at first; a story draws its states this way. */
   defaultOpen?: boolean;
   /** Rows a later change adds at the foot of the popover (the story draws the ones that need a new host call here). */
@@ -35,31 +29,6 @@ function Note({ children, alert = false }: { children: ReactNode; alert?: boolea
     >
       {children}
     </p>
-  );
-}
-
-/** The output device: the system default, this computer's named outputs, and a saved output that is not connected, kept chosen and said so. */
-export function DeviceRow({
-  prefs,
-  devices,
-  onChange,
-  onCheckDevices,
-  heading = true,
-}: Pick<OutputControlsProps, 'prefs' | 'devices' | 'onChange' | 'onCheckDevices'> & { heading?: boolean }) {
-  const { options, missing } = outputChoices(devices.phase === 'ready' ? devices : undefined, prefs.device);
-  // With no list the choice stays on with the system default (and a saved output, so it can be cleared); it is off only while loading, so it is never a dead control.
-  const off = devices.phase === 'loading';
-  return (
-    <div className="flex flex-col gap-1.5">
-      {heading && <SectionLabel>Output</SectionLabel>}
-      <Select label="Output device" fullWidth value={prefs.device} options={options} disabled={off} onChange={(device) => onChange({ device })} />
-      {devices.phase === 'loading' ? <Note>Listing outputs…</Note> : null}
-      {missing || (devices.phase === 'ready' && devices.status === 'unavailable') ? (
-        <Button variant="secondary" size="sm" className="self-start" onClick={onCheckDevices}>
-          Check again
-        </Button>
-      ) : null}
-    </div>
   );
 }
 
@@ -87,7 +56,7 @@ export function MonitorRow({ daw }: { daw: DawMonitor }) {
  * is the sound this page plays (the chapter and a take); `children` are the rows below the device: with a DAW, `DawMonitorRow`. No modal
  * (docs/design/editing-output-audio.md).
  */
-export function OutputControls({ prefs, onChange, devices, onCheckDevices, defaultOpen, children }: OutputControlsProps) {
+export function OutputControls({ prefs, onChange, defaultOpen, children }: OutputControlsProps) {
   return (
     <div role="group" aria-label="Output" className="flex items-center gap-1.5">
       <IconButton
@@ -118,7 +87,10 @@ export function OutputControls({ prefs, onChange, devices, onCheckDevices, defau
             <Note>The pitch of the voice is kept.</Note>
           </div>
           <Slider label="Volume" valueText={`${prefs.volume}%`} value={prefs.volume} onValueChange={(volume) => onChange({ volume })} />
-          <DeviceRow prefs={prefs} devices={devices} onChange={onChange} onCheckDevices={onCheckDevices} />
+          <div className="flex flex-col gap-1.5">
+            <SectionLabel>Output</SectionLabel>
+            <OutputSelect label="Output device" fullWidth value={prefs.device} onChange={(device) => onChange({ device })} />
+          </div>
           {children}
         </div>
       </Popover>

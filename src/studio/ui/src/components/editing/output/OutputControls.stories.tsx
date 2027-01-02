@@ -4,7 +4,6 @@ import { expect, fn, within } from 'storybook/test';
 import { DEFAULT_OUTPUT, type OutputPrefs } from '../../engine/outputPrefs';
 import { LevelMeter } from '../../primitives/LevelMeter';
 import { MonitorRow, OutputControls } from './OutputControls';
-import type { DeviceListing } from './useOutputDevices';
 
 // The group sits at the left of the Editing page's transport bar, on `--surface` (the bar's own ground), so axe measures contrast there.
 // Controlled like the page: the story feeds each change back in. The popover opens at first (`defaultOpen`) to draw the state it shows.
@@ -17,14 +16,28 @@ function Bar(props: Omit<ComponentProps<typeof OutputControls>, 'prefs' | 'onCha
   );
 }
 
-const outputs = (labels: string[]): DeviceListing => ({ phase: 'ready', checkedAt: 0, status: 'ok', outputs: labels.map((label) => ({ id: label, label })) });
+/** What this computer answers when the picker asks for its outputs: their names, never, or a refusal. */
+type Outputs = string[] | 'never' | 'refused';
+
+const answer = (outputs: Outputs) => () => {
+  if (outputs === 'never') return new Promise<MediaDeviceInfo[]>(() => {});
+  if (outputs === 'refused') return Promise.reject(new Error('NotAllowedError'));
+  return Promise.resolve(outputs.map((label) => ({ kind: 'audiooutput', deviceId: label, label }) as MediaDeviceInfo));
+};
 
 const meta = {
   title: 'Editing/OutputControls',
   component: Bar,
-  args: {
-    devices: outputs(['Speakers (Realtek)', 'Headphones (Focusrite USB Audio)']),
-    onCheckDevices: fn(),
+  parameters: { outputs: ['Speakers (Realtek)', 'Headphones (Focusrite USB Audio)'] },
+  beforeEach: ({ parameters }) => {
+    // The whole object is replaced: a test run (jsdom) has no `navigator.mediaDevices` to patch.
+    const real = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    const media = Object.assign(new EventTarget(), { enumerateDevices: answer(parameters.outputs as Outputs) });
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: media });
+    return () => {
+      if (real) Object.defineProperty(navigator, 'mediaDevices', real);
+      else delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    };
   },
 } satisfies Meta<typeof Bar>;
 
@@ -45,12 +58,10 @@ export const SilencedAndSlow: Story = { args: { start: { muted: true, rate: 0.75
 /** The speed, the volume and the output device: the system default, then the outputs the computer names. */
 export const VolumeAndDevice: Story = { args: { defaultOpen: true, start: { volume: 80 } } };
 
-export const ListingOutputs: Story = { args: { defaultOpen: true, devices: { phase: 'loading' } } };
+export const ListingOutputs: Story = { args: { defaultOpen: true }, parameters: { outputs: 'never' } };
 
-/** This webview cannot list its outputs (or cannot choose one): only the system default is offered, with a way to try again (the sentence is a toast). */
-export const NoOutputsListed: Story = {
-  args: { defaultOpen: true, devices: { phase: 'ready', checkedAt: 0, status: 'unavailable', message: '' } },
-};
+/** This computer would not list its outputs: only the system default is offered, and the picker says why. */
+export const NoOutputsListed: Story = { args: { defaultOpen: true }, parameters: { outputs: 'refused' } };
 
 /** A saved output that is unplugged stays chosen and says so; the sound plays on the system default until it is back. */
 export const SavedOutputNotConnected: Story = { args: { defaultOpen: true, start: { device: 'Studio monitors (USB)' } } };
@@ -59,9 +70,9 @@ export const SavedOutputNotConnected: Story = { args: { defaultOpen: true, start
 export const LongAndForeignNames: Story = {
   args: {
     defaultOpen: true,
-    devices: outputs(['Realtek High Definition Audio (Digital Output Optical S/PDIF) via USB Audio CODEC Hub, port 3', 'مكبرات الصوت (USB) 🎧']),
     start: { device: 'مكبرات الصوت (USB) 🎧' },
   },
+  parameters: { outputs: ['Realtek High Definition Audio (Digital Output Optical S/PDIF) via USB Audio CODEC Hub, port 3', 'مكبرات الصوت (USB) 🎧'] },
 };
 
 const withDaw = (level: ComponentProps<typeof MonitorRow>['daw']['level']): { defaultOpen: boolean; children: ReactNode } => ({

@@ -28,7 +28,6 @@ import { StudioProvider } from '../../../studio/StudioProvider';
 import { ThemeProvider } from '../../../theme/ThemeContext';
 import type { NarrationApi } from '../../../types';
 import { TooltipProvider } from '../../primitives/Tooltip';
-import { OUTPUT_TOAST_TOPIC } from '../../voicesamples/audioOutputs';
 import { overlay } from '../../../overlay/overlayService';
 import { SettingsPage } from '../page/SettingsPage';
 import { DAW_SENTENCE, dawSentence } from './SampleOutputBody';
@@ -131,41 +130,30 @@ describe('Voice sample output: the built-in recorder', () => {
     expect(optionNames(select)).toContain('Line Out (Behringer UMC1820 18x20 USB Audio Interface, front panel monitor output 3/4)');
   });
 
-  it('a saved output that is not connected stays chosen with a notice, and a refresh finds it again', async () => {
+  it('a saved output that is not connected stays chosen and said so, with nothing to press, and is found once it is back', async () => {
     const api = createMockApi({}, { recording: { engine: 'builtin' } });
     await api.saveSettings('VoiceSamples', 'project', { output_device: 'Studio monitors (Scarlett)' });
     const toast = vi.spyOn(overlay, 'toast');
     await renderRow(api);
-    // Quiet on its own reads; Check again says it (and the Settings page opening does not raise a toast about a row the narrator did not touch).
-    expect(await picker()).toBeTruthy();
-    expect(toast).not.toHaveBeenCalled();
-    fireEvent.click(await within(row()).findByRole('button', { name: 'Check again' }));
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith('Studio monitors (Scarlett) is not connected. Voice samples play on the system default until it is back.', {
-        topic: OUTPUT_TOAST_TOPIC,
-      }),
-    );
-    expect(within(row()).queryByRole('alert')).toBeNull();
     const select = await picker();
+    await waitFor(() => expect(optionNames(select)).toContain('Studio monitors (Scarlett) (not connected)'));
     expect(select.value).toBe('Studio monitors (Scarlett)');
-    expect(optionNames(select)).toContain('Not connected: Studio monitors (Scarlett)');
+    expect(within(row()).queryByRole('button', { name: /Check again|Refresh/ })).toBeNull();
+    expect(within(row()).queryByRole('alert')).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
     devices = [...devices, out('c3', 'Studio monitors (Scarlett)')];
-    fireEvent.click(within(row()).getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(within(row()).queryByRole('alert')).toBeNull());
+    act(() => void mediaDevices.dispatchEvent(new Event('devicechange')));
+    await waitFor(() => expect(optionNames(select)).not.toContain('Studio monitors (Scarlett) (not connected)'));
   });
 
-  it('an audio system that will not list its outputs says so on Check again, every time; the choice stays on with the system default', async () => {
+  it('an audio system that will not list its outputs says why; the choice stays on with the system default', async () => {
     delete (HTMLMediaElement.prototype as unknown as Record<string, unknown>).setSinkId;
     const toast = vi.spyOn(overlay, 'toast');
     await renderRow();
+    await within(row()).findByText(/would not list its outputs/);
     expect(await picker()).toHaveProperty('disabled', false);
     expect(toast).not.toHaveBeenCalled();
-    fireEvent.click(await within(row()).findByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('would not list its outputs'), { topic: OUTPUT_TOAST_TOPIC }));
     expect(within(row()).queryByRole('alert')).toBeNull();
-    fireEvent.click(within(row()).getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
-    expect(within(row()).getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
 
   // #4044: a webview that gives no output names still gives a usable list, and no error.
@@ -180,16 +168,6 @@ describe('Voice sample output: the built-in recorder', () => {
     expect(within(row()).queryByRole('alert')).toBeNull();
   });
 
-  // #4044, rule 9: a press that finds the same list still answers, with the time of the read.
-  it('Refresh the list answers with the time of the read even when the list is the same', async () => {
-    await renderRow();
-    await picker();
-    const before = await within(row()).findByRole('status');
-    fireEvent.click(within(row()).getByRole('button', { name: 'Refresh the list' }));
-    await waitFor(() => expect(within(row()).getByRole('status').textContent).toMatch(/\(\d+\)$/));
-    expect(before.textContent).toMatch(/^Checked /);
-  });
-
   it('with the list unavailable the saved output stays shown and can be cleared to the system default', async () => {
     const api = createMockApi({}, { recording: { engine: 'builtin' } });
     await api.saveSettings('VoiceSamples', 'project', { output_device: 'Studio monitors (Scarlett)' });
@@ -198,7 +176,7 @@ describe('Voice sample output: the built-in recorder', () => {
     const select = await picker();
     await waitFor(() => expect(select.value).toBe('Studio monitors (Scarlett)'));
     expect(select.disabled).toBe(false);
-    expect(optionNames(select)).toEqual(['System default', 'Could not check: Studio monitors (Scarlett)']);
+    expect(optionNames(select)).toEqual(['System default', 'Studio monitors (Scarlett) (could not check)']);
   });
 
   it('the list is read again when the window gets focus', async () => {
@@ -213,13 +191,11 @@ describe('Voice sample output: the built-in recorder', () => {
 
 // Alignment audit (R4SE2-4, XSE2-8, R3SE2-16): the select is the settings' field width with its buttons on their own row, as the Microphone row.
 describe('Voice sample output: layout', () => {
-  it('draws the select at the field width and its buttons on one row under it', async () => {
+  it('draws the select at the field width and Test sound on the row under it', async () => {
     await renderRow();
     const select = await picker();
     expect(select.className).toContain('w-80');
-    const refresh = within(row()).getByRole('button', { name: 'Refresh the list' });
-    expect(refresh.parentElement).not.toBe(select.parentElement);
-    expect(refresh.parentElement).toBe(within(row()).getByRole('button', { name: 'Test sound' }).parentElement);
+    expect(within(row()).getByRole('button', { name: 'Test sound' }).parentElement).not.toBe(select.parentElement);
   });
 
   it('with a DAW the sentence is behind a "?" beside Test sound, not drawn in the row', async () => {
@@ -281,7 +257,7 @@ describe('Voice sample output: device changes', () => {
     expect(within(row()).queryByRole('alert')).toBeNull();
     devices = devices.filter((d) => d.label !== 'USB DAC');
     act(() => void mediaDevices.dispatchEvent(new Event('devicechange')));
-    await waitFor(async () => expect(optionNames(await picker())).toContain('Not connected: USB DAC'));
+    await waitFor(async () => expect(optionNames(await picker())).toContain('USB DAC (not connected)'));
     expect(within(row()).queryByRole('alert')).toBeNull();
     devices = [...devices, out('d5', 'USB DAC')];
     act(() => void mediaDevices.dispatchEvent(new Event('devicechange')));

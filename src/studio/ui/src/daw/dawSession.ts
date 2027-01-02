@@ -14,6 +14,8 @@ export const DAW_RETRY_MS = 4_000;
 const DAW_OFF_RECHECK_MS = 10_000;
 /** How long a read of the host's DAW choice is waited for before it counts as failed. */
 export const DAW_CHOICE_READ_MS = 8_000;
+/** What a capability read with no answer is said to have failed with. */
+const NO_ANSWER = 'No answer came back';
 /** How long the host holds a start it made before it reports a bridge problem instead (reaperbridge.go `reaperStartWait`). */
 const DAW_START_WINDOW_MS = 90_000;
 
@@ -50,6 +52,8 @@ export interface DawSessionState {
   capsReadFailed: boolean;
   /** The host's sentence for the last failed read, '' when it did not fail. */
   capsError: string;
+  /** A read of the report is out (`refreshCapabilities`, `checkConnection`). */
+  capsReading: boolean;
   /**
    * What the host knows about the project's DAW beyond "not answering" (closed, starting, linked, not linked), read with every report; undefined
    * until the first read, null when the read failed. The host owns "starting" (a start the app made that has not answered, up to 90 s), so no screen keeps a clock of its own for it.
@@ -100,6 +104,7 @@ const INITIAL: DawSessionState = {
   capsHeardAt: null,
   capsReadFailed: false,
   capsError: '',
+  capsReading: false,
   choice: undefined,
   offSince: null,
   capsVersion: 0,
@@ -273,18 +278,47 @@ export function createDawSession(host: DawSessionApi): DawSession {
   };
 
   let capsEvents = 0;
-  const refreshCapabilities = () => {
+  // One read at a time, whoever asks: a Retry held down, a second dialog and the timer all join the one that is out. A read the host never
+  // answers ends after the same bound as the DAW choice, as a failed read; its answer is still taken if it comes and nothing newer has.
+  let capsOut: Promise<void> | undefined;
+  let capsReads = 0;
+  // The newest read that has answered: an older one's late answer is not taken over it, but is taken while nothing newer has answered, so a host
+  // that is always slower than the bound is still heard.
+  let capsAnswered = 0;
+  const refreshCapabilities = (): Promise<void> => {
+    if (capsOut) return capsOut;
     const before = capsEvents;
-    return api.dawCapabilities().then(
+    const mine = ++capsReads;
+    const newest = () => running && mine > capsAnswered && before === capsEvents;
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>((resolve) => {
+      giveUp = setTimeout(() => {
+        if (newest()) set({ capsReadFailed: true, capsError: NO_ANSWER });
+        resolve();
+      }, DAW_CHOICE_READ_MS);
+    });
+    const answer = api.dawCapabilities().then(
       (next) => {
         // An event that arrived while the read was on its way is newer than the read.
-        if (before === capsEvents) takeCapabilities(next);
+        if (!newest()) return;
+        capsAnswered = mine;
+        takeCapabilities(next);
       },
       (error: unknown) => {
         // A failed read keeps what was heard before and says it failed.
-        if (running) set({ capsReadFailed: true, capsError: describeApiError(error) });
+        if (!newest()) return;
+        capsAnswered = mine;
+        set({ capsReadFailed: true, capsError: describeApiError(error) });
       },
     );
+    set({ capsReading: true });
+    const out: Promise<void> = Promise.race([answer, bound]).finally(() => {
+      clearTimeout(giveUp);
+      capsOut = undefined;
+      if (running) set({ capsReading: false });
+    });
+    capsOut = out;
+    return out;
   };
 
   const checkConnection = () => {
@@ -410,6 +444,7 @@ export function createDawSession(host: DawSessionApi): DawSession {
       meterTimer = undefined;
       heardMetersAt = null;
       running = false;
+      capsOut = undefined;
       state = INITIAL;
     },
     refreshCapabilities,

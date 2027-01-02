@@ -157,16 +157,16 @@ describe('the options of an output select', () => {
     expect(names(ok('Speakers', 'Speakers', 'Headphones'), '')).toEqual(['System default', 'Speakers', 'Headphones']);
   });
 
-  it('keeps a saved output that is gone, state first, chosen and clearable', () => {
+  it('keeps a saved output that is gone, said so, chosen and clearable', () => {
     const { options, missing } = outputChoices(ok('Speakers'), 'Studio monitors');
     expect(missing).toBe(true);
-    expect(options.at(-1)).toEqual({ value: 'Studio monitors', label: 'Not connected: Studio monitors' });
+    expect(options.at(-1)).toEqual({ value: 'Studio monitors', label: 'Studio monitors (not connected)' });
   });
 
   it('says it could not check, not that the output is gone, when the list would not come', () => {
     const { options, missing } = outputChoices({ status: 'unavailable', message: 'x' }, 'Studio monitors');
     expect(missing).toBe(true);
-    expect(options.at(-1)?.label).toBe('Could not check: Studio monitors');
+    expect(options.at(-1)?.label).toBe('Studio monitors (could not check)');
   });
 
   it('adds nothing for a saved output that is listed, for no saved output, or while the list is read', () => {
