@@ -105,6 +105,25 @@ describe('Who is in Num N?', () => {
     }
   });
 
+  it('an Enter pressed twice is still ignored when a busy page handles the second one late (#5206)', async () => {
+    const props = show({ kind: 'key', key: 5 });
+    const openedAt = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const enter = async (madeMs: number, handledMs: number) => {
+      clock.mockReturnValue(openedAt + handledMs);
+      const key = new KeyboardEvent('keydown', { key: 'Enter' });
+      Object.defineProperty(key, 'timeStamp', { value: performance.now() - (handledMs - madeMs) });
+      window.dispatchEvent(key);
+      fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+      await act(async () => undefined);
+    };
+    await enter(100, 1500);
+    expect(props.onAdd).not.toHaveBeenCalled();
+    await enter(600, 1500);
+    expect(props.onAdd).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+  });
+
   it('a held Enter never answers the dialog, however long after it opened', () => {
     show({ kind: 'key', key: 5 });
     expect(fireEvent.keyDown(nameField(), { key: 'Enter', repeat: true, cancelable: true })).toBe(false);

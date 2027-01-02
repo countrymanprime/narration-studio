@@ -13,6 +13,7 @@ import type { RecordPlace } from './recordPlace';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import { createTakeHold, type TakeControls } from './takeHold';
 import { clamp } from '../../../clamp';
+import { useQuietWindow } from '../../../quietWindow';
 import { ROLL_REFUSED } from '../toastSentences';
 
 /** The roll itself, typed here until `DawClient.roll` exists (SN-D6x). `confirmed` is true when the narrator answered the question. */
@@ -145,35 +146,38 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   // One roll at a time, and a short pause after one went through: a key that repeats, or a narrator pressing R again to be sure, must not
   // stop and restart the DAW's take ten times in a second. A roll the DAW refused leaves no pause: the next press may try again.
   const rolling = useRef(false);
-  const lastRollAt = useRef(0);
-  const doRoll = useCallback(async (to: number, confirmed: boolean) => {
-    const s = sessionRef.current;
-    if (!s.recording) return;
-    if (rolling.current || Date.now() - lastRollAt.current < ROLL_PAUSE_MS) return;
-    rolling.current = true;
-    try {
-      const seconds = s.takeSeconds;
-      const result = await actionsRef.current.roll(to, { confirmed }).catch((error: unknown): DawResult => {
-        // A call that fails (the bridge broke) is a sentence, never a silent press or an unhandled error.
-        return { ok: false, changed: false, undoSteps: 0, message: `Rolling again did not go through: ${apiErrorMessage(error)}` };
-      });
-      // The take ended while the roll was out (Stop): nothing is said, logged or moved for a take that is over, whatever the roll answered.
-      if (!sessionRef.current.recording) return;
-      if (!result.ok) {
-        // No refusal and an empty message is a failure the Booth already said (the roll's limit). Any other answer says a sentence: a refusal or message that
-        // draws nothing (an invisible character) is not that mark, so it says the default and never nothing.
-        if (result.refused === undefined && result.message === '') return;
-        actionsRef.current.refuse(sentenceOr(result.refused, sentenceOr(result.message, ROLL_REFUSED)));
-        return;
+  const rollPause = useQuietWindow(ROLL_PAUSE_MS);
+  const doRoll = useCallback(
+    async (to: number, confirmed: boolean) => {
+      const s = sessionRef.current;
+      if (!s.recording) return;
+      if (rolling.current || rollPause.quiet()) return;
+      rolling.current = true;
+      try {
+        const seconds = s.takeSeconds;
+        const result = await actionsRef.current.roll(to, { confirmed }).catch((error: unknown): DawResult => {
+          // A call that fails (the bridge broke) is a sentence, never a silent press or an unhandled error.
+          return { ok: false, changed: false, undoSteps: 0, message: `Rolling again did not go through: ${apiErrorMessage(error)}` };
+        });
+        // The take ended while the roll was out (Stop): nothing is said, logged or moved for a take that is over, whatever the roll answered.
+        if (!sessionRef.current.recording) return;
+        if (!result.ok) {
+          // No refusal and an empty message is a failure the Booth already said (the roll's limit). Any other answer says a sentence: a refusal or message that
+          // draws nothing (an invisible character) is not that mark, so it says the default and never nothing.
+          if (result.refused === undefined && result.message === '') return;
+          actionsRef.current.refuse(sentenceOr(result.refused, sentenceOr(result.message, ROLL_REFUSED)));
+          return;
+        }
+        rollPause.start();
+        actionsRef.current.logPunch({ paragraph: s.paragraphOf(to), seconds });
+        actionsRef.current.moveTo(to);
+        actionsRef.current.notify(`Rolling again from ¶ ${s.paragraphOf(to) + 1}`, PRESS_NOTE_TOPIC);
+      } finally {
+        rolling.current = false;
       }
-      lastRollAt.current = Date.now();
-      actionsRef.current.logPunch({ paragraph: s.paragraphOf(to), seconds });
-      actionsRef.current.moveTo(to);
-      actionsRef.current.notify(`Rolling again from ¶ ${s.paragraphOf(to) + 1}`, PRESS_NOTE_TOPIC);
-    } finally {
-      rolling.current = false;
-    }
-  }, []);
+    },
+    [rollPause],
+  );
 
   const rollFrom = useCallback(
     async (from: number) => {
