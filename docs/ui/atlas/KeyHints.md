@@ -13,7 +13,6 @@ Storybook title: `Primitives/KeyHints`. Source: `src/components/primitives/KeyHi
 ## Used by
 
 - `src/components/editing/keys/editingKeyHints.ts`
-- `src/components/editing/page/EditingBody.tsx`
 - `src/components/keys/KeysLayer.tsx`
 - `src/components/layout/AppShell.tsx`
 - `src/components/proof/ProofPage.tsx`

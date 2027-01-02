@@ -13,6 +13,12 @@ the first chapter with text when none is remembered.
 With no manuscript imported yet, the page says so and offers **Import manuscript**, which goes to
 [Production](production.md#importing-the-manuscript).
 
+## The keys
+
+Hold **Alt** for a moment, or click **Keys** in the bar under the script, and each key shows with its name where it acts: a button's key over or under that button (the buttons of selected words all in their toolbar, or all in the bar where the toolbar has no room), the keys that select more words by the line you are on, the keys of that line's takes beside its takes button, and **Esc** with **All shortcuts** at the lower right. Nothing moves, and nothing lies on the line you are on or the one after it; where a label has no room it is left out, and **All shortcuts** (**Shift** **/**) has the whole list. While **Alt** is down, a key you see does what its label says (**←** is the word back, not the app's Back). Let go of **Alt** and they are gone; after a click on **Keys** they stay until **Esc** or **Keys** again. A menu or dialog that opens closes them, and they do not show while the drawer lies over the script.
+
+![Editing - the keys shown: each button's key over it, in the selection toolbar and in the bar](../../images/ui/editing-keys.webp)
+
 ## Common tasks
 
 This page is a reference to everything Editing shows. To do one thing, start here:
@@ -85,11 +91,10 @@ the speaker, grey with a question mark when it does not know, and grey reading *
 part of a Story Bible name is tinted and underlined in its entry type's colour, a word you marked wears the colour and line
 of its mark type, and the notes you left on a line show under it as the mark type's name and the note.
 
-![Editing - Chapter 1 linked to its track: the chapter step and the legend, the script with each line's takes chip and time, the bar and the key hints](../../images/ui/editing-default.webp)
+![Editing - Chapter 1 linked to its track: the chapter step and the legend, the script with each line's takes chip and time, the bar and the Keys button](../../images/ui/editing-default.webp)
 
 The bar at the foot plays the chapter in the app, from its recorded audio with each item's trims, so it works with the
-DAW closed. It shows the time, and what is selected with its start, end and length. The key hints under it come from
-your keyboard settings ([Settings](settings.md)), so a key you rebound shows its new key.
+DAW closed. It shows the time, and what is selected with its start, end and length. The **Keys** button in it shows [the keys](#the-keys).
 
 **Previous word** and **Next word** move the cursor to the nearest word with audio; at the first or last one a message says there is no earlier or later word with audio. **Play** is off, with its reason in the hint, on a chapter that has no audio to play (no linked track, a track that is gone or empty, or nothing recorded yet). With the cursor on a word that was not recorded, such as the chapter heading, Space says so instead of playing on from the next word. Space on a play of a selection pauses it and keeps the selection; selecting other words while it plays plays them instead. If the DAW stops answering during a play, the bar goes back to **Play** and the DAW dialog says why.
 
@@ -156,7 +161,7 @@ line** (on a line with more than one take) and **Delete**; the bar offers the sa
 audio** in full on a wide window. In a narrow window the bar keeps them at the right of the transport and moves what is
 selected to a line of its own under it. **Delete**, **Mute** and **Add FX** stay on the bar but are off while the DAW cannot make
 the change (it is not answering, or it cannot do that edit); the buttons' hints then say why
-and why, the same sentence is in each button's hint, and the key hints keep Delete and Add FX but strike them through, so the footer does not change length. An edit a slow DAW has taken is waited for, up to about 25 seconds; if the DAW still has not confirmed it, the app says "REAPER took the command but did not confirm it in time, so what it did may not match. Check REAPER." and the edit may still land, so look in the DAW before trying again. The chapter's audio is the waveform docked above the bar, always in view (see [The waveform](#the-waveform)). Right-click a word for its
+and why, the same sentence is in each button's hint, and [the keys](#the-keys) name none for Delete, Mute and Add FX. An edit a slow DAW has taken is waited for, up to about 25 seconds; if the DAW still has not confirmed it, the app says "REAPER took the command but did not confirm it in time, so what it did may not match. Check REAPER." and the edit may still land, so look in the DAW before trying again. The chapter's audio is the waveform docked above the bar, always in view (see [The waveform](#the-waveform)). Right-click a word for its
 menu, in groups under headings: the word count over play the selection; **Edit** (**Add FX**, which opens a list beside it,
 mute, delete or replace the words, remove an effect); **Mark** (**Mark as**, add a note, mark them for a pickup, **Mark as
 voice sample…**); **Takes** (show or keep the line's takes, hide the others, and **Split into takes** on a line whose one
@@ -177,7 +182,7 @@ The screen reader also says **Not linked to a track** (or what else is wrong wit
 dialog, and **Finished reading the tracks** when the page has read them. After a step to another chapter it is said with the chapter, the
 name first: "Chapter 4: …. Not linked to a track."
 
-The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
+[The keys](#the-keys) name what **Enter** does where the cursor is: **Open flag card** on a flagged word, and **Keep take** on any other word and once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
 
 A flagged word opens its card: what the script says and what was heard, and the choice to keep the word as read, which
 clears the mark (with Undo in the message that confirms it). When [Proof](proof.md) has a note on the same words, keeping
@@ -262,7 +267,7 @@ edge of what is on screen, a range can cross from one line to the next, and it n
 end of any heard word). A tap without a drag puts the cursor on the word under it.
 
 With a handle focused, **←** and **→** move that edge by a hundredth of what is showing (at least 10 ms), **Shift** by ten times
-that, and **Alt** to the next word boundary. **↑** and **↓** do as **→** and **←**, **Page Up** and **Page Down** take the large step, and **Home** and **End** take the edge as far as it goes; every other key, **Space** too, works as anywhere else on the page. While a handle has the keyboard, the keys at the foot of the page read **← → Edge** and **Shift ← → Edge, large step** where they read **Word** and **Select words**. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
+that, and **Alt** to the next word boundary. **↑** and **↓** do as **→** and **←**, **Page Up** and **Page Down** take the large step, and **Home** and **End** take the edge as far as it goes; every other key, **Space** too, works as anywhere else on the page. While a handle has the keyboard, [the keys](#the-keys), held up with **Alt**, read **← → Edge** and **Shift ← → Edge, large step** where they read **Word** and **Select words**. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
 and its words. Letting go of a drag announces the range with its length, then how many words are selected, with their own times where those differ; keys on a handle leave it to the slider to say its value.
 
 **Zoom in** and **Zoom out** step the view from the whole chapter down to one second; **Ctrl+wheel** (or a trackpad pinch) zooms about the
@@ -538,7 +543,7 @@ read, select and play; the actions that change the DAW (delete, mute, effects, k
 
 ![Editing - the dialog when the DAW (here Audacity) is not connected, with Start Audacity and Check again](../../images/ui/editing-daw-off.webp)
 
-![Editing - the dialog closed: the header and the page are as they were, with the struck-through Delete and Add FX hints](../../images/ui/editing-daw-off-closed.webp)
+![Editing - the dialog closed: the header and the page are as they were, with Delete and Add FX off](../../images/ui/editing-daw-off-closed.webp)
 
 ## When the chapter has no audio
 

@@ -22,6 +22,8 @@ export function KeysButton({
       aria-pressed={shown === 'kept'}
       aria-keyshortcuts={ariaKeys}
       disabledReason={disabledReason}
+      // A pointer press leaves the keyboard where it is, so the labels say what the keys do there (a waveform's handle).
+      onMouseDown={(event) => event.preventDefault()}
       onClick={onToggle}
     >
       Keys
