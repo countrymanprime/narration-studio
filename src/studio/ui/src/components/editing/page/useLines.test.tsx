@@ -208,6 +208,49 @@ describe('useLines and a read that fails', () => {
   });
 });
 
+describe('useLines and a measurement whose line has gone', () => {
+  it('drops the failure, so nothing is said about it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const toast = vi.spyOn(overlay, 'toast');
+    let gone = false;
+    const api = createMockApi({
+      workspaceTakes: async (chapterId: string, firstToken: number, lastToken: number) => ({
+        chapterId,
+        firstToken,
+        lastToken,
+        firstParagraph: 1,
+        lastParagraph: 1,
+        words: 4,
+        passageId: '',
+        itemGuid: '{ITEM}',
+        candidates: gone ? [] : [candidate('{T1}')],
+      }),
+      passageMapList: async () => ROLLED_BACK,
+    });
+    const evidence = vi.fn(async () => {
+      throw new Error('the meter did not answer');
+    });
+    const ws = unheard();
+    const { result } = renderHook(() => useLines('c1', ws), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ApiProvider api={api}>
+          <PortOverrides clients={{ takes: { evidence } as never }}>{children}</PortOverrides>
+        </ApiProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.byId.size).toBe(1));
+    await act(() => result.current.measure('p2'));
+    gone = true;
+    await act(async () => result.current.reread());
+    await waitFor(() => expect(result.current.byId.size).toBe(0));
+    for (const wait of [2000, 10_000, 60_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
+    expect(toast.mock.calls.filter(([text]) => String(text).startsWith('The measurements'))).toHaveLength(0);
+    expect(evidence).toHaveBeenCalledTimes(1);
+    toast.mockRestore();
+    vi.useRealTimers();
+  });
+});
+
 describe('useLines while a failed read is asked again (#4963)', () => {
   it('takes a hushed failure down until the read answers, then says it once more if it still fails', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

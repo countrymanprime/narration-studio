@@ -97,6 +97,7 @@ describe('the FX in the DAW now', () => {
     toast.mockRestore();
   });
   it('leaves a DAW that is not answering to the DAW’s own message, until Check again asks', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const toast = vi.spyOn(overlay, 'toast');
     const api = createMockApi();
     mount(
@@ -108,10 +109,13 @@ describe('the FX in the DAW now', () => {
     await waitFor(() => expect(within(section()).getByText('The FX in REAPER could not be read.')).toBeTruthy());
     const said = () => toast.mock.calls.filter(([text]) => String(text).startsWith('The FX in REAPER could not be read. The app keeps trying.'));
     await act(async () => {});
+    // Not after the app's own reads either.
+    for (const wait of [2000, 10_000]) await act(() => vi.advanceTimersByTimeAsync(wait));
     expect(said()).toHaveLength(0);
     fireEvent.click(within(section()).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(said().length).toBeGreaterThan(0));
     toast.mockRestore();
+    vi.useRealTimers();
   });
   it('reads again on Check again and when the window is focused', async () => {
     let reads = 0;

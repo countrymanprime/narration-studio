@@ -166,6 +166,33 @@ describe('the Clean up tab, after a Retry that works', () => {
   });
 });
 
+describe('the Clean up tab’s findings that cannot be read', () => {
+  it('are read again by the app, and said with no button', async () => {
+    let fail = true;
+    const real = createMockApi();
+    render(
+      <ApiProvider
+        api={{
+          ...real,
+          findingsList: async () => {
+            if (fail) throw new Error('the file is locked');
+            return { findings: FINDINGS, total: FINDINGS.length };
+          },
+          editingCandidates: async () => [],
+        }}
+      >
+        <CleanupTab chapterId="5" journal={createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' })} />
+      </ApiProvider>,
+    );
+    await act(async () => {});
+    await readTwiceMore();
+    expect(said('The findings could not be read. The app keeps trying. Reason: the file is locked')[0]![1]).not.toHaveProperty('action');
+    fail = false;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0));
+  });
+});
+
 describe('the backups table that could not be read', () => {
   it('is never “No backups yet”, and Retry brings the list', async () => {
     let fail = true;
@@ -199,6 +226,48 @@ describe('the backups table that could not be read', () => {
   it('gives its tab no count, not a count of none', () => {
     expect(countSuffix('backups', null)).toBe('');
     expect(countSuffix('backups', 0)).toBe('· 0');
+  });
+});
+
+describe('the Editing check’s progress while a check runs', () => {
+  it('is said at once when it cannot be read', async () => {
+    const real = createMockApi();
+    let reads = 0;
+    render(
+      <MemoryRouter>
+        <ApiProvider
+          api={{
+            ...real,
+            editingState: async () => {
+              reads += 1;
+              if (reads > 1) throw new Error('the record is locked');
+              return {
+                runId: 'run',
+                chapterId: WIRE_CHAPTERS[6]!.id,
+                phase: 'running',
+                percent: 10,
+                message: 'Checking',
+                itemsDone: 0,
+                itemsTotal: 2,
+                cacheHits: 0,
+                decoded: 0,
+                failed: 0,
+              };
+            },
+          }}
+        >
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+            <TooltipProvider>
+              <EditingCheckPanel chapter={WIRE_CHAPTERS[6]!} notify={vi.fn()} close={() => {}} />
+            </TooltipProvider>
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    const sentence = "Can't tell how the check is going. The app keeps trying. Reason: the record is locked";
+    expect(said(sentence)).toHaveLength(1);
   });
 });
 
