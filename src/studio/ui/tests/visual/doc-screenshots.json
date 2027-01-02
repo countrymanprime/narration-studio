@@ -690,7 +690,7 @@
     "state": "live-tracks-stale",
     "viewport": "desktop",
     "docName": "engine-panel-live-tracks-stale",
-    "caption": "The audio engine panel - Chapter links after REAPER stopped answering: the header says when the tracks were last read, and a message offers Retry"
+    "caption": "The audio engine panel - Chapter links after REAPER stopped answering: the header says when the tracks were last read, and a message says why"
   },
   {
     "page": "engine",
