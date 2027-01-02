@@ -24,6 +24,8 @@ export interface KeyHintItem {
   span?: boolean;
   /** Drawn only while nothing this selector finds is in the window (a button, a row that has its own label then). */
   unless?: string;
+  /** Where the label finds no room by what it acts on, it stands in the bottom group instead: the key is always named somewhere. */
+  spill?: boolean;
   /** Drawn only while the keyboard is on something this selector matches: the key acts only there. */
   focus?: string;
   /** For `beside`: the row stands left of its control, not right of it. */

@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Finding } from '../../../../api/contracts/findings';
+import type { WorkspaceAlignmentResult } from '../../../../api/contracts/workspace';
+import { apiErrorMessage } from '../../../../api/errorMessage';
+import { useReadAgain } from '../../../layout/useReadAgain';
+import { usePort } from '../../../../ports/usePort';
+import type { CleanupDeps } from '../../cleanup/cleanupApply';
+import type { CleanupRow } from '../../cleanup/cleanupRows';
+import type { LinePassage } from '../types';
+import type { TrimStepId } from './prepSteps';
+import { listedIn, trimStretches } from './trimStretches';
+
+/** What the two trims need of the page. */
+export interface Trims {
+  /** Why the trim is off for the whole chapter, or undefined. */
+  hold: (step: TrimStepId) => string | undefined;
+  /** The stretches to cut in this line, read again so a check run since the page opened counts. */
+  stretches: (passage: LinePassage, step: TrimStepId) => Promise<CleanupRow[]>;
+  /** Clean up's DAW calls; there whenever `hold` answers undefined. */
+  deps: CleanupDeps | undefined;
+}
+
+const WHAT: Record<TrimStepId, string> = { 'trim-silence': 'pauses', 'trim-breaths': 'breaths' };
+
+/** The Editing page's pauses and breaths: the chapter's editing candidates, which Clean up reads too, placed in each line by its words. */
+export function useTrims(chapterId: string, ws: WorkspaceAlignmentResult | null, deps: CleanupDeps | undefined): Trims {
+  const editing = usePort('editing');
+  const [read, setRead] = useState<{ chapterId: string; found?: Finding[]; failed?: string }>({ chapterId });
+  // The chapter the page is on, so a late answer for another one is dropped.
+  const current = useRef(chapterId);
+  current.current = chapterId;
+  const readCheck = useCallback(
+    () =>
+      editing.editingCandidates(chapterId).then(
+        (found) => void (current.current === chapterId && setRead({ chapterId, found })),
+        (e: unknown) => void (current.current === chapterId && setRead({ chapterId, failed: apiErrorMessage(e) })),
+      ),
+    [editing, chapterId],
+  );
+  useEffect(() => void readCheck(), [readCheck]);
+  const { found, failed } = read.chapterId === chapterId ? read : { found: undefined, failed: undefined };
+  useReadAgain(failed !== undefined, readCheck, { name: 'the chapter’s last check', why: failed });
+
+  const hold = useCallback(
+    (step: TrimStepId) => {
+      if (failed) return 'The chapter’s last check could not be read.';
+      if (!found || !ws) return 'Reading the chapter’s last check.';
+      if (!listedIn(found, step)) return `No ${WHAT[step]} are listed for this chapter. Run Editing check on it from Production.`;
+      return deps ? undefined : 'Checking what the DAW can do.';
+    },
+    [found, failed, ws, deps],
+  );
+  const stretches = useCallback(
+    async (passage: LinePassage, step: TrimStepId) => {
+      const now = await editing.editingCandidates(chapterId);
+      return ws ? trimStretches(now, step, ws, passage, deps?.trimmed) : [];
+    },
+    [editing, chapterId, ws, deps],
+  );
+  return useMemo(() => ({ hold, stretches, deps }), [hold, stretches, deps]);
+}

@@ -68,6 +68,7 @@ import { TimelineStrip, type TimelineStripProps } from '../strip/TimelineStrip';
 import { createLineBusy, useKeepTakes } from '../takes/keepTake';
 import { useHideOthers } from '../takes/prep/useHideOthers';
 import { usePrepSteps } from '../takes/prep/usePrepSteps';
+import { useTrims } from '../takes/prep/useTrims';
 import { dawSplitter } from '../takes/split/splitCommand';
 import { useSplitDuplicate } from '../takes/split/useSplitDuplicate';
 import { TakeChip } from '../takes/TakeChip';
@@ -280,7 +281,9 @@ export function EditingBody(props: EditingBodyProps) {
   const currentRef = useRef(currentLine);
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
-  const prep = usePrepSteps({ journal, hidden: hide.hiddenIds });
+  const cleanupDeps = useCleanupDeps({ cuts: read.cuts, onCuts: props.onCuts });
+  const trims = useTrims(chapterId, read.workspace, cleanupDeps);
+  const prep = usePrepSteps({ journal, hidden: hide.hiddenIds, trims });
   const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread, hush: lines.hushUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
   const isOpen = (id: string): boolean => openLines.has(id) || (id === current && lineTakes.open);
@@ -447,7 +450,6 @@ export function EditingBody(props: EditingBodyProps) {
     () => ({ effects: read.effects, onSelect: (f: WordFx) => void selectWords(f.keys), onRemove: (f: WordFx) => void fx.remove(f) }),
     [read.effects, selectWords, fx],
   );
-  const cleanupDeps = useCleanupDeps({ cuts: read.cuts, onCuts: props.onCuts });
   const { playing, playFrom, stop: stopPlayback } = playback;
   const previewPlayback = useMemo(() => ({ playing, playFrom, stop: stopPlayback }), [playing, playFrom, stopPlayback]);
   useEffect(

@@ -37,6 +37,7 @@ export function FindingRow({
     if (!busy) setPressed(undefined);
   }, [busy]);
   const inRouter = useInRouterContext();
+  const linked = editing && inRouter ? editing : undefined;
   const at = finding.seconds === null ? '—' : clock(finding.seconds, { full: true });
   const what = `${finding.type} at ${at}`;
   return (
@@ -61,47 +62,50 @@ export function FindingRow({
           finding.text
         )}
       </span>
-      {editing && inRouter ? (
-        <GuardedLink className="font-semibold underline" to={editing} aria-label={`Open in Editing: ${what}`}>
-          Open in Editing
-        </GuardedLink>
-      ) : null}
-      <span className="text-[var(--text-muted)]">Suggested</span>
-      <StatusBadge tone={statusTone(finding.suggested === 'Needs pickup' ? 'pickup' : 'edit')} label={resolved ?? finding.suggested} />
-      {finding.status === 'todo' ? (
-        <span className="flex gap-1.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            data-row-remove="accept"
-            pending={busy && pressed === 'accept'}
-            disabled={busy && pressed !== 'accept'}
-            aria-label={`Accept ${what}`}
-            onClick={(event) => {
-              setPressed('accept');
-              onAccept(event);
-            }}
-          >
-            Accept
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            data-row-remove="ignore"
-            pending={busy && pressed === 'ignore'}
-            disabled={busy && pressed !== 'ignore'}
-            aria-label={`Ignore ${what}`}
-            onClick={(event) => {
-              setPressed('ignore');
-              onIgnore(event);
-            }}
-          >
-            Ignore
-          </Button>
-        </span>
-      ) : (
-        <StatusBadge tone={statusTone(finding.status === 'accepted' ? 'accepted' : 'waive')} label={finding.status === 'accepted' ? 'Accepted' : 'Ignored'} />
-      )}
+      {/* Beside the link too there is no width left for the sentence, so there the row's controls take the line under it (#5150). */}
+      <span className={linked ? 'flex basis-full flex-wrap items-center justify-end gap-x-3 gap-y-1' : 'contents'}>
+        {linked ? (
+          <GuardedLink className="font-semibold underline" to={linked} aria-label={`Open in Editing: ${what}`}>
+            Open in Editing
+          </GuardedLink>
+        ) : null}
+        <span className="text-[var(--text-muted)]">Suggested</span>
+        <StatusBadge tone={statusTone(finding.suggested === 'Needs pickup' ? 'pickup' : 'edit')} label={resolved ?? finding.suggested} />
+        {finding.status === 'todo' ? (
+          <span className="flex gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              data-row-remove="accept"
+              pending={busy && pressed === 'accept'}
+              disabled={busy && pressed !== 'accept'}
+              aria-label={`Accept ${what}`}
+              onClick={(event) => {
+                setPressed('accept');
+                onAccept(event);
+              }}
+            >
+              Accept
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              data-row-remove="ignore"
+              pending={busy && pressed === 'ignore'}
+              disabled={busy && pressed !== 'ignore'}
+              aria-label={`Ignore ${what}`}
+              onClick={(event) => {
+                setPressed('ignore');
+                onIgnore(event);
+              }}
+            >
+              Ignore
+            </Button>
+          </span>
+        ) : (
+          <StatusBadge tone={statusTone(finding.status === 'accepted' ? 'accepted' : 'waive')} label={finding.status === 'accepted' ? 'Accepted' : 'Ignored'} />
+        )}
+      </span>
     </li>
   );
 }

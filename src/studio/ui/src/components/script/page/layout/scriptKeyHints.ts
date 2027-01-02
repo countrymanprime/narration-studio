@@ -16,6 +16,8 @@ type HintSpec = {
   stacked?: boolean;
   focus?: string;
   before?: boolean;
+  /** `KeyHintItem.spill`. */
+  spill?: boolean;
 };
 
 /** The commands after the scroll hint, in the mock's order. Stepping between bookmarks is left to the shortcuts list, so the footer stays one row at 960 wide. */
@@ -29,8 +31,17 @@ export const SCRIPT_FOOTER_SPEC: readonly HintSpec[] = [
     target: '[role="group"][aria-label^="Prep state"]',
     focus: '[data-para], :has(> [data-reader])',
   },
-  { id: 'editing.chapter.prev', with: ['editing.chapter.next'], label: 'Chapter', place: 'beside', target: '[data-keys-button]', before: true, stacked: true },
-  { id: 'jump.page', label: 'Search', place: 'beside', target: '[data-keys-button]', before: true },
+  {
+    id: 'editing.chapter.prev',
+    with: ['editing.chapter.next'],
+    label: 'Chapter',
+    place: 'beside',
+    target: '[data-keys-button]',
+    before: true,
+    stacked: true,
+    spill: true,
+  },
+  { id: 'jump.page', label: 'Search', place: 'beside', target: '[data-keys-button]', before: true, spill: true },
   { id: 'script.select.shrink', with: ['script.select.extend'], label: 'Select words', place: 'keys' },
   { id: 'bookmark.here', label: 'Bookmark', place: 'keys' },
   { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
@@ -38,9 +49,9 @@ export const SCRIPT_FOOTER_SPEC: readonly HintSpec[] = [
 
 /** With words selected, what the keys do then: the prep state is out of their reach, and the chapter and bookmark steps make room. */
 export const WORDS_FOOTER_SPEC: readonly HintSpec[] = [
-  { id: 'script.prep.prev', with: ['script.prep.next'], label: 'Word', place: 'line' },
-  { id: 'script.select.shrink', with: ['script.select.extend'], label: 'Select words', place: 'line' },
-  { id: 'jump.page', label: 'Search', place: 'beside', target: '[data-keys-button]', before: true },
+  { id: 'script.prep.prev', with: ['script.prep.next'], label: 'Word', place: 'line', spill: true },
+  { id: 'script.select.shrink', with: ['script.select.extend'], label: 'Select words', place: 'line', spill: true },
+  { id: 'jump.page', label: 'Search', place: 'beside', target: '[data-keys-button]', before: true, spill: true },
   { id: 'bookmark.here', label: 'Bookmark', place: 'keys' },
   { id: 'script.escape', label: 'Clear', place: 'keys' },
   { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
@@ -69,7 +80,7 @@ function chord(commandIds: readonly CommandId[], keymap: Keymap): string[] | nul
 /** The footer's hints from the narrator's keymap. */
 export function scriptKeyHints(keymap: Keymap, words = false): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, place, target, stacked, focus, before } of words ? WORDS_FOOTER_SPEC : SCRIPT_FOOTER_SPEC) {
+  for (const { id, with: more = [], label, place, target, stacked, focus, before, spill } of words ? WORDS_FOOTER_SPEC : SCRIPT_FOOTER_SPEC) {
     const keys = chord([id, ...more], keymap);
     if (keys)
       hints.push({
@@ -81,6 +92,7 @@ export function scriptKeyHints(keymap: Keymap, words = false): KeyHintItem[] {
         ...(stacked ? { stacked } : {}),
         ...(focus ? { focus } : {}),
         ...(before ? { before } : {}),
+        ...(spill ? { spill } : {}),
       });
   }
   // Before "Clear", or last where that key is unbound.

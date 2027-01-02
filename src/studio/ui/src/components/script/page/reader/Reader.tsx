@@ -153,6 +153,7 @@ function StickyHeader({
     <div className="flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2">
       <div className="min-w-0">
         <b
+          data-keys-keep
           className="block truncate font-['Barlow_Condensed',sans-serif] text-xl leading-7 font-semibold max-[639px]:line-clamp-2 max-[639px]:whitespace-normal"
           title={section ?? (chapter ? headingName(chapter) : '—')}
         >

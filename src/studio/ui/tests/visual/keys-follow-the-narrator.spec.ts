@@ -1,0 +1,134 @@
+// The keys stay off what the narrator has moved to (#5144): low in the window, the selected note or words keep their place, and their keys
+// are named in the bottom group instead.
+import { expect, test, type Page } from '@playwright/test';
+import { goToPage } from './drivers/shared';
+import { settlePage } from './helpers/settle';
+
+type Box = { x: number; y: number; width: number; height: number };
+const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const shown = (page: Page, id: string) => page.locator(`[data-keys-layer] [data-key-label="hint-${id}"]`).filter({ visible: true });
+
+async function labels(page: Page): Promise<Box[]> {
+  const all = await page.locator('[data-keys-layer] [data-key-label]').filter({ visible: true }).all();
+  return (await Promise.all(all.map((label) => label.boundingBox()))).filter((box): box is Box => box !== null);
+}
+
+test('Proof: going down the notes, no label lies on the selected row and its keys stay named', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  const row = page.locator('tbody tr[data-row][aria-current="true"]');
+  for (let presses = 0; presses < 6; presses += 1) {
+    await page.keyboard.press('ArrowDown');
+    await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+    await expect(shown(page, 'proof.note.hear')).toHaveCount(1);
+    await expect
+      .poll(
+        async () => {
+          const at = (await row.boundingBox())!;
+          return (await labels(page)).filter((box) => meets(box, at)).length;
+        },
+        { message: `after ${presses + 1} presses` },
+      )
+      .toBe(0);
+  }
+});
+
+test('Script: words selected low on the page keep their place, and Word and Select words are named below or above them', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/script');
+  await settlePage(page);
+  // Two lines of the text, scrolled to the foot of the reader.
+  await page.evaluate(() => {
+    const reader = document.querySelector<HTMLElement>('[data-keys-text]')!;
+    const para = [...reader.querySelectorAll<HTMLElement>('p[data-pid]')].find((p) => p.getClientRects().length && p.offsetHeight > 50)!;
+    reader.scrollTop += para.getBoundingClientRect().bottom - reader.getBoundingClientRect().bottom + 4;
+    const range = document.createRange();
+    range.selectNodeContents(para);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(shown(page, 'script.prep.prev')).toHaveCount(1);
+  await expect(shown(page, 'script.select.shrink')).toHaveCount(1);
+  const selected = await page.evaluate(() =>
+    [...window.getSelection()!.getRangeAt(0).getClientRects()].map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })),
+  );
+  for (const box of await labels(page)) for (const line of selected) expect(meets(box, line), JSON.stringify({ box, line })).toBe(false);
+});
+
+async function proof(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+}
+const keysButton = (page: Page) => page.getByRole('button', { name: 'Keys', exact: true });
+const selectedRow = (page: Page) => page.locator('tbody tr[data-row][aria-current="true"]');
+const word = (page: Page) => page.evaluate(() => window.getSelection()!.toString());
+
+test('Proof: Esc with the keyboard on "All shortcuts" leaves the keyboard on the page', async ({ page }) => {
+  await proof(page, 1280, 800);
+  await keysButton(page).click();
+  await page.getByRole('button', { name: 'All shortcuts' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+  await expect(selectedRow(page)).toBeFocused();
+});
+
+test('Proof: the decisions are named at the foot only while their buttons are out of view, and Esc says it hides the keys', async ({ page }) => {
+  await proof(page, 1440, 900);
+  await keysButton(page).click();
+  await expect(page.locator('[data-keys-layer]')).toContainText('Hide keys');
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  await expect(shown(page, 'proof.decide.pickup')).toHaveCount(0);
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expect(shown(page, 'proof.decide.pickup')).toHaveCount(1);
+});
+
+test('Proof: with Alt held, a shown key does what its label says', async ({ page }) => {
+  await proof(page, 1440, 900);
+  const first = await selectedRow(page).innerText();
+  await page.keyboard.down('Alt');
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => selectedRow(page).innerText()).not.toBe(first);
+  await page.keyboard.up('Alt');
+});
+
+test('Script: Prep state is named only with the keyboard on the text, and Alt + B does what its label says', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/script');
+  await settlePage(page);
+  await keysButton(page).click();
+  await expect(page.locator('[data-keys-layer]')).toContainText('Hide keys');
+  await expect(shown(page, 'script.prep.prev')).toHaveCount(0);
+  await page.getByRole('region', { name: /^Script reader/ }).focus();
+  await expect(shown(page, 'script.prep.prev')).toHaveCount(1);
+  await keysButton(page).click();
+  await page.keyboard.down('Alt');
+  await expect(shown(page, 'bookmark.here')).toHaveCount(1);
+  await page.keyboard.press('b');
+  await page.keyboard.up('Alt');
+  await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+});
+
+test('Script: with words selected, their keys stand just under them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/script');
+  await settlePage(page);
+  await page
+    .locator('p[data-pid]')
+    .first()
+    .dblclick({ position: { x: 10, y: 10 } });
+  expect(await word(page)).not.toBe('');
+  await keysButton(page).click();
+  const label = shown(page, 'script.select.shrink');
+  await expect(label).toHaveCount(1);
+  const selected = await page.evaluate(() => window.getSelection()!.getRangeAt(0).getBoundingClientRect().bottom);
+  const top = (await label.boundingBox())!.y;
+  expect(top - selected).toBeGreaterThanOrEqual(0);
+  expect(top - selected).toBeLessThan(40);
+});

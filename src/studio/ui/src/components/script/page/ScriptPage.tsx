@@ -150,9 +150,9 @@ function useListProject(projectFolder: string | undefined): { state: 'agrees' | 
 }
 const noSubscribe = () => () => undefined;
 
-/** The page: the empty state with no manuscript, the host's sentence when the chapters cannot be read, else the three columns. */
 const SCRIPT_KEY_PLACES = { text: '[data-keys-text]', current: '[data-keys-current]', line: 'p', keepClear: '[data-keys-keep]', selection: true };
 
+/** The page: the empty state with no manuscript, the host's sentence when the chapters cannot be read, else the three columns. */
 export function ScriptPage(props: ScriptPageProps) {
   const chapters = useChapters();
   const listProject = useListProject(props.projectFolder);

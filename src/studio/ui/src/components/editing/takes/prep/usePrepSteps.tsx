@@ -25,8 +25,8 @@ import {
   type TrimOutcome,
   type LevelMatcher,
   type PrepStepId,
-  type RangesOf,
 } from './prepSteps';
+import type { Trims } from './useTrims';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 import { useRequestOut } from '../../../../hooks/useRequestOut';
 import { LEVELS_STILL_OUT, levelMatchKey } from '../../levelMatchKey';
@@ -36,8 +36,8 @@ export interface PrepOptions {
   journal: Pick<Journal, 'act' | 'undo'>;
   /** The takes hidden for a line (`useHideOthers`): they take no part in which steps are offered. */
   hidden?: (passageId: string) => readonly string[];
-  /** Where a passage's long pauses and breaths are. Without it the two trims are off with a sentence saying so. */
-  rangesOf?: RangesOf;
+  /** Where a passage's long pauses and breaths are, and how they are cut (`useTrims`). */
+  trims: Trims;
 }
 
 export interface PrepSteps {
@@ -53,15 +53,14 @@ const omitEvidence = ({ evidence: _evidence, ...rest }: LineTake): LineTake => r
 
 const STEPS: readonly PrepStepId[] = ['trim-silence', 'trim-breaths', 'normalise'];
 const CHECKING = 'Checking what the DAW can do.';
-const NO_RANGES = 'The pauses and breaths of this take have not been located yet.';
 
 /**
  * The three prep steps (trim white space, trim breaths, normalise) as footer controls under a line's takes. Each is offered when the suggestion would
- * be surer for it and runs only after the narrator accepts its confirmation. A trim is a range cut to the muted Cuts track through `deleteRange`;
+ * be surer for it and runs only after the narrator accepts its confirmation. A trim is Clean up's gap trim on the line's stretches;
  * normalise is the item-gain path. One history entry per step; afterwards the evidence is asked for again, so the suggestion is worked out again, and
  * while that runs the passage shows no figures. A refusal changes nothing.
  */
-export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSteps {
+export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps {
   const daw = usePort('daw');
   const takes = usePort('takes');
   const api = useApi();
@@ -96,7 +95,7 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     if (caps === 'error') return 'Could not ask the DAW what it can do.';
     const support = caps.capabilities[STEP_TEXT[step].capability];
     if (!support?.available) return support?.message ?? `${caps.daw} cannot do this now.`;
-    return isTrim(step) && !rangesOf ? NO_RANGES : undefined;
+    return isTrim(step) ? trims.hold(step) : undefined;
   };
 
   const prepared = useCallback(
@@ -148,7 +147,7 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     },
     // `ask` and `holdOf` read only what is listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [caps, journal, takes, rangesOf, matcher, daw, dawName],
+    [caps, journal, takes, trims, matcher, daw, dawName],
   );
 
   /** The figures are measured again after the audio changed; `said` runs once they are, and `lead` opens the sentence when they cannot be. */
@@ -175,39 +174,35 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     }
   }
 
-  /** What a step's Undo needs: the DAW's own undo, then the step offered again and the figures read again. */
-  const takeBackOf = (passage: LinePassage, step: PrepStepId) =>
-    canUndo
-      ? {
-          undoLast: daw.undoLast.bind(daw),
-          onUndone: () => {
-            setDone((d) => ({ ...d, [passage.id]: (d[passage.id] ?? []).filter((s) => s !== step) }));
-            void measureAgain(passage, () => {}, 'Undone, but');
-          },
-        }
-      : undefined;
+  /** After a step's Undo: the step is offered again and the figures are read again. */
+  const undone = (passage: LinePassage, step: PrepStepId) => () => {
+    setDone((d) => ({ ...d, [passage.id]: (d[passage.id] ?? []).filter((s) => s !== step) }));
+    void measureAgain(passage, () => {}, 'Undone, but');
+  };
 
   /** The confirmation for the step, then the command to run, or null when the narrator said no or there is nothing to do. */
   async function ask(passage: LinePassage, step: PrepStepId) {
     const label = STEP_TEXT[step].label;
     if (isTrim(step)) {
-      let ranges;
+      let rows;
       try {
-        ranges = await rangesOf!(passage, step);
+        rows = await trims.stretches(passage, step);
       } catch (error) {
         overlay.toast(describeApiError(error), { tone: 'error' });
         return null;
       }
-      if (ranges.length === 0) {
+      if (rows.length === 0) {
         overlay.toast(`Nothing to trim: no ${step === 'trim-silence' ? 'long pauses' : 'breaths'} were found in this passage.`);
         return null;
       }
       const yes = await overlay.confirm({
         title: `${label}?`,
-        body: <PrepConfirmBody step={step} dawName={dawName} cuts={ranges.length} canUndo={canUndo} />,
+        body: <PrepConfirmBody step={step} dawName={dawName} cuts={rows.length} canUndo={canUndo} />,
         confirmLabel: label,
       });
-      return yes ? { command: trimCommand(daw, passage, step, ranges, dawName, takeBackOf(passage, step)) } : null;
+      // Where the DAW cannot take a step back, the entry says where to undo it.
+      const deps = canUndo ? trims.deps! : { ...trims.deps!, takeBack: undefined };
+      return yes ? { command: trimCommand(passage, step, rows, deps, dawName, undone(passage, step)) } : null;
     }
     let found: LevelMatchPreviewResult;
     try {
@@ -229,7 +224,8 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       body: <PrepConfirmBody step={step} dawName={dawName} items={items} leftOut={leftOutSentence(found)} canUndo={canUndo} />,
       confirmLabel: label,
     });
-    return yes ? { command: normaliseCommand(matcher, passage, dawName, takeBackOf(passage, step)) } : null;
+    const takeBack = canUndo ? { undoLast: daw.undoLast.bind(daw), onUndone: undone(passage, step) } : undefined;
+    return yes ? { command: normaliseCommand(matcher, passage, dawName, takeBack) } : null;
   }
 
   const latest = useRef({ run, prepared, hidden, hold: holdOf, done, status });
@@ -263,7 +259,7 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       offs.forEach((off) => off());
       offStatus();
     };
-  }, [caps, fresh, status, done, rangesOf, hidden]);
+  }, [caps, fresh, status, done, trims, hidden]);
 
   return { prepared, run };
 }

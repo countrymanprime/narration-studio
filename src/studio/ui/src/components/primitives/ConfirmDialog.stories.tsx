@@ -136,6 +136,42 @@ export const WithChildren: Story = {
   },
 };
 
+// The room between the last thing `find` names and the bottom of the body, which is the body's own padding when nothing else is kept there.
+async function roomUnder(find: () => Element): Promise<number> {
+  await screen.findByRole('alertdialog');
+  const content = document.querySelector('[data-dialog-content]')!;
+  // Measured in the atlas's browser; jsdom (stories.test.tsx) lays nothing out, so there is nothing to measure there.
+  if (content.getBoundingClientRect().height === 0) return 0;
+  const room = content.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom) - find().getBoundingClientRect().bottom;
+  return Math.round(room) || 0;
+}
+
+// #5014: the empty status line kept the description's bottom margin, 12 px of nothing above the buttons.
+export const NoRoomKeptUnderAQuestion: Story = {
+  play: async () => {
+    await expect(await roomUnder(() => screen.getByText('MARKDOWN · 214 paragraphs · 12 proposed chapters.'))).toBe(0);
+  },
+};
+
+export const NoRoomKeptUnderAQuestionsChildren: Story = {
+  args: { children: <p className="text-sm">Settings will remain.</p> },
+  play: async () => {
+    await expect(await roomUnder(() => screen.getByText('Settings will remain.'))).toBe(0);
+  },
+};
+
+// The line that says why Import is off sits 12 px under the description.
+export const WhatIsSaidLaterSitsBelow: Story = {
+  args: { blocked: 'Choose a heading level first.' },
+  play: async () => {
+    const line = await screen.findByText('Choose a heading level first.', { selector: 'p' });
+    const description = screen.getByText('MARKDOWN · 214 paragraphs · 12 proposed chapters.');
+    if (line.getBoundingClientRect().height > 0)
+      await expect(Math.round(line.getBoundingClientRect().top - description.getBoundingClientRect().bottom)).toBe(12);
+    await expect(await roomUnder(() => line)).toBe(0);
+  },
+};
+
 // docs/design/design-system.md#primitive-components: a long unbroken token in the body must wrap, not scroll sideways.
 export const LongUnbrokenBody: Story = {
   args: {
