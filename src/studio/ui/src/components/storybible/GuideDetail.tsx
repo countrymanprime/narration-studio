@@ -41,6 +41,7 @@ import { NamePronunciation, NAMES_GRID } from './source/NamePronunciation';
 import { nameRows } from './source/pronunciationRows';
 import { usePronunciationSources } from './source/usePronunciationSources';
 import { AppearsIn } from './AppearsIn';
+import { useEntryReads } from './useEntryReads';
 import { chaptersOf, type ChapterRef } from './appearsInModel';
 import { addressPath } from '../../navigation/address';
 import { aliasFlagged, entryFlagged, reviewFlags, typeUnknown } from './entryList';
@@ -357,6 +358,8 @@ export function GuideDetail({
   const journal = useJournalOrOwn();
   const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities, pageTypes);
   const speaks = entity ? canSpeak(types, entity.category) : false;
+  // The voice samples, the reference clips and the dialogue cues of a speaker: its lower sections wait for the three (#4060).
+  const reads = useEntryReads(speaks && !isNewDraft ? 3 : 0);
   /** The dot beside a category: its type's colour (a Needs Review or Draft entry is amber), the same as its chip and its list swatch. */
   const dotOf = (category: string): string => `var(${entryColour(types, category).line})`;
   // The Find button navigates, so it needs the router every page has; a detail drawn outside one (a story, a unit test) has none.
@@ -1594,34 +1597,45 @@ export function GuideDetail({
                   readOnly={editingDisabled}
                   onChange={(index) => setDraft((current) => ({ ...current, speakerColour: index }))}
                 />
-                {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
+                {/* Held until all three have read, then drawn at once (#4060). */}
+                <div className={reads.ready ? 'contents' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+                  {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
-                <div className={SECTION_RULE}>
-                  <EntryVoiceSamples
-                    entity={entity}
-                    firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
-                    entities={entities}
-                    types={types}
-                    canManage={editing && canEdit}
-                    player={samplePlayer}
-                    notify={notify}
-                  />
-                </div>
-                <div className={SECTION_RULE}>
-                  <VoiceReferencesSection characterId={entity.id} characterLabel={entity.canonical_name} notify={notify} readOnly={editingDisabled} />
-                </div>
-                <div className={SECTION_RULE}>
-                  <DialogueCueAttribution
-                    entity={entity}
-                    entities={entities}
-                    canSpeak={(category) => isCharacter(types, category)}
-                    types={types}
-                    chapters={chapters}
-                    readOnly={editingDisabled}
-                    picked={draft.cues}
-                    busy={mutation.isBusy}
-                    onPick={pickCue}
-                  />
+                  <div className={SECTION_RULE}>
+                    <EntryVoiceSamples
+                      entity={entity}
+                      firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
+                      entities={entities}
+                      types={types}
+                      canManage={editing && canEdit}
+                      player={samplePlayer}
+                      notify={notify}
+                      onRead={reads.report}
+                    />
+                  </div>
+                  <div className={SECTION_RULE}>
+                    <VoiceReferencesSection
+                      characterId={entity.id}
+                      characterLabel={entity.canonical_name}
+                      notify={notify}
+                      readOnly={editingDisabled}
+                      onRead={reads.report}
+                    />
+                  </div>
+                  <div className={SECTION_RULE}>
+                    <DialogueCueAttribution
+                      entity={entity}
+                      entities={entities}
+                      canSpeak={(category) => isCharacter(types, category)}
+                      types={types}
+                      chapters={chapters}
+                      readOnly={editingDisabled}
+                      picked={draft.cues}
+                      busy={mutation.isBusy}
+                      onPick={pickCue}
+                      onRead={reads.report}
+                    />
+                  </div>
                 </div>
               </>
             )}
@@ -1640,46 +1654,48 @@ export function GuideDetail({
           <EntryText label="Lore context" value={draft.context} editing={!editingDisabled} onChange={(context) => setDraft({ ...draft, context })} />
         )}
 
-        {suggested}
+        <div className={reads.ready ? 'contents' : 'hidden'} data-entry-held={!reads.ready || undefined}>
+          {suggested}
 
-        <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-          <Relationships
-            key={`${entity.id}:${canEdit && editing}`}
+          <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+            <Relationships
+              key={`${entity.id}:${canEdit && editing}`}
+              entity={entity}
+              entries={entities}
+              types={types}
+              editing={canEdit && editing}
+              isPending={mutation.isPending}
+              isBlocked={waiting}
+              onChange={(row, change) => void changeRelationship(row, change)}
+              onAdd={addRelationship}
+              onRemove={(row) => void removeRelationship(row)}
+            />
+          </div>
+
+          <AppearsIn
             entity={entity}
-            entries={entities}
-            types={types}
-            editing={canEdit && editing}
-            isPending={mutation.isPending}
-            isBlocked={waiting}
-            onChange={(row, change) => void changeRelationship(row, change)}
-            onAdd={addRelationship}
-            onRemove={(row) => void removeRelationship(row)}
+            manuscript={chapters}
+            onGo={(chapterId) => goToManuscript(chapterId)}
+            action={
+              // Rescan has no mock equivalent: it re-reads where the entry's names occur, so it sits with the list it refreshes.
+              !isNewDraft && (
+                <TooltipTarget text={busyReason('rescan') || 'Rescan occurrences for this entry'}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Rescan occurrences"
+                    disabledReason={busyReason('rescan')}
+                    pending={mutation.isPending('rescan')}
+                    onClick={() => void rescanOccurrences()}
+                  >
+                    <FontAwesomeIcon icon={faRotate} />
+                    Rescan
+                  </Button>
+                </TooltipTarget>
+              )
+            }
           />
         </div>
-
-        <AppearsIn
-          entity={entity}
-          manuscript={chapters}
-          onGo={(chapterId) => goToManuscript(chapterId)}
-          action={
-            // Rescan has no mock equivalent: it re-reads where the entry's names occur, so it sits with the list it refreshes.
-            !isNewDraft && (
-              <TooltipTarget text={busyReason('rescan') || 'Rescan occurrences for this entry'}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Rescan occurrences"
-                  disabledReason={busyReason('rescan')}
-                  pending={mutation.isPending('rescan')}
-                  onClick={() => void rescanOccurrences()}
-                >
-                  <FontAwesomeIcon icon={faRotate} />
-                  Rescan
-                </Button>
-              </TooltipTarget>
-            )
-          }
-        />
         {ttsPrompt && (
           <PreviewVoicePrompt
             preview={ttsPrompt.preview}

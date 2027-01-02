@@ -28,7 +28,7 @@ type Props = {
   k: Calc;
   today: Date;
   due: Date | null;
-  /** The record capability: Start session is disabled with its own reason under it. */
+  /** The record capability: Start session is off with this reason. */
   record: { ok: boolean; reason: string };
   timerRunning: boolean;
   /** The running stage timer, drawn as a chip beside Stop timer (it was the app header's chip); null draws none. */
@@ -74,14 +74,14 @@ export function PageHeader({
             </Button>
           )}
           <IconButton action="export" label="Export status report" onClick={onExport} />
-          <Button variant="primary" disabled={!record.ok} onClick={onStartSession} aria-describedby={record.ok || loading ? undefined : 'start-session-reason'}>
+          {/* Why it is off is the button's own reason, not a line under the header: a DAW that drops would wrap the header and move the page (#4060). */}
+          <Button variant="primary" disabledReason={record.ok || loading ? '' : record.reason} disabled={loading} onClick={onStartSession}>
             <Icon name="record" />
             Start session
           </Button>
         </div>
       </div>
-      {/* A row of its own under both, so the timer chip and Stop timer arriving late cannot rewrap it and move the page (#3749). Why Start session is off
-          is said once, at its end, and not before the capabilities are read (XPR2-9, XPR2-41). */}
+      {/* A row of its own under both, so the timer chip and Stop timer arriving late cannot rewrap it and move the page (#3749). */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         {loading ? (
           <Skeleton className="h-[1.52rem] w-96 max-w-full" />
@@ -109,11 +109,6 @@ export function PageHeader({
               </button>
             </TooltipTarget>
           </div>
-        )}
-        {!record.ok && !loading && (
-          <p id="start-session-reason" className="ml-auto text-[0.8125rem] text-[var(--text-muted)]">
-            {record.reason}
-          </p>
         )}
       </div>
     </header>

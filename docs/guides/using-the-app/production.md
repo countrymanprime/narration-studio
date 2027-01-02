@@ -16,7 +16,7 @@ The header names the book's chapters, words and due date ("12 chapters · 29,189
 due Oct 14 (18 days)"). The pill beside them is the verdict for the due date in a word and a mark
 (on track, tight or behind, or "No due date set"); it opens [Schedule](schedule.md). **Export status report** (the export icon) opens the
 [status report](#status-report), and **Start session** opens the [Booth](booth.md) on the chapter
-being recorded. When the audio engine cannot record, one line under the buttons says why in the DAW's own words.
+being recorded. When the audio engine cannot record, **Start session** is off and pointing at it says why, in the DAW's own words.
 
 With no manuscript imported yet, the page is the import: **Import manuscript** opens the file
 picker (see [Importing the manuscript](#importing-the-manuscript)), and the calendar icon opens

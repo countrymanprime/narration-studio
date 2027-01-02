@@ -117,23 +117,11 @@ async function arrive(page: Page, path: string): Promise<void> {
   }, path);
 }
 
-/**
- * Pages that still move on arrival, with what moves (measured 2026-11-27): an expected failure, so the change that fixes it has to take the entry out.
- * Settings arrival no longer moves on main (checked 2026-12-05, three runs); Settings still moves when the DAW DROPS (below).
- * Story Bible: the entry's voice samples, reference clips and dialogue cues each read the host after the entry is drawn, and the Relationships table
- * below them moves down 207 px when they arrive (#4060, F6's second half). Each of the three is a self-fetching section that draws an empty or no
- * state first; the fix reserves their room or holds what is below them, and needs the three sections' loaded sizes, which depend on the entry.
- */
-const KNOWN: Partial<Record<string, string>> = {
-  'Story Bible': 'Relationships moves 207 px when the voice samples, reference clips and dialogue cues arrive',
-};
-
 for (const { name, path } of [
   { name: 'Settings', path: '/settings' },
   { name: 'Story Bible', path: '/story-bible' },
 ] as const) {
   test(`arriving at ${name} moves nothing the page already shows`, async ({ page }) => {
-    test.fail(KNOWN[name] !== undefined, `#4060, known: ${KNOWN[name]}`);
     await page.goto('/');
     await settlePage(page);
     await page.waitForTimeout(500);
@@ -146,11 +134,6 @@ for (const { name, path } of [
 }
 
 /** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, the app's smallest window (960x640, desktop/main.go), and a window 400 px tall (where the toast waits, read out, when no spot is clear of the controls). */
-const KNOWN_DAW: Partial<Record<string, string>> = {
-  // The off-reason line under Start session ("REAPER is not answering…") wraps the page header, so everything below it moves (qa-breaker B3).
-  'Production at 390': 'the Start session off-reason line wraps the page header and moves the page 45 px',
-};
-
 const WINDOWS = [
   { name: '1440', width: 1440, height: 900 },
   { name: '1100', width: 1100, height: 800 },
@@ -177,7 +160,6 @@ const toastSaid = (page: Page, text: string) =>
 for (const size of WINDOWS) {
   for (const name of ['Production', 'Proof', 'Editing', 'Pickups', 'Master & QC'] as const) {
     test(`a DAW that drops and answers again moves nothing on ${name} at ${size.name}, and its toast covers no control from 960 px wide`, async ({ page }) => {
-      test.fail(KNOWN_DAW[`${name} at ${size.name}`] !== undefined, `#4060, known: ${KNOWN_DAW[`${name} at ${size.name}`]}`);
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto('/');
       await settlePage(page);
@@ -195,7 +177,7 @@ for (const size of WINDOWS) {
       await page.waitForTimeout(300);
       if (strict) expect(await underTheToast(page), 'what the connected toast covers').toEqual([]);
       expectStill(await stopWatch(page));
-      // The transport stays reachable: Editing's Play is inside the window after the DAW drops (the 960x640 case cuts it, listed in KNOWN_DAW).
+      // The transport stays reachable: Editing's Play is inside the window after the DAW drops.
       if (name === 'Editing') {
         await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
         await expect(toastSaid(page, 'REAPER is not connected.').or(toastSaid(page, 'Connecting to REAPER')).first()).toBeAttached({ timeout: 15_000 });
@@ -353,22 +335,9 @@ test.describe('the DAW toast never stands over the open navigation drawer or eng
   });
 });
 
-/**
- * Settings when the DAW DROPS (measured 2026-12-01, not fixed in this change): the REAPER radio's in-flow "REAPER is not answering…" line appears under it and the
- * recording card grows with Start REAPER, so the rows below move. Expected failure; the change that reserves that room takes the entry out.
- */
-const KNOWN_SETTINGS_DROP: Record<string, string> = {
-  '1440': '26 px',
-  '1100': '50 px',
-  '390': '50 px',
-  minimum: '74 px at 960x640',
-};
+// Settings when the DAW drops: no line comes under the radio, and the Connection card keeps its buttons and its one line of text.
 for (const size of WINDOWS.filter((w) => w.name !== 'short')) {
   test(`a DAW that drops moves nothing on Settings at ${size.name}`, async ({ page }) => {
-    test.fail(
-      true,
-      `#4060, known: the in-flow "REAPER is not answering…" line and the Start REAPER card move the rows below by ${KNOWN_SETTINGS_DROP[size.name]}`,
-    );
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto('/settings');
     await settlePage(page);

@@ -125,7 +125,7 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread' 
       return (
         <Item icon="●" status="rec" title={`Finish recording ${item.name}`} sub={left}>
           {/* Opening the Booth to read and prepare is navigation; only Record needs the capability (the Booth gates that itself), and why it is
-              off is said once, under the header's Start session (alignment audit XPR2-9), not between these two buttons. */}
+              off is said once, by the header's Start session (alignment audit XPR2-9), not between these two buttons. */}
           <Button variant="primary" size="sm" onClick={() => onGo('booth', item.chapterId)}>
             Open Booth
           </Button>

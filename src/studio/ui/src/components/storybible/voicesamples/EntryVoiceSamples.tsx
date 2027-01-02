@@ -4,6 +4,7 @@ import { useSamplePlayer, type SamplePlayer } from '../../voicesamples/useSample
 import { useVoiceSamples } from '../../voicesamples/useVoiceSamples';
 import { VoiceSamplesSection } from './VoiceSamplesSection';
 import { moveChoices } from './voiceSampleModel';
+import { useReportRead, type ReadReport } from '../useEntryReads';
 
 /**
  * A character entry's **Voice samples** section. The Story Bible page owns the one player and passes it down; an entry drawn alone (a story,
@@ -17,6 +18,7 @@ export function EntryVoiceSamples({
   player,
   notify,
   firstChapterId,
+  onRead,
 }: {
   entity: Pick<GuideEntity, 'id' | 'canonical_name'>;
   entities: readonly GuideEntity[];
@@ -26,9 +28,11 @@ export function EntryVoiceSamples({
   notify: Notify;
   /** The first chapter the character appears in: where **Open Editing** goes while there is no sample yet. */
   firstChapterId?: string;
+  onRead?: ReadReport;
 }) {
   const own = useSamplePlayer({ notify });
   const source = useVoiceSamples();
+  useReportRead(onRead, source.read.status !== 'loading');
   const props = {
     source,
     characterId: entity.id,
