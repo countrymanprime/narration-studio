@@ -123,6 +123,7 @@ describe('the Booth returns to where the narrator left it', () => {
     };
     renderPage({ search: '?chapter=c1', api: { manuscriptChapters } });
     await waitFor(() => expect(reading()).not.toBe('Chapter'));
+    await screen.findByText('away.');
     act(() => void screen.getByText('away.').click());
     await waitFor(() => expect(reading()).toBe('away.'));
     expect(chosenStartOf('/proj', 'c1')).toBeNull();

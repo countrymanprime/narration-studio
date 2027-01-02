@@ -209,6 +209,8 @@ describe('a read of the Story Bible that failed as the Booth opened', () => {
 const recordable = () => waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Record$/ }).disabled).toBe(false));
 const word = (text: string) => [...document.querySelectorAll<HTMLElement>('[data-booth-text] [data-word]')].find((el) => el.textContent === text)!;
 const currentWord = () => document.querySelector('[data-booth-text] [data-current]')?.textContent;
+/** The chapter's words are on the page. Record can be offered a moment before them, so a test that presses one waits for it. */
+const drawn = () => waitFor(() => expect(word('roses')).toBeDefined());
 
 describe('who speaks arrives and cuts the text into more sentences', () => {
   const failingWithPunch = () => {
@@ -223,6 +225,7 @@ describe('who speaks arrives and cuts the text into more sentences', () => {
     open(api);
     const button = await shownAgain();
     await recordable();
+    await drawn();
     fireEvent.click(word('roses'));
     expect(currentWord()).toBe('roses');
     const before = units();
@@ -435,6 +438,7 @@ describe('during a take nothing on the page comes or goes', () => {
       refusingDaw(),
     );
     await recordable();
+    await drawn();
     fireEvent.click(word('roses'));
     space();
     held = false;
@@ -533,6 +537,7 @@ describe('a pickup session whose lines were not read', () => {
     const { api, down } = session();
     open(api, SEARCH);
     const button = await shownAgain();
+    await drawn();
     fireEvent.click(word('roses'));
     down.now = false;
     fireEvent.click(button);
@@ -549,6 +554,7 @@ describe('a pickup session whose lines were not read', () => {
     down.now = how !== 'answers';
     open(api, SEARCH);
     await recordable();
+    await drawn();
     fireEvent.click(word('roses'));
     await act(async () => settle());
     if (down.now) {
@@ -591,6 +597,7 @@ describe('a pickup session whose lines were not read', () => {
     pickupsList.mockImplementationOnce(() => new Promise((resolve) => (settle = () => void list().then(resolve))));
     open(api, SEARCH);
     await recordable();
+    await drawn();
     const before = currentWord();
     space();
     await screen.findByRole('button', { name: /^Stop$/ });

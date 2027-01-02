@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { readChapterText } from '../../studio/readChapterText';
+import { useOptionalStoreHandle } from '../../studio/StudioProvider';
 import { useApi } from '../../api/ApiContext';
 import { useAssetInstall } from '../../hooks/useAssetInstall';
 import { isInstallRunning } from '../../types';
@@ -336,7 +338,11 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
   const [textAttempt, setTextAttempt] = useState(0);
   const textAnswered = useRef<() => void>(undefined);
+  // Set by Retry for the read it asks: that one goes to the host, whatever the store holds.
+  const askHost = useRef(false);
+  const store = useOptionalStoreHandle();
   const retryText = useCallback(() => {
+    askHost.current = true;
     setUnread(undefined);
     setError('');
     setTextAttempt((n) => n + 1);
@@ -347,8 +353,10 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   useEffect(() => {
     if (!chapterId) return;
     let live = true;
-    void api
-      .manuscriptParagraphs(chapterId)
+    // The first read of a chapter takes the text the store holds for every page (#3658).
+    const read = askHost.current ? api.manuscriptParagraphs(chapterId) : readChapterText(store, api, chapterId);
+    askHost.current = false;
+    void read
       .then((paragraphs) => live && setLoaded({ chapterId, paragraphs }))
       .catch((reason) => {
         if (!live) return;
@@ -359,7 +367,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     return () => {
       live = false;
     };
-  }, [api, chapterId, textAttempt]);
+  }, [api, store, chapterId, textAttempt]);
   const textError = unread && unread.chapterId === chapterId ? unread.message : undefined;
 
   const paragraphs = loaded?.chapterId === chapterId ? loaded.paragraphs : undefined;
