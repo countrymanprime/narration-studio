@@ -699,18 +699,15 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe('key-hints-under-the-reader', () => {
-  it('draws the key hints under the reader', async () => {
+describe('the keys over the reader', () => {
+  it('shows them where they act when Keys is pressed, and nothing under the text until then', async () => {
     mount();
     await firstHeading();
-    const reader = document.getElementById('reader')!;
-    const hints = within(reader).getByRole('note', { name: 'Keyboard shortcuts' });
-    // The mock Legend's hints, drawn from the key catalogue; the caps are the default keymap's.
-    // The selection tools are a first-use tip now, not a line that stays on the page.
-    expect(hints.textContent).not.toContain('Select text to mark it');
-    for (const label of ['Scroll', 'Prep state', 'Select words', 'Chapter', 'Bookmark', 'Search']) expect(within(hints).getByText(label)).toBeTruthy();
-    // Under the reader's text, not above it.
-    expect(reader.lastElementChild).toBe(hints);
+    expect(document.querySelector('[data-keys-layer]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Keys' }));
+    const keys = document.querySelector('[data-keys-layer]')!;
+    for (const label of ['Prep state', 'Select words', 'Chapter', 'Bookmark', 'Search', 'All shortcuts']) expect(keys.textContent).toContain(label);
+    expect(keys.textContent).not.toContain('Scroll');
   });
 });
 

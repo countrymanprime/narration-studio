@@ -26,7 +26,7 @@ import { reviewFinding } from '../../studio/commands/reviewFinding';
 import { shownFindingNoteType, type Finding, type FindingNoteType, type FindingsSummary } from '../../api/contracts/findings';
 import type { PickupItem } from '../../api/contracts/pickups';
 import { describeApiError } from '../../api/errorMessage';
-import { footerHints } from '../../input/hints';
+import { ariaKeyShortcuts, FOOTER_SPECS, footerHints } from '../../input/hints';
 import { CommandScope } from '../../input/router';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { useOverlay } from '../../overlay/OverlayProvider';
@@ -35,7 +35,11 @@ import { useJournal } from '../../studio/StudioProvider';
 import type { TranscriptState } from '../../types';
 import type { Notify } from '../primitives/Toast';
 import { ALL_CHAPTERS, ChapterStepper } from '../primitives/ChapterStepper';
-import { KeyHints } from '../primitives/KeyHints';
+import { KeysButton } from '../keys/KeysButton';
+import { KeysLayer } from '../keys/KeysLayer';
+import { useKeysShown, useKeysUnderAlt } from '../../input/useKeysShown';
+import { useCommand } from '../../input/useCommand';
+import { useCommandRegistry } from '../../input/router';
 import { CheckRecordingsButton, useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
 import { isCreditsChapter, isNarrationChapter, lastReadOrFirstTextChapter } from '../../chapterKinds';
@@ -135,12 +139,24 @@ function notePanelHeld(): boolean {
   return typed || panel.querySelector(`button[aria-label^="${STOP_HEARING_LABEL}"]`) !== null;
 }
 
+const PROOF_KEY_PLACES = {
+  text: '[data-keys-text]',
+  current: 'tr[data-row][aria-current="true"]',
+  line: 'tr',
+  keepClear: '[data-chapter-picker]',
+  toWindow: true,
+  beside: '[aria-label="Proof tools"] button',
+  // The text is the notes' table, which takes no focus (#3850).
+  focus: () => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(),
+};
+
 /**
  * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
- * recording check, its waveform window and its notes; the Inspector for the selected note on the right and the key hints at the foot.
+ * recording check, its waveform window and its notes; the Inspector for the selected note on the right.
  * The host filters and sorts the notes (`FindingsQuery`); a decision goes through the Inspector's stale-evidence guard and moves on
  * to the next note with an Undo.
  */
+
 export function ProofPage({
   hasManuscript,
   projectFolder,
@@ -1059,6 +1075,13 @@ export function ProofPage({
     goToBooth,
   });
 
+  // #5144: the keys where they act, in the key strip's old place.
+  const pageBox = useRef<HTMLDivElement>(null);
+  const keys = useKeysShown(false);
+  useCommand('keys.toggle', keys.toggle);
+  const commands = useCommandRegistry();
+  useKeysUnderAlt(keys.shown, [...FOOTER_SPECS.proof.flatMap((spec) => [spec.id, ...(spec.with ?? [])]), 'keys.toggle'], keymap);
+
   if (!hasManuscript) return <NeedManuscript title="Proof" onImport={() => goTo('/')} />;
   if (openingFailure)
     return (
@@ -1084,7 +1107,7 @@ export function ProofPage({
 
   return (
     <CommandScope kind="page">
-      <div className="flex min-h-full flex-col">
+      <div ref={pageBox} className="relative flex min-h-full flex-col">
         <div role="status" className="sr-only">
           {keyNotice}
         </div>
@@ -1108,9 +1131,14 @@ export function ProofPage({
             <ProofHeader
               progress={progress}
               // The Retry takes its width from the picker, so a failed read adds no line to the row.
-              chapterBar={<div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[23.5rem]' : 'contents'}>{stepper}</div>}
+              chapterBar={
+                <div className={headUnread.length > 0 ? 'max-w-[26.25rem] min-w-0 grow-999 basis-[15rem]' : 'max-w-max min-w-0 grow basis-[15rem]'}>
+                  {stepper}
+                </div>
+              }
               tools={
                 <div className="flex items-center gap-2" data-after-retry="" tabIndex={-1} role="group" aria-label="Proof tools">
+                  <KeysButton shown={keys.shown} onToggle={keys.toggle} ariaKeys={ariaKeyShortcuts(keymap['keys.toggle'] ?? [])} />
                   {headUnread.length > 0 && (
                     <IconButton
                       ref={focusHead}
@@ -1174,6 +1202,7 @@ export function ProofPage({
             )}
           </section>
           <div
+            data-keys-text=""
             className="flex min-h-0 min-w-0 flex-col min-[1180px]:row-start-2"
             // A row pressed (a click or Enter), not stepped to with the keys, opens its chapter from All chapters, as in the mock.
             onClickCapture={(event) => {
@@ -1285,7 +1314,14 @@ export function ProofPage({
             )}
           </div>
         </div>
-        <KeyHints hints={hints} />
+        <KeysLayer
+          page={pageBox}
+          places={PROOF_KEY_PLACES}
+          shown={keys.shown}
+          onClose={keys.close}
+          hints={hints}
+          onShowAll={() => commands.run('help.shortcuts')}
+        />
       </div>
     </CommandScope>
   );

@@ -34,7 +34,6 @@ import { ProofPage } from './ProofPage';
 import { inspectorFinding } from './inspector/testFinding';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
-import { PageFooterProvider } from '../primitives/KeyHints';
 import { chaptersOf } from '../../api/chaptersOf';
 
 /** What a chapter tile draws: its number and count, which it draws as generated content from data-text. */
@@ -88,7 +87,6 @@ function renderPage({
   at = '/proof',
   before = [],
   hasManuscript = true,
-  footer = null,
   trackState = false,
   shared = null,
   keymap,
@@ -97,7 +95,6 @@ function renderPage({
   at?: string;
   before?: string[];
   hasManuscript?: boolean;
-  footer?: HTMLElement | null;
   trackState?: boolean;
   /** The chapter Proof and Master & QC share, set before the page opens (null leaves what storage holds). */
   shared?: string | null;
@@ -122,19 +119,8 @@ function renderPage({
                 <Route
                   path="/proof"
                   element={
-                    <PageFooterProvider value={footer}>
-                      {trackState ? (
-                        <ProjectTrackProviders projectFolder="/p" enabled notify={() => {}}>
-                          <ProofPage
-                            hasManuscript={hasManuscript}
-                            projectFolder="/p"
-                            transcript={WIRE_TRANSCRIPT}
-                            notify={() => {}}
-                            dawFileLinked
-                            {...handlers}
-                          />
-                        </ProjectTrackProviders>
-                      ) : (
+                    trackState ? (
+                      <ProjectTrackProviders projectFolder="/p" enabled notify={() => {}}>
                         <ProofPage
                           hasManuscript={hasManuscript}
                           projectFolder="/p"
@@ -143,8 +129,10 @@ function renderPage({
                           dawFileLinked
                           {...handlers}
                         />
-                      )}
-                    </PageFooterProvider>
+                      </ProjectTrackProviders>
+                    ) : (
+                      <ProofPage hasManuscript={hasManuscript} projectFolder="/p" transcript={WIRE_TRANSCRIPT} notify={() => {}} dawFileLinked {...handlers} />
+                    )
                   }
                 />
               </Routes>
@@ -169,6 +157,12 @@ const noteRows = async () => {
 };
 const where = () => screen.getByTestId('where').textContent;
 const press = (key: string, code: string) => fireEvent.keyDown(document.body, { key, code });
+
+/** Press the header's Keys button and read what the layer puts over the page. */
+function showKeys(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Keys' }));
+  return document.querySelector<HTMLElement>('[data-keys-layer]')!;
+}
 
 describe('proof-reopens-where-it-was (#4099)', () => {
   const kept = () => loadSharedChapter('/p');
@@ -463,10 +457,10 @@ describe('proof-route-draws-the-mock-page', () => {
     expect(screen.getByRole('group', { name: 'Filter notes' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Sort notes' })).toBeTruthy();
     expect(screen.getByText(/^Sources:/)).toBeTruthy();
-    const hints = screen.getByRole('note', { name: 'Keyboard shortcuts' });
-    expect(within(hints).getByText('Pickup')).toBeTruthy();
-    expect(within(hints).queryByText('All chapters')).toBeNull();
-    expect(within(hints).queryByText('Play')).toBeNull();
+    const keys = showKeys();
+    expect(keys.textContent).toContain('Needs pickup');
+    expect(keys.textContent).not.toContain('All chapters');
+    expect(keys.textContent).not.toContain('Play');
   });
 
   // Issue 1705: the mock's strip runs "Open, 1 … N, Close"; the credits tiles have no number and, with no notes of their own, a dash.
@@ -493,21 +487,15 @@ describe('proof-route-draws-the-mock-page', () => {
     expect(screen.getAllByText(/Opening credits/).length).toBeGreaterThan(0);
   });
 
-  // #2251 item 35: the key hints are the shell's page footer, full width under the page, not a row inside the page.
-  it('the key hints are drawn in the shell page footer', async () => {
-    const footer = document.body.appendChild(document.createElement('div'));
-    renderPage({ footer });
-    await noteRows();
-    expect(screen.getByRole('note', { name: 'Keyboard shortcuts' }).parentElement).toBe(footer);
-    footer.remove();
-  });
-
   it('opens one chapter with its check card and its notes; Escape returns to all chapters', async () => {
     renderPage({ at: '/proof?chapter=chapter-1' });
     await noteRows();
     expect(await screen.findByText(/Recording check/i)).toBeTruthy();
     expect(screen.queryByText('Open notes, by chapter')).toBeNull();
-    expect(within(screen.getByRole('note', { name: 'Keyboard shortcuts' })).getByText('All chapters')).toBeTruthy();
+    // Held Alt shows what Esc does on the page; kept keys take the first Esc for themselves.
+    fireEvent.keyDown(window, { key: 'Alt', code: 'AltLeft', altKey: true });
+    await waitFor(() => expect(document.querySelector('[data-keys-layer]')?.textContent).toContain('All chapters'));
+    fireEvent.keyUp(window, { key: 'Alt', code: 'AltLeft' });
     press('Escape', 'Escape');
     await waitFor(() => expect(where()).toBe('/proof'));
   });

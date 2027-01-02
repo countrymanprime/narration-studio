@@ -68,6 +68,9 @@ const isReader = (target: EventTarget | null) =>
 const inReader = (target: EventTarget | null) =>
   isReader(target) || (target instanceof Element && target.closest('[data-reader]') !== null && target.closest(EDITABLE) === null);
 
+/** The keyboard is on no control: the page itself, as on arrival. */
+const onNothing = (target: EventTarget | null) => target instanceof Element && target.matches('body, main');
+
 /** The line the keyboard is on (a row, a link or a match in it), or the first after a chapter's heading; none for the reader itself. */
 const lineAt = (target: Element): string | undefined => {
   const own = (target.closest('[data-para]') ?? target).querySelector(':scope > p[data-pid]');
@@ -212,7 +215,8 @@ export function useScriptRegistry(options: ScriptRegistryOptions): void {
   /** The words Escape last dropped: the next Shift+arrow starts there again. */
   const left = useRef<Words | null>(null);
   const stepSelection = (step: WordStep, target: EventTarget | null): boolean => {
-    if (!inReader(target)) return false;
+    // With the keyboard on nothing they start where B would bookmark.
+    if (!inReader(target) && !onNothing(target)) return false;
     const scroller = document.querySelector<HTMLElement>('[data-reader]')?.parentElement;
     // The line the keyboard is on, else the one B would bookmark.
     const line = lineAt(target as Element) ?? latest.current.startLine?.();

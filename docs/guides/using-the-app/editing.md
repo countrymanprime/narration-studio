@@ -7,7 +7,7 @@ shows how it was heard, each line has its takes under it, and what you select is
 effect on. Open it from **Editing** in the sidebar's Edit group, from a linked chapter's **Open in Editing** in the
 [audio engine panel](navigation.md#linking-chapters-to-tracks), from a recording check finding's **Open in Editing** on
 [Proof](proof.md#one-chapter), or from **Manage takes in Editing** on a note in
-[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the project's last chapter (a chapter in an address you typed, pasted or came Back to is shown but is not remembered), the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth ([switching project](navigation.md#the-header-and-the-footer) opens it on that project's own remembered chapter), or
+[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the project's last chapter (a chapter in an address you typed, pasted or came Back to is shown but is not remembered), the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth ([switching project](navigation.md#the-header) opens it on that project's own remembered chapter), or
 the first chapter with text when none is remembered.
 
 With no manuscript imported yet, the page says so and offers **Import manuscript**, which goes to
@@ -243,7 +243,7 @@ and never a whole window. Hold an arrow and the waveform scrolls on smoothly at 
 Reduce, a press jumps and a hold repeats whole steps. The arrow turns off at the start or end of the chapter, and a selected range stays on
 its audio while the view moves; there is no scrollbar. With the waveform focused (Tab to it), **←** and **→**
 scroll a tenth of what shows, **Shift** or **Page Up** and **Page Down** a whole window, **Home** and **End** go to either end of the
-chapter, and **+** and **-** zoom. The key strip reads **Scroll** for the arrows while the waveform has the keyboard. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
+chapter, and **+** and **-** zoom. While the waveform has the keyboard the shown keys read **Scroll** for the arrows. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
 brings them into view; the cursor stays where it was, and moving it lets the waveform return to its line. Drawing or moving a range keeps
 the waveform where you scrolled it. Positions on the waveform and the timeline strip (the window's span, a range's edges, **Play from**) are written to the millisecond, `hh:mm:ss.fff` ("00:00:05.540"), with a dot before the milliseconds so they are not read as frames.
 

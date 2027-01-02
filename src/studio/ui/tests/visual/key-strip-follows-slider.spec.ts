@@ -1,13 +1,13 @@
-// The key strip says what the keys do while a waveform slider has the keyboard, and a press on Proof's overview gives it to the window (#4833).
+// The shown keys say what they do while a waveform slider has the keyboard, and a press on Proof's overview gives it to the window (#4833).
 import { expect, test, type Page } from '@playwright/test';
 import { editingDrivers } from './drivers/editing';
 import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 
-const strip = (page: Page) => page.getByRole('note', { name: 'Keyboard shortcuts' });
-const hint = (page: Page, id: string) => strip(page).locator(`[id="hint-${id}"]`);
-const caps = (page: Page, id: string) => hint(page, id).locator('kbd').allTextContents();
-const words = async (page: Page, id: string) => (await hint(page, id).innerText()).replace(/\s+/g, ' ');
+const label = (page: Page, id: string) => page.locator(`[data-keys-layer] [data-key-label="hint-${id}"]`).filter({ visible: true }).first();
+/** Any label of the id, shown or not: Editing's has one of each. */
+const anyLabel = (page: Page, id: string) => page.locator(`[data-keys-layer] [data-key-label="hint-${id}"]`);
+const words = async (page: Page, id: string) => (await label(page, id).innerText()).replace(/\s+/g, ' ');
 
 async function proof(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -48,31 +48,22 @@ for (const way of ['press', 'drag'] as const) {
   });
 }
 
-test('Proof: the strip says the slider’s keys on the window and its handles, and goes back after', async ({ page }) => {
+test('Proof: the keys say the slider’s on the window and its handles, and go back after', async ({ page }) => {
   await proof(page);
-  const height = async () => (await strip(page).boundingBox())!.height;
-  const read = async () => ({
-    chapter: [await caps(page, 'proof.chapter.prev'), await words(page, 'proof.chapter.prev')],
-    notes: [await caps(page, 'proof.note.prev'), await words(page, 'proof.note.prev')],
-    others: await strip(page).locator(':scope > span:not([id="hint-proof.chapter.prev"]):not([id="hint-proof.note.prev"])').allTextContents(),
-  });
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  const read = async () => [await words(page, 'proof.chapter.prev'), await words(page, 'proof.note.prev')];
   const away = await read();
-  const tall = await height();
   for (const [name, word] of [
     ['Window', 'Window'],
     ['Window start', 'Edge'],
     ['Window end', 'Edge'],
   ] as const) {
     await page.getByRole('slider', { name, exact: true }).focus();
-    await expect(hint(page, 'proof.chapter.prev')).toContainText(word);
-    const held = await read();
-    expect(held.chapter[0]).toEqual(['Left arrow', 'Right arrow']);
-    expect(held.notes[0]).toEqual(['K', 'J']);
-    expect(held.others).toEqual(away.others);
-    expect(await height()).toBe(tall);
+    await expect(label(page, 'proof.chapter.prev')).toContainText(word);
+    await expect(label(page, 'proof.note.prev')).toContainText('Notes');
   }
   await page.getByRole('slider', { name: 'Window end', exact: true }).blur();
-  await expect(hint(page, 'proof.chapter.prev')).toContainText('Chapter');
+  await expect(label(page, 'proof.chapter.prev')).toContainText('chapter');
   expect(await read()).toEqual(away);
 });
 
@@ -94,19 +85,18 @@ for (const width of [1440, 1100]) {
   test(`Editing: the keys say Edge on a range handle at ${width} wide, and go back after`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await editingDrivers.range!(page);
-    const label = (id: string) => page.locator(`[data-keys-layer] [data-key-label="hint-${id}"]`);
     // The range is a press's: the keyboard is elsewhere until a handle takes it.
     await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     for (const name of ['Start of range', 'End of range']) {
       await page.getByRole('slider', { name }).focus();
       await page.keyboard.down('Alt');
-      await expect(label('workspace.word.prev')).toContainText('Edge');
-      await expect(label('editing.word.extend.prev')).toContainText('Edge, large step');
+      await expect(anyLabel(page, 'workspace.word.prev')).toContainText('Edge');
+      await expect(anyLabel(page, 'editing.word.extend.prev')).toContainText('Edge, large step');
       await page.keyboard.up('Alt');
     }
     await page.getByRole('slider', { name: 'End of range' }).blur();
     await page.getByRole('button', { name: 'Keys', exact: true }).click();
-    await expect(label('workspace.word.prev')).toContainText('Word back');
-    await expect(label('editing.word.extend.prev')).toContainText('Select words');
+    await expect(anyLabel(page, 'workspace.word.prev')).toContainText('Word back');
+    await expect(anyLabel(page, 'editing.word.extend.prev')).toContainText('Select words');
   });
 }

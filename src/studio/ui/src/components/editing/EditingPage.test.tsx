@@ -24,7 +24,6 @@ import { useSelectionActions } from './bar/selectionActions';
 import { drawSections } from './drawer/drawerSections';
 import { useFlagActions } from './flags/flagActions';
 import { EditingPage, type EditingPageProps } from './EditingPage';
-import { PageFooterProvider } from '../primitives/KeyHints';
 import { useTakeControls } from './takes/takeControls';
 import { saveEditingCursor } from './script/editingPlace';
 import { CHAPTERS_WITH_CREDITS, dawFor, EditingHost, FINDING, newJournal, noAudioApi, pageApi } from './page/testPage';
@@ -93,20 +92,11 @@ type Options = Partial<EditingPageProps> & { setup?: DawSetupId; daw?: DawClient
 /** The DAW dialog waits this long after the app opens before it opens by itself; the page tests that are not about it never see it. */
 const NEVER = 1_000_000_000;
 
-function mount({
-  setup = 'reaper',
-  daw,
-  api = {},
-  footer = null,
-  journal = newJournal(),
-  ...props
-}: Options & { footer?: HTMLElement | null; journal?: Journal } = {}) {
+function mount({ setup = 'reaper', daw, api = {}, journal = newJournal(), ...props }: Options & { journal?: Journal } = {}) {
   const view = render(
-    <PageFooterProvider value={footer}>
-      <EditingHost api={pageApi({ projectFolder: props.projectFolder, ...api })} daw={daw ?? dawFor(setup)} journal={journal}>
-        <EditingPage hasManuscript dawConnectGraceMs={NEVER} {...props} />
-      </EditingHost>
-    </PageFooterProvider>,
+    <EditingHost api={pageApi({ projectFolder: props.projectFolder, ...api })} daw={daw ?? dawFor(setup)} journal={journal}>
+      <EditingPage hasManuscript dawConnectGraceMs={NEVER} {...props} />
+    </EditingHost>,
   );
   return view;
 }
@@ -335,12 +325,10 @@ describe('EditingPage', () => {
     const { api, host } = switchableApi('/a');
     const read = vi.spyOn(api, 'manuscriptChapters');
     const tree = (projectFolder: string) => (
-      <PageFooterProvider value={null}>
-        <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
-          <AppTellsStore folder={projectFolder} />
-          <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} chapterId="c2" />
-        </EditingHost>
-      </PageFooterProvider>
+      <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
+        <AppTellsStore folder={projectFolder} />
+        <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} chapterId="c2" />
+      </EditingHost>
     );
     const view = render(tree('/a'));
     await screen.findByText('This chapter has no text yet.');
@@ -360,13 +348,11 @@ describe('EditingPage', () => {
       return null;
     }
     const treeFor = (api: NarrationApi, projectFolder: string, chapterId?: string) => (
-      <PageFooterProvider value={null}>
-        <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
-          <Probe />
-          <AppTellsStore folder={projectFolder} />
-          <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} chapterId={chapterId} />
-        </EditingHost>
-      </PageFooterProvider>
+      <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
+        <Probe />
+        <AppTellsStore folder={projectFolder} />
+        <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} chapterId={chapterId} />
+      </EditingHost>
     );
 
     it('keeps the chapter on screen, and the saved one, when the store later lists it differently (a re-split)', async () => {
@@ -471,12 +457,10 @@ describe('EditingPage', () => {
   it("keeps nothing from an address, and never the old project's chapter under a new project folder", async () => {
     const { api, host } = switchableApi('/a');
     const tree = (projectFolder: string) => (
-      <PageFooterProvider value={null}>
-        <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
-          <AppTellsStore folder={projectFolder} />
-          <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} chapterId="c2" />
-        </EditingHost>
-      </PageFooterProvider>
+      <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
+        <AppTellsStore folder={projectFolder} />
+        <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} chapterId="c2" />
+      </EditingHost>
     );
     const view = render(tree('/a'));
     await screen.findByText('This chapter has no text yet.');
@@ -508,12 +492,10 @@ describe('EditingPage', () => {
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     const { api, host } = switchableApi('/a', { dawGoToChapter, manuscriptChapters: async () => chaptersOf(styledChapters('numbered', 5)) });
     const tree = (projectFolder: string) => (
-      <PageFooterProvider value={null}>
-        <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
-          <AppTellsStore folder={projectFolder} />
-          <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} />
-        </EditingHost>
-      </PageFooterProvider>
+      <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
+        <AppTellsStore folder={projectFolder} />
+        <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} />
+      </EditingHost>
     );
     const view = render(tree('/a'));
     await waitFor(() => expect(dawGoToChapter.mock.calls.at(-1)?.[0]).toBe('s2'));
@@ -530,12 +512,10 @@ describe('EditingPage', () => {
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     const { api, host } = switchableApi('/a', { dawGoToChapter, manuscriptChapters: async () => chaptersOf(styledChapters('numbered', 5)) });
     const tree = (projectFolder: string) => (
-      <PageFooterProvider value={null}>
-        <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
-          <AppTellsStore folder={projectFolder} />
-          <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} />
-        </EditingHost>
-      </PageFooterProvider>
+      <EditingHost api={api} daw={dawFor('reaper')} journal={newJournal()}>
+        <AppTellsStore folder={projectFolder} />
+        <EditingPage hasManuscript dawConnectGraceMs={NEVER} projectFolder={projectFolder} />
+      </EditingHost>
     );
     const view = render(tree('/a'));
     await screen.findByRole('button', { name: /Change chapter/ });
