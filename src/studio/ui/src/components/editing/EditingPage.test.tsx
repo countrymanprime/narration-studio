@@ -2239,7 +2239,7 @@ describe('the take trims on the page', () => {
       chapterIds: ['c1'],
       candidateIds: ['t1', 't2'],
       findingIds: [],
-      trimItems: { '{ITEM-1}': { start: 0, length: 12 } },
+      trimItems: { '{ITEM-1}': { start: 0, length: 12 }, '{NEW}': { start: 0, length: 12 } },
     });
     const trimRange = vi.spyOn(daw, 'trimRange');
     const undoLast = vi.spyOn(daw, 'undoLast');
@@ -2353,6 +2353,26 @@ describe('the take trims on the page', () => {
     );
     expect(confirm).not.toHaveBeenCalled();
     expect(trimRange).not.toHaveBeenCalled();
+  });
+
+  // The cut is recorded under what the check listed, not under the piece it was cut from, or the same pause would be offered again.
+  it('does not offer a pause again that was trimmed where an earlier cut had moved it', async () => {
+    vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+    const toast = vi.spyOn(overlay, 'toast');
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const { trimRange, daw } = open([pause]);
+    vi.spyOn(daw, 'locateGaps').mockImplementation(async (_chapter, gaps) => ({
+      places: gaps.map((gap) => ({ itemId: '{NEW}', start: gap.start - 0.5, end: gap.end - 0.5 })),
+    }));
+    const button = await trimButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Trimmed white space.', expect.any(Function), expect.anything()));
+    expect(trimRange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ itemId: '{NEW}' }));
+
+    fireEvent.click(await trimButton());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Nothing to trim: no long pauses were found in this passage.'));
+    expect(trimRange).toHaveBeenCalledTimes(1);
   });
 
   // Clean up's gap trim keeps its Undo where the DAW has none to give, so the take's step has to leave it out.

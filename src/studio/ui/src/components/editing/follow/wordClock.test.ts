@@ -23,6 +23,16 @@ describe('the word clock', () => {
     expect(clock.wordAt(first.t0 + 0.05)?.key).toBe(first.key);
   });
 
+  // A take's trim takes the line's place from this: a word past the line would take in the next line's pauses (#5176).
+  it('spans the tokens asked for and no others', () => {
+    const { table, tokenOf } = wordTimesFor(doc, linear(0));
+    const [a, b, c] = table.words.filter((w) => w.state === 'placed');
+    const clock = buildWordClock(table, doc, tokenOf);
+    expect(clock.spanOf(a!.i, b!.i)).toEqual({ from: a!.start, to: b!.end });
+    expect(clock.spanOf(b!.i, c!.i)).toEqual({ from: b!.start, to: c!.end });
+    expect(clock.spanOf(-2, -1)).toBeNull();
+  });
+
   describe('projectNear', () => {
     // Three words with a pause of 0.5 s between each, and nothing said in the pauses.
     const paused = docFromHeard([{ id: 'p-1', text: 'Alpha beta gamma' }], {
