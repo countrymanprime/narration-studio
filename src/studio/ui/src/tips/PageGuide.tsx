@@ -1,6 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '../components/primitives/Button';
 import { Dialog } from '../components/primitives/Dialog';
+import { listenForAltHold } from '../input/altHold';
+import { listenForWork } from '../input/atWork';
 import { CommandScope } from '../input/router';
 import { HOLD_ALT_MS } from '../input/useKeysShown';
 import type { Keymap } from '../input/keymap';
@@ -25,9 +27,6 @@ const showable = new Map<TipId, () => boolean>();
 
 /** Whether asking for the guide now would show it: the shortcuts sheet offers it only then (not in a take, a small window or a covered page). */
 export const guideCanShow = (id: TipId): boolean => showable.get(id)?.() ?? false;
-
-/** What says the narrator is at work on the page: from then on the guide waits for the next visit. */
-const AT_WORK = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
 
 const areaOf = (element: Element): Area => {
   const box = element.getBoundingClientRect();
@@ -88,13 +87,9 @@ export function PageGuide({
   }, [dismissed]);
   useEffect(() => {
     if (open) return;
-    const at = () => {
+    return listenForWork(() => {
       working.current = true;
-    };
-    for (const name of AT_WORK) window.addEventListener(name, at, true);
-    return () => {
-      for (const name of AT_WORK) window.removeEventListener(name, at, true);
-    };
+    });
   }, [open]);
   // A take, or anything else that covers the page, is not the moment to come back to: the guide waits for the next visit.
   const wasReady = useRef(ready);
@@ -175,21 +170,7 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
   }, [placed]);
 
   // Holding Alt is what the guide says to do: it closes, and the keys show.
-  useEffect(() => {
-    let timer = 0;
-    const down = (event: KeyboardEvent) => {
-      if (event.key === 'Alt' && !event.repeat) timer = window.setTimeout(onClose, HELD_ALT_MS);
-      else if (event.key !== 'Alt') window.clearTimeout(timer);
-    };
-    const up = () => window.clearTimeout(timer);
-    window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('keydown', down, true);
-      window.removeEventListener('keyup', up, true);
-    };
-  }, [onClose]);
+  useEffect(() => listenForAltHold({ after: HELD_ALT_MS, onHeld: onClose }), [onClose]);
 
   // A press on a lit place closes the guide and does its work there; on the dimmed part it only closes.
   const press = (event: MouseEvent) => {
