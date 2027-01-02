@@ -46,7 +46,7 @@ func (h *Host) DawChosenFxForRange(chapterID string, firstToken int, lastToken i
 func dawChooseFxForRangeIn(ctx context.Context, svc hostServices, support dawport.Support, applier dawport.RangeFXApplier,
 	chapterID string, firstToken, lastToken, fadeMs int) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if fadeMs < 0 || fadeMs > bridge.MaxCutFadeMs {
 		return dawport.Refused(cutBadFadeSentence), nil
@@ -74,7 +74,7 @@ func dawChosenFxForRangeIn(ctx context.Context, svc hostServices, support dawpor
 		return dawport.FXRangeChoice{Result: result, FX: []dawport.ChosenFX{}}, err
 	}
 	if !support.Available {
-		return none(dawport.Refused(support.Message), nil)
+		return none(dawport.RefusedSupport(support), nil)
 	}
 	resolved, refused, err := resolveFxRange(svc, chapterID, firstToken, lastToken)
 	if err != nil || refused != nil {
@@ -98,7 +98,7 @@ func dawChosenFxForRangeIn(ctx context.Context, svc hostServices, support dawpor
 func chooserOf(svc hostServices, applier dawport.RangeFXApplier) (dawport.RangeFXChooser, dawport.Result) {
 	name := readAloudAdapterName(svc)
 	if applier == nil {
-		return nil, dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return nil, dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	}
 	chooser, ok := applier.(dawport.RangeFXChooser)
 	if !ok {

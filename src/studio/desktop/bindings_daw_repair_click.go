@@ -51,10 +51,10 @@ func (h *Host) DawRepairClick(chapterID string, takeID string, clicks []DawClick
 func dawRepairClickIn(ctx context.Context, name string, support dawport.Support, repairer dawport.ClickRepairer, live splitLive, section sectionStarts,
 	chapterID, takeID string, clicks []DawClick) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if repairer == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	if len(clicks) == 0 || len(clicks) > dawport.MaxClicks {
 		return dawport.Refused(clickBadSentence), nil

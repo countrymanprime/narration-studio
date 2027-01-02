@@ -551,8 +551,22 @@ const UNSTACK: StackRequest = {
   groups: STACK.groups.map((group) => ({ ...group, moves: [{ takeId: 'take-2', from: 10, to: 16, len: 4 }] })),
 };
 
-/** A refusal with no code: the host's own sentence in `refused` and `message`. */
-const refusal = (sentence: string): DawResult => ({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence });
+/** The sentences of a capability that is off because the DAW is, which carry `daw_off` as the host's do. */
+const OFF_SENTENCES = new Set(
+  Object.values(DAW_SETUPS).flatMap((setup) =>
+    Object.values(setup.capabilities).flatMap((support) => (support.reason === 'standalone' || support.reason === 'not_running' ? [support.message] : [])),
+  ),
+);
+
+/** A refusal: the host's own sentence in `refused` and `message`, with `daw_off` where the DAW is off and else no code. */
+const refusal = (sentence: string): DawResult => ({
+  ok: false,
+  changed: false,
+  message: sentence,
+  undoSteps: 0,
+  refused: sentence,
+  ...(OFF_SENTENCES.has(sentence) ? { code: 'daw_off' as const } : {}),
+});
 
 /** The stale refusal: the host's own sentence in `refused` and `message`, and the one code. */
 const staleRefusal = (sentence: string): DawResult => ({ ...refusal(sentence), code: 'stale' });
@@ -995,7 +1009,7 @@ describe('the host adapter maps each existing golden', () => {
       ...hostApi(),
       workspaceUseTake: () => Promise.resolve({ outcome: 'refused', reason: 'recording', message: sentence, changed: false }),
     });
-    expect(await take.useTake('chapter-1', 0, 4, 'take-1')).toEqual({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence });
+    expect(await take.useTake('chapter-1', 0, 4, 'take-1')).toEqual(refusal(sentence));
     const off = recording('unsupported.start');
     const record = createHostDawClient({ ...hostApi(), readAloudRecordStart: () => Promise.resolve(off) });
     expect(await record.recordStart('chapter-1')).not.toHaveProperty('code');
@@ -1157,11 +1171,11 @@ describe('the host adapter maps each existing golden', () => {
 describe('the mock setups', () => {
   it('refusal-carries-the-capabilitys-sentence: with REAPER off a recording call is refused with the capability message and changes nothing', async () => {
     const off = DAW_SETUPS['reaper-off'];
-    const sentence = off.capabilities.record.message;
+    const sentence = off.capabilities.record.message ?? '';
     expect(sentence).toBeTruthy();
     const mock = createMockDawClient(off);
     for (const result of [await mock.recordStart('chapter-1'), await mock.recordStop()]) {
-      expect(result).toEqual({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence });
+      expect(result).toEqual(refusal(sentence));
     }
   });
 
@@ -1198,15 +1212,9 @@ describe('the mock setups', () => {
 
   it("dawclient-preview-take: the mock refuses with the setup's file_preview sentence, refuses a stale take, and plays outside the project", async () => {
     for (const id of ['reaper-off', 'audacity', 'builtin'] as const) {
-      const sentence = DAW_SETUPS[id].capabilities.file_preview.message;
+      const sentence = DAW_SETUPS[id].capabilities.file_preview.message ?? '';
       expect(sentence, id).toBeTruthy();
-      expect(await createMockDawClient(DAW_SETUPS[id]).previewTake('chapter-1', 0, 4, 'take-1'), id).toEqual({
-        ok: false,
-        changed: false,
-        message: sentence,
-        undoSteps: 0,
-        refused: sentence,
-      });
+      expect(await createMockDawClient(DAW_SETUPS[id]).previewTake('chapter-1', 0, 4, 'take-1'), id).toEqual(refusal(sentence));
     }
     const reaper = createMockDawClient(DAW_SETUPS.reaper);
     expect(await reaper.previewTake('chapter-1', 0, 4, 'stale-take')).toEqual(staleRefusal(DAW_ANSWERS.takePreviewNotOffered));
@@ -1218,15 +1226,9 @@ describe('the mock setups', () => {
 
   it("dawclient-hide-takes: the mock refuses with the setup's takes sentence, finds nothing to hide, or mutes in one undo step naming the DAW", async () => {
     for (const id of ['reaper-off'] as const) {
-      const sentence = DAW_SETUPS[id].capabilities.takes.message;
+      const sentence = DAW_SETUPS[id].capabilities.takes.message ?? '';
       expect(sentence, id).toBeTruthy();
-      expect(await createMockDawClient(DAW_SETUPS[id]).hideTakes('chapter-1', 0, 4, 'take-1'), id).toEqual({
-        ok: false,
-        changed: false,
-        message: sentence,
-        undoSteps: 0,
-        refused: sentence,
-      });
+      expect(await createMockDawClient(DAW_SETUPS[id]).hideTakes('chapter-1', 0, 4, 'take-1'), id).toEqual(refusal(sentence));
     }
     const reaper = createMockDawClient(DAW_SETUPS.reaper);
     expect(await reaper.hideTakes('chapter-1', 0, 4, 'take-1')).toEqual({ ok: true, changed: true, message: takesHiddenAnswer(1, 'REAPER'), undoSteps: 1 });
@@ -1660,15 +1662,16 @@ describe('the port never names a DAW', () => {
 describe("pickup markers are the DAW's truth", () => {
   const away = DAW_SETUPS['reaper-off'];
   const awaySentence = away.capabilities.pickups.message;
+  const refused = { ok: false, changed: false, message: awaySentence, undoSteps: 0, refused: awaySentence, code: 'daw_off' };
 
   it('away-writes-are-the-pages-to-queue: a DAW that does not answer refuses each call with the pickups capability sentence and sends nothing', async () => {
     expect(awaySentence).toBeTruthy();
     const host = pickupsHost(away);
-    const refusal = { ok: false, changed: false, message: awaySentence, undoSteps: 0, refused: awaySentence };
+
     for (const daw of [createHostDawClient({ ...hostApi(), ...host.api }), createMockDawClient(away)]) {
-      expect(await daw.addPickupMarkers(PICKUPS)).toEqual(refusal);
-      expect(await daw.setPickupMarkerDone('pickup-1', true)).toEqual(refusal);
-      expect(await daw.readPickupMarkers()).toEqual({ ...refusal, markers: [] });
+      expect(await daw.addPickupMarkers(PICKUPS)).toEqual(refused);
+      expect(await daw.setPickupMarkerDone('pickup-1', true)).toEqual(refused);
+      expect(await daw.readPickupMarkers()).toEqual({ ...refused, markers: [] });
     }
     expect(host.calls).toEqual([]);
   });

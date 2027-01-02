@@ -119,7 +119,7 @@ func TestDawDeleteRangeRefusesWithTheResolversSentenceAndSendsNothing(t *testing
 
 			got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil))
 
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.cut) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.cut) != 0 {
 				t.Fatalf("DawDeleteRange = %+v, sent %v; want Refused(%q) and nothing sent", got, role.cut, support.Message)
 			}
 		})
@@ -132,7 +132,7 @@ func TestDawDeleteRangeAnswersAnEnginesOwnCutRangeReason(t *testing.T) {
 	support := dawport.Support{Message: "Turn on backups before cutting audio in Audacity."}
 	role := &fakeRangeCutter{answer: cutInREAPER()}
 	got, err := dawDeleteRangeIn(t.Context(), host.services(), support, role, host.rangeRead, host.editLog(), "c-0001", 0, 0, "close", 0, 0, false)
-	if err != nil || !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.cut) != 0 {
+	if err != nil || !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.cut) != 0 {
 		t.Fatalf("got %+v, %v; sent %v", got, err, role.cut)
 	}
 }
@@ -438,7 +438,7 @@ func TestDawTrimRangeRefusesWithTheResolversSentenceAndSendsNothing(t *testing.T
 				t.Fatalf("cut_range support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawTrimRange("c-0001", splitItem, 12, 13, 6))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.cut) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.cut) != 0 {
 				t.Fatalf("DawTrimRange = %+v, sent %v; want Refused(%q)", got, role.cut, support.Message)
 			}
 		})

@@ -154,7 +154,7 @@ func TestDawBackupsRefuseWithTheResolversSentenceAndCreateNothing(t *testing.T) 
 			}
 			backedUp := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll, nil))
 			restored := decodeDawResult(t)(host.DawRestoreBackup("{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}"))
-			want := dawport.Refused(support.Message)
+			want := dawport.RefusedSupport(support)
 			if !reflect.DeepEqual(backedUp, want) || !reflect.DeepEqual(restored, want) || role.sent() != 0 {
 				t.Fatalf("backup %+v, restore %+v, sent %d; want Refused(%q)", backedUp, restored, role.sent(), support.Message)
 			}

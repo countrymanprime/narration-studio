@@ -107,7 +107,7 @@ func fxChainNamesOf(svc hostServices) fxChainNames {
 func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.Support, applier dawport.RangeFXApplier, live splitLive, chains fxChainNames,
 	chapterID string, firstToken, lastToken int, chainName string, fadeMs int) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if fadeMs < 0 || fadeMs > bridge.MaxCutFadeMs {
 		return dawport.Refused(cutBadFadeSentence), nil
@@ -118,7 +118,7 @@ func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.
 	}
 	name := readAloudAdapterName(svc)
 	if applier == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	// On a slow link this read is waited for, or the chain is never added (#3752).
 	names, truncated, err := chains(bridge.PatientRead(ctx))
@@ -144,7 +144,7 @@ func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.
 func dawRemoveFxFromRangeIn(ctx context.Context, svc hostServices, support dawport.Support, applier dawport.RangeFXApplier,
 	chapterID string, firstToken, lastToken int, chainName string) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	resolved, refused, err := resolveFxRange(svc, chapterID, firstToken, lastToken)
 	if err != nil || refused != nil {
@@ -167,7 +167,7 @@ func dawRemoveFxFromRangeIn(ctx context.Context, svc hostServices, support dawpo
 	}
 	name := readAloudAdapterName(svc)
 	if applier == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	result, err := applier.RemoveFXFromRange(ctx, resolved.Request.ItemGUID, chainName)
 	if err != nil {
@@ -255,9 +255,9 @@ func fxRangeRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(name))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	case errors.Is(err, bridge.ErrBadChainName):
 		return dawport.Refused(fxRangeBadChainSentence)
 	case errors.Is(err, context.DeadlineExceeded):
@@ -356,7 +356,7 @@ func dawFxRangeEditIn(ctx context.Context, svc hostServices, support dawport.Sup
 	chapterID string, firstToken, lastToken int, chainName string,
 	edit func(dawport.RangeFXEditor, dawport.FXRangeTarget) (dawport.Result, error)) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	resolved, refused, err := resolveFxRange(svc, chapterID, firstToken, lastToken)
 	if err != nil || refused != nil {
@@ -367,7 +367,7 @@ func dawFxRangeEditIn(ctx context.Context, svc hostServices, support dawport.Sup
 	}
 	name := readAloudAdapterName(svc)
 	if applier == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	editor, ok := applier.(dawport.RangeFXEditor)
 	if !ok {

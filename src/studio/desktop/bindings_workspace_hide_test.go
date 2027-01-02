@@ -167,7 +167,7 @@ func TestWorkspaceHideTakesRefusesWithTheResolversSentenceAndSendsNothing(t *tes
 
 			got := decodeDawResult(t)(host.WorkspaceHideTakes("c-0001", 0, 0, hideKeepA))
 
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.hidden) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.hidden) != 0 {
 				t.Fatalf("WorkspaceHideTakes = %+v, sent %v; want Refused(%q) and nothing sent", got, role.hidden, support.Message)
 			}
 		})

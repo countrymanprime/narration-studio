@@ -68,7 +68,7 @@ func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, m
 func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Support, cutter dawport.RangeCutter, live splitLive, cuts *editlog.Service,
 	chapterID string, firstToken, lastToken int, mode string, fadeMs, padMs int, roomTone bool, said ...int) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	cutMode := dawport.CutMode(mode)
 	if cutMode != dawport.CutClose && cutMode != dawport.CutGap {
@@ -105,7 +105,7 @@ func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Sup
 	}
 	name := readAloudAdapterName(svc)
 	if cutter == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	now, moved, err := followItem(ctx, name, live, view, resolved.Request)
 	if err != nil || moved != nil {
@@ -168,10 +168,10 @@ func dawTrimRangeIn(ctx context.Context, name string, support dawport.Support, c
 func dawTrimRangeInFolder(ctx context.Context, name string, support dawport.Support, cutter dawport.RangeCutter, live splitLive, gap gapCheck, chapterTrack,
 	chapterID, itemID string, start, end float64, fadeMs int) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if cutter == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	if !(start >= 0) || math.IsInf(end, 0) || !(end > start) {
 		return dawport.Refused(trimBadRangeSentence), nil
@@ -289,9 +289,9 @@ func cutRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(name))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	case errors.Is(err, context.DeadlineExceeded):
 		return dawport.Refused(fmt.Sprintf("%s did not answer the cut within %d seconds. Check the project before trying again.", name, int(deleteRangeTimeout.Seconds())))
 	}

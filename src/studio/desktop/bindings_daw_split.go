@@ -56,10 +56,10 @@ type splitLive func(ctx context.Context, chapterID string) ([]dawport.TrackItem,
 func dawSplitTakeIn(ctx context.Context, name string, support dawport.Support, splitter dawport.TakeSplitter, live splitLive,
 	chapterID, takeID string, at float64) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if splitter == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	if math.IsNaN(at) || math.IsInf(at, 0) || at < 0 {
 		return dawport.Refused(splitNoTimeSentence), nil
@@ -108,9 +108,9 @@ func splitRefusal(name string, err error) dawport.Result {
 	case errors.Is(err, bridge.ErrAnswerLate):
 		return dawport.Refused(lateAnswerSentence(name))
 	case errors.Is(err, bridge.ErrNoAnswer):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	case errors.Is(err, context.DeadlineExceeded):
 		return dawport.Refused(fmt.Sprintf(splitNoAnswerSentence, name, int(splitTakeTimeout.Seconds())))
 	}

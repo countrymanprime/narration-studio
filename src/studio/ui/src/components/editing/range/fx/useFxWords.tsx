@@ -3,7 +3,7 @@ import { isolatedIfRtl } from '../../../../visibleText';
 import { notAskedSentence } from '../../../../studio/dawNames';
 import type { EditCut } from '../../../../api/contracts/editCuts';
 import type { WordFx } from '../../../../api/contracts/wordFx';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import type { FxChainsPort } from '../../../../ports/fxchains';
 import type { FxChoice, FxList } from '../../../../ports/daw';
 import { targetOf } from '../../effects/EffectSettings';
@@ -139,7 +139,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
       const result = await journal.act(
         applyFxCommand({ daw, log, onEffects }, plan, { chapterId, range, chain, source, locator, needsOver, confirmedOver, ...(span ? { span } : {}) }),
       );
-      if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       const { id, value } = result.value;
       overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
     },
@@ -170,7 +170,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
       if (!target) return overlay.toast('These words are not in the script, so the DAW cannot be asked about them.', { tone: 'error' });
       try {
         const { result } = await daw.compareFxRange(target);
-        overlay.toast(result.ok ? result.message : (result.refused ?? result.message), result.ok ? undefined : { tone: 'error' });
+        overlay.toast(result.ok ? result.message : (result.refused ?? result.message), result.ok ? undefined : pressError(result.code));
       } catch (e) {
         overlay.toast(notAskedSentence('the DAW', e), { tone: 'error' });
       }
@@ -222,10 +222,14 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
 
   const remove = useCallback(
     async (fx: WordFx) => {
-      if (!plan || plan.kind === 'refused') return overlay.toast(plan?.kind === 'refused' ? plan.reason : 'Checking what the DAW can do.', { tone: 'error' });
+      if (!plan || plan.kind === 'refused')
+        return overlay.toast(
+          plan?.kind === 'refused' ? plan.reason : 'Checking what the DAW can do.',
+          pressError(plan?.kind === 'refused' ? plan.code : undefined),
+        );
       const removedNow = onRemoving?.(fx);
       const result = await journal.act(removeFxCommand({ daw, log, onEffects }, plan, { chapterId, fx, locator }));
-      if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      if (!result.ok) return overlay.toast(result.refusal.reason, pressError(result.refusal.code));
       removedNow?.();
       const { id } = result.value;
       overlay.toastUndo(`Took ${isolatedIfRtl(fx.chainName)} off the words.`, () => journal.undo(id), { entry: id });
@@ -266,11 +270,11 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
     if (!selected.length) return overlay.toast(NO_SELECTION);
     const sum = summarize(doc, selected, docCuts, (t) => t);
     const why = refusalOf(sum);
-    if (why) return overlay.toast(why, { tone: 'error' });
+    if (why) return overlay.toast(why, pressError(plan?.kind === 'refused' ? plan.code : undefined));
     const last = document.querySelector<HTMLElement>(`[data-k="${CSS.escape(selected[selected.length - 1])}"]`);
     const at = last ?? anchor.current;
     if (at) openMenu(at);
-  }, [selected, doc, docCuts, refusalOf, openMenu]);
+  }, [selected, doc, docCuts, plan, refusalOf, openMenu]);
 
   const latest = useRef({ openMenu, refusalOf, itemsOf, selected, effects, remove });
   useEffect(() => {

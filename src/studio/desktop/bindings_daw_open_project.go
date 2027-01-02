@@ -60,7 +60,7 @@ func linkedProjectPlace(reporter *persist.Reporter, folder string) (path, missin
 // linked project (path, or missing when its file is gone) given. name is the engine's name for the sentences.
 func dawOpenProjectIn(ctx context.Context, name string, support dawport.Support, opener dawport.ProjectOpener, path, missing string) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	if missing != "" {
 		result := dawport.Refused(fmt.Sprintf(openProjectMissingSentence, filepath.Base(missing), filepath.Dir(missing)))

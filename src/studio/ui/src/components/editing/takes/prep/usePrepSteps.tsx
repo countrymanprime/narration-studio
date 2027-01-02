@@ -6,7 +6,7 @@ import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
 import { describeApiError, apiErrorMessage } from '../../../../api/errorMessage';
 import { useApi } from '../../../../api/ApiContext';
-import { overlay } from '../../../../overlay/overlayService';
+import { overlay, pressError } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import type { Journal } from '../../../../studio/journal/createJournal';
 import { suggestionFor } from '../evidence';
@@ -126,7 +126,7 @@ export function usePrepSteps({ journal, hidden, trims }: PrepOptions): PrepSteps
         const result = await journal.act<unknown>(asked.command);
         if (!result.ok) {
           setStatus((s) => ({ ...s, [passage.id]: undefined }));
-          return void overlay.toast(result.refusal.reason, { tone: 'error' });
+          return void overlay.toast(result.refusal.reason, pressError(result.refusal.code));
         }
         const { id, value } = result.value;
         const stopped = (value as TrimOutcome).stopped;

@@ -147,7 +147,7 @@ func TestDawRepairClickRefusesWithTheResolversSentenceAndSendsNothing(t *testing
 				t.Fatalf("click_repair support = %+v, want reason %s", support, c.reason)
 			}
 			got := decodeDawResult(t)(host.DawRepairClick("c-0001", splitTake, testDawClicks))
-			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.sent) != 0 {
+			if !reflect.DeepEqual(got, dawport.RefusedSupport(support)) || len(role.sent) != 0 {
 				t.Fatalf("DawRepairClick = %+v, sent %v; want Refused(%q)", got, role.sent, support.Message)
 			}
 		})

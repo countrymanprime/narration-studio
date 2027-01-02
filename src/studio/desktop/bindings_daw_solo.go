@@ -139,7 +139,7 @@ func dawSoloChapterIn(ctx context.Context, svc hostServices, name string, suppor
 // dawSoloChapterWith is dawSoloChapterIn that counts the solo it asks for on debt (nil for none).
 func dawSoloChapterWith(ctx context.Context, svc hostServices, name string, support dawport.Support, follower dawport.PlaceFollower, chapterID string, debt *soloDebt) (dawport.Result, error) {
 	if !support.Available {
-		return dawport.Refused(support.Message), nil
+		return dawport.RefusedSupport(support), nil
 	}
 	track, unlinked, err := readAloudTrackGUID(svc, chapterID)
 	if err != nil {
@@ -155,7 +155,7 @@ func dawSoloChapterWith(ctx context.Context, svc hostServices, name string, supp
 		return dawport.Refused(unlinked.Message), nil
 	}
 	if follower == nil {
-		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
+		return dawport.RefusedOff(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
 	soloer, ok := follower.(dawport.ChapterSoloer)
 	if !ok {

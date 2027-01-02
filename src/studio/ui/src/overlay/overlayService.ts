@@ -71,8 +71,13 @@ type ToastOptions = {
   answer?: boolean;
   /** The journal entry the message reports, where it has no Undo of its own: the message goes when that entry is undone (#4694). */
   entry?: number;
+  /** The refusal code of the press this error answers (`takesRefusals`). Only a press passes one: what failed by itself is only said. */
+  code?: string;
   /** How long the message stays when it needs a different time than its tone's (an error is never shorter than its default; no toast outlasts `TOAST_MAX_MS`). */ durationMs?: number;
 };
+
+/** The options of the error that answers a refused press: its code goes along only where the app acts on it (`takesRefusals`). */
+export const pressError = (code: string | undefined): { tone: 'error'; code?: 'daw_off' } => (code === 'daw_off' ? { tone: 'error', code } : { tone: 'error' });
 
 /** An open layer. The primitive that draws it owns focus, stacking and Escape; this is only what to draw and who to tell. */
 export type DialogEntry =
@@ -166,6 +171,8 @@ export type OverlayService = {
    * "Undone: <what>", the journal's label. One message at a time (`UNDO_ANSWER_TOPIC`); the message reads itself out (#4246, #4694).
    */
   sayUndone: (what: string, entry?: number, pressed?: boolean) => void;
+  /** Lets the app act on a refused press in place of its message (the DAW dialog for a press refused because the DAW is off). One taker. */
+  takesRefusals: (take: (code: string) => boolean) => void;
   /** Gives the name of a change by its journal entry, for the answer to a message's own Undo; returns the way to take it back. */
   namesUndone: (nameOf: (entry: number) => string | undefined) => () => void;
   /** What `sayUndone` does for this entry instead of saying a sentence: for a change that leaves part of its toast's news standing (#4455). Set after the entry's `toastUndo`. */
@@ -239,6 +246,7 @@ export function createOverlayService(): OverlayService {
   // toast, though the region has not drawn its id yet.
   let shown = new Set<number>();
   const onScreenNow = (m: ToastMessage) => shown.has(m.id) || (m.replaces !== undefined && shown.has(m.replaces));
+  let takeRefusal: ((code: string) => boolean) | undefined;
   const toast = (
     raw: string,
     options: ToastOptions = {},
@@ -250,6 +258,11 @@ export function createOverlayService(): OverlayService {
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
     const text = withBalancedIsolates(raw);
     if (!hasVisibleText(text)) return;
+    if (options.code !== undefined && takeRefusal?.(options.code)) {
+      // The app answers the press itself; an older message on the topic would now be out of date.
+      if (options.topic !== undefined) dismissTopics([options.topic]);
+      return;
+    }
     const tone = options.tone ?? 'info';
     const message: ToastMessage = {
       id: ++lastId,
@@ -409,6 +422,9 @@ export function createOverlayService(): OverlayService {
       }
       // What was taken back is often out of view: it is shown under the name History uses, unless the change has a sentence of its own.
       sayDone(kept?.own ?? undoneName(what), UNDO_ANSWER_TOPIC, pressed);
+    },
+    takesRefusals: (take) => {
+      takeRefusal = take;
     },
     namesUndone: (nameOf) => {
       nameOfEntry = nameOf;
