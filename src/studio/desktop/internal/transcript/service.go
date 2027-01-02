@@ -437,8 +437,9 @@ func (s *Service) AddEquivalencePair(doc, audio string) (string, error) {
 		return "", err
 	default:
 		canon := compare.BuildCanon(compare.LoadEquivalenceGroups(string(raw)))
-		a, aOK := canon[compare.PyLower(doc)]
-		b, bOK := canon[compare.PyLower(audio)]
+		// The canon is keyed without a word's edge apostrophes (compare.BuildCanon).
+		a, aOK := canon[strings.Trim(compare.PyLower(doc), "'")]
+		b, bOK := canon[strings.Trim(compare.PyLower(audio), "'")]
 		if aOK && bOK && a == b {
 			return fmt.Sprintf("Already treated as the same: %s = %s", doc, audio), nil
 		}

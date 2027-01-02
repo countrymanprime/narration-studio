@@ -15,8 +15,10 @@ const (
 	// AnalyzerID and AnalyzerVersion name coverage runs in the analysis ledger.
 	// Raise the version when the sidecar's measurement changes meaning, so every
 	// older record reads as stale (evidence.ReasonAnalyzerChanged).
+	// Raised to 2 when quote marks stopped being part of a word (#5200): a check
+	// made before it shows gaps and misreads that are not there.
 	AnalyzerID      = "recording-coverage"
-	AnalyzerVersion = "1"
+	AnalyzerVersion = "2"
 	// WordsAnalyzerID and wordsVersion name the per-source words entries in the
 	// analysis evidence cache. The version is the sidecar's words file schema.
 	// Raised once, to 2, for the model cascade's `spans` field
