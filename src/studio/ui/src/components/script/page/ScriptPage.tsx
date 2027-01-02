@@ -447,7 +447,8 @@ function ScriptWorkspace({
     },
     stepFrom,
     spotHere: here,
-    markAt: (spot) => void bookmarkAt(spot),
+    // Quiet: the line is marked with its message, and no editor opens over what the narrator is doing.
+    markAt: (spot, quiet) => void (quiet ? addBookmark(spot) : bookmarkAt(spot)),
     onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
   });
   // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).

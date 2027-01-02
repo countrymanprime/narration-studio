@@ -329,7 +329,7 @@ ticked: a section you leave out is missing from both the HTML page and the JSON 
 ticked, so a reader can tell a section left out from one that is empty.
 
 **Export** writes the HTML page and the JSON file into this project's <!-- brand:identity.projectFolder -->narration-studio<!-- /brand -->/production/reports folder, under a name built
-from when you exported it, and an export never overwrites an earlier one. Once it is written, the open-folder button beside the file names shows that folder in your file manager.
+from when you exported it, and an export never overwrites an earlier one. Once it is written, the open-folder button beside the file names shows that folder in your file manager. If the folder cannot be opened, the app tries once more by itself and then asks: **Retry** or **Cancel**.
 
 ![The Export status report dialog after Export: the written files and the open-folder button beside them](../../images/ui/production-report-written.webp)
 
@@ -398,7 +398,7 @@ cleared or written by then.
 updates) closes the import window as soon as the manuscript is written; turn it off to read the
 activity log until you press Close. When the project's Story Bible has no entries yet, the import then builds
 it ([Story Bible](story-bible.md#built-after-an-import)) and a message says what it made; turn **Build the
-Story Bible after import** off in [Settings](settings.md) to start from an empty Story Bible instead.
+Story Bible after import** off in [Settings](settings.md) to start from an empty Story Bible instead. If your choice for **Close when the import finishes** cannot be saved, the app tries once more by itself and then asks: **Retry** or **Cancel**.
 
 Every dialog in the app can be used from the keyboard. Focus starts inside the dialog (on its
 message, outlined when you opened it with the keyboard), Tab and Shift+Tab stay inside it, and the

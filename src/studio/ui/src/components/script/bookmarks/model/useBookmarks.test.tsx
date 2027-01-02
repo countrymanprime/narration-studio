@@ -362,32 +362,77 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     expect(dismiss).toHaveBeenCalledWith(topic);
   });
 
-  it.each([
-    ['carries out a B on the line of the press once its read works', false],
-    ['drops a held B when the narrator has changed chapter', true],
-  ] as const)('%s', async (_name, moved) => {
+  /** The list is not read; the next read (the press's own) is held until `answer` says whether it works. */
+  async function unread() {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const list = api.bookmarksList.bind(api);
     const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
-    let at = spot(0, 0);
-    let stepChapter = chapter.id;
+    const at = { spot: spot(0, 0), chapter: chapter.id };
     const markAt = vi.fn();
     const onHere = vi.fn();
-    const { result } = setup({ onHere, spotHere: () => at, markAt, stepFrom: () => ({ chapterId: stepChapter, paragraph: 0, offset: 0 }) });
+    const { result, onGoTo } = setup({ onHere, spotHere: () => at.spot, markAt, stepFrom: () => ({ chapterId: at.chapter, paragraph: 0, offset: 0 }) });
     await waitFor(() => expect(result.current.model.failure).toBeDefined());
     await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    let settle: (works: boolean) => void = () => {};
+    read.mockImplementationOnce(
+      () => new Promise((resolve, reject) => (settle = (works) => (works ? void list().then(resolve) : reject(new Error('still locked'))))),
+    );
     read.mockImplementation(list);
-    const pressed = at;
-    // The press reads again; the narrator moves on before it answers.
+    const answer = async (works: boolean) => {
+      await act(async () => settle(works));
+      if (works) await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+      await act(async () => {});
+    };
+    return { at, markAt, onHere, onGoTo, answer, result };
+  }
+
+  it('carries out a B on the line of the press when its own read works', async () => {
+    const { at, markAt, onHere, answer } = await unread();
+    const pressed = at.spot;
     act(() => keys.press('KeyB'));
-    at = spot(1, 0);
-    if (moved) stepChapter = 'elsewhere';
-    await waitFor(() => expect(result.current.model.failure).toBeUndefined());
-    await waitFor(() => expect(result.current.model.bookmarks).toBeDefined());
-    await act(async () => {});
-    if (moved) expect(markAt).not.toHaveBeenCalled();
-    else expect(markAt).toHaveBeenCalledExactlyOnceWith(pressed);
+    at.spot = spot(1, 0);
+    await answer(true);
+    expect(markAt).toHaveBeenCalledExactlyOnceWith(pressed, false);
     expect(onHere).not.toHaveBeenCalled();
+  });
+
+  it('marks the line quietly, and drops a step, once the narrator has pressed something else', async () => {
+    const first = await unread();
+    act(() => keys.press('KeyB'));
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' })));
+    await first.answer(true);
+    expect(first.markAt).toHaveBeenCalledExactlyOnceWith(first.at.spot, true);
+  });
+
+  it('drops a step once the narrator has pressed something else', async () => {
+    const { onGoTo, answer } = await unread();
+    act(() => keys.press('BracketRight', ['Alt']));
+    act(() => void window.dispatchEvent(new Event('pointerdown')));
+    await answer(true);
+    expect(onGoTo).not.toHaveBeenCalled();
+  });
+
+  it('drops a press whose own read fails, though a later read works', async () => {
+    const { markAt, answer, result } = await unread();
+    act(() => keys.press('KeyB'));
+    await answer(false);
+    await act(
+      async () =>
+        void (await providedCommands()
+          .find((command) => command.id === 'bookmark.menu.retry')!
+          .run()),
+    );
+    await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+    await act(async () => {});
+    expect(markAt).not.toHaveBeenCalled();
+  });
+
+  it('drops a held B when the narrator has changed chapter', async () => {
+    const { at, markAt, answer } = await unread();
+    act(() => keys.press('KeyB'));
+    at.chapter = 'elsewhere';
+    await answer(true);
+    expect(markAt).not.toHaveBeenCalled();
   });
 
   it('is read again by the app, and said once with no button', async () => {

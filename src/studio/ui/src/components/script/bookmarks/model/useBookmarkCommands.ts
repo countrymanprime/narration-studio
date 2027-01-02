@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
 import type { BookmarkSpot } from '../../../../studio/commands/bookmarks';
 import { useOwnToasts } from '../../../../hooks/useErrorToast';
@@ -26,9 +26,12 @@ export type BookmarkCommandsOptions = {
   onGoTo: (bookmark: Bookmark) => void;
   /** Bookmark where the page is. Absent when the page has no such place: then no "Bookmark here" and no `B` key. */
   onHere?: () => void;
-  /** The line `onHere` would mark now, and marking a line: so a `B` pressed while the list is not read marks that line once it is (#5046). */
+  /**
+   * The line `onHere` would mark now, and marking a line: so a `B` pressed while the list is not read marks that line when the press's own read works
+   * (#5046). `quiet`: the narrator has pressed something else since, so nothing is opened and the keyboard stays where it is.
+   */
   spotHere?: () => BookmarkSpot | null;
-  markAt?: (spot: BookmarkSpot) => void;
+  markAt?: (spot: BookmarkSpot, quiet: boolean) => void;
   /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
   /** The list could not be read: the keys and the jump menu say so, in place of acting on an empty list. */
@@ -52,17 +55,17 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
   const canStep = stepFrom !== undefined;
   const ownToasts = useOwnToasts();
   // A failed read is read again by the app, and said with no button if it keeps failing (#5046).
-  const { run } = useBoothReadAgain(Boolean(failure), () => failure?.retry(), {
+  const { press: readNow } = useBoothReadAgain(Boolean(failure), () => failure?.retry(), {
     name: 'the bookmarks',
     why: failure?.message.replace(`${BOOKMARKS_UNREAD}: `, ''),
     hush,
   });
   // A press reads again and says the one message if that fails too. During a take that message waits, so the press is answered by a plain one.
   const sayFailure = useCallback(() => {
-    if (!failure) return;
-    run();
+    if (!failure) return Promise.resolve();
     if (hush) overlay.toast(failure.message, { tone: 'error', topic: ownToasts.topic });
-  }, [failure, hush, run, ownToasts]);
+    return readNow();
+  }, [failure, hush, readNow, ownToasts]);
   // The list was read: a message still up saying it could not be goes.
   useEffect(() => {
     if (!failure || !hush) overlay.dismissTopic(ownToasts.topic);
@@ -77,27 +80,42 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     count.current = read.length;
   }, [read]);
 
-  // The last press made while the list was not read: carried out once it is, unless the narrator has changed chapter.
-  const held = useRef<{ chapterId: string | undefined; go: () => void }>(undefined);
-  const latest = useRef<{ step: (dir: 1 | -1, from: Spot | null) => void; markAt?: (spot: BookmarkSpot) => void }>({ step: () => {} });
+  // The last press made while the list was not read. Only its own read carries it out: a later read must not act on a press the narrator has left behind.
+  type Held = { chapterId: string | undefined; go: (pressedSince: boolean) => void; pressedSince: boolean; stop: () => void };
+  const held = useRef<Held>(undefined);
+  const [answered, setAnswered] = useState<Held>();
+  const latest = useRef<{ step: (dir: 1 | -1, from: Spot | null) => void; markAt?: (spot: BookmarkSpot, quiet: boolean) => void }>({ step: () => {} });
   const hold = useCallback(
-    (go: () => void) => {
-      held.current = { chapterId: stepFrom?.()?.chapterId, go };
-      sayFailure();
+    (go: (pressedSince: boolean) => void) => {
+      held.current?.stop();
+      const pressed = () => void (press.pressedSince = true);
+      const events = ['pointerdown', 'keydown'] as const;
+      const press: Held = {
+        chapterId: stepFrom?.()?.chapterId,
+        go,
+        pressedSince: false,
+        stop: () => events.forEach((name) => window.removeEventListener(name, pressed, true)),
+      };
+      held.current = press;
+      // Added while the key that made the press is being handled, so that key does not count.
+      events.forEach((name) => window.addEventListener(name, pressed, true));
+      void sayFailure().then(() => setAnswered(press));
     },
     [stepFrom, sayFailure],
   );
+  useEffect(() => () => held.current?.stop(), []);
   useEffect(() => {
-    const press = held.current;
-    if (failure || read === undefined || !press) return;
+    if (!answered || held.current !== answered) return;
     held.current = undefined;
-    if (press.chapterId === stepFrom?.()?.chapterId) press.go();
-  }, [failure, read, stepFrom]);
+    answered.stop();
+    if (!failure && read !== undefined && answered.chapterId === stepFrom?.()?.chapterId) answered.go(answered.pressedSince);
+    // Judged once, when the press's own read has answered.
+  }, [answered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const step = useCallback(
     (dir: 1 | -1, at?: Spot | null) => {
       const from = at === undefined ? (stepFrom?.() ?? null) : at;
-      if (failure) return hold(() => latest.current.step(dir, from));
+      if (failure) return hold((pressedSince) => void (pressedSince || latest.current.step(dir, from)));
       const found = stepBookmarksWrapped(bookmarks, chapters, dir, from);
       if (!found) {
         const { sentence, goTo } = nowhereToGo(bookmarks);
@@ -119,8 +137,8 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     if (!onHere || !failure) return onHere;
     return () => {
       const spot = spotHere?.();
-      if (spot) hold(() => latest.current.markAt?.(spot));
-      else sayFailure();
+      if (spot) hold((quiet) => latest.current.markAt?.(spot, quiet));
+      else void sayFailure();
     };
   }, [onHere, failure, spotHere, hold, sayFailure]);
   useCommand('bookmark.here', (e) => !typing(e.target) && here?.(), onHere !== undefined);
