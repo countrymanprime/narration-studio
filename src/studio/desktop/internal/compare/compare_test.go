@@ -226,3 +226,38 @@ func TestQuoteMarksAtAWordsEdgeAreNotTheWord(t *testing.T) {
 	}
 	same(t, "a listed word with an apostrophe", NewTokenizer([][]string{{"them", "'em"}}).Tokenize("get ’em"), []string{"get", "them"})
 }
+
+// A word listed as the same as two words ("dormouse, door mouse") matches where it was heard in two; any other two words
+// heard for it are still a difference (#3780).
+func TestAListedWordHeardAsTwoIsTheSameAndAnotherIsNot(t *testing.T) {
+	differences := func(tokenizer Tokenizer, heard string) int {
+		words := []Word{}
+		for k, word := range strings.Fields(heard) {
+			words = append(words, Word{Text: word, Start: float64(k), End: float64(k) + 0.5})
+		}
+		chapter := tokenizer.BuildChapterUnits("", []string{"Then the Dormouse said nothing."})
+		count := 0
+		for _, op := range tokenizer.Align(chapter, words).Opcodes {
+			if op.Tag != "equal" {
+				count++
+			}
+		}
+		return count
+	}
+	listed := NewTokenizer(LoadEquivalenceGroups("dormouse, door mouse\n"))
+	for heard, want := range map[string]int{
+		"then the door mouse said nothing": 0,
+		"then the dormouse said nothing":   0,
+		"then the doormouse said nothing":  0,
+		"then the door house said nothing": 1,
+		"then the mouse said nothing":      1,
+		"then the door said nothing":       1,
+	} {
+		if got := differences(listed, heard); got != want {
+			t.Errorf("%q: %d differences, want %d", heard, got, want)
+		}
+	}
+	if differences(Tokenizer{}, "then the door mouse said nothing") != 1 {
+		t.Error("with no list, the two words match")
+	}
+}

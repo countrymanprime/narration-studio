@@ -245,3 +245,25 @@ func TestAddEquivalencePairKnowsAPairWithAnEdgeApostrophe(t *testing.T) {
 		t.Fatalf("again = %q, %v", message, err)
 	}
 }
+
+// A word heard as two is written as one group, once, and the next comparison reads it (#3780).
+func TestAddEquivalencePairTakesAWordHeardAsTwo(t *testing.T) {
+	service, _ := testService(t)
+	if _, _, ok := OneWordMisread(misreadFinding("dormouse", "door mouse")); !ok {
+		t.Fatal("a word heard as two is not offered")
+	}
+	if _, err := service.AddEquivalencePair("dormouse", "door mouse"); err != nil {
+		t.Fatal(err)
+	}
+	if message, err := service.AddEquivalencePair("Dormouse", "door mouse"); err != nil || !strings.HasPrefix(message, "Already treated as the same") {
+		t.Fatalf("again = %q, %v", message, err)
+	}
+	if lines := groupLines(equivalencesFile(t, service)); len(lines) != 1 || lines[0] != "dormouse, door mouse" {
+		t.Fatalf("lines = %#v", lines)
+	}
+	for _, heard := range []string{"a door mouse", "door  mouse", "door ", " mouse", "door\tmouse"} {
+		if _, err := service.AddEquivalencePair("dormouse", heard); err == nil {
+			t.Errorf("%q was accepted", heard)
+		}
+	}
+}

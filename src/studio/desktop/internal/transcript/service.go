@@ -329,7 +329,7 @@ func (s *Service) SaveHints(values []string) error {
 func sentence(format string, args ...any) error { return fmt.Errorf(format, args...) }
 
 // errNotOneWordMisread is the refusal for anything but one word read as one other word.
-var errNotOneWordMisread = sentence("Only a note where one word was read as one other word can be treated as the same word in later checks.")
+var errNotOneWordMisread = sentence("Only a note where one word was read as one or two other words can be treated as the same word in later checks.")
 
 // errNoProject is the refusal with no project open: there is no folder for the equivalences file.
 var errNoProject = sentence("Open a project before treating two words as the same.")
@@ -380,7 +380,7 @@ func OneWordMisread(finding findings.Finding) (doc, audio string, ok bool) {
 		return "", "", false
 	}
 	doc, audio = finding.Manuscript.Expected, finding.Manuscript.Recorded
-	return doc, audio, oneWord(doc) && oneWord(audio) && !strings.ContainsAny(doc+audio, ",#") && compare.PyLower(doc) != compare.PyLower(audio)
+	return doc, audio, oneWord(doc) && oneOrTwoWords(audio) && !strings.ContainsAny(doc+audio, ",#") && compare.PyLower(doc) != compare.PyLower(audio)
 }
 
 // oneWord is a word the equivalences file can hold as one member of a group: something is left after the parser's own stripping,
@@ -398,10 +398,16 @@ func oneWord(word string) bool {
 	return true
 }
 
+// oneOrTwoWords is a heard word the file can hold: one word, or one heard as two with a single space between (#3780).
+func oneOrTwoWords(heard string) bool {
+	first, second, two := strings.Cut(heard, " ")
+	return oneWord(first) && (!two || oneWord(second))
+}
+
 // AddEquivalencePair appends doc and audio as one group to TranscriptCompare/equivalences.csv. A pair a group of the file already
 // holds (either order, any case, as compare.LoadEquivalenceGroups reads it) is not written again, so a second press is harmless.
 func (s *Service) AddEquivalencePair(doc, audio string) (string, error) {
-	if !oneWord(doc) || !oneWord(audio) {
+	if !oneWord(doc) || !oneOrTwoWords(audio) {
 		return "", errNotOneWordMisread
 	}
 	// A comma would start another word of the group and # a comment, so either would write a group the narrator did not mean.
@@ -437,9 +443,9 @@ func (s *Service) AddEquivalencePair(doc, audio string) (string, error) {
 		return "", err
 	default:
 		canon := compare.BuildCanon(compare.LoadEquivalenceGroups(string(raw)))
-		// The canon is keyed without a word's edge apostrophes (compare.BuildCanon).
-		a, aOK := canon[strings.Trim(compare.PyLower(doc), "'")]
-		b, bOK := canon[strings.Trim(compare.PyLower(audio), "'")]
+		// The canon is keyed without a word's edge apostrophes or spaces (compare.BuildCanon).
+		a, aOK := canon[compare.CanonKey(compare.PyLower(doc))]
+		b, bOK := canon[compare.CanonKey(compare.PyLower(audio))]
 		if aOK && bOK && a == b {
 			return fmt.Sprintf("Already treated as the same: %s = %s", doc, audio), nil
 		}

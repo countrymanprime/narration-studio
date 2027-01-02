@@ -52,6 +52,10 @@ describe('oneWordMisread', () => {
     expect(oneWordMisread(misread())).toBe(true);
     expect(oneWordMisread(misread({ manuscript: { expected: 'pink eyes', recorded: 'pale eyes' } }))).toBe(false);
     expect(oneWordMisread(misread({ manuscript: { expected: 'Dinah', recorded: '' } }))).toBe(false);
+    // A word the recogniser heard as two is offered (#3780); three words, or a stray space, are not.
+    expect(oneWordMisread(misread({ manuscript: { expected: 'dormouse', recorded: 'door mouse' } }))).toBe(true);
+    for (const recorded of ['a door mouse', 'door  mouse', 'door ', ' mouse', 'door\tmouse'])
+      expect(oneWordMisread(misread({ manuscript: { expected: 'dormouse', recorded } }))).toBe(false);
     expect(oneWordMisread(misread({ manuscript: { expected: 'Dinah' } }))).toBe(false);
     expect(oneWordMisread(misread({ evidence: { kind: 'SKIPPED' } }))).toBe(false);
     expect(oneWordMisread(misread({ evidence: {} }))).toBe(false);
@@ -174,7 +178,7 @@ describe('TreatAsSame: the state matrix', () => {
     const { onReadAgain } = show(misread(), api);
     const button = screen.getByRole('button', { name: NAME });
     await userEvent.click(button);
-    const sentence = 'Only a note where one word was read as one other word can be treated as the same word in later checks.';
+    const sentence = 'Only a note where one word was read as one or two other words can be treated as the same word in later checks.';
     await act(async () => answers[0]!.reject(new Error(sentence)));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, { tone: 'error' }));
     expect(onReadAgain).toHaveBeenCalledTimes(1);
