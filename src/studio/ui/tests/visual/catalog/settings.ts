@@ -166,6 +166,13 @@ export const settingsStates: StateEntry[] = [
   },
   {
     page: 'settings',
+    state: 'speech-same-words',
+    description: 'Settings, Speech to text, scrolled to Words treated as the same under Recording check: This project, Show the list and "No pairs" (#2808)',
+    ...REFLOW,
+    ...KEEPS_DESKTOP_SCROLL,
+  },
+  {
+    page: 'settings',
     state: 'speech-costly-confirm',
     description:
       'Settings, Speech to text: choosing another Transcription model asks "Change the transcription model?" and says earlier checks are marked out of date, with Change model and Cancel',

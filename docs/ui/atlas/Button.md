@@ -145,6 +145,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/recordingcheck/RunningView.tsx`
 - `src/components/recordingcheck/background/BackgroundCheckStatus.tsx`
 - `src/components/recordingcheck/background/BackgroundChecksNotice.tsx`
+- `src/components/sameWords/SameWordsDialog.tsx`
 - `src/components/schedule/MilestoneDialog.tsx`
 - `src/components/schedule/SchedulePage.tsx`
 - `src/components/script/dictionaryInstall.tsx`

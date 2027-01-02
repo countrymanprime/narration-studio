@@ -172,7 +172,7 @@ export const proofDrivers: Record<string, Driver> = {
     const button = await openMisread(page, 'misread', /Dinah/);
     await button.click();
     await statuses(page).getByText('Later checks treat “Dinah” and “Dina” as the same. Notes you already have stay.').waitFor();
-    await button.and(page.locator(':not([aria-busy])')).waitFor();
+    await inspector(page).getByRole('button', { name: 'Stop treating these as the same' }).and(page.locator(':not([aria-busy])')).waitFor();
   },
   'same-words': async (page) => {
     const button = await openMisread(page, 'misread', /Dinah/);

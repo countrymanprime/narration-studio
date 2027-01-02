@@ -300,6 +300,12 @@ export const settingsDrivers: Record<string, Driver> = {
     await openAdvanced(page);
     await page.getByLabel('Recording check piece length (all projects)', { exact: true }).scrollIntoViewIfNeeded();
   },
+  'speech-same-words': async (page) => {
+    await openSettings(page, 'Speech to text');
+    const row = page.locator('[data-row="stt.sameWords"]');
+    await row.getByText('No pairs').waitFor();
+    await row.scrollIntoViewIfNeeded();
+  },
   'speech-model-offer': async (page) => {
     // Booted without the downloads installed, so the model the row names is not on this computer and the row offers it.
     await openSettings(page, 'Speech to text', '?mockAssets=missing');

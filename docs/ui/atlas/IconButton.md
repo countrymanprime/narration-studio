@@ -2,11 +2,14 @@
 
 Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/IconButton.tsx`.
 
+![IconButton, Default, light theme](../images/iconbutton.webp)
+
 ## Stories
 
 - Default
 - From Action
 - Pressed
+- Tinted
 - Primary
 - Danger
 - Small
@@ -117,6 +120,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/proof/spot/SpotTakes.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
+- `src/components/sameWords/SameWordsDialog.tsx`
 - `src/components/schedule/MilestoneTable.tsx`
 - `src/components/schedule/SchedulePage.tsx`
 - `src/components/script/bookmarks/ui/BookmarkEditor.tsx`
@@ -148,6 +152,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/settings/controls/DefinitionsBody.tsx`
 - `src/components/settings/controls/DiagnosticsSection.tsx`
 - `src/components/settings/controls/ProjectBodies.tsx`
+- `src/components/settings/controls/SameWordsRowBody.tsx`
 - `src/components/settings/controls/SyncEnabledBody.tsx`
 - `src/components/settings/controls/modelsControls.tsx`
 - `src/components/settings/models/AssetRow.tsx`

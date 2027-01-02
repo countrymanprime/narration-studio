@@ -2,8 +2,6 @@
 
 Storybook title: `Booth/SpeakerPickList`. Source: `src/components/booth/reading/SpeakerPickList.tsx`.
 
-![SpeakerPickList, Suggested, light theme](../images/speakerpicklist.webp)
-
 ## Stories
 
 - Suggested
