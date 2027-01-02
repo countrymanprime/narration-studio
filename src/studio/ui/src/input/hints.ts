@@ -178,9 +178,10 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
   ],
   proof: [
-    // With the keys shown (#5144): the notes' keys by the selected row, the chapter's at its picker. The decisions name their keys on their buttons.
-    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'], place: 'line', spill: true },
-    { id: 'proof.note.hear', label: 'Hear', place: 'line', spill: true },
+    // With the keys shown (#5144): the notes' keys first in the group at the foot, which never moves; the chapter's at its picker. The decisions
+    // name their keys on their buttons.
+    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'], place: 'keys' },
+    { id: 'proof.note.hear', label: 'Hear', place: 'keys' },
     {
       id: 'proof.chapter.prev',
       with: ['proof.chapter.next'],
@@ -193,9 +194,9 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
       span: true,
     },
     // With a button too far down to see, its key is named at the bottom of the window (`unless`).
-    { id: 'proof.decide.pickup', label: 'Pickup', place: 'keys', unless: DECISIONS },
-    { id: 'proof.decide.edit', label: 'Edit', place: 'keys', unless: DECISIONS },
-    { id: 'proof.decide.waive', label: 'Fine', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.pickup', label: 'Needs pickup', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.edit', label: 'Fix in edit', place: 'keys', unless: DECISIONS },
+    { id: 'proof.decide.waive', label: 'Fine as read', place: 'keys', unless: DECISIONS },
     { id: 'proof.decide.defer', label: 'Defer', place: 'keys', unless: DECISIONS },
     { id: 'proof.escape', label: 'All chapters', when: 'chapterView', place: 'keys' },
     { id: 'undo.last', label: 'Undo', place: 'keys' },

@@ -63,6 +63,7 @@ const TOOLBAR_HINT: KeyHintItem = {
   id: 'hint-toolbar',
   place: 'beside',
   target: '[role="toolbar"][aria-label="Selection tools"]',
+  spill: true,
 };
 
 /** The caps of commands drawn as one chord: a key with the modifiers of the one before is drawn without them ("Alt [ ]"). A command with no gesture leaves its keys out; null when none is left. */

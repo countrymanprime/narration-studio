@@ -43,7 +43,7 @@ export interface KeysPlaces {
   current: string;
   line: string;
   keepClear: string;
-  /** The page scrolls: the lower right group stands at the bottom edge of the window, not of the page. */
+  /** The bottom group stands at the window's foot, left aligned under `text`, and never moves: the page gets room at its end for it. */
   toWindow?: boolean;
   /** The line being read is the last line of the browser's own selection. */
   selection?: boolean;
@@ -132,11 +132,15 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   const bottom = layer.querySelector<HTMLElement>('[data-keys-bottom]');
   const rest = frame.bottom - Math.min(places.toWindow ? frame.bottom : area.bottom, window.innerHeight) + 8;
   if (bottom) bottom.style.bottom = `${rest}px`;
+  if (bottom && places.toWindow) {
+    const column = text.getBoundingClientRect();
+    Object.assign(bottom.style, { left: `${column.left - frame.left}px`, right: 'auto', width: `${column.width}px` });
+  }
   // Twins of what stands elsewhere: hidden until its label turns out to have no room there.
   const spills = [...layer.querySelectorAll<HTMLElement>('[data-keys-spill]')];
   for (const twin of spills) twin.style.display = 'none';
-  // What the group must not lie on: the selected words, or on a page whose group stands at the window's edge, the current line.
-  const avoid = lines?.length ? { top: lines[0]!.top, bottom: at!.bottom } : places.toWindow ? (line?.getBoundingClientRect() ?? null) : null;
+  // What the group must not lie on: the selected words.
+  const avoid = lines?.length ? { top: lines[0]!.top, bottom: at!.bottom } : null;
   const covers = () => {
     const box = bottom?.getBoundingClientRect();
     return !!avoid && !!box && box.height > 0 && avoid.top < area.bottom && box.top < avoid.bottom && box.bottom > avoid.top;
@@ -275,8 +279,32 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     for (const twin of spills) if (twin.dataset.keysSpill === 'line') twin.style.display = '';
     const over = frame.bottom - avoid!.top + 8;
     if (avoid!.top - bottom.offsetHeight - 8 >= area.top) bottom.style.bottom = `${over}px`;
+    // A label placed before the group moved, and now under it, gives way; its twin, if it has one, joins the group.
+    const group = bottom.getBoundingClientRect();
+    for (const label of layer.querySelectorAll<HTMLElement>('[data-keys-beside] [data-key-label], [data-keys-for] [data-key-label]'))
+      if (overlaps(label.getBoundingClientRect(), group)) label.style.visibility = 'hidden';
+    for (const twin of spills) if (!drawnElsewhere(twin)) twin.style.display = '';
   }
   for (const label of bottom?.querySelectorAll<HTMLElement>(':scope > [data-keys-rest] [data-key-label]') ?? []) fit(label);
+  if (places.toWindow) makeRoom(page, bottom);
+}
+
+/** The nearest box that scrolls the page. */
+const scrollerOf = (page: HTMLElement): HTMLElement | null => {
+  for (let at: HTMLElement | null = page; at; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  return null;
+};
+
+/**
+ * Room at the end of the page as high as the bottom group, counted when a row is brought into view, so the group can stand still over it. It only
+ * grows while the keys show: the group's height follows what is in view, and shrinking the page under it would move the view again.
+ */
+function makeRoom(page: HTMLElement, group: HTMLElement | null): void {
+  if (!group) return;
+  const room = Math.max(group.offsetHeight + 16, Number.parseFloat(page.style.paddingBottom) || 0);
+  page.style.paddingBottom = `${room}px`;
+  const scroller = scrollerOf(page);
+  if (scroller) scroller.style.scrollPaddingBottom = `${room}px`;
 }
 
 /**
@@ -420,9 +448,15 @@ export function KeysLayer({
     changes.observe(document.body, { childList: true, subtree: true, attributes: true });
     const events = ['resize', 'transitionend', 'animationend', 'scroll', 'focusin', 'focusout', 'selectionchange'] as const;
     for (const name of events) (name === 'selectionchange' ? document : window).addEventListener(name, later, true);
+    const padded = page.current;
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();
+      if (places.toWindow && padded) {
+        padded.style.paddingBottom = '';
+        const scroller = scrollerOf(padded);
+        if (scroller) scroller.style.scrollPaddingBottom = '';
+      }
       for (const name of events) (name === 'selectionchange' ? document : window).removeEventListener(name, later, true);
     };
   }, [shown, page, places, textOf, onClose, hints]);
@@ -584,7 +618,7 @@ export function KeysLayer({
           </div>
           <div
             data-keys-bottom=""
-            className={`absolute right-2 flex ${places.toWindow ? 'max-w-[calc(100%-1rem)]' : 'max-w-[60%]'} flex-col items-end gap-1 [&>[data-keys-always]]:max-w-full`}
+            className={`absolute right-2 flex ${places.toWindow ? 'items-start [&>[data-keys-always]]:justify-start' : 'max-w-[60%] items-end'} flex-col gap-1 [&>[data-keys-always]]:max-w-full`}
           >
             <div data-keys-rest="" aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
               {at('bottom').map((hint) => (
