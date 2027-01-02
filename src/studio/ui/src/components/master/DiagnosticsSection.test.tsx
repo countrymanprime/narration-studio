@@ -312,6 +312,31 @@ describe('a failed read of the diagnostics state', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Read the diagnostics again' })).toBeNull());
   });
 
+  it('says a press that fails again at once', async () => {
+    const diagnosticsState = vi.fn<NarrationApi['diagnosticsState']>().mockRejectedValue(new Error('the host did not answer'));
+    await openDiagnostics({ overrides: { diagnosticsState } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Read the diagnostics again' }));
+    await findToast('The diagnostics could not be read.');
+  });
+
+  it('drops a read sent before a check started, so its late answer does not take the running check off the page', async () => {
+    let late: (job: DiagnosticsJob) => void = () => undefined;
+    const diagnosticsState = vi
+      .fn<NarrationApi['diagnosticsState']>()
+      .mockRejectedValueOnce(new Error('the host did not answer'))
+      .mockImplementationOnce(() => new Promise((resolve) => (late = resolve)))
+      .mockImplementation(() => new Promise(() => undefined));
+    const running: DiagnosticsJob = { ...contract('diagnostics-success.json'), phase: 'running' };
+    const { user } = await openDiagnostics({ overrides: { ...checksAtOnce(), diagnosticsState, diagnosticsAnalyze: async () => running } });
+    await screen.findByRole('button', { name: 'Read the diagnostics again' });
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', { name: 'Choose files to check…' }));
+    await screen.findByRole('button', { name: /^Cancel/ });
+    await act(async () => late(contract('diagnostics-idle.json')));
+    expect(screen.getByRole('button', { name: /^Cancel/ })).toBeTruthy();
+  });
+
   it('keeps the keyboard on that button while the read is out and when it fails again (#3850)', async () => {
     let refuse: (reason: Error) => void = () => undefined;
     const diagnosticsState = vi

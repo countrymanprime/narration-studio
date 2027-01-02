@@ -234,14 +234,20 @@ export function DiagnosticsSection({
     };
   }, [api, running, job]);
 
+  // A start's or a cancel's answer is newer than any read still out: the app reads by itself, and an old answer must not take a running check off the page.
+  const heard = (next: DiagnosticsJob) => {
+    stateRead.current += 1;
+    setJob(next);
+    setJobError(undefined);
+  };
+
   const check = async (paths: () => Promise<readonly string[]>) => {
     setPicking(true);
     setProblem(undefined);
     try {
       const chosen = await paths();
       if (chosen.length === 0) return;
-      setJob(await api.diagnosticsAnalyze([...chosen], sourceKind));
-      setJobError(undefined);
+      heard(await api.diagnosticsAnalyze([...chosen], sourceKind));
     } catch (error) {
       setProblem(apiErrorMessage(error));
     } finally {
@@ -251,7 +257,7 @@ export function DiagnosticsSection({
 
   const chooseFiles = () => check(async () => (await api.measurePickFiles()).paths);
   const checkMeasured = () => check(async () => measuredPaths);
-  const cancel = () => void api.diagnosticsCancel().then(setJob, (error) => setProblem(apiErrorMessage(error)));
+  const cancel = () => void api.diagnosticsCancel().then(heard, (error) => setProblem(apiErrorMessage(error)));
 
   const unread = !!jobError || readingAgain;
   const files = job?.files ?? [];

@@ -240,7 +240,7 @@ export function useExportJobs() {
     readProblem,
     readAgain: again.press,
     readingAgain: again.busy,
-    /** Whether a job runs, and what the last one did, is not known: the read failed, and nothing reads it again by itself. */
+    /** Whether a job runs, and what the last one did, is not known: the read failed, and until one works nothing is claimed. */
     unread: readProblem !== undefined && !exportRunning,
     pick,
     updateItem,
