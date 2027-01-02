@@ -120,6 +120,21 @@ test('at 960 wide the chapter keys cover no button of the header, and with the d
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Shift+C');
   await expect(page.getByRole('button', { name: 'Keys', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  // Nor does a held Alt draw them over the drawer.
+  await page.keyboard.down('Alt');
+  await page.waitForTimeout(700);
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+  await page.keyboard.up('Alt');
+});
+
+test('with words picked at the top of the text, where the toolbar has no room over it, the five keys are on the bar', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page, { selected: true });
+  await page.keyboard.press('Escape');
+  await page.locator('[data-script] [data-cursor]').evaluate((word) => word.scrollIntoView({ block: 'start' }));
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  for (const word of ACTIONS)
+    await expect.poll(async () => (await chips(page)).filter((chip) => chip.word === word && chip.onBar).length, { message: word }).toBe(1);
 });
 
 test('with the cursor on the lowest line in view the five keys are still on the bottom bar', async ({ page }) => {

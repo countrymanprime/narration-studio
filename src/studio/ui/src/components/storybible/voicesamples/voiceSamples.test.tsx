@@ -22,6 +22,7 @@
 //   delete, focus              'after a delete focus goes to the next row, then to the one before it, then to the heading', 'Cancel returns focus to the row\'s menu'
 //   read-only entry            'a read-only entry\'s menu offers Rename and Make primary only' (GuideDetail.voiceSamples.test.tsx for the whole entry, and locked)
 //   the DAW or a sidecar       n/a: the section talks to the host's own store; nothing here depends on a DAW being open
+import { fakeClock, failTwiceMore } from '../../../fixtures/toasts';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -293,7 +294,8 @@ describe('a clip that is not as it was saved', () => {
 });
 
 describe('the host, and the other window', () => {
-  it('a failed read is a toast beside Check again, and a failed re-read keeps the list', async () => {
+  it('a failed read is read again by the app, said once with no button, and a failed re-read keeps the list', async () => {
+    fakeClock();
     const toast = vi.spyOn(overlay, 'toast');
     const api = createMockApi({}, { voiceSamples: 'bible' });
     const real = api.voiceSamplesList.bind(api);
@@ -303,10 +305,11 @@ describe('the host, and the other window', () => {
       return real();
     };
     const { user } = setup({}, api);
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.stringContaining("Couldn't read the voice samples. "), expect.objectContaining({ tone: 'error' })),
-    );
-    expect(toast.mock.calls[0]![0]).toContain('the project is busy');
+    await screen.findByRole('button', { name: 'Check again' });
+    await failTwiceMore();
+    const said = toast.mock.calls.find(([text]) => String(text).startsWith('The voice samples could not be read. The app keeps trying.'))!;
+    expect(said[0]).toContain('the project is busy');
+    expect(said[1]).not.toHaveProperty('action');
     expect(screen.queryByRole('alert'), 'nothing in the page flow').toBeNull();
     expect(screen.queryByText(NO_SAMPLES_YET)).toBeNull();
 
@@ -316,13 +319,14 @@ describe('the host, and the other window', () => {
 
     fail = true;
     await user.click(screen.getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('may be out of date'), expect.objectContaining({ tone: 'error' })));
+    await failTwiceMore();
     expect(screen.getByText('Furious, to the court')).toBeTruthy();
+    vi.useRealTimers();
+    toast.mockRestore();
   });
 
-  // Issue #2919: reading the list changes nothing, so the failed read's toast carries Retry, which reads the list again.
-  it('a failed read is a toast with Retry, which reads the list again', async () => {
-    const toast = vi.spyOn(overlay, 'toast');
+  it('a failed read fills the list by itself once the host answers', async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceSamples: 'bible' });
     const real = api.voiceSamplesList.bind(api);
     let fail = true;
@@ -331,14 +335,11 @@ describe('the host, and the other window', () => {
       return real();
     };
     setup({}, api);
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.stringContaining("Couldn't read the voice samples. "), expect.objectContaining({ tone: 'error' })),
-    );
-    const options = toast.mock.calls.find((call) => String(call[0]).includes("Couldn't read"))![1] as { action: { label: string; onAction: () => void } };
-    expect(options.action.label).toBe('Retry');
+    await screen.findByRole('button', { name: 'Check again' });
     fail = false;
-    act(() => options.action.onAction());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
     await screen.findByText('Furious, to the court');
+    vi.useRealTimers();
   });
 
   it('follows the host: a sample marked elsewhere appears, one deleted elsewhere goes', async () => {

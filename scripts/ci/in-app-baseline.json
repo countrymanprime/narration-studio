@@ -483,9 +483,6 @@
       "It is one undo step in DAWNAME. Undo it in DAWNAME; the figures are measured again afterwards.",
       "Undo it in DAWNAME: …. The figures are measured again afterwards."
     ],
-    "src/studio/ui/src/components/editing/takes/prep/prepSteps.ts": [
-      "Undo the trim in ${dawName}."
-    ],
     "src/studio/ui/src/components/editing/takes/prep/usePrepSteps.tsx": [
       "Undo it in ${dawName}."
     ],

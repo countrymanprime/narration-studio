@@ -84,6 +84,9 @@ func gapInSource(finding findings.Finding, chapterID, itemID string, start, end 
 		return 0, false
 	}
 	parts, _ := finding.Evidence["parts"].([]any)
+	if len(parts) == 0 {
+		return breathInSource(finding, itemID, start, end)
+	}
 	total := 0.0
 	for _, raw := range parts {
 		part, _ := raw.(map[string]any)
@@ -108,4 +111,15 @@ func gapInSource(finding findings.Finding, chapterID, itemID string, start, end 
 		at += length
 	}
 	return 0, false
+}
+
+// breathInSource is gapInSource for a breath finding, which is one stretch of one item and holds its place in the source
+// file on its time range (editing.ClassCandidateFinding) rather than in parts.
+func breathInSource(finding findings.Finding, itemID string, start, end float64) (float64, bool) {
+	r := finding.TimeRange
+	if finding.Evidence["class"] != "breath" || splitGUID(finding.Source.ItemGUID) != itemID || r.SourceStart == nil || r.SourceEnd == nil ||
+		math.Abs((*r.SourceEnd-*r.SourceStart)-(r.End-r.Start)) > gainTolerance || start < r.Start-gainTolerance || end > r.End+gainTolerance {
+		return 0, false
+	}
+	return *r.SourceStart + (start - r.Start), true
 }
