@@ -133,6 +133,30 @@ describe('withCoalescedReads', () => {
     },
   );
 
+  it('counts no change for the state a subscribe call hands its handler, and one for an event after it (#3715)', () => {
+    let emit: () => void = () => undefined;
+    const calls: string[] = [];
+    const api = {
+      pickupsList: () => {
+        calls.push('pickupsList');
+        return new Promise(() => undefined);
+      },
+      subscribePickups: (handler: () => void) => {
+        emit = handler;
+        handler();
+        return () => undefined;
+      },
+    } as unknown as NarrationApi;
+    const wrapped = withCoalescedReads(api);
+    void wrapped.pickupsList();
+    wrapped.subscribePickups(() => undefined);
+    void wrapped.pickupsList();
+    expect(calls).toEqual(['pickupsList']);
+    emit();
+    void wrapped.pickupsList();
+    expect(calls).toEqual(['pickupsList', 'pickupsList']);
+  });
+
   it('pins the list of coalesced reads: a new entry is a deliberate edit', () => {
     expect([...COALESCED_READS].sort()).toEqual(
       [
