@@ -41,6 +41,7 @@ export const Paragraph = memo(function Paragraph({ dp, sel, cursor, nowKey, flag
       data-active={active ? '' : undefined}
       data-in-view={inView ? '' : undefined}
       data-unrecorded={dp.recorded ? undefined : ''}
+      data-heading={dp.p.optional ? '' : undefined}
       className={`mb-2 grid gap-x-1.5 border-l-[3px] py-1 ${gutter ? 'grid-cols-[6.75rem_minmax(0,1fr)] @max-[30rem]/script:grid-cols-[5rem_minmax(0,1fr)]' : 'grid-cols-[0px_minmax(0,1fr)]'} ${active ? 'border-[var(--accent-strong)] bg-[var(--accent-soft)]/40' : inView ? 'border-[var(--info)] bg-[var(--info-soft)]/50' : 'border-transparent'}`}
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 4.5rem' }}
     >

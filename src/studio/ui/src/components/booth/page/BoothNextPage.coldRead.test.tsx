@@ -635,7 +635,7 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     await ready();
     const keys = async () => {
       await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
-      const text = document.querySelector('[data-keys-for="record"]')!.textContent;
+      const text = document.querySelector('[data-keys-for*="record"]')!.textContent;
       await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
       return text;
     };

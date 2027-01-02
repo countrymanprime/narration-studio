@@ -73,3 +73,17 @@ test('opened by hover, a press inside makes it stay, and closing it gives the ke
   await expect(popup(page)).toHaveCount(0);
   await expect(icon(page)).toBeFocused();
 });
+
+// Item 5 of #3946: the window made smaller under an open popover.
+test('stays inside the window when the window shrinks under it', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 500 });
+  await icon(page).click();
+  await expect(popup(page)).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 240 });
+  await page.waitForTimeout(SETTLED_MS);
+  const box = (await popup(page).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(box.y + box.height).toBeLessThanOrEqual(240);
+});

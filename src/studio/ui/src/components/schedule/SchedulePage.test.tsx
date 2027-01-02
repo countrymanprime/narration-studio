@@ -15,7 +15,7 @@ import { overlay } from '../../overlay/overlayService';
 import { createJournal, type Journal } from '../../studio/journal/createJournal';
 import type { NarrationApi } from '../../types';
 import { SchedulePage } from './SchedulePage';
-import { chapterList, reasonOf, slotText } from './scheduleKit.test';
+import { chapterList, pageRead, reasonOf, slotText } from './scheduleKit.test';
 import { chaptersOf } from '../../api/chaptersOf';
 
 const TODAY = new Date(2026, 9, 1);
@@ -66,7 +66,7 @@ async function mount({ seed = {}, statuses = ['not_started', 'not_started'], pro
       <OverlayHost />
     </ApiProvider>,
   );
-  await screen.findByRole('heading', { level: 1, name: 'Schedule' }).catch(() => undefined);
+  await pageRead();
 }
 
 const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
