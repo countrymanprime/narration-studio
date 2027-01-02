@@ -105,6 +105,7 @@ func TestGuideTypeBindingsWithoutAStoryBible(t *testing.T) {
 		"GuideTypeSetColour": func() (string, error) { return host.GuideTypeSetColour("A", "green") },
 		"GuideTypeSetSpeaks": func() (string, error) { return host.GuideTypeSetSpeaks("A", true) },
 		"GuideTypeRemove":    func() (string, error) { return host.GuideTypeRemove("A") },
+		"GuideTypeRestore":   func() (string, error) { return host.GuideTypeRestore("A") },
 	} {
 		if _, err := call(); err == nil {
 			t.Fatalf("%s accepted", name)

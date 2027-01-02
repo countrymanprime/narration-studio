@@ -38,6 +38,26 @@ export function outOfTabSight(el: HTMLElement): boolean {
   return fade ? box.top < view.top + fade || box.bottom > view.bottom - fade : box.bottom <= view.top || box.top >= view.bottom;
 }
 
+/** Whether a control has been scrolled or resized (its middle) out of the window, or out of an area that scrolls or clips it. A box of no size is one not measured, and counts as in sight. */
+export function scrolledOutOfSight(el: HTMLElement): boolean {
+  const box = el.getBoundingClientRect();
+  if (box.height <= 0) return false;
+  let { top, left, bottom, right } = new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+  for (let area = el.parentElement; area && area !== document.body; area = area.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(area);
+    if (![overflowX, overflowY].some((value) => /auto|scroll|hidden|clip/.test(value))) continue;
+    const view = area.getBoundingClientRect();
+    top = Math.max(top, view.top);
+    left = Math.max(left, view.left);
+    bottom = Math.min(bottom, view.bottom);
+    right = Math.min(right, view.right);
+  }
+  // Its middle: a box with a few pixels left showing is gone to the eye.
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  return y < top || y > bottom || x < left || x > right;
+}
+
 /** The next tab stop in sight after `from` in document order (before it, going back), round to the other end of the page when there is none. */
 export function tabStopPast(from: Element, back: boolean): HTMLElement | undefined {
   const all = tabbables(document.body).filter((el) => !outOfTabSight(el));

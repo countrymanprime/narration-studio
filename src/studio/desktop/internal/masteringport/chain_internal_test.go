@@ -10,6 +10,7 @@ import (
 
 	"desktop/internal/contractfile"
 	"desktop/internal/dawport"
+	"desktop/internal/visibletext"
 )
 
 // chainNameCases are the names the host cleans and the UI's mock must clean the same way (masteringMock.ts's mockChainName, checked
@@ -83,12 +84,12 @@ func TestChainNameGoldenIsCurrent(t *testing.T) {
 	contractfile.Check(t, "chain-names", map[string]any{"cases": rows, "ignorable": ignorableRanges()})
 }
 
-// ignorableRanges is ignorable as inclusive [first, last] code point ranges, for the mock to check its own
+// ignorableRanges is visibletext.Ignorable as inclusive [first, last] code point ranges, for the mock to check its own
 // \p{Default_Ignorable_Code_Point} against.
 func ignorableRanges() [][2]rune {
 	var out [][2]rune
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if !ignorable(r) {
+		if !visibletext.Ignorable(r) {
 			continue
 		}
 		if n := len(out); n > 0 && out[n-1][1] == r-1 {
@@ -118,7 +119,7 @@ func TestEveryDefaultIgnorableIsTrimmedAtEitherEnd(t *testing.T) {
 		t.Errorf("%d default-ignorable code points, want 4174", count)
 	}
 	// What blankLooking adds, and private use, go too; a combining mark draws on the letter before it and stays.
-	for r := range blankLooking {
+	for r := range visibletext.BlankLooking {
 		if got := chainName("EQ" + string(r)); got != "EQ" {
 			t.Errorf("U+%04X: %q", r, got)
 		}
@@ -156,7 +157,7 @@ func TestNoDefaultIgnorableSurvivesInsideAName(t *testing.T) {
 					t.Errorf("U+%04X: %q = %q, want %q", r, raw, got, want)
 				}
 				for _, c := range got {
-					if ignorable(c) && !testHangulFillers[c] {
+					if visibletext.Ignorable(c) && !testHangulFillers[c] {
 						t.Errorf("U+%04X: %q kept U+%04X", r, raw, c)
 					}
 				}

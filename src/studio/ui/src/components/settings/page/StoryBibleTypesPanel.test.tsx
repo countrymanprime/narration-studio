@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { overlay } from '../../../overlay/overlayService';
 import type { NarrationApi } from '../../../types';
 import { kindSwatch } from '../../storybible/entryList';
 import { expectHolderCleanAfterSave } from '../../../studio/drafts/holderContract';
@@ -164,7 +165,39 @@ describe('Story Bible types panel (SN-M53)', () => {
     fireEvent.keyDown(newType, { key: 'Enter' });
     await screen.findByRole('textbox', { name: 'Type name: Creature' });
     expect(newType.value).toBe('');
-    await waitFor(() => expect(toastTexts()).toEqual([]));
+    // The refusals are gone; the removal's message, with its Undo, stands.
+    await waitFor(() => expect(toastTexts()).toEqual(['Removed the type “Lore”.']));
+  });
+
+  it('Undo on the removal’s message puts the type back where it stood', async () => {
+    const api = await renderPanel();
+    const restore = vi.spyOn(api, 'guideTypeRestore');
+    const names = () =>
+      within(panel())
+        .getAllByRole('textbox', { name: /^Type name: / })
+        .map((box) => (box as HTMLInputElement).value);
+    await waitFor(() => expect(removeButton('Lore').getAttribute('aria-disabled')).toBeNull());
+    const before = names();
+    const undo = vi.spyOn(overlay, 'toastUndo');
+    fireEvent.click(removeButton('Lore'));
+    await waitFor(() => expect(undo).toHaveBeenCalled());
+    expect(names()).not.toContain('Lore');
+    await act(() => undo.mock.calls[0]![1]());
+    expect(restore).toHaveBeenCalledWith('Lore');
+    await waitFor(() => expect(names()).toEqual(before));
+  });
+
+  it('Enter in an empty New type does nothing', async () => {
+    const api = await renderPanel();
+    const add = vi.spyOn(api, 'guideTypeAdd');
+    fireEvent.keyDown(within(panel()).getByRole('textbox', { name: 'New type' }), { key: 'Enter' });
+    expect(add).not.toHaveBeenCalled();
+    expect(toastTexts()).toEqual([]);
+  });
+
+  it('names the Can speak box with no space before the colon', async () => {
+    await renderPanel();
+    expect(within(panel()).getByRole('checkbox', { name: 'Can speak: Place' })).toBeTruthy();
   });
 
   it('a second press on Remove before the host answers removes nothing more (the next row moves under the pointer)', async () => {

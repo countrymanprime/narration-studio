@@ -56,6 +56,10 @@ type Service struct {
 	// fallbackRetry is the lines the fallback broke on: asked again, after the lines it has not seen (rememberDeclined).
 	// +checklocks:fallbackMu
 	fallbackRetry map[string]bool
+	removedMu     sync.Mutex
+	// removedTypes is the type rows RemoveType took out, by name, for RestoreType.
+	// +checklocks:removedMu
+	removedTypes map[string]removedType
 	// editMu serializes the edits the host applies itself (editInHost), each a read, change and rewrite of the whole file.
 	editMu sync.Mutex
 	// held is the Story Bible as the last host edit left it (heldDocument); nil until the first edit and after a failed write.

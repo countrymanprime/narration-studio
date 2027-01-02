@@ -4,7 +4,7 @@ import { Popover as BasePopover } from '@base-ui/react/popover';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
 import { clamp } from '../../clamp';
-import { outOfTabSight, tabbables, underCover } from './tabbables';
+import { outOfTabSight, scrolledOutOfSight, tabbables, underCover } from './tabbables';
 
 // A layer above a dialog carries this attribute on its popup, so Dialog.tsx's Escape handler can tell that a key is
 // meant for the popover that is showing (device pickers, a settings panel) and not for the dialog it sits in - the
@@ -94,6 +94,38 @@ function handFocusToRegion(region: HTMLElement): false {
   return false;
 }
 
+/**
+ * A popover that stays inside the window (`fitToWindow`) would otherwise stand over other rows once its control is gone from view, with
+ * nothing saying whose it is (#3903): it closes. Answers whether it closed for that, so the keyboard goes back without a scroll to it.
+ */
+function useCloseOutOfView(open: boolean, trigger: { current: HTMLElement | null }, close: () => void) {
+  const left = useRef(false);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (!open) return;
+    left.current = false;
+    let frame = 0;
+    // A frame later, once a resize has laid the page out again.
+    const check = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!trigger.current || !scrolledOutOfSight(trigger.current)) return;
+        left.current = true;
+        latest.current();
+      });
+    };
+    document.addEventListener('scroll', check, true);
+    window.addEventListener('resize', check);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('scroll', check, true);
+      window.removeEventListener('resize', check);
+    };
+  }, [open, trigger]);
+  return left;
+}
+
 // An interactive popup over other content: a click opens it, focus moves into it, Escape closes it and returns focus to
 // the trigger, and a press outside closes it too (the read-aloud dialog's microphone device list and Settings
 // panel; docs/design/design-system.md#base-ui-wrappers wraps Base UI's Popover). Unlike the hint-style popup behind Tooltip's info icon (hover/focus,
@@ -113,6 +145,7 @@ export function Popover({
   defaultOpen,
   onOpenChange,
   fitToWindow = false,
+  closeOutOfView = false,
   focusPopup = false,
   leaveFocus = false,
   focusPageOnClose,
@@ -150,6 +183,8 @@ export function Popover({
   // Keep the popup inside the window, in the window's own bounds and even when its trigger has scrolled out of view or the window shrank under it:
   // a trigger in a scrolling panel (a dot in the Editing script) would otherwise leave the popup past the window's edge.
   fitToWindow?: boolean;
+  // Close once the trigger is out of view: for a popup that belongs to one row of a list. Needs `open` and `onOpenChange`.
+  closeOutOfView?: boolean;
   // Open with focus on the popup itself rather than its first control, so a key pressed just after opening (Enter from a footswitch) presses
   // nothing inside: for a popup whose first control can take the narrator elsewhere. Tab still moves into the controls.
   focusPopup?: boolean;
@@ -215,6 +250,7 @@ export function Popover({
     placedFor.current = placeKey;
     if (open) setPlaced(latestMeasure.current());
   }, [placeKey, open]);
+  const leftView = useCloseOutOfView(closeOutOfView && Boolean(open), triggerElement, () => onOpenChange?.(false));
   const windowHeight = useWindowHeight();
   const stood = stayPut ? (placed ?? undefined) : undefined;
   const place = anchor ?? stood?.rect;
@@ -260,6 +296,7 @@ export function Popover({
             finalFocus={() => {
               // Closed because what it was anchored to moved away: the keyboard goes to the region the control stands in, with no scroll back to it.
               if (movedAway.current) return handFocusToRegion(movedAway.current);
+              if (leftView.current && triggerElement.current) return handFocusToRegion(triggerElement.current);
               // `focusPageOnClose` is asked first: it has side effects of its own (the voice button resets what a pick set), whatever focus does next.
               const toPage = focusPageOnClose?.() ?? false;
               // Another popover or menu that opened while this one was leaving has the focus, or is about to take it (its exit waits a frame). Giving focus back to this one's

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"desktop/internal/visibletext"
 )
 
 // Type is one Story Bible type (SN-B95): a name an entry's category takes, the colour it is drawn in and whether its entries speak.
@@ -114,7 +116,7 @@ func guideTypes(document map[string]any) ([]map[string]any, error) {
 // typeName is manuscript_guide.py _type_name: the name trimmed, one line of 1 to maxTypeName characters, and not a system category.
 func typeName(value string) (string, error) {
 	name := pythonStrip(value)
-	if name == "" || strings.ContainsAny(name, "\r\n\x00") || utf8.RuneCountInString(name) > maxTypeName {
+	if !visibletext.Readable(name) || strings.ContainsAny(name, "\r\n\x00") || utf8.RuneCountInString(name) > maxTypeName {
 		return "", errTypeName
 	}
 	if slices.Contains(systemCategories, name) {
@@ -236,7 +238,8 @@ func (s *Service) SetTypeSpeaks(name string, speaks bool) error {
 
 // RemoveType is manuscript_guide.py type_remove: a type no entry uses goes; the last type stays, so an entry always has one to be given.
 func (s *Service) RemoveType(name string) error {
-	return s.typesInHost(func(document map[string]any, types []map[string]any) ([]map[string]any, error) {
+	var removed removedType
+	err := s.typesInHost(func(document map[string]any, types []map[string]any) ([]map[string]any, error) {
 		index, err := typeRow(types, name)
 		if err != nil {
 			return nil, err
@@ -250,6 +253,39 @@ func (s *Service) RemoveType(name string) error {
 		if len(types) < 2 {
 			return nil, errors.New("The last type cannot be removed.") //nolint:staticcheck // the sidecar's own words, shown to the narrator
 		}
+		removed = removedType{row: types[index], index: index}
 		return slices.Delete(types, index, index+1), nil
+	})
+	if err == nil {
+		s.removedMu.Lock()
+		defer s.removedMu.Unlock()
+		if s.removedTypes == nil {
+			s.removedTypes = map[string]removedType{}
+		}
+		s.removedTypes[name] = removed
+	}
+	return err
+}
+
+// removedType is a type row as RemoveType took it out, its builtin kept, and where it stood.
+type removedType struct {
+	row   map[string]any
+	index int
+}
+
+// RestoreType is the Undo of RemoveType: the row comes back where it stood, with its colour, its Can speak flag and its builtin. The
+// rows removed are kept only while this project is open, as the UI's history is. A name taken again since is refused.
+func (s *Service) RestoreType(name string) error {
+	s.removedMu.Lock()
+	defer s.removedMu.Unlock()
+	removed, ok := s.removedTypes[name]
+	if !ok {
+		return fmt.Errorf("The type %s can no longer be put back.", pythonRepr(name)) //nolint:staticcheck // shown to the narrator
+	}
+	return s.typesInHost(func(_ map[string]any, types []map[string]any) ([]map[string]any, error) {
+		if err := refuseTaken(types, name, -1); err != nil {
+			return nil, err
+		}
+		return slices.Insert(types, min(removed.index, len(types)), removed.row), nil
 	})
 }

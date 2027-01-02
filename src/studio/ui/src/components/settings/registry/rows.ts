@@ -868,6 +868,7 @@ export const ROWS: readonly SettingMeta[] = [
     desc: 'The kinds of entry in this project’s Story Bible.',
     more: 'The kinds of entry in this project’s Story Bible, and which can speak a quoted line.',
     used: ['bible', 'script'],
+    syn: 'colour color category kind type entity',
   },
   {
     id: 'project.bibleData',
