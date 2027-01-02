@@ -31,8 +31,7 @@ export function createEquivalenceMock(get: (id: string) => Promise<Finding>): Pi
     if (groups.some(holds)) return { added: false, written, heard, change: '' };
     // The host refuses a pair its comparison would still flag; these are the two kinds a narrator can type.
     if (!/[a-z0-9]/i.test(written)) throw new Error(`Checks cannot compare ${written}, so a pair for it would do nothing.`);
-    if (written.includes('-') && heard.includes(' '))
-      throw new Error(`Checks would still flag ${written} heard as ${heard}, so nothing was added. Add only the part that was heard wrong, as one word.`);
+    if (written.includes('-') && heard.includes(' ')) throw new Error('Not added: checks would still flag it. Add only the part heard wrong, as one word.');
     const pair = { written, heard: [heard] };
     groups = [...groups, pair];
     return {
