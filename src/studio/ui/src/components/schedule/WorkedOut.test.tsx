@@ -29,7 +29,7 @@ describe('WorkedOut', () => {
   it('prints a measured rate as whole words, though the hours divide by the exact one', () => {
     render(<WorkedOut k={calcOf({ daysLeft: null })} today={new Date(2026, 9, 1)} wph={(9000 / 5879.9) * 3600} />);
     fireEvent.click(screen.getByRole('button', { name: 'About these figures' }));
-    expect(document.body.textContent).toContain('words ÷ 5,510.');
+    expect(document.body.textContent).toContain('words ÷ 5,510. Recording takes');
   });
 
   it('says the year of the finish when it is not the year of the day the page reads from', () => {
