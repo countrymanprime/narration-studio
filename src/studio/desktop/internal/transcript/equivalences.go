@@ -124,6 +124,16 @@ func (s *Service) remember(change equivalenceChange) string {
 	return id
 }
 
+// comparesAsSame reports whether a comparison with tokens takes heard, said where the script has written, as no difference.
+func comparesAsSame(tokens compare.Tokenizer, written, heard string) bool {
+	var words []compare.Word
+	for _, word := range compare.PySplit(heard) {
+		words = append(words, compare.Word{Text: word})
+	}
+	aligned := tokens.Align(tokens.BuildChapterUnits("", []string{written}), words)
+	return len(aligned.DocTokens) > 0 && !slices.ContainsFunc(aligned.Opcodes, func(op compare.Opcode) bool { return op.Tag != "equal" })
+}
+
 // AddEquivalencePair appends doc and audio as one group to TranscriptCompare/equivalences.csv. A pair a group of the file already
 // holds (either order, any case, as compare.LoadEquivalenceGroups reads it) is not written again, so a second press is harmless.
 func (s *Service) AddEquivalencePair(doc, audio string) (EquivalenceAdded, error) {
@@ -145,14 +155,12 @@ func (s *Service) AddEquivalencePair(doc, audio string) (EquivalenceAdded, error
 	if err != nil {
 		return none, err
 	}
+	if comparesAsSame(compare.NewTokenizer(compare.LoadEquivalenceGroups(string(raw))), doc, audio) {
+		return none, nil
+	}
 	after := slices.Clone(raw)
 	if !existed {
 		after = []byte(equivalencesHeader)
-	} else {
-		listed := compare.NewTokenizer(compare.LoadEquivalenceGroups(string(raw)))
-		if key := listed.Key(doc); key != "" && key == listed.Key(audio) {
-			return none, nil
-		}
 	}
 	// A file saved without a final line break (Notepad, many editors) would have the pair glued onto its last line, or swallowed by a
 	// comment there (qa B1 on #2807), so the pair then starts a line of its own.
@@ -161,6 +169,14 @@ func (s *Service) AddEquivalencePair(doc, audio string) (EquivalenceAdded, error
 	}
 	added := equivalenceLine{at: len(splitLines(after)), text: doc + ", " + audio + "\n"}
 	after = append(after, added.text...)
+	// A group the comparison cannot use is never written: it would be announced as working while checks still flag the words.
+	with := compare.NewTokenizer(compare.LoadEquivalenceGroups(string(after)))
+	if len(with.Tokenize(doc)) == 0 {
+		return none, sentence("Checks cannot compare %s, so a pair for it would do nothing.", doc)
+	}
+	if !comparesAsSame(with, doc, audio) {
+		return none, sentence("Checks would still flag %s heard as %s, so nothing was added. Add only the part that was heard wrong, as one word.", doc, audio)
+	}
 	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return none, err
 	}

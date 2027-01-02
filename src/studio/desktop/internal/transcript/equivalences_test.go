@@ -148,3 +148,30 @@ func TestARemovedPairIsNoLongerTheSameWord(t *testing.T) {
 		t.Fatal("the removed pair still counts")
 	}
 }
+
+// A pair checks would still flag is refused with the reason and nothing is written; a pair that works is written.
+func TestAddEquivalenceRefusesAPairChecksWouldStillFlag(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Jean-Luc", "John Luke"}, {"Jean-Luc", "Jean Luke"}, {"tea-tray", "tea dray"}, {"Forty", "for tea"},
+		{"—", "dash"}, {"'", "tick"}, {"Иван", "Ivan"},
+	} {
+		service, _ := testService(t)
+		if added, err := service.AddEquivalenceWords(pair[0], pair[1]); err == nil {
+			t.Errorf("%q was accepted: %+v", pair, added)
+		}
+		if _, err := os.Stat(filepath.Join(service.config.Project, "TranscriptCompare", "equivalences.csv")); !os.IsNotExist(err) {
+			t.Errorf("%q: a refused pair wrote the file: %v", pair, err)
+		}
+	}
+	for _, pair := range [][2]string{{"Jean-Luc", "Jonluke"}, {"Mary-Ann", "Marianne"}, {"dormouse", "door mouse"}, {"Dinah", "Dina"}} {
+		service, _ := testService(t)
+		added, err := service.AddEquivalenceWords(pair[0], pair[1])
+		if err != nil || !added.Added {
+			t.Errorf("%q = %+v, %v", pair, added, err)
+			continue
+		}
+		if !comparesAsSame(compare.NewTokenizer(compare.LoadEquivalenceGroups(equivalencesFile(t, service))), pair[0], pair[1]) {
+			t.Errorf("%q was written and is still flagged", pair)
+		}
+	}
+}

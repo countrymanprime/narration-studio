@@ -108,10 +108,10 @@ func TestAddEquivalencePairRefusesWordsThatAreNotOneWord(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(service.config.Project, "TranscriptCompare", "equivalences.csv")); !os.IsNotExist(err) {
 		t.Fatalf("a refused pair created the file: %v", err)
 	}
-	// Emoji joined by a zero-width joiner, and right-to-left words, are words like any other.
+	// Emoji and Hebrew words have no word the comparison reads (#2808), so a pair of them would do nothing and is refused.
 	for _, pair := range [][2]string{{"👨\u200d👩\u200d👧", "👪"}, {"שָׁלוֹם", "שלם"}} {
-		if _, err := service.AddEquivalencePair(pair[0], pair[1]); err != nil {
-			t.Errorf("%q was refused: %v", pair, err)
+		if added, err := service.AddEquivalencePair(pair[0], pair[1]); err == nil {
+			t.Errorf("%q was accepted: %+v", pair, added)
 		}
 	}
 }

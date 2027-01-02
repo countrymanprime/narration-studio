@@ -37,7 +37,7 @@ func TestContractCompletedStateWithRowsAndAMarkerExport(t *testing.T) {
 // The words treated as the same (#2808): the list, and what an add and a removal answer.
 func TestEquivalenceContracts(t *testing.T) {
 	service, _ := testService(t)
-	added, err := service.AddEquivalenceWords("Gryphon", "griffin")
+	added, err := service.AddEquivalenceWords("Dinah", "Dina")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestEquivalenceContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed, err := service.RemoveEquivalence("Gryphon", []string{"griffin"})
+	removed, err := service.RemoveEquivalence("Dinah", []string{"Dina"})
 	if err != nil {
 		t.Fatal(err)
 	}

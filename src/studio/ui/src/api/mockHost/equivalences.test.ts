@@ -69,6 +69,8 @@ describe('the mock list, removal and Undo', () => {
     ['the same word in another case', 'Mad', 'mad', 'differ only in case'],
     ['three heard words', 'a', 'b c d', 'Type one word'],
     ['nothing typed', '', 'x', 'Type one word'],
+    ['a hyphenated word heard as two', 'Jean-Luc', 'John Luke', 'would still flag'],
+    ['a word with no letter or digit', '—', 'dash', 'cannot compare'],
   ])('refuses %s', async (_name, written, heard, why) => {
     await expect(mock().transcriptAddEquivalenceWords(written, heard)).rejects.toThrow(why);
   });

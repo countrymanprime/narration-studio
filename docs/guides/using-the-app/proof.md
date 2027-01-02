@@ -268,7 +268,8 @@ check note where one word was heard as one other word, or as two (a name like Do
 have stay.** with **Undo**. The note itself keeps whatever you decided about it: mark it **Fine as read** too if this reading is
 right. The button is then tinted and named **Stop treating these as the same**, also after you restart the app: press it to flag the
 word again. It shows only for words the equivalences file can hold: not for a word with a comma, a # or a space in it (the heard
-side may be two words), nor for the same word in another case.
+side may be two words), nor for the same word in another case. A pair the checks would still flag is not added, and the
+message says so: a hyphenated name heard as two words, for example. Add only the part that was heard wrong.
 
 ![Proof - the equals button, Treat these as the same in later checks, on a one-word misread](../../images/ui/proof-treat-as-same.webp)
 

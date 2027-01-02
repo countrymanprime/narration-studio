@@ -154,7 +154,14 @@ describe('Words treated as the same', () => {
 
   it('holds long, right-to-left and emoji words', async () => {
     const long = 'x'.repeat(300);
-    show(await seeded([long, 'y'], ['שָׁלוֹם', 'שלם'], ['👨‍👩‍👧', '👪']));
+    // A file written by hand may hold words the app would not add.
+    const api = createMockApi();
+    api.transcriptEquivalences = async () => [
+      { written: long, heard: ['y'] },
+      { written: 'שָׁלוֹם', heard: ['שלם'] },
+      { written: '👨‍👩‍👧', heard: ['👪'] },
+    ];
+    show(api);
     expect(await screen.findByRole('button', { name: removeName(long, 'y') })).toBeTruthy();
     expect(rowNames()).toHaveLength(3);
   });
