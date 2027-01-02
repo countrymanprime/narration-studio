@@ -436,6 +436,16 @@ describe('a change names the bookmark it is about (#4777)', () => {
     expect((await labels(s))[2]).toMatch(/^Added a bookmark/);
   });
 
+  it('takes the words from the chapter text the store holds, asking the host for it once (#3658)', async () => {
+    const read = vi.fn(createMockApi().manuscriptParagraphs);
+    const s = await setup({ manuscriptParagraphs: read });
+    await addBookmark(s.env, s.spot());
+    await vi.waitFor(async () => expect((await labels(s))[0]).toMatch(/^Added the bookmark “/));
+    await addBookmark(s.env, s.spot(0, 6));
+    await vi.waitFor(async () => expect((await labels(s))[0]).toMatch(/^Added the bookmark “/));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('by its chapter where it has no words to quote', async () => {
     const s = await setup({ manuscriptParagraphs: async () => [] });
     const env = s.env;

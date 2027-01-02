@@ -15,7 +15,10 @@ export async function readChapterText(
 ): Promise<ManuscriptParagraph[]> {
   const cache = store?.keyed('chapterText');
   if (cache) {
-    await (cache.isStale(chapterId) ? cache.load(chapterId) : cache.ensure(chapterId));
+    // `ensure` answers a held stale copy at once and joins a read that began before a change. `load` does neither, so only a chapter held and current
+    // goes to `ensure`.
+    const current = cache.get(chapterId) !== undefined && !cache.isStale(chapterId);
+    await (current ? cache.ensure(chapterId) : cache.load(chapterId));
     const held = cache.get(chapterId) as ManuscriptParagraph[] | undefined;
     // A copy: a reader may sort its list, and the next reader gets the same chapter.
     if (held) return [...held];

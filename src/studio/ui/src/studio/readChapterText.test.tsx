@@ -39,15 +39,44 @@ describe('readChapterText (#3658)', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  // A read that takes real time, as the host's does: an answer in the same few microtasks hides which read a caller was given.
+  const slowly = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 30));
+
   it('reads again after the manuscript changes, and answers the new text', async () => {
     const { api, chapterId, read, Wrapper } = await setup();
     const { result } = renderHook(() => useStoreHandle(), { wrapper: Wrapper });
     const before = await act(() => readChapterText(result.current, api, chapterId));
-    read.mockResolvedValueOnce([{ ...before[0]!, text: 'Rewritten.' }]);
+    read.mockImplementationOnce(() => slowly([{ ...before[0]!, text: 'Rewritten.' }]));
     act(() => result.current.publish(MANUSCRIPT_CHANGED));
     const after = await act(() => readChapterText(result.current, api, chapterId));
     expect(after.map((line) => line.text)).toEqual(['Rewritten.']);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not answer from a read that began before a change, for a chapter not held yet', async () => {
+    const { api, chapterId, read, Wrapper } = await setup();
+    const [line] = await api.manuscriptParagraphs(chapterId);
+    read.mockClear();
+    read.mockImplementationOnce(() => slowly([{ ...line!, text: 'Old.' }])).mockImplementationOnce(() => slowly([{ ...line!, text: 'New.' }]));
+    const { result } = renderHook(() => useStoreHandle(), { wrapper: Wrapper });
+    const answer = await act(async () => {
+      const first = readChapterText(result.current, api, chapterId);
+      result.current.publish(MANUSCRIPT_CHANGED);
+      const second = await readChapterText(result.current, api, chapterId);
+      await first;
+      return second;
+    });
+    expect(answer.map((row) => row.text)).toEqual(['New.']);
+  });
+
+  it('gives each reader its own list, so one that empties it leaves the next one whole', async () => {
+    const { api, chapterId, Wrapper } = await setup();
+    const { result } = renderHook(() => useStoreHandle(), { wrapper: Wrapper });
+    const first = await act(() => readChapterText(result.current, api, chapterId));
+    const count = first.length;
+    first.splice(0);
+    const second = await act(() => readChapterText(result.current, api, chapterId));
+    expect(second).toHaveLength(count);
   });
 
   it('fails as the host failed, and asks again the next time', async () => {
