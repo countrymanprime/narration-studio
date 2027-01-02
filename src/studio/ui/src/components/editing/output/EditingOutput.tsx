@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { useMonitorLevel } from '../../booth/frame/useMonitorLevel';
 import type { OutputPrefs } from '../../engine/outputPrefs';
-import { missingOutputSentence } from '../../voicesamples/audioOutputs';
 import { MonitorRow, OutputControls } from './OutputControls';
 import { useOutputDevices } from './useOutputDevices';
 
@@ -24,15 +23,12 @@ export interface EditingOutputProps {
   caps: DawCapabilities | null;
 }
 
-/** The page's output controls with the computer's outputs and, with a DAW that can set it, the DAW's monitor level. */
+/** The page's output controls and, with a DAW that can set it, the DAW's monitor level. */
 export function EditingOutput({ prefs, onChange, caps }: EditingOutputProps) {
-  const { listing, refresh } = useOutputDevices({
-    saved: prefs.device,
-    missingSentence: (name) => missingOutputSentence(name, 'Sound plays'),
-  });
+  const devices = useOutputDevices(prefs.device);
   const daw = useMemo(() => monitorDaw(caps), [caps]);
   return (
-    <OutputControls prefs={prefs} onChange={onChange} devices={listing} onCheckDevices={refresh}>
+    <OutputControls prefs={prefs} onChange={onChange} devices={devices}>
       {daw ? <DawMonitorRow name={daw} /> : null}
     </OutputControls>
   );

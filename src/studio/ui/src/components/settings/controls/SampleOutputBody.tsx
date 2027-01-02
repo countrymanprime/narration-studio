@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { RecordingEngine } from '../../../api/contracts/recording';
 import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
-import { Select } from '../../primitives/Select';
+import { OutputSelect } from '../../editing/output/OutputSelect';
 import { useOutputDevices } from '../../editing/output/useOutputDevices';
-import { CheckedStamp, useCheckedAt } from '../../primitives/CheckedStamp';
-import { missingOutputSentence, outputChoices } from '../../voicesamples/audioOutputs';
 import { setSampleOutput } from '../../voicesamples/samplePlayerStore';
 import { playTestSound } from '../../voicesamples/testSound';
 import { overlay } from '../../../overlay/overlayService';
@@ -15,9 +13,6 @@ import { useSettingsStore } from '../data/SettingsStore';
 import { useProjectDaw } from '../data/useProjectDaw';
 import { rowOf } from '../registry/rows';
 import { FIELD_WIDTH } from './MicBody';
-
-/** How often the list is read again while the saved output is missing, so a speaker plugged back in is found without the narrator pressing anything. */
-const RECHECK_MS = 5000;
 
 /** The words behind the control's "?": what it changes and what it does not. */
 const NOTE = 'Where voice samples play. Takes and read-aloud keep using the microphone and output you chose elsewhere.';
@@ -30,8 +25,8 @@ export const DAW_SENTENCE = dawSentence('REAPER');
 /**
  * The body of "Voice sample output" (the approved mock's section 4, docs/research/mockups/voice-samples/): where this project's voice samples play,
  * a choice of this computer's outputs for the built-in recorder, saved with the project. With a DAW connected the DAW keeps its own audio device and
- * a sample still plays in the app's own audio, so the row only says where, with a test sound. A saved output that is not connected stays shown and
- * chosen with a notice, and the list is read again when the window gets focus and while the notice is up; samples play on the default meanwhile.
+ * a sample still plays in the app's own audio, so the row only says where, with a test sound. A saved output that is not connected stays chosen
+ * and said so (`OutputSelect`); samples play on the default meanwhile.
  */
 export function SampleOutputBody() {
   const row = rowOf('daw.sampleOutput')!;
@@ -42,17 +37,8 @@ export function SampleOutputBody() {
   const [hasProject, setHasProject] = useState(true);
   const { project } = store.fieldsOf(row);
   const value = project?.effectiveValue ?? '';
-  // The one reader of this computer's outputs (also the Editing popover's): its refusals are toasts, again on every Check again (#4044).
-  const [checkedAt, markChecked, reads] = useCheckedAt();
-  const {
-    listing,
-    refresh: check,
-    watch: load,
-  } = useOutputDevices({
-    saved: engine === 'builtin' ? value : '',
-    missingSentence: (name) => missingOutputSentence(name, 'Voice samples play'),
-  });
-
+  // Read with the row; with a DAW there is no choice, so no saved name to watch for.
+  const devices = useOutputDevices(engine === 'daw' ? '' : value);
   // The engine is read when the row opens and again whenever "Record with" is changed on this page.
   const readEngine = useCallback(() => {
     recording.recorderState().then(
@@ -71,20 +57,6 @@ export function SampleOutputBody() {
   useEffect(() => {
     if (engine !== undefined) setSampleOutput(engine === 'builtin' ? value : '');
   }, [engine, value]);
-
-  // The stamp is the answer to a press that finds the same list: the time of the last finished read (rule 9).
-  const readAt = listing.phase === 'ready' ? listing.checkedAt : 0;
-  useEffect(() => {
-    if (readAt) markChecked();
-  }, [readAt, markChecked]);
-  const { options, missing } = outputChoices(listing.phase === 'ready' ? listing : undefined, engine === 'builtin' ? value : '');
-  const recheck = useRef(load);
-  recheck.current = load;
-  useEffect(() => {
-    if (!missing) return;
-    const timer = window.setInterval(() => recheck.current(), RECHECK_MS);
-    return () => window.clearInterval(timer);
-  }, [missing]);
 
   const choose = (next: string) => {
     setSampleOutput(next);
@@ -116,27 +88,21 @@ export function SampleOutputBody() {
     );
   }
 
-  const unavailable = listing.phase === 'ready' && listing.status === 'unavailable' ? listing.message : undefined;
-  // The select at the settings' field width, its buttons on one row under it (the Microphone row's arrangement), then the notes.
+  // The select at the settings' field width, Test sound on one row under it (the Microphone row's arrangement), then the notes.
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-2">
-      <Select
+      <OutputSelect
+        listing={devices}
         label="Voice sample output"
         id={`set-${row.id}`}
         className={FIELD_WIDTH}
-        value={value}
+        value={engine === 'daw' ? '' : value}
         onChange={choose}
         disabled={engine === undefined || !hasProject}
-        options={options}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" onClick={check}>
-          {unavailable || missing ? 'Check again' : 'Refresh the list'}
-        </Button>
         {testButton}
         <HelpButton label={HELP_LABEL}>{NOTE}</HelpButton>
-        <CheckedStamp at={checkedAt} reads={reads} />
-        {listing.phase === 'loading' && <span className="text-[0.8125rem] text-[var(--text-muted)]">Looking for outputs…</span>}
       </div>
       {!hasProject && <span className="text-[0.8125rem] text-[var(--text-muted)]">Open a project to choose where its voice samples play.</span>}
     </div>

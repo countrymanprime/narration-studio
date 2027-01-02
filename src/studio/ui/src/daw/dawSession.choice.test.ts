@@ -268,3 +268,77 @@ describe("the session's DAW choice and offSince", () => {
     session.stop();
   });
 });
+
+// #3927: one read of the report at a time, and one that is never answered ends.
+describe("the session's capability read", () => {
+  it('a second ask while one is out joins it', async () => {
+    let answer: (caps: DawCapabilities) => void = () => {};
+    const read = vi.fn(() => new Promise<DawCapabilities>((resolve) => (answer = resolve)));
+    const session = createDawSession({
+      ...host(
+        () => ON,
+        vi.fn(async () => choice('linked')),
+      ),
+      dawCapabilities: read,
+    });
+    session.start();
+    await settle();
+    void session.checkConnection();
+    void session.checkConnection();
+    await settle();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(session.getState().capsReading).toBe(true);
+    answer(ON);
+    await settle();
+    expect(session.getState().capsReading).toBe(false);
+    session.stop();
+  });
+
+  it('a read with no answer fails after the same time as the DAW choice, can be asked again, and a late answer is still taken', async () => {
+    vi.useFakeTimers();
+    const answers: Array<(caps: DawCapabilities) => void> = [];
+    const read = vi.fn(() => new Promise<DawCapabilities>((resolve) => answers.push(resolve)));
+    const session = createDawSession({
+      ...host(
+        () => ON,
+        vi.fn(async () => choice('linked')),
+      ),
+      dawCapabilities: read,
+    });
+    session.start();
+    await vi.advanceTimersByTimeAsync(DAW_CHOICE_READ_MS - 1);
+    expect(session.getState().capsReading).toBe(true);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(session.getState()).toMatchObject({ capsReadFailed: true, capsError: 'No answer came back' });
+    // The app asks again by itself, and a first answer that comes late is still taken while nothing newer has answered.
+    expect(read.mock.calls.length).toBeGreaterThan(1);
+    answers[0]!(ON);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getState().caps).not.toBeNull();
+    session.stop();
+  });
+
+  it('an older read’s late answer does not replace a newer one’s', async () => {
+    vi.useFakeTimers();
+    const answers: Array<(caps: DawCapabilities) => void> = [];
+    const read = vi.fn(() => new Promise<DawCapabilities>((resolve) => answers.push(resolve)));
+    const session = createDawSession({
+      ...host(
+        () => ON,
+        vi.fn(async () => choice('linked')),
+      ),
+      dawCapabilities: read,
+    });
+    session.start();
+    await vi.advanceTimersByTimeAsync(DAW_CHOICE_READ_MS + 1);
+    void session.checkConnection();
+    await vi.advanceTimersByTimeAsync(0);
+    answers.at(-1)!(ON);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getState().caps?.reachable).toBe(true);
+    answers[0]!(OFF);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getState().caps?.reachable).toBe(true);
+    session.stop();
+  });
+});

@@ -59,7 +59,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/editing/effects/ProjectFx.tsx`
 - `src/components/editing/flags/FlagCard.tsx`
 - `src/components/editing/menu/marks/NoteDialog.tsx`
-- `src/components/editing/output/OutputControls.tsx`
 - `src/components/editing/page/NoAudioMark.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
 - `src/components/editing/range/fx/FxDialog.tsx`

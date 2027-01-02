@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 // The Editing page's list of outputs (#4044): a webview that gives no output names still gives a usable list, and a refusal is a toast, not red text.
-import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OUTPUT_TOAST_TOPIC } from '../../voicesamples/audioOutputs';
 import { overlay } from '../../../overlay/overlayService';
-import { DEFAULT_OUTPUT } from '../../engine/outputPrefs';
-import { DeviceRow } from './OutputControls';
+import { OutputSelect } from './OutputSelect';
 import { useOutputDevices } from './useOutputDevices';
 
 type Device = { kind: string; deviceId: string; label: string };
@@ -26,8 +24,7 @@ afterEach(() => {
 });
 
 function Row() {
-  const { listing, refresh } = useOutputDevices();
-  return <DeviceRow prefs={DEFAULT_OUTPUT} devices={listing} onChange={() => {}} onCheckDevices={refresh} />;
+  return <OutputSelect listing={useOutputDevices()} label="Output device" value="" onChange={() => {}} />;
 }
 
 describe('the Editing page output list', () => {
@@ -50,58 +47,5 @@ describe('the Editing page output list', () => {
     expect((select as HTMLInputElement).disabled).toBe(false);
     expect(toast).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('a press of Check again with the saved output still missing says so again; the first read says nothing', async () => {
-    devices = [{ kind: 'audiooutput', deviceId: 'a1', label: 'Speakers' }];
-    const toast = vi.spyOn(overlay, 'toast');
-    const { result } = renderHook(() => useOutputDevices({ saved: 'Studio monitors', missingSentence: (name) => `${name} is gone.` }));
-    await waitFor(() => expect(result.current.listing.phase).toBe('ready'));
-    expect(toast).not.toHaveBeenCalled();
-    act(() => result.current.refresh());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Studio monitors is gone.', { topic: OUTPUT_TOAST_TOPIC }));
-    act(() => result.current.refresh());
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
-  });
-
-  it('no output at all draws no toast and leaves the select on with the system default', async () => {
-    devices = [{ kind: 'audiooutput', deviceId: 'default', label: 'Default' }];
-    const toast = vi.spyOn(overlay, 'toast');
-    render(<Row />);
-    const select = await screen.findByRole('combobox', { name: 'Output device' });
-    await waitFor(() => expect(enumerate).toHaveBeenCalled());
-    expect((select as HTMLInputElement).disabled).toBe(false);
-    expect(
-      within(select)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['System default']);
-    expect(toast).not.toHaveBeenCalled();
-  });
-
-  it('a list that throws says nothing on its own reads, and each press of Check again answers', async () => {
-    enumerate.mockRejectedValue(new Error('NotAllowedError'));
-    const toast = vi.spyOn(overlay, 'toast');
-    const { result } = renderHook(() => useOutputDevices());
-    await waitFor(() => expect(result.current.listing.phase).toBe('ready'));
-    act(() => void window.dispatchEvent(new Event('focus')));
-    await waitFor(() => expect(enumerate).toHaveBeenCalledTimes(2));
-    expect(toast).not.toHaveBeenCalled();
-    act(() => result.current.refresh());
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    act(() => result.current.refresh());
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
-  });
-
-  it('a press overtaken by a focus read is still answered', async () => {
-    enumerate.mockRejectedValue(new Error('NotAllowedError'));
-    const toast = vi.spyOn(overlay, 'toast');
-    const { result } = renderHook(() => useOutputDevices());
-    await waitFor(() => expect(result.current.listing.phase).toBe('ready'));
-    act(() => {
-      result.current.refresh();
-      window.dispatchEvent(new Event('focus'));
-    });
-    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
   });
 });

@@ -17,14 +17,13 @@ function Bar(props: Omit<ComponentProps<typeof OutputControls>, 'prefs' | 'onCha
   );
 }
 
-const outputs = (labels: string[]): DeviceListing => ({ phase: 'ready', checkedAt: 0, status: 'ok', outputs: labels.map((label) => ({ id: label, label })) });
+const outputs = (labels: string[]): DeviceListing => ({ phase: 'ready', status: 'ok', outputs: labels.map((label) => ({ id: label, label })) });
 
 const meta = {
   title: 'Editing/OutputControls',
   component: Bar,
   args: {
     devices: outputs(['Speakers (Realtek)', 'Headphones (Focusrite USB Audio)']),
-    onCheckDevices: fn(),
   },
 } satisfies Meta<typeof Bar>;
 
@@ -47,9 +46,9 @@ export const VolumeAndDevice: Story = { args: { defaultOpen: true, start: { volu
 
 export const ListingOutputs: Story = { args: { defaultOpen: true, devices: { phase: 'loading' } } };
 
-/** This webview cannot list its outputs (or cannot choose one): only the system default is offered, with a way to try again (the sentence is a toast). */
+/** This webview cannot list its outputs (or cannot choose one): only the system default is offered, with the reason under it. */
 export const NoOutputsListed: Story = {
-  args: { defaultOpen: true, devices: { phase: 'ready', checkedAt: 0, status: 'unavailable', message: '' } },
+  args: { defaultOpen: true, devices: { phase: 'ready', status: 'unavailable', message: "This computer's audio system would not list its outputs." } },
 };
 
 /** A saved output that is unplugged stays chosen and says so; the sound plays on the system default until it is back. */

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useDawCapabilityReport } from '../../daw/useDawCapabilityReport';
+import { useReadAgain } from '../layout/useReadAgain';
 import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
 import { IconButton } from '../primitives/IconButton';
@@ -11,7 +12,8 @@ import { CapabilityReference } from './CapabilityReferenceDialog';
  */
 export function CapabilityReferenceButton({ children, size = 'md' }: { children?: string; size?: 'sm' | 'md' }) {
   const [open, setOpen] = useState(false);
-  const { report, loadError, retry } = useDawCapabilityReport();
+  const { report, loadError, reading, retry, readAgain } = useDawCapabilityReport();
+  useReadAgain(Boolean(loadError), readAgain, { name: 'the recording tool’s capabilities', why: loadError.replace(/^Error: /, '') });
   return (
     <>
       {children ? (
@@ -33,7 +35,7 @@ export function CapabilityReferenceButton({ children, size = 'md' }: { children?
             </Button>
           }
         >
-          <CapabilityReference report={report} loadError={loadError} onRetry={retry} />
+          <CapabilityReference report={report} loadError={loadError} reading={reading} onRetry={retry} />
         </Dialog>
       )}
     </>

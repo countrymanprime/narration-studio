@@ -145,7 +145,7 @@ export const editingDrivers: Record<string, Driver> = {
   'output-no-outputs': async (page) => {
     await openEditing(page, `${LINKED}&mockAudioOutputs=none`);
     await bar(page).getByRole('button', { name: 'Show volume and output device' }).click();
-    await page.getByRole('dialog', { name: 'Output' }).getByRole('button', { name: 'Check again' }).waitFor();
+    await page.getByRole('dialog', { name: 'Output' }).getByText('would not list its outputs', { exact: false }).waitFor();
   },
   'delete-dialog': async (page) => {
     await openEditing(page, LINKED);

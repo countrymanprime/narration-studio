@@ -1166,7 +1166,7 @@
     "state": "recording-sample-output-builtin",
     "viewport": "desktop",
     "docName": "settings-sample-output",
-    "caption": "Settings - Recording & DAW: Voice sample output with the built-in recorder and an output chosen, with Refresh the list and Test sound"
+    "caption": "Settings - Recording & DAW: Voice sample output with the built-in recorder and an output chosen, with Test sound"
   },
   {
     "page": "settings",
