@@ -633,7 +633,7 @@ at a time, and playing another stops the first. While the text is following your
 pause, starts the sound about a third of a second later, and takes the pause back a third of a second after the sample ends or is stopped, with the note
 **Listening paused while a voice sample plays**. A session you paused yourself stays paused. If you press Resume while a sample plays, the Booth leaves it resumed.
 
-If the voice samples cannot be read, a message says so with **Retry** (held back while a take records), and a voice's button
+If the voice samples cannot be read, the app reads them again by itself, **Read again what could not be read** appears in the top bar, and a message with no button says so if it keeps failing (held back while a take records). A voice's button
 says they were not read.
 
 A sample is refused, with a sentence, in two cases:
@@ -738,7 +738,7 @@ If the credits are set up but cannot be read, the panel says **The credits could
 
 ![Booth - credits that could not be read: the panel with the reason and Retry](../../images/ui/booth-credits-unread.webp)
 
-If the Story Bible's names, their colours or who speaks each line cannot be read, you can still read and record the chapter: the text is shown without them and a message says why, with **Retry**. The message leaves after about 20 seconds. **Read again what could not be read** stays in the top bar, first in the group at its right, until the read works, and shows that it is busy while it reads. It reads all of the Story Bible that is missing, the characters in the voice list included, and the names appear without leaving the Booth. During a take nothing changes on the page: the button is off if it was there, it does not appear if it was not, and names read meanwhile are drawn when the take ends, with the reading still on the word you were on. A read that fails during a take, or while one is starting, says so only after the take, behind **Take saved**, and only if something is still missing.
+If the Story Bible's names, their colours or who speaks each line cannot be read, you can still read and record the chapter: the text is shown without them. The app reads them again by itself, after about 2 and 10 seconds, then once a minute, and at once when you come back to the window. If it still cannot, one message says what could not be read, why, and that the app keeps trying; it has no button. **Read again what could not be read** stays in the top bar, first in the group at its right, until the read works, and shows that it is busy while it reads. It reads all of the Story Bible that is missing, the characters in the voice list included, and the names appear without leaving the Booth. During a take nothing changes on the page: the button is off if it was there, it does not appear if it was not, and names read meanwhile are drawn when the take ends, with the reading still on the word you were on. A read that fails during a take, or while one is starting, says so only after the take, behind **Take saved**, and only if something is still missing. A press of the button that fails again says so at once.
 
 The same button, in the same way, reads two more things:
 
