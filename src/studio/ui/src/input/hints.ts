@@ -187,7 +187,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
       with: ['proof.chapter.next'],
       label: 'Previous / next chapter',
       // The arrows are the slider's there, also when Chapter has other keys (#4833).
-      held: { window: { keys: ['←', '→'], label: 'Window' }, 'window-edge': { keys: ['←', '→'], label: 'Edge' } },
+      held: { window: { keys: ['←', '→'], label: 'Window', place: 'keys' }, 'window-edge': { keys: ['←', '→'], label: 'Edge', place: 'keys' } },
       place: 'button',
       target: '[role="group"][aria-label="Chapter"] button:not([data-chapter-picker])',
       stacked: true,

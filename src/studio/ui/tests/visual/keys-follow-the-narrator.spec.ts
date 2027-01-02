@@ -58,6 +58,45 @@ for (const size of [
     }
   });
 
+const clear = async (page: Page) => {
+  const row = (await page.locator('tbody tr[data-row][aria-current="true"]').boundingBox())!;
+  const group = (await page.locator('[data-keys-bottom] [data-keys-always]').boundingBox())!;
+  return row.y + row.height <= group.y;
+};
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+])
+  test(`Proof at ${size.width}: the last note of the chapter is brought clear of the group too`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Proof');
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    for (let presses = 0; presses < 3; presses += 1) {
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(() => clear(page), { message: `after ${presses + 1} presses` }).toBe(true);
+    }
+  });
+
+test('Proof: with the keyboard on the window, Notes, Hear and Window are in the group', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  for (const [name, word] of [
+    ['Window', 'Window'],
+    ['Window end', 'Edge'],
+  ] as const) {
+    await page.getByRole('slider', { name, exact: true }).focus();
+    const group = page.locator('[data-keys-bottom] [data-keys-always]');
+    for (const text of ['Notes', 'Hear', word]) await expect(group).toContainText(text);
+  }
+});
+
 test('Script: Shift and an arrow select words with the keyboard on nothing', async ({ page }) => {
   await page.goto('/script');
   await settlePage(page);
