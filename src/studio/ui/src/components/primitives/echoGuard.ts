@@ -38,7 +38,7 @@ if (typeof window !== 'undefined') {
       shift: event instanceof KeyboardEvent && event.shiftKey,
       // A scripted click is as old as the press it stands in for, not as itself (#5188).
       stamp: carried?.stamp ?? event.timeStamp,
-      seen: carried?.seen ?? performance.now(),
+      seen: performance.now(),
       type: event.type,
       detail,
       held: keyRepeating,
