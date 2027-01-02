@@ -577,7 +577,12 @@ export interface DawSaveProjectApi {
    * was never saved (a save would open the DAW's file dialog), another project open, a recording in progress, a file it could not write.
    * The host sends the file it is linked to, never one the page names. */
   dawSaveProject(): Promise<DawResult>;
+  /** Whether the DAW plays audio on the chapter's track that the saved project does not have (#3307). Any other unsaved edit uses files already
+   * saved and is not counted; false when the DAW or the saved project cannot be asked (ChapterNewerTake, src/studio/desktop/bindings_chapter_newertake.go). */
+  chapterNewerTake(chapterId: string): Promise<ChapterNewerTake>;
 }
+
+export type ChapterNewerTake = { newer: boolean };
 
 /** DawOpenProject (#5053; src/studio/desktop/bindings_daw_open_project.go): the DAW brings the project this app is linked to in front, on
  * the narrator's click. No open project is saved, closed or changed. */

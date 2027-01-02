@@ -148,7 +148,6 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/settings/controls/DefinitionsBody.tsx`
 - `src/components/settings/controls/DiagnosticsSection.tsx`
 - `src/components/settings/controls/ProjectBodies.tsx`
-- `src/components/settings/controls/SyncEnabledBody.tsx`
 - `src/components/settings/controls/modelsControls.tsx`
 - `src/components/settings/models/AssetRow.tsx`
 - `src/components/settings/models/ModelsFolder.tsx`

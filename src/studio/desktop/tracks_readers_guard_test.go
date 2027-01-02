@@ -25,6 +25,7 @@ var savedTrackReaders = map[string]string{
 	"bindings_booth_punch.go":         "the saved project joined with the live track state (liveTrackState) to place a pickup",
 	"bindings_workspace_wordtimes.go": "the saved project joined with the live track state (liveTrackState) for word times",
 	"creditsrecordedlengths.go":       "measures credit lengths from the saved file's items",
+	"bindings_chapter_newertake.go":   "the saved side of the comparison: the files the saved project has, against the live track read (chapterFiles), to say a take is unsaved (#3307)",
 	"app.go":                          "hands projectFileReader (the saved reader) to the editing, coverage and character services, which read the saved file's items",
 	"bindings.go":                     "the TracksList binding: the saved project's tracks, which the host's own pages merge the live list over",
 	"bindings_voicesamples.go":        "the voice sample service reads the saved file's items through projectFileReader",

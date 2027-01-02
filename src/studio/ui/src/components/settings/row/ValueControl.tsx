@@ -2,11 +2,11 @@ import type { ScopedSettingField } from '../../../types';
 import { ColourField } from '../../primitives/ColourField';
 import { Select } from '../../primitives/Select';
 import { useSettledDraft } from '../../primitives/settledDraft';
-import { Switch } from '../../primitives/Switch';
 import { TextField } from '../../primitives/TextField';
 import { choiceOptions } from '../data/values';
 import type { SettingMeta } from '../registry/types';
 import { SettingNumber } from '../value/SettingNumber';
+import { OnOffSwitch } from './OnOffSwitch';
 
 // One width for a setting's select and text box, so the controls down the page line up (alignment audit cause E); a program path is wider.
 // The control takes its row's width up to that one (`w-full` with a cap), so in a narrow column it ends at the card's padding instead of
@@ -78,13 +78,7 @@ function SettledBox({
 export function ValueControl({ row, field, value, which, id, describedBy, invalid, disabled, onChange }: ValueControlProps) {
   const name = row.label + (which ? ` (${which})` : '');
   if (field.kind === 'bool') {
-    const on = value === 'true';
-    return (
-      <Switch checked={on} disabled={disabled} onChange={(next) => onChange(String(next))}>
-        <span className="sr-only">{name}: </span>
-        <span aria-hidden="true">{on ? 'On' : 'Off'}</span>
-      </Switch>
-    );
+    return <OnOffSwitch name={name} checked={value === 'true'} disabled={disabled} onChange={(next) => onChange(String(next))} />;
   }
   if (field.kind === 'choice') {
     const options = choiceOptions(row, field.choices, value);

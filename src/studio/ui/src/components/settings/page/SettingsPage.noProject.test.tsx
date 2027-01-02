@@ -192,8 +192,8 @@ describe('Settings with no project: the page', () => {
   it('a project that is open is unchanged: no reason, controls live', async () => {
     const api = createMockApi();
     await renderPage({ api });
-    pick('Project');
-    await waitFor(() => expect(rowEl('project.wordsPerPage')).toBeTruthy());
+    pick('Recording & DAW');
+    await waitFor(() => expect(rowEl('daw.sampleStorage')).toBeTruthy());
     expect(screen.queryByText(NEEDS_PROJECT_REASON)).toBeNull();
   });
 
@@ -212,15 +212,15 @@ describe('Settings with no project: the page', () => {
 
   it('a project-only host field is drawn as its reason, with no value that could read as a real one', async () => {
     await renderPage();
-    pick('Project');
+    pick('Recording & DAW');
     const row = await waitFor(() => {
-      const found = rowEl('project.wordsPerPage');
+      const found = rowEl('daw.sampleStorage');
       if (!found) throw new Error('no row');
       return found;
     });
     expect(within(row).getByText(NEEDS_PROJECT_REASON)).toBeTruthy();
-    expect(within(row).queryByRole('textbox')).toBeNull();
-    expect(row.textContent).not.toContain('250');
+    expect(within(row).queryByRole('radio')).toBeNull();
+    expect(row.textContent).not.toContain('In the project folder');
   });
 
   it("says nothing of the navigation rail, the header or a page's control as another place to set a setting", async () => {

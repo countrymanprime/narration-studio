@@ -10,6 +10,8 @@ import { ThemeProvider } from '../../../theme/ThemeContext';
 import type { NarrationApi } from '../../../types';
 import * as unsavedDrafts from '../../../studio/drafts/unsavedDrafts';
 import { SettingsPage } from './SettingsPage';
+import { PROJECT_CONTROLS } from '../controls/projectControls';
+import { RECORDING_CONTROLS } from '../controls/recordingControls';
 import { ROWS } from '../registry/rows';
 import { brand } from '../../../brand.gen';
 import { projectStorageKey } from '../../../projectFolder';
@@ -1067,24 +1069,144 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
   });
 });
 
-describe('Settings: a row that saves for every project does not say it is this project’s (issue 2605)', () => {
-  it('words per page says it is kept for all projects, as it is saved on this computer', async () => {
+describe('Settings: whose a row is', () => {
+  const found = (id: string) =>
+    waitFor(() => {
+      const element = row(id);
+      expect(element).toBeTruthy();
+      return element;
+    });
+
+  it('words per page is for all projects, with an override, and the voice sample rows are this project’s', async () => {
     await renderPage();
     pick('Project');
-    const wordsPerPage = await waitFor(() => {
-      const found = row('project.wordsPerPage');
-      expect(found).toBeTruthy();
-      return found;
-    });
-    expect(within(wordsPerPage).queryByText('This project')).toBeNull();
+    const wordsPerPage = await found('project.wordsPerPage');
     expect(within(wordsPerPage).getByText('All projects')).toBeTruthy();
+    expect(await within(wordsPerPage).findByRole('button', { name: 'Override for this project: Words per page' })).toBeTruthy();
+    pick('Recording & DAW');
+    for (const id of ['daw.sampleOutput', 'daw.sampleStorage']) {
+      const sample = await found(id);
+      expect(within(sample).getByText('This project')).toBeTruthy();
+      expect(ROWS.find((meta) => meta.id === id)?.more).not.toMatch(/every project/i);
+    }
   });
 
-  it('every row drawn as this project’s but saved with a host field says in its help that it is kept for every project', () => {
+  it('a project row with a host field has a body of its own, as the page’s control writes only the computer’s value', () => {
     for (const meta of ROWS.filter((candidate) => candidate.scope === 'project' && candidate.field)) {
-      expect(meta.more ?? '', `${meta.id} saves at the computer scope`).toMatch(/every project/i);
-      expect(meta.desc, `${meta.id} calls itself this project’s`).not.toMatch(/this project/i);
+      expect({ ...RECORDING_CONTROLS, ...PROJECT_CONTROLS }[meta.id], meta.id).toBeTruthy();
     }
+  });
+
+  it('In this project lists every row marked This project, changed or not', async () => {
+    await renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
+    await userEvent.click(screen.getByRole('button', { name: 'In this project' }));
+    for (const meta of ROWS.filter((candidate) => candidate.scope === 'project' && !candidate.needs)) expect(row(meta.id), meta.id).toBeTruthy();
+    expect(row('project.wordsPerPage')).toBeFalsy();
+  });
+
+  it('Override for this project and Use computer setting keep the keyboard, and Saved stands beside the value that changed', async () => {
+    await renderPage();
+    pick('Project');
+    const wordsPerPage = await found('project.wordsPerPage');
+    const override = await within(wordsPerPage).findByRole('button', { name: 'Override for this project: Words per page' });
+    override.focus();
+    await userEvent.keyboard('{Enter}');
+    const own = await within(wordsPerPage).findByRole('textbox', { name: 'Words per page (this project)' });
+    await waitFor(() => expect(document.activeElement).toBe(own));
+    const line = () => wordsPerPage.querySelector<HTMLElement>('[data-override]')!;
+    expect(within(line()).getByText('Saved')).toBeTruthy();
+    expect(within(wordsPerPage).getAllByText('Saved')).toHaveLength(1);
+
+    const back = within(wordsPerPage).getByRole('button', { name: 'Use computer setting for Words per page' });
+    back.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(within(wordsPerPage).getByRole('button', { name: 'Override for this project: Words per page' })));
+
+    const computer = within(wordsPerPage).getByRole('textbox', { name: 'Words per page (all projects)' });
+    await userEvent.clear(computer);
+    await userEvent.type(computer, '300{Enter}');
+    await waitFor(() => expect(wordsPerPage.querySelector('[data-control-line]')?.textContent).toContain('Saved'));
+  });
+});
+
+describe('Settings: the keyboard over Override for this project', () => {
+  const found = (id: string) =>
+    waitFor(() => {
+      const element = row(id);
+      expect(element).toBeTruthy();
+      return element;
+    });
+  const overrideButton = (element: HTMLElement) => within(element).findByRole('button', { name: /^Override for this project/ });
+  const computerButton = (element: HTMLElement) => within(element).findByRole('button', { name: /^Use computer setting/ });
+
+  it('a double Enter on either button leaves a switch row as the first press put it', async () => {
+    const api = createMockApi();
+    const save = vi.spyOn(api, 'saveSettings');
+    await renderPage({ api });
+    pick('Project');
+    const build = await found('project.build');
+    (await overrideButton(build)).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+    const own = await within(build).findByRole('switch', { name: 'Build the Story Bible after import (this project):' });
+    await waitFor(() => expect(document.activeElement).toBe(own));
+    await userEvent.keyboard('{Enter}');
+    expect(own.getAttribute('aria-checked')).toBe('true');
+    expect(save).toHaveBeenCalledTimes(1);
+
+    (await computerButton(build)).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+    const back = await overrideButton(build);
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    await userEvent.keyboard('{Enter}');
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('a second Enter while the save is out sends nothing more', async () => {
+    const api = createMockApi();
+    const save = vi.spyOn(api, 'saveSettings').mockImplementation(() => new Promise(() => {}));
+    await renderPage({ api });
+    pick('Project');
+    const build = await found('project.build');
+    (await overrideButton(build)).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a list', 'Project', 'project.spacy'],
+    ['a colour', 'Appearance & keys', 'look.note'],
+  ])('lands on this project’s own control on %s row', async (_kind, category, id) => {
+    await renderPage();
+    pick(category);
+    const element = await found(id);
+    (await overrideButton(element)).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(element.querySelector('[data-override]')?.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).toBe(element.querySelector('[data-override]')!.querySelector('select, button, input'));
+    expect(document.activeElement?.textContent).not.toContain('Use computer setting');
+  });
+
+  it('a number that is not set yet opens an empty project box with the keyboard in it', async () => {
+    await renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
+    const gap = await found('editing.maxGap');
+    (await overrideButton(gap)).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(within(gap).getByRole('textbox', { name: 'Longest empty gap (this project)' })));
+  });
+
+  it('Use computer setting under In this project hands the keyboard on when the row leaves the list', async () => {
+    await renderPage();
+    pick('Project');
+    const build = await found('project.build');
+    await userEvent.click(await overrideButton(build));
+    await userEvent.click(screen.getByRole('button', { name: 'In this project' }));
+    const listed = await found('project.build');
+    (await computerButton(listed)).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(row('project.build')).toBeFalsy());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 });
 
@@ -1225,7 +1347,7 @@ describe('Settings: search and filters', () => {
     await waitFor(() => expect(within(row('daw.engine')).getByText('Changed')).toBeTruthy());
 
     // This window (browser scope): Start tone and Theme.
-    fireEvent.click(within(row('daw.startTone')).getByRole('radio', { name: 'On' }));
+    fireEvent.click(within(row('daw.startTone')).getByRole('switch'));
     // The row says so at once, and the category count follows without another interaction.
     expect(within(row('daw.startTone')).getByText('Changed')).toBeTruthy();
     expect(within(nav()).getByRole('button', { name: /^Recording & DAW.*2 changed/ })).toBeTruthy();
@@ -1318,7 +1440,7 @@ describe('Settings: putting Changed rows back while the Changed list is open', (
       try {
         await renderPage();
         await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
-        fireEvent.click(within(row('daw.startTone')).getByRole('radio', { name: 'On' }));
+        fireEvent.click(within(row('daw.startTone')).getByRole('switch'));
         pick('Appearance');
         fireEvent.change(await within(await waitForRow('look.zoom')).findByRole('combobox', { name: 'Zoom' }), { target: { value: '1.25' } });
         await waitFor(() => expect(within(row('look.zoom')).getByText('Changed')).toBeTruthy());
@@ -1328,7 +1450,7 @@ describe('Settings: putting Changed rows back while the Changed list is open', (
 
         fireEvent.click(within(row('look.zoom')).getByRole('button', { name: 'Reset zoom to 100%' }));
         await waitFor(() => expect(row('look.zoom')).toBeNull());
-        fireEvent.click(within(row('daw.startTone')).getByRole('radio', { name: 'Off' }));
+        fireEvent.click(within(row('daw.startTone')).getByRole('switch'));
         await waitFor(() => expect(row('daw.startTone')).toBeNull());
 
         expect(screen.queryByText(/Something went wrong/)).toBeNull();

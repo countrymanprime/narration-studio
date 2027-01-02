@@ -95,6 +95,7 @@ import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
 import { NoAudioMark } from './NoAudioMark';
 import { useRereadFeedback } from './useRereadFeedback';
+import { useNewerTake } from './useNewerTake';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
 import { READING_TRACKS } from '../../engine/destination';
@@ -650,7 +651,22 @@ export function EditingBody(props: EditingBodyProps) {
   // Nothing can play on a chapter with no audio (no linked track, a track that is gone or empty, or nothing recorded yet): Play says why.
   const { rereading, reread } = useRereadFeedback(read, chapterName, props.onReread);
   // The read after a save is the same read as **Read again**: it shows pending and says when the saved project still has no audio.
-  const save = useSaveInDaw(reread);
+  // A take recorded since the last save is not in what the page read: the header says so (#3307).
+  const { newer, recheck, sayIfStillNewer, unsay } = useNewerTake(chapterId, dawName);
+  const readAgain = useCallback(() => {
+    reread();
+    recheck();
+  }, [reread, recheck]);
+  const save = useSaveInDaw(readAgain);
+  const pressReadAgain = useCallback(() => {
+    readAgain();
+    if (newer) sayIfStillNewer();
+  }, [readAgain, newer, sayIfStillNewer]);
+  const { onSave } = save;
+  const pressSave = useCallback(() => {
+    unsay();
+    onSave();
+  }, [unsay, onSave]);
 
   return (
     // Over the text the drawer is the top layer, so Escape from the bars it leaves usable closes it too (#5001).
@@ -674,9 +690,10 @@ export function EditingBody(props: EditingBodyProps) {
                     audio={read.audio}
                     chapterName={chapterName}
                     daw={dawName}
-                    onReread={reread}
+                    onReread={pressReadAgain}
+                    newer={newer}
                     rereading={rereading}
-                    save={canSaveFromApp(caps) ? save : undefined}
+                    save={canSaveFromApp(caps) ? { saving: save.saving, onSave: pressSave } : undefined}
                   />
                 </>
               }
