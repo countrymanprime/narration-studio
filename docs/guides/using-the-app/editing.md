@@ -563,7 +563,7 @@ The page reads the saved project, so a take recorded since the last save is not 
 
 ![Editing, the no-audio dialog for a recording still unsaved in REAPER, with Save in REAPER and read beside Read again](../../images/ui/editing-unsaved-take.webp)
 
-A chapter that has audio can still be behind: a take recorded since the last save is in REAPER and not in what the page read. The header then shows **Unsaved audio**, and its dialog says "REAPER has audio for this chapter that is not saved yet." with the same **Save in REAPER and read** and **Read again**. Only new audio counts: a cut, an effect or a move that you have not saved does not bring the mark up.
+A chapter that has audio can still be behind: a take recorded since the last save is in REAPER and not in what the page read. The header then shows **Unsaved audio**, and its dialog says "REAPER has audio for this chapter that is not saved yet." with the same **Save in REAPER and read** and **Read again**. **Read again** reads without saving; while the take is still unsaved, a message says so. Only new audio counts: a cut, an effect or a move that you have not saved does not bring the mark up.
 
 ![Editing - a chapter with a take recorded since the last save: the header's Unsaved audio mark opens a dialog that says so, with Save in REAPER and read beside Read again](../../images/ui/editing-newer-take.webp)
 

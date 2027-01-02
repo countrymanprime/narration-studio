@@ -14,6 +14,9 @@ for (const size of [
     await mark.click();
     const dialog = page.getByRole('dialog', { name: 'There is newer audio to save' });
     await expect(dialog).toContainText('REAPER has audio for this chapter that is not saved yet.');
+    // Read again with the take still unsaved is answered, in a message with no button.
+    await dialog.getByRole('button', { name: 'Read again' }).click();
+    await expect(page.locator('[data-toast-region]')).toContainText('the newest take is still not saved in REAPER.');
     await dialog.getByRole('button', { name: 'Save in REAPER and read' }).click();
     await expect(mark).toHaveCount(0);
     await expect(dialog).toHaveCount(0);

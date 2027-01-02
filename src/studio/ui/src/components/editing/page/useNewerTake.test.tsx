@@ -37,6 +37,16 @@ describe('useNewerTake (#3307)', () => {
     await waitFor(() => expect(read.mock.calls.length).toBe(asked + 1));
   });
 
+  it('answers a press that asks whether the take is still unsaved (Read again)', async () => {
+    const api = createMockApi({}, { daw: { newerTake: true } });
+    const { result } = mount(api);
+    await expect(result.current.stillNewer()).resolves.toBe(true);
+    await api.dawSaveProject();
+    await expect(result.current.stillNewer()).resolves.toBe(false);
+    vi.spyOn(api, 'chapterNewerTake').mockRejectedValue(new Error('no host'));
+    await expect(result.current.stillNewer()).resolves.toBe(false);
+  });
+
   it('claims nothing when the read fails', async () => {
     const api = createMockApi();
     const read = vi.spyOn(api, 'chapterNewerTake').mockRejectedValue(new Error('no host'));
