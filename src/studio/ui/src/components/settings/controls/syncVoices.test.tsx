@@ -96,6 +96,8 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
   it('is off and cannot be pressed until the host has said whether it is on', async () => {
     const { setEnabled } = await renderSettings({ chapterSync: 'linked' }, undefined, (api) => {
       vi.spyOn(api, 'chapterSyncState').mockImplementation(() => new Promise(() => {}));
+      // A sync event also says whether it is on: none may arrive either.
+      vi.spyOn(api, 'subscribeChapterSync').mockImplementation(() => () => {});
     });
     const control = await syncSwitch();
     expect(on(control)).toBe(false);
