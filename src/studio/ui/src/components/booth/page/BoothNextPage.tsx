@@ -1137,7 +1137,7 @@ function BoothSession({
   const modelState = useListeningModelState(session.engine, session.model, session.modelInstall.job?.phase);
   useStaleToasts(overlay, { ready: !!capabilities && !control.disabled, reason: control.reason, recording: control.recording });
   // Every press of Record that cannot start a take ends in front of the narrator: the dialog of the notice that fixes it (the chapter's track,
-  // Record switched off, the DAW not connected, another project open), or a message with Check again for the rest. `asked` counts the presses
+  // Record switched off, the DAW not connected, another project open), or a message that says why for the rest. `asked` counts the presses
   // the notices answer, so each one reopens its dialog.
   const [recordAsks, setRecordAsks] = useState(0);
   // The top bar's place for the chip of a setup notice.
@@ -1178,7 +1178,7 @@ function BoothSession({
     overlay.toast(link && !control.unchecked ? waits(dialogChapterName(recordName)) : block.reason, {
       tone: 'error',
       topic: PRESS_TOPIC,
-      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: checkWhyAgain },
+      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : undefined,
     });
   };
   // The message about the link is for before the take: once one starts it would only cover the text.
@@ -1253,13 +1253,13 @@ function BoothSession({
   const footerWhy = coldMode ? '' : recordWhy;
   // While a notice is up its chip names the problem and its dialog says the rest, and a press's own sentence is said by its message (#3322).
   const quietWhy = noticeShown || control.told;
-  // Why Record is off is also a message with Check again when it arises: below 1024 px the footer draws no sentence, and the message goes after a while.
+  // Why Record is off is also a message when it arises, with no button (#5046: the app keeps checking): below 1024 px the footer draws no sentence.
   const whyNow = useRef({ control, why: footerWhy, noticed: noticeShown });
   whyNow.current = { control, why: footerWhy, noticed: noticeShown };
   const whyToasts = useOwnToasts();
   const [checking, setChecking] = useState(false);
   const sayWhy = useCallback(
-    (answer?: string, pending = false) => {
+    (answer?: string) => {
       const { control: now, why } = whyNow.current;
       if (!why && !answer) return overlay.dismissTopic(whyToasts.topic);
       // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
@@ -1267,8 +1267,6 @@ function BoothSession({
       overlay.toast(answer ?? shortened(text, TOAST_ERROR_MAX_CHARS), {
         tone: 'error',
         topic: whyToasts.topic,
-        // Nothing to press while the check is out: a press would do nothing.
-        action: pending ? undefined : { label: 'Check again', onAction: () => checkRef.current() },
       });
     },
     [overlay, whyToasts],
@@ -1283,7 +1281,7 @@ function BoothSession({
     checkOut.current = true;
     setChecking(true);
     const before = whyNow.current.why;
-    sayWhy('Checking…', true);
+    sayWhy('Checking…');
     void whyNow.current.control.checkAnswered().then((outcome) => {
       checkOut.current = false;
       setChecking(false);
@@ -1297,7 +1295,6 @@ function BoothSession({
       sayWhy(why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
     });
   };
-  const checkWhyAgain = () => checkRef.current();
   const saidWhy = control.recording || quietWhy ? '' : footerWhy.replace(/\d+ s ago/, '');
   useEffect(() => {
     // While a check is out the message says so, whatever the reads answered so far: the answer says what came of them.
@@ -1588,7 +1585,7 @@ function BoothSession({
             why={footerWhy || undefined}
             place={!control.recording && page.recordPlace ? recordPlaceWords(page.recordPlace, voices.voices.length > 0) : undefined}
             quietWhy={quietWhy}
-            onCheckAgain={checkWhyAgain}
+            onCheckAgain={() => checkRef.current()}
             checking={checking}
             // A text that could not be read says so in its own place; the footer's line is about listening.
             listenWhy={listenWhy}

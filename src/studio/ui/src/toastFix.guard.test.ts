@@ -103,9 +103,7 @@ export function fixesBehindToasts(source: string, name: string): number[] {
 
 /** The toast buttons that still carry a fix, by file. Only shrinks: a file drops out as its toasts are converted, and no count goes up. */
 const STILL_BEHIND_A_TOAST: Record<string, number> = {
-  'src/components/booth/page/BoothNextPage.tsx': 2,
   'src/components/booth/page/useBoothPage.ts': 1,
-  'src/components/booth/record/useRecordControl.ts': 1,
   'src/components/booth/suspected/SuspectedLines.tsx': 1,
   'src/components/credits/setupSaves.ts': 1,
   'src/components/editing/CleanupAction.tsx': 1,
@@ -129,7 +127,6 @@ const A_WRITE = 'A change that was not kept: the narrator can still send it afte
 /** The error toasts with a button that do not go through `useOwnToasts`, with why. Settings is left out: its page is judged with #4849. */
 const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/booth/page/BoothNextPage.tsx#5': GONE_WITH_THE_BOOTH,
-  'src/components/booth/record/useRecordControl.ts#2': GONE_WITH_THE_BOOTH,
   'src/components/booth/suspected/SuspectedLines.tsx#1': A_WRITE,
   'src/components/editing/CleanupAction.tsx#1': 'A press that could not list the changes, not a read of the page.',
   'src/components/editing/EditingCheckPanel.tsx#1': 'A save that failed after its panel closed: the Retry is what outlives it, on purpose.',

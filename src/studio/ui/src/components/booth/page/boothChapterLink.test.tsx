@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterTrackCreateResult, ChapterTrackMatch } from '../../../api/contracts/chapterTrackMap';
@@ -575,11 +575,11 @@ describe('a check that ends in the link notice (#4045)', () => {
     await act(async () => void window.dispatchEvent(new Event('focus')));
     const texts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
     await waitFor(() => expect(texts().join(' ')).toContain("Can't tell whether REAPER is ready"));
-    const action = overlay.getSnapshot().toasts.find((toast) => toast.action?.label === 'Check again')!.action!;
+    const check = document.querySelector('[data-record-why] button')!;
     // The DAW answers again, and the chapter now has no track: the chip and its dialog say so.
     quiet = false;
     link = UNLINKED;
-    await act(async () => action.onAction());
+    await act(async () => void fireEvent.click(check));
     await screen.findByRole('dialog');
     await waitFor(() => expect(texts()).toEqual([]));
   });
@@ -590,10 +590,8 @@ describe('every other press that cannot start a take is said in front of the nar
   async function refusedPress() {
     const sentence = 'REAPER did not confirm within 3 seconds. Nothing started.';
     const base = dawFor('reaper');
-    let held = false;
     const daw = {
       ...base,
-      capabilities: vi.fn(() => (held ? new Promise<never>(() => {}) : base.capabilities())),
       recordStart: vi.fn(async () => ({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence })),
     };
     const overlay = createOverlayService();
@@ -609,38 +607,48 @@ describe('every other press that cannot start a take is said in front of the nar
     await waitFor(() => expect(overlay.getSnapshot().toasts.some((t) => t.text === sentence)).toBe(true));
     const toast = overlay.getSnapshot().toasts.find((t) => t.text === sentence)!;
     const takeStarts = () => daw.recordStart.mockImplementation((...args: never[]) => (base.recordStart as (...a: never[]) => never)(...args));
-    const hold = () => (held = true);
-    const checkAgain = () =>
-      act(async () => {
-        overlay.dismissToast(toast.id);
-        toast.action!.onAction();
-      });
     const texts = () => overlay.getSnapshot().toasts.map((t) => t.text);
-    return { toast, checkAgain, takeStarts, hold, texts };
+    return { toast, takeStarts, texts, sentence };
   }
 
-  it('a refusal at the press is a message with Check again, not only the footer', async () => {
-    const { toast, checkAgain, takeStarts, texts } = await refusedPress();
+  // Changed (#5046): the message has no button, the app keeps checking; the next press asks the DAW afresh.
+  it('a refusal at the press is a message with no button, and it goes when a take starts', async () => {
+    const { toast, takeStarts, texts, sentence } = await refusedPress();
     expect(toast.tone).toBe('error');
-    expect(toast.action?.label).toBe('Check again');
-    // Its Check again answers, though the press has already said the reason (ux-reviewer on #4883), and the answer goes when a take starts.
-    await checkAgain();
-    await waitFor(() => expect(texts().join(' ')).toMatch(/Checked .*Nothing has changed\./));
+    expect(toast.action).toBeUndefined();
     takeStarts();
     await userEvent.click(recordButton());
-    await waitFor(() => expect(texts().join(' ')).not.toMatch(/Nothing has changed/));
+    await waitFor(() => expect(texts()).not.toContain(sentence));
   });
 
-  it('a check that was never answered says so, and that goes when a take starts', async () => {
+  it('a check from the footer that was never answered says so, and that goes when Record works again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { checkAgain, takeStarts, hold, texts } = await refusedPress();
-      hold();
-      await checkAgain();
+      const base = dawFor('reaper');
+      let link: 'up' | 'gone' | 'held' = 'up';
+      const daw = {
+        ...base,
+        capabilities: vi.fn(() => (link === 'up' ? base.capabilities() : link === 'gone' ? Promise.reject(new Error('gone')) : new Promise<never>(() => {}))),
+      };
+      const overlay = createOverlayService();
+      render(
+        <BoothHost api={pageApi()} daw={daw} journal={newJournal()} overlay={overlay}>
+          <PortOverrides clients={{ daw }}>
+            <BoothNextPage hasManuscript navigate={vi.fn()} />
+          </PortOverrides>
+        </BoothHost>,
+      );
+      const texts = () => overlay.getSnapshot().toasts.map((t) => t.text);
+      await waitFor(() => expect(recordButton().getAttribute('aria-disabled')).toBeNull());
+      link = 'gone';
+      await act(async () => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(texts().join(' ')).toContain("Can't tell whether REAPER is ready"));
+      link = 'held';
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Check again' })));
       await act(async () => void (await vi.advanceTimersByTimeAsync(21_000)));
       await waitFor(() => expect(texts().join(' ')).toContain('has not answered yet.'));
-      takeStarts();
-      await userEvent.click(recordButton());
+      link = 'up';
+      await act(async () => void window.dispatchEvent(new Event('focus')));
       await waitFor(() => expect(texts().join(' ')).not.toContain('has not answered yet.'));
     } finally {
       vi.useRealTimers();

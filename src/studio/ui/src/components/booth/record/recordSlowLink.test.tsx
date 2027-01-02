@@ -42,8 +42,11 @@ async function mount() {
     return STOPPED;
   });
   const listeners = new Set<(next: DawTransport) => void>();
+  let quiet = false;
+  const base = dawClientFor('reaper');
   const client: DawClient = {
-    ...dawClientFor('reaper'),
+    ...base,
+    capabilities: async () => (quiet ? Promise.reject(new Error('gone')) : base.capabilities()),
     recordStart: start,
     recordStop: stops,
     subscribeTransport: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
@@ -82,6 +85,8 @@ async function mount() {
   let pressed: Promise<boolean> = Promise.resolve(false);
   return {
     ...view,
+    setQuiet: (on: boolean) => (quiet = on),
+    setRecording: (on: boolean) => (recording = on),
     start,
     stops,
     overlay,
@@ -219,30 +224,61 @@ describe('a start whose outcome is not known', () => {
     await view.press();
     view.calledOff.current = calledOff;
     await view.answer(unconfirmed);
-    const checkAgain = () => {
-      const action = view.overlay.getSnapshot().toasts.find((toast) => toast.text === UNKNOWN)?.action;
-      expect(action?.label).toBe('Check again');
-      return act(async () => {
-        action!.onAction();
-        await vi.advanceTimersByTimeAsync(200);
-      });
-    };
-    return { view, checkAgain };
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    return { view, wait };
   };
 
-  it('is said once with Check again, never as the block that claims a failure', async () => {
+  it('is said once with no button, never as the block that claims a failure', async () => {
     const { view } = await unknown();
     expect(view.toasts()).toEqual([UNKNOWN]);
+    expect(view.overlay.getSnapshot().toasts[0]!.action).toBeUndefined();
     expect(view.onBlocked).not.toHaveBeenCalled();
     expect(view.result.current.recording).toBe(false);
   });
 
-  it('Check again with no take running says so', async () => {
-    const { view, checkAgain } = await unknown();
-    await checkAgain();
+  it('the app asks by itself, and with no take running says so in place of the first message (#5046)', async () => {
+    const { view, wait } = await unknown();
+    await wait(2500);
     // The start may still be on the link, so it says what is true now and no more.
-    await waitFor(() => expect(view.toasts()).toContain('REAPER is not recording now.'));
+    await waitFor(() => expect(view.toasts()).toEqual(['REAPER is not recording now.']));
     expect(view.result.current.recording).toBe(false);
+    expect(view.result.current.reason).toBe('');
+    // Nothing more of that kind, however long the Booth stays.
+    await wait(70_000);
+    expect(view.toasts()).toEqual([]);
+  });
+
+  it('a DAW that cannot be reached is asked again, with the one message, until it answers', async () => {
+    const { view, wait } = await unknown();
+    view.setQuiet(true);
+    await wait(2500);
+    await wait(70_000);
+    expect(view.toasts()).toEqual([UNKNOWN]);
+    view.setQuiet(false);
+    await wait(61_000);
+    // Said once and gone by its own time within that minute; the sentence about not knowing is withdrawn.
+    expect(view.result.current.reason).toBe('');
+    expect(view.toasts()).not.toContain(UNKNOWN);
+  });
+
+  it('a press asks the DAW first, and stops the take when one is running (#5046, #5052)', async () => {
+    const { view } = await unknown();
+    view.setRecording(true);
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.start).toHaveBeenCalledTimes(1);
+    expect(view.stops).toHaveBeenCalledTimes(1);
+    expect(view.result.current.recording).toBe(false);
+    expect(view.onStopped).toHaveBeenCalled();
+    expect(view.toasts()).not.toContain(UNKNOWN);
+  });
+
+  it('a press with no take running starts one', async () => {
+    const { view } = await unknown();
+    await view.press();
+    expect(view.start).toHaveBeenCalledTimes(2);
+    await view.answer(OK);
+    expect(view.result.current.recording).toBe(true);
+    expect(view.stops).not.toHaveBeenCalled();
   });
 
   it('a new start takes the sentence and its message away', async () => {
@@ -284,12 +320,11 @@ describe('a start whose outcome is not known', () => {
     expect(view.onBlocked).not.toHaveBeenCalled();
   });
 
-  it('the unknown sentence stays for screen readers without a footer line, and the message and its Check again stay until answered', async () => {
-    const { view, checkAgain } = await unknown();
-    await act(() => vi.advanceTimersByTimeAsync(200_000));
+  it('the unknown sentence stays for screen readers without a footer line until the app knows', async () => {
+    const { view, wait } = await unknown();
     expect(view.result.current.reason).toBe(UNKNOWN);
     expect(view.result.current.told).toBe(true);
-    await checkAgain();
-    expect(view.result.current.reason).toBe('');
+    await wait(2500);
+    await waitFor(() => expect(view.result.current.reason).toBe(''));
   });
 });
