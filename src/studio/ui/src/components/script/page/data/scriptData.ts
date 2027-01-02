@@ -16,6 +16,8 @@ import { readableFailure } from '../../../../api/errorMessage';
 
 export type ScriptPorts = {
   manuscript: Pick<ManuscriptApi, 'manuscriptParagraphs'>;
+  /** A chapter's text as the store holds it for every page (`readChapterText`), for the first read of a chapter here. A re-read (a job ended, a switch, a Retry) asks the host, as the port does. */
+  sharedText?: (chapterId: string) => Promise<ManuscriptParagraph[]>;
   /** The chapter list, from the store every page shares (`useReadChapters`): the first read serves what it holds, a later one (a job ended, a Retry) reads it now. */
   readChapters: (fresh: boolean) => Promise<ManuscriptChapter[]>;
   /** The store's list as it changes (a job ends, a take, a link, the window used again): the page's `chapters` follows it, so Script has no refresh rules of its own for the list. */
@@ -165,13 +167,14 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
   const load = <L extends ScriptList>(list: L): Promise<void> =>
     read(list, state[list] as Loadable<unknown> | undefined, (value) => set({ ...state, [list]: value }), readers[list]);
 
-  const loadParagraphs = (chapterId: string): Promise<void> =>
+  const readText = (chapterId: string, from: (chapterId: string) => Promise<ManuscriptParagraph[]>): Promise<void> =>
     read(
       `paragraphs:${chapterId}`,
       state.paragraphs[chapterId],
       (value) => set({ ...state, paragraphs: { ...state.paragraphs, [chapterId]: value } }),
-      () => ports.manuscript.manuscriptParagraphs(chapterId),
+      () => from(chapterId),
     );
+  const loadParagraphs = (chapterId: string): Promise<void> => readText(chapterId, (id) => ports.manuscript.manuscriptParagraphs(id));
 
   async function loadCues(chapterIds: readonly string[] = Object.keys(state.cues)): Promise<void> {
     if (chapterIds.length === 0) return;
@@ -301,7 +304,7 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
       state = { cues: {}, paragraphs: {} };
     },
     ensureParagraphs(chapterId) {
-      if (!state.paragraphs[chapterId]) void loadParagraphs(chapterId);
+      if (!state.paragraphs[chapterId]) void (ports.sharedText ? readText(chapterId, ports.sharedText) : loadParagraphs(chapterId));
     },
     loadCues,
     ensureCues(chapterId) {
