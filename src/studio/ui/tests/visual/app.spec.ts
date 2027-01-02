@@ -11,6 +11,11 @@ import { VIEWPORTS } from './viewports';
 // viewport, each on a freshly loaded page (the old shape), for a state whose driving or rendering depends on the width it
 // was reached at. How each state is reached lives in
 // app.drivers.ts; what is checked about each capture lives in lib/capture.ts and, across the whole run, run-checks.ts.
+/** Settings is pictured as a new narrator finds it, with no guide closed, so "First-use tips" is not marked changed. */
+test.beforeEach(async ({ page }, { title }) => {
+  if (title.startsWith('settings / ')) await page.addInitScript(() => window.localStorage.removeItem('mock.guides'));
+});
+
 for (const entry of STATE_CATALOG) {
   const driver = APP_DRIVERS[entry.page]?.[entry.state];
   const viewports = [...VIEWPORTS, ...(entry.extraViewports ?? [])];

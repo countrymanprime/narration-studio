@@ -1,6 +1,8 @@
 // The mock host (mockApi.ts): settings.
 import type { NarrationApi, Scope, ScopedSettingField } from '../../types';
 import { wireClone, wireSettings } from '../mockFixtures';
+import { mockGuidesStartClosed } from '../mockGuides';
+import { TIPS } from '../../tips/tips.catalog';
 
 export type MockSettings = Record<Scope, Record<string, ScopedSettingField[]>>;
 
@@ -49,6 +51,10 @@ export function createSettingsMock(
       ]),
     ),
   };
+  if (mockGuidesStartClosed()) {
+    const closed = Object.keys(TIPS).join(' ');
+    settings.global.Tips = (settings.global.Tips ?? []).map((field) => ({ ...field, value: closed, effectiveValue: closed }));
+  }
   const bindings = {
     saveSettings: async (tool, scope, values) => {
       if (seed === 'save-fails') throw new Error(READ_ONLY_SETTINGS);

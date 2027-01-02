@@ -3,7 +3,18 @@
 import { type Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { boothChapterReady, readFromStart, showChapterTop } from '../helpers/viewTop';
-import { type Driver, chooseMicrophone, openCheckingLink, chooseTheme, clickNav, goToPage, openBooth, selectReaderWord, openWithoutManuscript } from './shared';
+import {
+  type Driver,
+  chooseMicrophone,
+  openCheckingLink,
+  chooseTheme,
+  clickNav,
+  goToPage,
+  openBooth,
+  selectReaderWord,
+  openWithoutManuscript,
+  openWithGuide,
+} from './shared';
 import { statuses } from '../helpers/toastQuery';
 
 // Where the page clock stops once Record is pressed, so the timer reads 00:00 at every viewport.
@@ -191,6 +202,7 @@ export const boothDrivers: Record<string, Driver> = {
     for (const dismiss of await page.getByRole('button', { name: 'Dismiss message' }).all()) await dismiss.click();
   },
   setup: (page) => readyToRecord(page),
+  'first-time-guide': (page) => openWithGuide(page, 'Booth'),
   // Home takes the reading to the chapter's first word and chooses it; the line beside Record says what Record does there (#5061).
   'back-to-top': (page) => backToTop(page, '', 'Records over, from the top'),
   // The keys, kept shown by their button, with "Back to top" among them once the chapter's first paragraph has left the screen (#5144). The Booth

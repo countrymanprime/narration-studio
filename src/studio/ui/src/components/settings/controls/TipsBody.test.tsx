@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { mockGuides } from '../../../api/mockGuides';
 import type { NarrationApi } from '../../../types';
-import { FirstUseTip } from '../../../tips/FirstUseTip';
+import { useFirstUseTip } from '../../../tips/useFirstUseTip';
 import { ROWS } from '../registry/rows';
 import { search } from '../registry/search';
 import { LIVE_CHANGED } from '../data/customChanged';
 import { SettingsHostProvider, type SettingsHost } from '../row/SettingsHost';
 import { TipsBody } from './AppearanceBodies';
+
+beforeEach(() => (mockGuides.closed = false));
 
 afterEach(() => {
   cleanup();
@@ -21,12 +24,22 @@ const notify = vi.fn();
 const host = { notify } as unknown as SettingsHost;
 const seen = async (api: NarrationApi) => (await api.settingsForScope('global')).Tips?.find((field) => field.key === 'seen')?.effectiveValue;
 
+/** Stands for a page's guide: a button while it would show. */
+function Tip() {
+  const { visible, dismiss } = useFirstUseTip('guide.script');
+  return visible ? (
+    <button type="button" onClick={dismiss}>
+      Got it
+    </button>
+  ) : null;
+}
+
 const mount = (api: NarrationApi) =>
   render(
     <ApiProvider api={api}>
       <SettingsHostProvider value={host}>
         <TipsBody />
-        <FirstUseTip id="script.select-text" used={false} />
+        <Tip />
       </SettingsHostProvider>
     </ApiProvider>,
   );
@@ -38,7 +51,7 @@ describe('the first-use tips setting (parity audit)', () => {
     const context = { voiceSetup: {} as never, syncConsent: undefined };
     expect(LIVE_CHANGED['app.tips']?.({ ...context, tipsSeen: new Set() })).toBe(false);
     expect(LIVE_CHANGED['app.tips']?.({ ...context, tipsSeen: null })).toBe(false);
-    expect(LIVE_CHANGED['app.tips']?.({ ...context, tipsSeen: new Set(['script.select-text']) })).toBe(true);
+    expect(LIVE_CHANGED['app.tips']?.({ ...context, tipsSeen: new Set(['guide.script']) })).toBe(true);
   });
 
   it('says none are dismissed, and offers nothing to reset', async () => {
@@ -53,10 +66,10 @@ describe('the first-use tips setting (parity audit)', () => {
     mount(api);
     await user.click(await screen.findByRole('button', { name: 'Got it' }));
     expect(await screen.findByText('1 dismissed')).toBeTruthy();
-    expect(screen.queryByRole('complementary', { name: 'Tip' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show tips again' }));
     expect(await screen.findByText('None dismissed')).toBeTruthy();
-    expect(await screen.findByRole('complementary', { name: 'Tip' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Got it' })).toBeTruthy();
     await waitFor(async () => expect(await seen(api)).toBe(''));
   });
 

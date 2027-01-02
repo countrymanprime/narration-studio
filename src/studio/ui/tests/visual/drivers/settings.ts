@@ -572,8 +572,9 @@ export const settingsDrivers: Record<string, Driver> = {
     await row.getByRole('button', { name: 'Show tips again' }).waitFor();
   },
   'first-use-tips-dismissed': async (page) => {
-    // Opening the Script page presses Got it on its tip, so the app has one tip dismissed when Settings opens in the same session.
+    // Closing the Script's guide dismisses one, so the app has one dismissed when Settings opens in the same session.
     await goToPage(page, 'Script');
+    await page.getByRole('button', { name: 'Got it' }).click();
     await openSettings(page, 'App & updates');
     const row = await showSettingsRow(page, 'app.tips');
     await row.getByText('1 dismissed').waitFor();
@@ -822,7 +823,8 @@ export const settingsDrivers: Record<string, Driver> = {
   // ---- Arriving
   'deep-link': async (page) => {
     // From the Booth's credits notice, which links to /settings#credits. The row's light fades on a real 2.2 s timer, so the clock stops
-    // before the link is followed.
+    // before the link is followed. It starts on the Booth, so its guide is closed here, as it is for every page but Settings (`app.spec.ts`).
+    await page.addInitScript(() => window.localStorage.setItem('mock.guides', 'seen'));
     await page.goto('/booth?credits=closing');
     await settlePage(page);
     await page.getByRole('button', { name: /Fill them in Settings$/ }).waitFor();

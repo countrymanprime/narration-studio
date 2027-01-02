@@ -456,7 +456,7 @@
         "src/components/storybible/voicesamples/MoveVoiceSampleDialog.tsx",
         "src/components/storybible/voicesamples/VoiceSampleRow.tsx",
         "src/components/storybible/voicesamples/VoiceSamplesBody.tsx",
-        "src/tips/FirstUseTip.tsx"
+        "src/tips/PageGuide.tsx"
       ],
       "a11yDebt": false
     },
@@ -1068,7 +1068,8 @@
         "src/components/storybible/voicesamples/EditVoiceSampleDialog.tsx",
         "src/components/storybible/voicesamples/MoveVoiceSampleDialog.tsx",
         "src/overlay/OverlayHost.tsx",
-        "src/overlay/overlayService.ts"
+        "src/overlay/overlayService.ts",
+        "src/tips/PageGuide.tsx"
       ],
       "a11yDebt": false
     },
@@ -1996,7 +1997,9 @@
         "src/components/layout/JumpMenu.tsx",
         "src/components/primitives/ContextMenu.tsx",
         "src/components/primitives/KeyHint.tsx",
-        "src/components/proof/inspector/DecisionButtons.tsx"
+        "src/components/proof/inspector/DecisionButtons.tsx",
+        "src/tips/PageGuide.tsx",
+        "src/tips/guideCards.tsx"
       ],
       "a11yDebt": false
     },
