@@ -10,6 +10,7 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - Long Unbroken With Action
 - Queue
 - With Action
+- Buttons At The Right Edge
 - Long Message
 - Unbreakable Word
 - Live Regions

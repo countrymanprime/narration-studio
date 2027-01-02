@@ -76,6 +76,28 @@ export const WithAction: Story = {
   },
 };
 
+// Toasts in a stack are one width, so every toast's buttons stand at the right edge whatever the length of its text (#5143).
+export const ButtonsAtTheRightEdge: Story = {
+  args: {
+    messages: [
+      info(1, 'Saved.'),
+      { ...info(2, 'Bookmark added.'), action: { label: 'Undo', onAction: fn(), keys: ['Ctrl', 'Z'] }, icon: faLayerGroup },
+      { ...failure(3, 'The chapter list could not be read, so the counts on this page may be out of date.'), action: { label: 'Retry', onAction: fn() } },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    const dismisses = await canvas.findAllByRole('button', { name: 'Dismiss message' });
+    for (const dismiss of dismisses) {
+      const toast = dismiss.closest<HTMLElement>('[data-tone]')!;
+      // The stories also run under jsdom, which lays nothing out: there the class is all there is to read. The atlas measures.
+      await expect(toast.querySelector('[data-toast-text]')!.className).toContain('grow');
+      const box = toast.getBoundingClientRect();
+      if (box.width) await expect(box.right - dismiss.getBoundingClientRect().right).toBeLessThanOrEqual(8);
+    }
+  },
+};
+
 // A long message wraps inside the toast instead of pushing it off a narrow window.
 export const LongMessage: Story = {
   args: {

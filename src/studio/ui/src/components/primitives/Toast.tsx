@@ -726,11 +726,12 @@ function ToastItem({
       ) : (
         <span
           {...textProps}
-          className={`max-h-[2.5em] min-w-0 leading-tight [overflow-wrap:anywhere] ${scrolls ? `overflow-y-auto ${TEXT_SCROLL_CUE}` : 'overflow-hidden'}`}
+          className={`max-h-[2.5em] min-w-0 grow leading-tight [overflow-wrap:anywhere] ${scrolls ? `overflow-y-auto ${TEXT_SCROLL_CUE}` : 'overflow-hidden'}`}
         >
           {message.text}
         </span>
       )}
+      {/* The text takes the spare width in both forms, so the buttons stand at the right edge whatever its length (#5143): toasts in a stack are one width. */}
       {/* A full stop a screen reader pauses at between the message and its button ("Take saved" ran into "Undo", screen-reader walkthrough of #4253). */}
       {!ENDS_SENTENCE.test(message.text) && <span className="sr-only">.</span>}
       {more > 0 && (
