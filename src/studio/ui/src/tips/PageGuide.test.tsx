@@ -75,6 +75,15 @@ describe('a page’s first-time guide', () => {
     await waitFor(async () => expect(await seen(api)).toBe('guide.booth'));
   });
 
+  // N steps pickups only in a pickup session (#4995): outside one it does nothing on the Booth, so it leaves the guide up.
+  it('is left up by a pickup key while no pickup session runs', async () => {
+    mount(createMockApi());
+    await screen.findByRole('dialog', { name: 'Guide for this page' });
+    fireEvent.keyDown(window, { key: 'n', code: 'KeyN' });
+    await wait();
+    expect(guide()).toBeTruthy();
+  });
+
   it('waits until the page is ready', async () => {
     mount(createMockApi(), false);
     await wait();

@@ -34,6 +34,11 @@ export function rowShowsOn(command: CommandDescriptor, onPage: string): boolean 
   return !(command.scope === 'page' && command.group && PAGE_OF_GROUP[command.group] !== undefined && PAGE_OF_GROUP[command.group] !== onPage);
 }
 
+/** `rowShowsOn`, less the session keys while nothing runs them: what the sheet lists and the page's first-time guide hands on. */
+export function rowRunsOn(command: CommandDescriptor, onPage: string, has: (id: CommandDescriptor['id']) => boolean): boolean {
+  return rowShowsOn(command, onPage) && (!SESSION_KEYS.has(command.id) || has(command.id));
+}
+
 // Keys a list handles itself, on the line that has the keyboard: not commands, so they cannot be changed in Settings. By the page that holds the list.
 const LIST_KEYS: Readonly<Record<string, { heading: string; rows: readonly { label: string; codes: readonly string[] }[] }>> = {
   '/pickups': {
@@ -97,8 +102,7 @@ export function ShortcutSheet({
   const all = commandsFor('help', catalog);
   // A page-scope row of a page's own group belongs to that page's path: only that page can run it, so the sheet shows it there alone.
   const registry = useCommandRegistry();
-  const shown =
-    onPage === undefined ? all : all.filter((command) => rowShowsOn(command, onPage) && (!SESSION_KEYS.has(command.id) || registry.has(command.id)));
+  const shown = onPage === undefined ? all : all.filter((command) => rowRunsOn(command, onPage, registry.has));
   const groups = groupByScope(shown);
   const order = onPage === '/booth' || onPage === '/companion' ? BOOTH_FIRST : SCOPE_ORDER;
   const extras = extrasByCommand();
