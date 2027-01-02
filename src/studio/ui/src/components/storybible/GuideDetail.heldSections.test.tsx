@@ -51,6 +51,13 @@ describe("an entry's held sections", () => {
     await waitFor(() => expect(held()).toBe(false));
   });
 
+  it('do not wait on types that could not be read', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'guideTypes').mockRejectedValue(new Error('no types'));
+    open(api);
+    await waitFor(() => expect(held()).toBe(false), { timeout: 1_000 });
+  });
+
   it('are drawn when a read fails', async () => {
     const api = createMockApi();
     vi.spyOn(api, 'guideDialogueCues').mockRejectedValue(new Error('no cues'));

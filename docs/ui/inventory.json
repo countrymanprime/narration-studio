@@ -2551,7 +2551,7 @@
         "Due Soon",
         "Finished",
         "No Due Date",
-        "Cannot Record And Timer Running"
+        "Timer Running"
       ],
       "consumers": [
         "src/components/production/ProductionPage.tsx"

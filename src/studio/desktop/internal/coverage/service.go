@@ -252,6 +252,9 @@ type Service struct {
 	// gaveWay is the chapters whose last background run stopped for a take and has not been started again.
 	// +checklocks:mu
 	gaveWay map[string]bool
+	// lastRun is the number of the newest run id (newRunID).
+	// +checklocks:mu
+	lastRun int64
 	// state is the state last sent, what State answers.
 	// +checklocks:mu
 	state State
@@ -524,6 +527,15 @@ func (s *Service) manuscriptPath() string {
 	return filepath.Join(s.config.Project, brand.ProjectFolder, "manuscript", "manuscript.json")
 }
 
+// newRunID is the start time in nanoseconds, moved on by one when a run already has it: Windows' clock can give two
+// starts the same reading, and the id names the run's folder and its place in jobs (issue 5227).
+func (s *Service) newRunID(started time.Time) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastRun = max(started.UnixNano(), s.lastRun+1)
+	return strconv.FormatInt(s.lastRun, 10)
+}
+
 func (s *Service) prepareAndLaunch(request Request) (*job, error) {
 	if s.config.Project == "" {
 		return nil, unknown(ReasonNoProject, "open a project before checking a recording")
@@ -560,7 +572,7 @@ func (s *Service) prepareAndLaunch(request Request) (*job, error) {
 	}
 	manuscriptPath := s.manuscriptPath()
 	if _, isCredits := creditsid.Kind(basis.ChapterID); isCredits {
-		manuscriptPath = creditsManuscriptPath(s.config.Project)
+		manuscriptPath = creditsManuscriptPath(s.config.Project, basis.ChapterID)
 		if err := writeCreditsManuscript(manuscriptPath, basis, text); err != nil {
 			return nil, fmt.Errorf("could not prepare the credits recording check: %w", err)
 		}
@@ -568,7 +580,7 @@ func (s *Service) prepareAndLaunch(request Request) (*job, error) {
 	inputs := readProjectInputs(s.config.Project)
 	started := s.now().UTC()
 	running := &job{
-		runID: strconv.FormatInt(started.UnixNano(), 10), request: request, basis: basis, plan: planned,
+		runID: s.newRunID(started), request: request, basis: basis, plan: planned,
 		projectFile: projectFile, inputs: inputs, startedAt: started, done: make(chan struct{}),
 		manuscriptPath: manuscriptPath,
 		words:          wordsCache{store: s.cache, paramHash: wordsParamHash(request.Transcription, request.Recheck.Model, inputs)},

@@ -11,9 +11,9 @@ import (
 // directories below the project root, the same depth as the real <app>/manuscript/manuscript.json, so the
 // sidecar's own project_data_dir (Path(manuscript_path).resolve().parents[2]) still resolves to
 // <project>/TranscriptCompare and the narrator's word equivalences and vocabulary hints still apply to a credits
-// check. It sits under <app>/analysis, this package's own write scope (see the package doc comment).
-func creditsManuscriptPath(project string) string {
-	return filepath.Join(Dir(project), "credits-manuscript.json")
+// check. Each credits chapter has its own file, since the two can be checked at once. It sits under <app>/analysis, this package's own write scope (see the package doc comment).
+func creditsManuscriptPath(project, chapterID string) string {
+	return filepath.Join(Dir(project), chapterID+"-manuscript.json")
 }
 
 // writeCreditsManuscript writes basis and text as a manuscript.json the unmodified Transcript Compare sidecar can
