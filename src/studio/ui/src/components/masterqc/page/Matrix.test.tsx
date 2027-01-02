@@ -126,6 +126,7 @@ describe('Master & QC: the measurement host goes quiet', () => {
     // The lapse is a toast with no button, not a line in the page (rule 7): the poll asks again, and it goes once the host answers.
     const lapse = await findToast(/Can't tell how the measurement is going/);
     expect(lapse.tone).toBe('error');
+    expect(lapse.text).toBe("Can't tell how the measurement is going. The app keeps trying. Reason: timed out");
     expect(lapse.action).toBeUndefined();
     expect(screen.queryByText(/Can't tell how the measurement is going/)).toBeNull();
     // The way to ask again is on the page too, for when the message has gone (#3850).

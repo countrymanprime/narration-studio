@@ -173,7 +173,7 @@ export const CHECK_UNREAD = 'The last check could not be read.';
  */
 export function useMeasureErrors(run: MeasureRun): void {
   // No age in the sentence: a toast that read "3 s ago" would be a new message at every tick of the clock.
-  useErrorToast(run.running && run.jobError ? `Can't tell how the measurement is going: ${run.jobError}` : undefined);
+  useErrorToast(run.running && run.jobError ? `Can't tell how the measurement is going. The app keeps trying. Reason: ${run.jobError}` : undefined);
   useErrorToast(run.problem);
   useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
 }

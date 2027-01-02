@@ -46,7 +46,7 @@ a file in another format, or one that cannot be read, is listed with the reason 
 others. The bar, in the table's card under the button, shows how much of the audio has been read so far,
 with the file being measured (its row reads **Measuring**), and **Cancel** stops the check: files already measured keep their results. You can leave the page while it
 runs; Master & QC shows the last check when you come back. If the app stops hearing how the check is going,
-the page shows an error message, **Can't tell how the measurement is going**, and keeps
+the page shows an error message, **Can't tell how the measurement is going. The app keeps trying.** with the reason, and keeps
 trying every couple of seconds (the message goes when the host answers, and **Read again what could not be read** stays above the table until then); the check itself keeps running. Once files are checked its tooltip reads
 **Re-check 3 files** and it checks the same files again (after a new render, say); the **Choose other files…** icon button
 picks others. With a project open, a file whose content has not changed since it was last measured is not measured again, also after you
