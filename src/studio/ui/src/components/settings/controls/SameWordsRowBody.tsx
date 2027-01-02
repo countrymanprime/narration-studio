@@ -10,7 +10,7 @@ export function SameWordsRowBody() {
   const count = pairs?.length ? plural(pairs.length, 'pair') : 'No pairs';
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
-      <IconButton action="treatAsSame" label="Show the list" onClick={openSameWords} />
+      <IconButton action="treatAsSame" label="Show the list" aria-haspopup="dialog" onClick={openSameWords} />
       <span className="text-sm text-[var(--text-muted)]">{pairs ? count : problem && 'Not read'}</span>
     </span>
   );

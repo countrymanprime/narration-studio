@@ -10,7 +10,7 @@ import { IconButton } from '../primitives/IconButton';
 import { SearchField } from '../primitives/SearchField';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
 import { TextField } from '../primitives/TextField';
-import { addSameWords, groupKey, removeSameWords, typedDraft, useSameWords, useSameWordsPending } from './sameWords';
+import { SAME_WORDS_TOPIC, addSameWords, groupKey, removeSameWords, typedDraft, useSameWords, useSameWordsPending } from './sameWords';
 
 const ADD_KEY = 'typed';
 
@@ -34,7 +34,7 @@ export function SameWordsList({ close }: { close: () => void }) {
   const add = async () => {
     const words = { written: written.trim(), heard: heard.trim() };
     if (!words.written || !words.heard) {
-      overlay.toast('Type the script’s word and what was heard for it.', { tone: 'error' });
+      overlay.toast('Type the script’s word and what was heard for it.', { tone: 'error', topic: SAME_WORDS_TOPIC });
       return;
     }
     // Back to Script once the host answers, unless the narrator has gone on since this press.

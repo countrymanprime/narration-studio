@@ -1263,7 +1263,7 @@ export function ProofPage({
               lead={all ? <CheckRecordingsButton variant="icon" chapterIds={[]} /> : undefined}
               actions={
                 <>
-                  <IconButton action="treatAsSame" label={SAME_WORDS_TITLE} onClick={openSameWords} />
+                  <IconButton action="treatAsSame" label={SAME_WORDS_TITLE} aria-haspopup="dialog" onClick={openSameWords} />
                   <ProoferSheet />
                 </>
               }

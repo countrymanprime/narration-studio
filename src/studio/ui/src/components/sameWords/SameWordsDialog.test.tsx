@@ -73,12 +73,24 @@ describe('Words treated as the same', () => {
     expect(document.activeElement).toBe(left);
   });
 
+  it("a refused add's message gives way to the next change's message and its Undo", async () => {
+    show();
+    await userEvent.type(box('Script'), 'a,b');
+    await userEvent.type(box('Heard as'), 'ab{Enter}');
+    const messages = () => overlay.getSnapshot().toasts.filter((toast) => toast.topic === 'same-words');
+    await waitFor(() => expect(messages()[0]?.text).toContain('comma or #'));
+    await userEvent.clear(box('Script'));
+    await userEvent.type(box('Script'), 'mad{Enter}');
+    await waitFor(() => expect(messages().map((toast) => toast.text)).toEqual(['Later checks treat “mad” and “ab” as the same. Notes you already have stay.']));
+    expect(messages()[0]?.action?.label).toBe('Undo');
+  });
+
   it("keeps what was typed when the host refuses it, and says the host's sentence", async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     show();
     await userEvent.type(box('Script'), 'a,b');
     await userEvent.type(box('Heard as'), 'ab{Enter}');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('comma or #'), { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('comma or #'), { tone: 'error', topic: 'same-words' }));
     expect(box('Script').value).toBe('a,b');
   });
 
@@ -87,7 +99,7 @@ describe('Words treated as the same', () => {
     const api = show();
     const add = vi.spyOn(api, 'transcriptAddEquivalenceWords');
     await userEvent.click(screen.getByRole('button', { name: 'Add pair' }));
-    expect(toast).toHaveBeenCalledWith('Type the script’s word and what was heard for it.', { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith('Type the script’s word and what was heard for it.', { tone: 'error', topic: 'same-words' });
     expect(add).not.toHaveBeenCalled();
   });
 

@@ -18,7 +18,7 @@ export type SameWordsApi = Pick<
 export const SAME_WORDS_WAIT_MS = 15_000;
 
 const NO_ANSWER = `The app did not answer in ${SAME_WORDS_WAIT_MS / 1000} s, so the words treated as the same may not have changed. Press again to try.`;
-const TOPIC = 'same-words';
+export const SAME_WORDS_TOPIC = 'same-words';
 const CHANGED = 'narration:same-words-changed';
 
 const changed = (): void => {
@@ -86,11 +86,16 @@ export function useSameWordsPending(key: string): boolean {
 /** What is typed in the dialog's Script and Heard as, kept while the app runs so closing the dialog loses nothing. */
 export const typedDraft = { written: '', heard: '' };
 
+/** The project changed: what was typed belongs to the one that was open. */
+export function forgetTypedWords(): void {
+  typedDraft.written = '';
+  typedDraft.heard = '';
+}
+
 /** Forgets every request and what was typed (tests). */
 export function resetSameWordsRequests(): void {
   inFlight.clear();
-  typedDraft.written = '';
-  typedDraft.heard = '';
+  forgetTypedWords();
   notify();
 }
 
@@ -147,11 +152,12 @@ async function change(
     });
     if (result.ok) {
       const entry = result.value.id;
-      overlay.toastUndo(said, () => journal.undo(entry), { entry, topic: TOPIC });
+      overlay.toastUndo(said, () => journal.undo(entry), { entry, topic: SAME_WORDS_TOPIC });
       return true;
     }
     const { code, reason } = result.refusal;
-    overlay.toast(reason, code === ANSWERED ? { topic: TOPIC } : { tone: 'error' });
+    // One topic for every message of the list, so a refusal never stands in front of the next change's message and its Undo.
+    overlay.toast(reason, { topic: SAME_WORDS_TOPIC, ...(code === ANSWERED ? {} : { tone: 'error' as const }) });
     return code === ANSWERED;
   } finally {
     inFlight.delete(key);

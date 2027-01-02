@@ -185,7 +185,7 @@ describe('TreatAsSame', () => {
     await userEvent.click(button());
     const sentence = 'Only a note where one word was read as one or two other words can be treated as the same word in later checks.';
     await act(async () => answers[0]!.reject(new Error(sentence)));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, { tone: 'error', topic: 'same-words' }));
     expect(onReadAgain).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(sentence)).toBeNull();
     expect(button().getAttribute('aria-busy')).toBeNull();
@@ -203,7 +203,7 @@ describe('TreatAsSame: the host that never answers, and the narrator who moves o
     await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
     await act(async () => void (await vi.advanceTimersByTimeAsync(SAME_WORDS_WAIT_MS + 100)));
     expect(button().getAttribute('aria-busy')).toBeNull();
-    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^The app did not answer/), { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^The app did not answer/), { tone: 'error', topic: 'same-words' });
     // A press after the wait is a new request, and the first one's late answer does not end it.
     act(() => button().click());
     await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
