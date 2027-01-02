@@ -167,13 +167,13 @@ export const hasMeasureProgress = (run: MeasureRun): boolean => !!run.job && run
 export const CHECK_UNREAD = 'The last check could not be read.';
 
 /**
- * What went wrong reading or starting a measurement, as toasts (rule 7, #2632): the host gone quiet while a run goes, with Check again as its Retry, a start
+ * What went wrong reading or starting a measurement, as toasts (rule 7, #2632): the host gone quiet while a run goes (the run's poll asks again), a start
  * that was refused, and a measurement that ended in error. Called once by the page, whether or not a run is drawn. With no run going the page says the
  * failed read itself, with its other reads.
  */
 export function useMeasureErrors(run: MeasureRun): void {
   // No age in the sentence: a toast that read "3 s ago" would be a new message at every tick of the clock.
-  useErrorToast(run.running && run.jobError ? `Can't tell how the measurement is going: ${run.jobError}` : undefined, run.checkAgain);
+  useErrorToast(run.running && run.jobError ? `Can't tell how the measurement is going: ${run.jobError}` : undefined);
   useErrorToast(run.problem);
   useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
 }

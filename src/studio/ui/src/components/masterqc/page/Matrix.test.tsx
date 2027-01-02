@@ -113,7 +113,7 @@ describe('Master & QC: the DAW goes quiet', () => {
 describe('Master & QC: the measurement host goes quiet', () => {
   beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 
-  it('one failed poll does not stop the polling: the bar moves on once the host answers again, and the lapse was shown with Check again', async () => {
+  it('one failed poll does not stop the polling: the bar moves on once the host answers again, and the lapse was said with no button', async () => {
     const states: Array<() => Promise<MeasureJob>> = [
       () => Promise.resolve(running(10)),
       () => Promise.reject(new Error('timed out')),
@@ -123,16 +123,24 @@ describe('Master & QC: the measurement host goes quiet', () => {
     mount([], { measureState });
     expect(await screen.findByText('Reading 10')).toBeTruthy();
     await act(async () => void (await vi.advanceTimersByTimeAsync(600)));
-    // The lapse is a toast with Check again as its Retry, not a line in the page (rule 7); it goes once the host answers.
+    // The lapse is a toast with no button, not a line in the page (rule 7): the poll asks again, and it goes once the host answers.
     const lapse = await findToast(/Can't tell how the measurement is going/);
     expect(lapse.tone).toBe('error');
-    expect(lapse.action?.label).toBe('Retry');
+    expect(lapse.action).toBeUndefined();
     expect(screen.queryByText(/Can't tell how the measurement is going/)).toBeNull();
     // The way to ask again is on the page too, for when the message has gone (#3850).
     expect(screen.getByRole('button', { name: 'Read again what could not be read' })).toBeTruthy();
     await act(async () => void (await vi.advanceTimersByTimeAsync(2100)));
     expect(await screen.findByText('Reading 60')).toBeTruthy();
     expect(toastTexts().filter((text) => /Can't tell how the measurement/.test(text))).toEqual([]);
+  });
+
+  it('a lapse that lasts is the run’s one message, not a second one about the last check', async () => {
+    let reads = 0;
+    mount([], { measureState: () => (reads++ === 0 ? Promise.resolve(running(10)) : Promise.reject(new Error('timed out'))) });
+    expect(await screen.findByText('Reading 10')).toBeTruthy();
+    for (const ms of [600, 2000, 10_000]) await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    expect(toastTexts()).toEqual([expect.stringContaining('how the measurement is going')]);
   });
 
   it('a state read that arrives after Cancel does not bring the progress bar back', async () => {

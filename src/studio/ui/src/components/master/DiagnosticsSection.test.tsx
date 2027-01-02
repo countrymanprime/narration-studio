@@ -10,7 +10,7 @@ import { providedCommands } from '../../input/commandProviders';
 import { diagnosticsJobSchema } from '../../api/schemas/diagnostics';
 import type { Bootstrap, DiagnosticsJob, NarrationApi } from '../../types';
 import { MasterPage } from '../masterqc/page/MasterPage';
-import { findToast, pressToastAction } from '../../fixtures/toasts';
+import { findToast, toastTexts } from '../../fixtures/toasts';
 import { PageHost } from '../masterqc/page/testPage';
 
 afterEach(cleanup);
@@ -290,14 +290,14 @@ describe('Master & QC, Diagnostics', () => {
 
 // Issue #2919: reading the check's state changes nothing, so a failed read is an error toast with Retry, which reads it again.
 describe('a failed read of the diagnostics state', () => {
-  it('offers Retry, which reads the state again', async () => {
+  it('is read again by the app, with no button on a message', async () => {
     const diagnosticsState = vi
       .fn<NarrationApi['diagnosticsState']>()
       .mockRejectedValueOnce(new Error('the host did not answer'))
       .mockResolvedValue(contract('diagnostics-idle.json'));
     await openDiagnostics({ overrides: { diagnosticsState } });
-    pressToastAction(await findToast('The diagnostics could not be read'));
-    await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(toastTexts()).toEqual([]);
   });
 
   it('keeps a button in the card once the message has gone, until the read answers (#3850)', async () => {
@@ -306,7 +306,7 @@ describe('a failed read of the diagnostics state', () => {
       .mockRejectedValueOnce(new Error('the host did not answer'))
       .mockResolvedValue(contract('diagnostics-idle.json'));
     await openDiagnostics({ overrides: { diagnosticsState } });
-    await findToast('The diagnostics could not be read');
+    await screen.findByRole('button', { name: 'Read the diagnostics again' });
     await userEvent.click(screen.getByRole('button', { name: 'Read the diagnostics again' }));
     await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Read the diagnostics again' })).toBeNull());
@@ -319,7 +319,7 @@ describe('a failed read of the diagnostics state', () => {
       .mockRejectedValueOnce(new Error('the host did not answer'))
       .mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
     await openDiagnostics({ overrides: { diagnosticsState } });
-    await findToast('The diagnostics could not be read');
+    await screen.findByRole('button', { name: 'Read the diagnostics again' });
     const button = screen.getByRole('button', { name: 'Read the diagnostics again' });
     button.focus();
     await userEvent.keyboard('{Enter}');

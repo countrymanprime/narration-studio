@@ -19,7 +19,7 @@ import { ReportExportPanel } from '../../master/ReportExportPanel';
 import { useExportJobs } from '../../master/useExportJobs';
 import { Button } from '../../primitives/Button';
 import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
-import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
+import { useReadAgain } from '../../layout/useReadAgain';
 import { IconButton } from '../../primitives/IconButton';
 import { ChapterStepper } from '../../primitives/ChapterStepper';
 import { HeaderChip } from '../../primitives/HeaderChip';
@@ -200,43 +200,39 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
       checkOut.current = undefined;
     }));
   // A failure stands until its read works, so a Retry keeps what is on screen, and its button, until the answer is in.
-  const profileAgain = useBusyUntilAnswered(() => (unreadProfile ? Promise.all([readProfile(), readCheck()]) : readProfile()));
-  const chaptersAgain = useBusyUntilAnswered(() => readChapterList(true));
   // Another page, a job or the window's focus reads the list too: what it brought is taken, and the failure here is over.
   useOnChapterListChange(() => {
     if (chaptersProblem) void readChapterList(false);
   });
-  const measurementAgain = useBusyUntilAnswered(readCheck);
   const [pickupsProblem, setPickupsProblem] = useState<string>();
   const readPickups = useRef<() => Promise<void>>(async () => {});
-  const pickupsAgain = useBusyUntilAnswered(() => readPickups.current());
   // One row per chapter (the credits are chapters) and the retail sample, with a file or without; the open pickups come from the Pickups page's own list.
   const openLines = useOpenPickups((error, retry) => {
     readPickups.current = retry;
     setPickupsProblem(readableFailure(error, 'The host gave no reason.'));
   });
   const { texts: checkedTexts, failure: textsProblem, readAgain: readTexts } = useTextMatches(chapters, run.files);
-  const textsAgain = useBusyUntilAnswered(readTexts);
-  // Every read of the files card that failed: what it says, and its own Retry (#3850).
+  // Every read of the files card that failed (#3850): the app reads each again, and what keeps failing is named in one message with no button (#5046).
   // The host's notice, when it is the reason, is said as the chip says it: which profile is used instead.
   const profileWhy = profileReadFailed ? profileProblem : unreadProfile && standIn?.sentence;
+  const profileAgain = useReadAgain(Boolean(profileWhy), () => (unreadProfile ? Promise.all([readProfile(), readCheck()]) : readProfile()), {
+    name: 'the delivery profile',
+    why: profileWhy,
+  });
+  const chaptersAgain = useReadAgain(Boolean(chaptersProblem), () => readChapterList(true), { name: 'the chapters', why: chaptersProblem });
+  const measurementAgain = useReadAgain(Boolean(run.jobError), readCheck, { name: !run.running && 'the last check', why: run.jobError });
+  const pickupsUnread = openLines ? undefined : pickupsProblem;
+  const pickupsAgain = useReadAgain(Boolean(pickupsUnread), () => readPickups.current(), { name: 'the pickups', why: pickupsUnread });
+  const textsAgain = useReadAgain(Boolean(textsProblem), readTexts, { name: 'the recording checks', why: textsProblem });
   const reads = [
-    {
-      why: profileWhy,
-      said: profileReadFailed && profileWhy ? sayOnce('The delivery profile could not be read', profileWhy) : profileWhy,
-      again: profileAgain,
-    },
-    { why: chaptersProblem, said: `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, again: chaptersAgain },
-    { why: run.jobError, said: run.running ? undefined : `The last check could not be read: ${run.jobError}`, again: measurementAgain },
-    { why: openLines ? undefined : pickupsProblem, said: `The pickups could not be read: ${pickupsProblem}`, again: pickupsAgain },
-    { why: textsProblem, said: `The recording checks could not be read: ${textsProblem}`, again: textsAgain },
+    { why: profileWhy, again: profileAgain },
+    { why: chaptersProblem, again: chaptersAgain },
+    { why: run.jobError, again: measurementAgain },
+    { why: pickupsUnread, again: pickupsAgain },
+    { why: textsProblem, again: textsAgain },
   ];
   const unread = reads.filter((read) => read.why);
-  const readAgain = () => unread.forEach((read) => read.again.run());
-  // A read that failed is a toast, with Retry where reading again could change it, not a line that opens in the files card (rule 7, #2632). One toast
-  // for them all: each part goes while it is read, and comes back if it is still unread.
-  const failed = unread.filter((read) => read.said && !read.again.busy);
-  useErrorToast(failed.length > 1 ? `Parts of Master & QC could not be read: ${failed[0]?.why}` : failed[0]?.said, readAgain);
+  const readAgain = () => unread.forEach((read) => read.again.press());
   useErrorToast(profileReadFailed ? undefined : profileProblem && sayOnce('The delivery profile could not be read', profileProblem));
   useErrorToast(standIn?.cause === 'gone' ? standIn.sentence : undefined);
   // No check has been heard of: whether files are measured is not known, so nothing is called unmeasured.

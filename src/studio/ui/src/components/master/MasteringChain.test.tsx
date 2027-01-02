@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
-import { clearToasts, findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
+import { clearToasts, toastTexts, failTwiceMore, fakeClock, toasts } from '../../fixtures/toasts';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { MasteringChain, useMasteringProviders } from './MasteringChain';
 
@@ -14,12 +14,16 @@ afterEach(() => {
 });
 
 describe('the mastering chain card', () => {
-  it('tells a failed read as a toast, and the card draws no alert in the page (rule 7, #2632)', () => {
-    render(<MasteringChain problem="the host did not answer" />);
-    expect(toastTexts()).toEqual(['The mastering chain could not be read: the host did not answer']);
+  it('tells a failed read as a toast once the app has read again, and the card draws no alert in the page (rule 7, #2632)', async () => {
+    fakeClock();
+    render(<MasteringChain problem="the host did not answer" retry={() => {}} />, { wrapper: TooltipProvider });
+    expect(toastTexts()).toEqual([]);
+    await failTwiceMore();
+    expect(toastTexts()).toEqual(['The mastering chain could not be read. The app keeps trying. Reason: the host did not answer']);
     expect(screen.queryByRole('alert')).toBeNull();
     // The card says only that, quietly: the reason is the message's.
     expect(screen.getByText(/could not be read/).textContent).toBe('The mastering chain could not be read.');
+    vi.useRealTimers();
   });
 
   it('says nothing while the chain is read without a problem', () => {
@@ -28,22 +32,24 @@ describe('the mastering chain card', () => {
   });
 });
 
-// Issue #2919: reading the chains changes nothing, so a failed read is an error toast with Retry, which reads them again.
+// Issue #2919: reading the chains changes nothing, so the app reads them again by itself (#5046).
 describe('a failed read of the mastering chains', () => {
-  it('puts Retry on the toast when the page gives it one, and it runs that', async () => {
+  it('is read again by the app, and said with no button', async () => {
+    fakeClock();
     const retry = vi.fn();
-    render(<MasteringChain problem="the host did not answer" retry={retry} />);
-    pressToastAction(await findToast('could not be read'));
-    expect(retry).toHaveBeenCalledTimes(1);
+    render(<MasteringChain problem="the host did not answer" retry={retry} />, { wrapper: TooltipProvider });
+    await failTwiceMore();
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(toasts()[0]?.action).toBeUndefined();
+    vi.useRealTimers();
   });
 
   it('keeps a button in the card once the message has gone (#3850)', async () => {
     const retry = vi.fn();
     render(<MasteringChain problem="the host did not answer" retry={retry} />, { wrapper: TooltipProvider });
-    clearToasts();
     fireEvent.click(screen.getByRole('button', { name: 'Read the mastering chain again' }));
     expect(retry).toHaveBeenCalledTimes(1);
-    // The message goes while the chain is read, and is said again once that read has failed.
+    // A press that fails is said at once.
     await waitFor(() => expect(toastTexts()).toHaveLength(1));
   });
 

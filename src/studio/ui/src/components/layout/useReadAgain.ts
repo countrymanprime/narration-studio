@@ -100,7 +100,7 @@ export function useReadAgain(
   }, [failed, run]);
   // A reader may take its failure back while it reads: what was said holds until our read has answered.
   const said = (failed || busy) && tries >= saidAfter;
-  useUnreadReport(said && name, why);
+  useUnreadReport(said && name, why, { again: presses });
   // A press while our own read is out joins it, and is answered by it.
   const press = useCallback(() => {
     run();

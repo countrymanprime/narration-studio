@@ -5,7 +5,7 @@ import { apiErrorMessage, readableFailure } from '../../api/errorMessage';
 import { overlay } from '../../overlay/overlayService';
 import type { ExportItem, ExportJob, ExportPlan, MasteringApproval } from '../../types';
 import { answerOrder } from '../../studio/answerOrder';
-import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { useReadAgain } from '../layout/useReadAgain';
 import { startExportRequest, useExportStarting } from './masterRequests';
 import { kindFromFileName } from './packageKind';
 import { plural } from '../../plural';
@@ -85,7 +85,8 @@ export function useExportJobs() {
   useEffect(() => {
     void readExport();
   }, [readExport]);
-  const again = useBusyUntilAnswered(readExport);
+  // A failed read is read again by the app, and said with no button if it keeps failing (#5046).
+  const again = useReadAgain(Boolean(readProblem), readExport, { name: 'the export', why: readProblem });
   /** The host's answer to a start or a cancel, which says what the job is as a read does. */
   const heard = (job: ExportJob) => {
     order().show();
@@ -235,9 +236,9 @@ export function useExportJobs() {
     exportRunning,
     starting,
     problem,
-    /** Why the last read of the job failed, until one works; `readAgain` reads it again, for the message and for the card's Retry (#3850). */
+    /** Why the last read of the job failed, until one works; `readAgain` is the card's Retry (#3850). */
     readProblem,
-    readAgain: again.run,
+    readAgain: again.press,
     readingAgain: again.busy,
     /** Whether a job runs, and what the last one did, is not known: the read failed, and nothing reads it again by itself. */
     unread: readProblem !== undefined && !exportRunning,
