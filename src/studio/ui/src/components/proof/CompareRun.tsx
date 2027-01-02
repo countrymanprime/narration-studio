@@ -743,7 +743,7 @@ export function CompareRun({
                   onClick={() => void exportMarkers()}
                 >
                   <FontAwesomeIcon icon={faFileExport} />
-                  {exporting ? 'Exporting…' : `Export ${plural(pendingMarkers, 'marker')}`}
+                  {`Export ${plural(pendingMarkers, 'marker')}`}
                 </Button>
               </TooltipTarget>
               <TooltipTarget text="Return to setup for another comparison">

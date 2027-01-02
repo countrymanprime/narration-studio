@@ -185,7 +185,7 @@ export const dawFeedback = {
     'inline',
     'no',
     'ok',
-    'Part of Start, from the not-connected dialog, Settings\' Engine row and the Audacity card alike (REAPER only): saves DAW.auto_start_launcher first so the launcher runs; the button reads Connecting and is busy meanwhile, and a failure is written in the dialog as "could not be started".',
+    'Part of Start, from the not-connected dialog, Settings\' Engine row and the Audacity card alike (REAPER only): saves DAW.auto_start_launcher first so the launcher runs; the button keeps its label and is busy meanwhile, and a failure is written in the dialog as "could not be started".',
   ),
   'src/components/connection/startDaw.ts::launchDaw#1': row(
     'click',

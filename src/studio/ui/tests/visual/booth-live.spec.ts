@@ -160,7 +160,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(page.getByText('The app is busy, so the current project was left unchanged.').first()).toBeVisible();
     await expect(dialog(page).getByRole('alert')).toContainText('Finish or cancel what is running, then press Open in REAPER and connect again.');
     await expect(record(page)).toBeDisabled();
-    // The button reads Connecting… while the app waits ten seconds for the bridge, then offers the press again.
+    // The button is busy while the app waits ten seconds for the bridge, then offers the press again.
     await expect(dialog(page).getByRole('button', { name: 'Open in REAPER and connect' })).toBeEnabled({ timeout: 20_000 });
   });
 
