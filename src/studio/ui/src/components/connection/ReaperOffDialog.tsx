@@ -10,6 +10,7 @@ import { isolatedIfRtl } from '../../visibleText';
 import { useSecondsSince } from '../layout/CheckLine';
 import { ResolveShell } from './ResolveShell';
 import { useLinkDawFile } from './linkDawFile';
+import { dawPressedFromNothing } from './useDawToast';
 import { useReaperLaunch } from './useReaperLaunch';
 
 /** What the host knows about the project's DAW beyond "not answering": closed, open with no bridge, or answered once and went quiet. */
@@ -37,6 +38,7 @@ function choiceSentence(choice: DawChoice | undefined, name: string): string | n
  * the Booth has no app header, so there it is the page: the narrator never went to Record (#4339).
  */
 function dawDialogReturn(): HTMLElement | null {
+  if (dawPressedFromNothing()) return document.body;
   const active = document.activeElement;
   const under = [...document.querySelectorAll<HTMLElement>(OPEN_LAYER_SELECTOR)].filter(
     (layer) => !layer.contains(active) && !layer.matches('[data-ending-style], [data-closed]') && layer.getClientRects().length > 0,

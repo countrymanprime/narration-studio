@@ -8,7 +8,7 @@ import { settlePage } from './helpers/settle';
 const script = (page: Page) => page.getByRole('textbox', { name: 'Script with what was heard' });
 
 /** Editing with REAPER answering, then gone quiet, and the dialog that opened by itself closed. */
-async function openThenQuiet(page: Page): Promise<void> {
+async function openThenQuiet(page: Page, { clickAWord = true } = {}): Promise<void> {
   await page.goto('/?mockChapterLink=confirmed&mockDaw=live');
   await settlePage(page);
   await page.evaluate(() => {
@@ -17,7 +17,8 @@ async function openThenQuiet(page: Page): Promise<void> {
   });
   await goToPage(page, 'Editing');
   const words = script(page).locator('[data-k][data-kind="w"]');
-  await words.nth(20).click();
+  await words.nth(20).waitFor();
+  if (clickAWord) await words.nth(20).click();
   await page.evaluate(() => window.__NARRATION_MOCK_DAW__!.quiet());
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible({ timeout: 30_000 });
@@ -64,3 +65,22 @@ for (const [what, key] of [
     await expect(script(page)).toBeFocused();
   });
 }
+
+test('a press from nowhere leaves the keyboard on nothing, so the next Space does what it did', async ({ page }) => {
+  await openThenQuiet(page, { clickAWord: false });
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  const dialog = page.getByRole('dialog');
+  const start = dialog.getByRole('button', { name: 'Start REAPER' });
+  await page.keyboard.press('Space');
+  await expect(start).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  // The script or nothing, never the header's engine chip. The dialog hands the keyboard back a tick after it has gone, so that is waited out.
+  await page.waitForTimeout(500);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement === document.body || document.activeElement?.getAttribute('role') === 'textbox'))
+    .toBe(true);
+  await page.keyboard.press('Space');
+  await expect(start).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Audio engine' })).toHaveCount(0);
+});
