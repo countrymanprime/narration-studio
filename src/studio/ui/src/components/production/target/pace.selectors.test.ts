@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_OWN_RATE_CHAPTERS, WPH } from '../../schedule/estimates';
 import { chapterLengthsOf } from '../../../recordedThrough';
+import { clock } from '../../../clock';
+import { hm } from '../../schedule/dates';
 import { basisOf, ownRate, targetHours, wphOf, type PaceChapter } from './pace.selectors';
 
 const CHAPTERS: PaceChapter[] = [
@@ -23,7 +25,7 @@ describe('own-rate-needs-three-measured-chapters', () => {
 
   it('is words per finished hour over the chapters with words and a length, in book order', () => {
     const r = ownRate(CHAPTERS, measured(LENGTHS), MIN_OWN_RATE_CHAPTERS);
-    expect(r).toEqual({ ok: true, value: { wph: 11095, words: 6851, seconds: 2223, chapters: [CHAPTERS[0], CHAPTERS[1], CHAPTERS[3]] } });
+    expect(r).toEqual({ ok: true, value: { wph: (6851 / 2223) * 3600, words: 6851, seconds: 2223, chapters: [CHAPTERS[0], CHAPTERS[1], CHAPTERS[3]] } });
   });
 
   it('passes the reason of an unmeasured source through', () => {
@@ -56,7 +58,7 @@ describe('basis-is-own-only-when-chosen-and-measured', () => {
   });
   it('is own once measured and chosen, standard otherwise', () => {
     expect(basisOf('own', own)).toBe('own');
-    expect(wphOf('own', own, WPH)).toBe(11095);
+    expect(wphOf('own', own, WPH)).toBe((6851 / 2223) * 3600);
     expect(basisOf('standard', own)).toBe('standard');
     expect(basisOf(undefined, own)).toBe('standard');
     expect(wphOf(undefined, own, WPH)).toBe(WPH);
@@ -67,7 +69,7 @@ describe('target-hours-both-ways', () => {
   it('is words over the standard, and words over the own rate or null', () => {
     const t = targetHours(CHAPTERS, ownRate(CHAPTERS, measured(LENGTHS), MIN_OWN_RATE_CHAPTERS), WPH);
     expect(t.standard).toBeCloseTo(10851 / WPH, 5);
-    expect(t.own).toBeCloseTo(10851 / 11095, 5);
+    expect(t.own).toBeCloseTo((10851 * 2223) / (6851 * 3600), 5);
     expect(targetHours(CHAPTERS, ownRate(CHAPTERS, { ok: false, reason: 'x' }, MIN_OWN_RATE_CHAPTERS), WPH).own).toBeNull();
   });
 });
@@ -92,5 +94,26 @@ describe('a chapter with under a second of audio has no measured length', () => 
   it('counts a chapter from one second', () => {
     const own = ownFor(1);
     expect(own.ok && own.value.chapters.length).toBe(3);
+  });
+});
+
+// #3946: with every chapter measured, "Yours" read a minute over the measured length beside it, because the rate was rounded before the words were divided by it.
+describe('the own target of a fully measured book is its measured length', () => {
+  const target = (words: number[], seconds: number[]) => {
+    const chapters = words.map((w, i) => ({ id: String(i + 1), tag: `Ch ${i + 1}`, words: w }));
+    const own = ownRate(chapters, measured(Object.fromEntries(seconds.map((s, i) => [String(i + 1), s]))), MIN_OWN_RATE_CHAPTERS);
+    if (!own.ok) throw new Error(own.reason);
+    return { shown: hm(targetHours(chapters, own, WPH).own!), measured: clock(own.value.seconds, { marked: true }) };
+  };
+  it('just under a minute boundary', () => {
+    expect(target([3000, 3000, 3000], [1960, 1960, 1959.9])).toEqual({ shown: '1h 37m', measured: '1h 37m' });
+  });
+  it('on a whole minute, just under and just over, over many word counts and lengths', () => {
+    for (let words = 1000; words < 20_000; words += 97) {
+      for (const third of [1960, 1959.999, 1960.001]) {
+        const t = target([words, words + 13, words + 29], [1960, 1960, third]);
+        expect(t.shown, `${words} words, ${third} s`).toBe(t.measured);
+      }
+    }
   });
 });

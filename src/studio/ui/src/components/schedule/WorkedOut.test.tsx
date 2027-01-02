@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { WorkedOut } from './WorkedOut';
 import { calcOf } from './calcOf.testkit';
@@ -24,6 +24,12 @@ describe('WorkedOut', () => {
     expect(value.querySelector('.sr-only')!.textContent).toBe('4 hours 35 minutes');
     const left = screen.getByText('Work left', { selector: 'dt' }).parentElement!.querySelector('dd')!;
     expect(left.querySelector('.sr-only')!.textContent).toBe('11 hours 24 minutes');
+  });
+
+  it('prints a measured rate as whole words, though the hours divide by the exact one', () => {
+    render(<WorkedOut k={calcOf({ daysLeft: null })} today={new Date(2026, 9, 1)} wph={(9000 / 5879.9) * 3600} />);
+    fireEvent.click(screen.getByRole('button', { name: 'About these figures' }));
+    expect(document.body.textContent).toContain('words ÷ 5,510. Recording takes');
   });
 
   it('says the year of the finish when it is not the year of the day the page reads from', () => {

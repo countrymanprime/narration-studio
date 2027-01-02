@@ -49,8 +49,8 @@ describe('an amount as typed', () => {
   it('shows the largest amount as digits and its value with separators, never an exponent', async () => {
     await mountSchedule();
     await commit('1000000000000');
-    await waitFor(() => expect(value()).toMatch(/^[\d,]+$/));
-    expect((await amountField()).value).toBe('1000000000000');
+    await waitFor(async () => expect((await amountField()).value).toBe('1000000000000'));
+    expect(value()).toMatch(/^[\d,]+$/);
     expect(document.body.textContent).not.toMatch(/Infinity|e\+|NaN/);
   });
 
