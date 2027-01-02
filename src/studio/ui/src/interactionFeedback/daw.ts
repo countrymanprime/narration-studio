@@ -196,7 +196,7 @@ export const dawFeedback = {
     'inline',
     'no',
     'ok',
-    "Start in the not-connected dialog starts the DAW, or runs the launcher in the one already open, then reads the DAW every second for up to ten seconds; the button is busy and ignores a second press, a refusal and a start that never answers are both written in the dialog, and the page drops the dialog when the DAW answers. Settings' Engine row and the Audacity card start through the same call: the button reads Starting and is off while the detached spawn is in flight, the outcome is a toast, and a refusal is the host sentence (a toast in Settings, under the card for Audacity).",
+    "Start in the not-connected dialog starts the DAW, or runs the launcher in the one already open, then reads the DAW every second for up to ten seconds; the button is busy and ignores a second press, a refusal and a start that never answers are both written in the dialog, and the page drops the dialog when the DAW answers. Settings' Engine row and the Audacity card start through the same call: the button keeps its label and is busy while the detached spawn is in flight, the outcome is a toast, and a refusal is the host sentence (a toast in Settings, under the card for Audacity).",
   ),
   'src/components/connection/ChapterLinkDialog.tsx::chapterTrackMatch#1': row(
     'effect',
