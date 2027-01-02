@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installKit, mountSchedule } from './scheduleKit.test';
 import { chaptersOf } from '../../api/chaptersOf';
@@ -20,7 +20,6 @@ describe('the Schedule’s recorded hours and audio under one second', () => {
           ),
       }),
     });
-    await screen.findByRole('heading', { level: 1, name: 'Schedule' });
     let y = '';
     await waitFor(() => {
       y = document.querySelector('circle[data-marker="today"]')?.getAttribute('cy') ?? '';

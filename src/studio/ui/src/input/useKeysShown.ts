@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { CommandId } from './commands.catalog';
+import { serializeGesture } from './gestures';
+import { holdKeysUnderAlt } from './heldAlt';
+import type { Keymap } from './keymap';
 import { keyLayerOpen } from './targets';
 
 /** How long Alt is held before the keys show: a quick chord (Alt+←, Alt+Tab) never draws them. */
@@ -71,4 +75,13 @@ export function useKeysShown(off: boolean): { shown: KeysShown; toggle: () => vo
     return () => window.removeEventListener('keydown', escape, true);
   }, [shown]);
   return { shown, toggle, close };
+}
+
+/** While Alt holds the keys up, the ones `ids` name do what their labels say with Alt still down (`heldAlt.ts`). */
+export function useKeysUnderAlt(shown: KeysShown, ids: readonly CommandId[], keymap: Keymap): void {
+  const gestures = shown === 'held' ? ids.flatMap((id) => keymap[id]?.map(serializeGesture) ?? []).join(' ') : null;
+  useEffect(() => {
+    holdKeysUnderAlt(gestures === null ? null : new Set(gestures.split(' ')));
+    return () => holdKeysUnderAlt(null);
+  }, [gestures]);
 }

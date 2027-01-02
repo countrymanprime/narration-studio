@@ -164,7 +164,7 @@ describe('keys where they act (#5144)', () => {
 
   it('a key given to "Show or hide the keys" is named by the button', async () => {
     window.localStorage.clear();
-    const page = await booth({ 'booth.keys': ['F13'] });
+    const page = await booth({ 'keys.toggle': ['F13'] });
     await waitFor(() => expect(page.keys().getAttribute('aria-keyshortcuts')).toBe('F13'));
   });
 });

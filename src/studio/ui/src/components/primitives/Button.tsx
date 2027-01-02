@@ -1,4 +1,4 @@
-import { PendingSpinner } from './PendingSpinner';
+import { PENDING_ANCHOR, PendingLabel } from './PendingSpinner';
 import type { ComponentProps } from 'react';
 import { HIT_AREA } from './hitArea';
 import { TooltipTarget } from './Tooltip';
@@ -54,8 +54,8 @@ type Props = ComponentProps<'button'> & {
   variant?: ButtonVariant;
   // Ignored by `link`, which is as tall as the text it sits in.
   size?: ButtonSize;
-  // The action this button started is running. The button says so (`aria-busy`, a spinner, dimmed) and ignores a press, but
-  // stays focusable, so a keyboard user does not lose their place the way they do when a button becomes `disabled`.
+  // The action this button started is running. The button says so (`aria-busy`, dimmed, a spinner over its label at the same size) and
+  // ignores a press, but stays focusable, so a keyboard user does not lose their place the way they do when a button becomes `disabled`.
   pending?: boolean;
   // The button cannot act now, and this says why. It is `aria-disabled` rather than `disabled`, so it keeps its place in the tab order and
   // its reason is a tooltip a keyboard reaches; a press does nothing. A button that is sometimes off passes `''` while it is on, so the tooltip wrapper stays and focus is not lost when the reason comes and goes. A button that is off with no reason is a button that "does nothing" (#3276).
@@ -98,7 +98,7 @@ export function Button({
       // A press does nothing while pending, and it does not submit a form either (`preventDefault` stops the native submit).
       onClick={gated ? (event) => event.preventDefault() : (event) => !echo(event) && onClick?.(event)}
       // Inside its tooltip's wrapper the button grows to the wrapper, so a button the layout stretches (a grid cell, a column) still fills its cell.
-      className={`${buttonClasses(variant, size)} ${disabledReason === undefined ? '' : 'grow'} ${className}`}
+      className={`${buttonClasses(variant, size)} ${disabledReason === undefined ? '' : 'grow'} ${pending ? PENDING_ANCHOR : ''} ${className}`}
       // A held Enter or Space is one press (#4619): each repeat would run the action again as soon as it is free. A button that steps while held is an `IconButton` with `repeats`.
       onKeyDown={(event) => {
         ignoreKeyRepeat(event);
@@ -108,8 +108,7 @@ export function Button({
       // Never natively disabled while pending: that lets the pointer through, and takes focus with it (#3925). `aria-disabled` and the click above hold it.
       disabled={disabled && !pending}
     >
-      {pending && <PendingSpinner />}
-      {children}
+      {pending ? <PendingLabel>{children}</PendingLabel> : children}
     </button>
   );
   return disabledReason === undefined ? (

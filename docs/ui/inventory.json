@@ -278,7 +278,8 @@
         "Pending Is Busy And Focusable",
         "Click Invokes Handler",
         "Disabled Is Inert",
-        "Secondary Large"
+        "Secondary Large",
+        "Pending Keeps Its Size"
       ],
       "consumers": [
         "src/components/booth/CompanionShell.tsx",
@@ -2035,7 +2036,6 @@
       ],
       "consumers": [
         "src/components/editing/keys/editingKeyHints.ts",
-        "src/components/editing/page/EditingBody.tsx",
         "src/components/keys/KeysLayer.tsx",
         "src/components/layout/AppShell.tsx",
         "src/components/proof/ProofPage.tsx",
@@ -3674,7 +3674,8 @@
         "Cold Read",
         "Stopping",
         "Pending",
-        "Pending Pressable"
+        "Pending Pressable",
+        "Pending Keeps Its Size"
       ],
       "consumers": [
         "src/components/booth/frame/BoothFooter.tsx",
