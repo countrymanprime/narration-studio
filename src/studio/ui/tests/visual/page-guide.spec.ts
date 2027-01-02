@@ -151,7 +151,8 @@ test('Proof: the keyboard is in the guide as it opens, and Tab stays there', asy
   await expect(gotIt).toBeFocused();
   for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
     await page.keyboard.press(key);
-    expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null), key).toBe(true);
+    // Past the last button a guard takes the keyboard for an instant and hands it back.
+    await expect(gotIt, key).toBeFocused();
   }
   await page.keyboard.press('Enter');
   await expect(guide(page)).toHaveCount(0);
