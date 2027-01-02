@@ -3,6 +3,7 @@ import type { ScopedSettingField } from '../../../api/contracts/system';
 import { usePort } from '../../../ports/usePort';
 import { FX_CAP_MAX, FX_CAP_MIN, FX_CAP_PCT } from './effectsMath';
 import { clamp } from '../../../clamp';
+import { useReadAgain } from '../../layout/useReadAgain';
 
 /** Editing.fx_cap_pct: the share of a chapter, a whole percent, effects may cover before the tab warns. The host keeps it for the project. */
 const TOOL = 'Editing';
@@ -22,7 +23,7 @@ export interface FxCapState {
   cap: number;
   /** False until the setting is read; the field stays off until then. */
   ready: boolean;
-  /** Why the cap could not be read or saved, or ''. */
+  /** Why a change to the cap was not kept, or ''. A read that fails is the app's to try again and to say (#5046). */
   error: string;
   /** Reads the cap again, after a read that failed, and settles once it has answered; absent while the last read answered. */
   retry?: () => Promise<void>;
@@ -92,6 +93,7 @@ export function useFxCap(): FxCapState {
     [system],
   );
 
-  const error = saveError ? `The effect cap was not saved: ${saveError}` : readError ? `The effect cap could not be read: ${readError}` : '';
-  return { cap, ready, error, retry: readError ? read : undefined, setCap };
+  const again = useReadAgain(Boolean(readError), read, { name: 'the effect cap', why: readError });
+  const error = saveError ? `The effect cap was not saved: ${saveError}` : '';
+  return { cap, ready, error, retry: readError ? again.press : undefined, setCap };
 }
