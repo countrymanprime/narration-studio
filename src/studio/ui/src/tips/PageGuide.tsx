@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { rowShowsOn } from '../components/help/ShortcutSheet';
+import { rowRunsOn } from '../components/help/ShortcutSheet';
 import { Button } from '../components/primitives/Button';
 import { Dialog } from '../components/primitives/Dialog';
 import { KeyChord } from '../components/primitives/KeyCap';
@@ -7,7 +7,7 @@ import { listenForAltHold } from '../input/altHold';
 import { listenForWork } from '../input/atWork';
 import { COMMAND_CATALOG } from '../input/commands.catalog';
 import { handKeysToPage } from '../input/pageKeys';
-import { CommandScope } from '../input/router';
+import { CommandScope, useCommandRegistry } from '../input/router';
 import { HOLD_ALT_MS } from '../input/useKeysShown';
 import type { Keymap } from '../input/keymap';
 import { questionLayerOpen } from '../input/targets';
@@ -140,6 +140,7 @@ export function PageGuide({
 
 function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap; returnFocus: (() => HTMLElement | null) | undefined; onClose: () => void }) {
   const cards = useMemo(() => guideCards(id, keymap), [id, keymap]);
+  const registry = useCommandRegistry();
   // State, not a ref: the dialog draws its content a moment after this mounts, and the cards are placed when it does.
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const [lit, setLit] = useState<(Area | undefined)[]>(() => cards.map(litOf));
@@ -173,12 +174,12 @@ function Guide({ id, keymap, returnFocus, onClose }: { id: TipId; keymap: Keymap
   // takes them first and the dialog lets them close it (`takeKey`).
   useEffect(() => {
     // Only what this page runs, as its shortcuts sheet lists: a Booth key does nothing on the Script.
-    const here = COMMAND_CATALOG.filter((command) => rowShowsOn(command, TIPS[id].page));
+    const here = COMMAND_CATALOG.filter((command) => rowRunsOn(command, TIPS[id].page, registry.has));
     return handKeysToPage(Object.fromEntries(here.map((command) => [command.id, keymap[command.id]])), {
       keeps: (gesture) => document.activeElement instanceof HTMLButtonElement && ['Enter', 'NumpadEnter', 'Space'].includes(gesture.code),
       onKey: onClose,
     });
-  }, [id, keymap, onClose]);
+  }, [id, keymap, onClose, registry]);
 
   // Holding Alt is what the guide says to do: it closes, and the keys show.
   useEffect(() => listenForAltHold({ after: HELD_ALT_MS, onHeld: onClose }), [onClose]);

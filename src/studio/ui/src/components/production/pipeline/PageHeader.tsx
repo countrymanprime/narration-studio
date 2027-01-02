@@ -28,8 +28,6 @@ type Props = {
   k: Calc;
   today: Date;
   due: Date | null;
-  /** The record capability: Start session is off with this reason. */
-  record: { ok: boolean; reason: string };
   timerRunning: boolean;
   /** The running stage timer, drawn as a chip beside Stop timer (it was the app header's chip); null draws none. */
   timer?: RunningTimer | null;
@@ -49,7 +47,6 @@ export function PageHeader({
   k,
   today,
   due,
-  record,
   timerRunning,
   timer,
   stopping,
@@ -74,8 +71,8 @@ export function PageHeader({
             </Button>
           )}
           <IconButton action="export" label="Export status report" onClick={onExport} />
-          {/* Why it is off is the button's own reason, not a line under the header: a DAW that drops would wrap the header and move the page (#4060). */}
-          <Button variant="primary" disabledReason={record.ok || loading ? '' : record.reason} disabled={loading} onClick={onStartSession}>
+          {/* Never off for the DAW: it only opens the Booth, where Record asks to start REAPER (#5217, #5046). */}
+          <Button variant="primary" disabled={loading} onClick={onStartSession}>
             <Icon name="record" />
             Start session
           </Button>
