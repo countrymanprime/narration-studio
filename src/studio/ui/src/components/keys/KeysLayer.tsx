@@ -486,18 +486,25 @@ export function KeysLayer({
     look();
     const events = ['resize', 'transitionend', 'animationend', 'scroll', 'focusin', 'focusout', 'selectionchange'] as const;
     for (const name of events) (name === 'selectionchange' ? document : window).addEventListener(name, later, true);
-    const padded = page.current;
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();
-      if (places.toWindow && padded) {
-        padded.style.paddingBottom = '';
-        const scroller = scrollerOf(padded);
-        if (scroller) scroller.style.scrollPaddingBottom = '';
-      }
       for (const name of events) (name === 'selectionchange' ? document : window).removeEventListener(name, later, true);
     };
   }, [shown, page, places, textOf, onClose, hints]);
+  // The room at the page's end goes only when the keys close. The placing above starts again whenever the labels change, and taking the room
+  // away and back would let the browser pull a page scrolled to its end up.
+  const open = shown !== null;
+  useLayoutEffect(() => {
+    const padded = page.current;
+    if (!open || !places.toWindow || !padded) return;
+    return () => {
+      padded.style.paddingBottom = '';
+      const scroller = scrollerOf(padded);
+      if (scroller) scroller.style.scrollPaddingBottom = '';
+    };
+  }, [open, page, places]);
+
   // The button has just been drawn or gone: the top row is placed again with it.
   useLayoutEffect(() => {
     const own = layer.current;

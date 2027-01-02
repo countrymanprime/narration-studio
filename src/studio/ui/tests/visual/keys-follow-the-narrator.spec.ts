@@ -97,6 +97,32 @@ test('Proof: a selected row at the foot is brought clear when the keys are kept,
   await expect.poll(() => clear(page)).toBe(true);
 });
 
+test('Proof: labels that change never take away the room at the page’s end while the keys are up', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  // Every value the page's style is changed from: an empty one means the room was gone for a moment, and a page at its end would have moved.
+  await page.evaluate(() => {
+    const root = document.querySelector('[data-keys-layer]')!.parentElement!;
+    const were: string[] = [];
+    Object.assign(window, { were });
+    new MutationObserver((records) => were.push(...records.map((record) => record.oldValue ?? ''))).observe(root, {
+      attributeFilter: ['style'],
+      attributeOldValue: true,
+    });
+  });
+  for (const key of ['j', 'j', 'k']) {
+    const before = await page.locator('tbody tr[data-row][aria-current="true"]').innerText();
+    await page.keyboard.press(key);
+    await expect.poll(() => page.locator('tbody tr[data-row][aria-current="true"]').innerText()).not.toBe(before);
+  }
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { were: string[] }).were.filter((style) => !style.includes('padding-bottom')))).toEqual([]);
+});
+
 test('Proof: with the keyboard on the window, Notes, Hear and Window are in the group', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
