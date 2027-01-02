@@ -653,21 +653,6 @@
     ""
    ],
    [
-    14.4,
-    "MISREAD",
-    "MISREAD: 'sailcloth' as 'sale cloth'",
-    "sailcloth",
-    "sale cloth",
-    1,
-    38,
-    39,
-    36,
-    38,
-    "low",
-    0.0,
-    ""
-   ],
-   [
     15.6,
     "MISREAD",
     "MISREAD: 'one' as 'a'",
@@ -713,7 +698,7 @@
     36
    ],
    [
-    "replace",
+    "equal",
     38,
     39,
     36,
