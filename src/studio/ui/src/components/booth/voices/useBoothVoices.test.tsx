@@ -31,7 +31,7 @@ afterEach(() => {
 const TRACKS_SAID = 'The tracks could not be read. The app keeps trying. Reason: The tracks are locked.';
 
 /** What is said of the read of the voice the host records on, which goes with the page and so is not `notify`'s. */
-const voiceUnread = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The voice this chapter records on could not be read'));
+const voiceUnread = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The voice this chapter records on could not be read.'));
 
 const chapterId = WIRE_CHAPTERS[0].id;
 
@@ -235,7 +235,8 @@ describe("the Booth's voices", () => {
     expect((await first.api.readAloudRecordStart(chapterId)).trackGuid).toBe('{V01CE-RABB1T}');
   });
 
-  it("a failed read of the host's voice is a toast, and the voices are still listed", async () => {
+  it("a failed read of the host's voice is read again and then said, and the voices are still listed", async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceFolders: true });
     api.boothVoiceGet = async () => {
       throw new Error('The host did not answer.');
@@ -243,9 +244,10 @@ describe("the Booth's voices", () => {
     const { notify, hook } = await mount({}, false, api);
     expect(hook.current.voices.map((voice) => voice.name)).toEqual(['Narrator', 'White Rabbit', 'Extras']);
     expect(notify).not.toHaveBeenCalled();
-    await waitFor(() =>
-      expect(voiceUnread()).toMatchObject([{ text: expect.stringContaining('The host did not answer.'), tone: 'error', action: { label: 'Retry' } }]),
-    );
+    expect(voiceUnread()).toHaveLength(0);
+    await failTwiceMore();
+    expect(voiceUnread()).toMatchObject([{ text: expect.stringContaining('The host did not answer.'), tone: 'error' }]);
+    expect(voiceUnread()[0].action).toBeUndefined();
     // The Narrator is only what stands in for it: the control names no voice.
     expect(hook.current.unread).toBe(true);
   });
@@ -916,7 +918,7 @@ describe("the Booth's voices", () => {
     expect(reads).toHaveBeenCalled();
   });
 
-  // Issue #2919: reading the voices changes nothing, so a failed read's toast carries Retry, which reads them again.
+  // Issue #2919: reading the voices changes nothing, so the page's Retry may read them again at any time.
   it('Retry on the failed read of the host voice reads the voices again', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.boothVoiceGet.bind(api);
@@ -927,7 +929,7 @@ describe("the Booth's voices", () => {
       return real(...args);
     };
     const { hook } = await mount({}, false, api);
-    await act(async () => voiceUnread()[0].action!.onAction());
+    await act(async () => hook.current.again[0].run());
     await act(async () => new Promise((r) => setTimeout(r, 10)));
     expect(reads).toBe(2);
     expect(hook.current.unread).toBe(false);
@@ -1082,13 +1084,14 @@ describe("the Booth's voices", () => {
 
   // The poll re-reads every few seconds: a voice read that keeps failing while the tracks read succeeds is one toast, not one per tick.
   it('toasts a failing voice read once while the tracks read succeeds', async () => {
+    fakeClock();
     const api = createMockApi({}, { voiceFolders: true });
     api.boothVoiceGet = async () => {
       throw new Error('The host did not answer.');
     };
     const raised = vi.spyOn(overlay, 'toast');
     await mount({}, false, api);
-    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    await failTwiceMore();
     for (let i = 0; i < 3; i++) {
       act(() => {
         window.dispatchEvent(new Event('focus'));
@@ -2333,6 +2336,7 @@ describe('the voice the host records on was not read', () => {
   });
 
   it('a voice read before a failure is not said to be in use after it, and a take keeps it', async () => {
+    fakeClock();
     const { api, state } = down();
     state.now = false;
     await api.boothVoiceSet(chapterId, '{V01CE-RABB1T}');
@@ -2342,6 +2346,7 @@ describe('the voice the host records on was not read', () => {
     await rerender({ hush: true });
     act(() => hook.current.reload());
     await waitFor(() => expect(hook.current.unread).toBe(true));
+    await failTwiceMore();
     // Nothing is said until the take has been told, and the take does not change to the Narrator.
     expect(voiceUnread()).toHaveLength(0);
     expect(hook.current.current?.name).toBe('White Rabbit');
@@ -2413,13 +2418,15 @@ describe('the voice the host records on was not read', () => {
   });
 
   it('a read that fails after a choice settled an earlier failure is said again', async () => {
+    fakeClock();
     const { api } = down();
     const { hook } = await mount({}, false, api);
     await act(async () => hook.current.choose(hook.current.voices[1]));
     await waitFor(() => expect(hook.current.unread).toBe(false));
     act(() => hook.current.reload());
     await waitFor(() => expect(hook.current.unread).toBe(true));
-    await waitFor(() => expect(voiceUnread()).toHaveLength(1));
+    await failTwiceMore();
+    expect(voiceUnread()).toHaveLength(1);
   });
 
   it('an added track with a choice refused meanwhile leaves the voice not read', async () => {

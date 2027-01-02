@@ -16,7 +16,7 @@ import { plural } from '../../../plural';
 import { useToldRead } from '../../storybible/useToldRead';
 import { useHeldInTake } from '../page/useHeldInTake';
 import type { NotRead } from '../page/useBoothStoryBible';
-import { useBoothReadAgain, type BoothReadAgain } from '../useSaidAfterTake';
+import { useBoothReadAgain, type BoothReadAgain } from '../useBoothReadAgain';
 
 export type PickupSessionOptions = {
   /** The pickups the narrator opened the Booth on, in order. Empty: no session, and nothing here draws or listens. */
@@ -112,7 +112,7 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
     ask: () => pickups.pickupsList(),
     show: (answer) => setList(answer.pickups),
   });
-  const again = useBoothReadAgain(listRead, hush);
+  const again = useBoothReadAgain(listRead.unread, listRead.run, { name: 'the pickups', why: listRead.failure?.why, hush });
 
   // Opening the Booth on a session reads the list again, so a pickup done in the DAW is done here and a reopened one is open here. An Undo can come
   // from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.

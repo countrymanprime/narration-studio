@@ -924,7 +924,7 @@ function BoothSession({
     startOut: page.takeStarting,
   });
   // One Retry for all the page could not read, in the top bar: it reads what is not being read already, and is busy only while all of it is.
-  const missing = [storyBible.again, pickups.again, ...voices.again].filter((read) => read.shown);
+  const missing = [storyBible.again, samples.again, pickups.again, ...voices.again].filter((read) => read.shown);
   const readMissing = () => missing.filter((read) => !read.busy).forEach((read) => read.run());
   const readAgain = useHeldInTake(taking, missing.length > 0);
   // During a take it may only go: the voice pressed then is named.
