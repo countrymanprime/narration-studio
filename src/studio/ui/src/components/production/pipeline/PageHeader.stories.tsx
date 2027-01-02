@@ -12,7 +12,6 @@ const meta = {
     k: calcFor(MID_BOOK),
     today: STORY_TODAY,
     due: new Date(2026, 9, 31),
-    record: { ok: true, reason: '' },
     timerRunning: false,
     onStopTimer: fn(),
     onStartSession: fn(),
@@ -29,4 +28,4 @@ export const OnTrack: Story = {};
 export const DueSoon: Story = { args: { due: new Date(2026, 9, 5), k: calcFor(MID_BOOK, new Date(2026, 9, 5)) } };
 export const Finished: Story = { args: { k: calcFor(FINISHED) } };
 export const NoDueDate: Story = { args: { due: null, k: calcFor(MID_BOOK, null) } };
-export const CannotRecordAndTimerRunning: Story = { args: { record: { ok: false, reason: 'No recorder is connected.' }, timerRunning: true } };
+export const TimerRunning: Story = { args: { timerRunning: true } };
