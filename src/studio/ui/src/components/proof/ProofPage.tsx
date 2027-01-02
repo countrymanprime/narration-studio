@@ -139,12 +139,6 @@ function notePanelHeld(): boolean {
   return typed || panel.querySelector(`button[aria-label^="${STOP_HEARING_LABEL}"]`) !== null;
 }
 
-/**
- * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
- * recording check, its waveform window and its notes; the Inspector for the selected note on the right.
- * The host filters and sorts the notes (`FindingsQuery`); a decision goes through the Inspector's stale-evidence guard and moves on
- * to the next note with an Undo.
- */
 const PROOF_KEY_PLACES = {
   text: '[data-keys-text]',
   current: 'tr[data-row][aria-current="true"]',
@@ -152,7 +146,16 @@ const PROOF_KEY_PLACES = {
   keepClear: '[data-chapter-picker]',
   toWindow: true,
   beside: '[aria-label="Proof tools"] button',
+  // The text is the notes' table, which takes no focus (#3850).
+  focus: () => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(),
 };
+
+/**
+ * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
+ * recording check, its waveform window and its notes; the Inspector for the selected note on the right.
+ * The host filters and sorts the notes (`FindingsQuery`); a decision goes through the Inspector's stale-evidence guard and moves on
+ * to the next note with an Undo.
+ */
 
 export function ProofPage({
   hasManuscript,

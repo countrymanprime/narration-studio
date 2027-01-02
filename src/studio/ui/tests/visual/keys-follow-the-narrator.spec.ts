@@ -58,3 +58,77 @@ test('Script: words selected low on the page keep their place, and Word and Sele
   );
   for (const box of await labels(page)) for (const line of selected) expect(meets(box, line), JSON.stringify({ box, line })).toBe(false);
 });
+
+async function proof(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+}
+const keysButton = (page: Page) => page.getByRole('button', { name: 'Keys', exact: true });
+const selectedRow = (page: Page) => page.locator('tbody tr[data-row][aria-current="true"]');
+const word = (page: Page) => page.evaluate(() => window.getSelection()!.toString());
+
+test('Proof: Esc with the keyboard on "All shortcuts" leaves the keyboard on the page', async ({ page }) => {
+  await proof(page, 1280, 800);
+  await keysButton(page).click();
+  await page.getByRole('button', { name: 'All shortcuts' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+  await expect(selectedRow(page)).toBeFocused();
+});
+
+test('Proof: the decisions are named at the foot only while their buttons are out of view, and Esc says it hides the keys', async ({ page }) => {
+  await proof(page, 1440, 900);
+  await keysButton(page).click();
+  await expect(page.locator('[data-keys-layer]')).toContainText('Hide keys');
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  await expect(shown(page, 'proof.decide.pickup')).toHaveCount(0);
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expect(shown(page, 'proof.decide.pickup')).toHaveCount(1);
+});
+
+test('Proof: with Alt held, a shown key does what its label says', async ({ page }) => {
+  await proof(page, 1440, 900);
+  const first = await selectedRow(page).innerText();
+  await page.keyboard.down('Alt');
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => selectedRow(page).innerText()).not.toBe(first);
+  await page.keyboard.up('Alt');
+});
+
+test('Script: Prep state is named only with the keyboard on the text, and Alt + B does what its label says', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/script');
+  await settlePage(page);
+  await keysButton(page).click();
+  await expect(page.locator('[data-keys-layer]')).toContainText('Hide keys');
+  await expect(shown(page, 'script.prep.prev')).toHaveCount(0);
+  await page.getByRole('region', { name: /^Script reader/ }).focus();
+  await expect(shown(page, 'script.prep.prev')).toHaveCount(1);
+  await keysButton(page).click();
+  await page.keyboard.down('Alt');
+  await expect(shown(page, 'bookmark.here')).toHaveCount(1);
+  await page.keyboard.press('b');
+  await page.keyboard.up('Alt');
+  await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+});
+
+test('Script: with words selected, their keys stand just under them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/script');
+  await settlePage(page);
+  await page
+    .locator('p[data-pid]')
+    .first()
+    .dblclick({ position: { x: 10, y: 10 } });
+  expect(await word(page)).not.toBe('');
+  await keysButton(page).click();
+  const label = shown(page, 'script.select.shrink');
+  await expect(label).toHaveCount(1);
+  const selected = await page.evaluate(() => window.getSelection()!.getRangeAt(0).getBoundingClientRect().bottom);
+  const top = (await label.boundingBox())!.y;
+  expect(top - selected).toBeGreaterThanOrEqual(0);
+  expect(top - selected).toBeLessThan(40);
+});

@@ -55,6 +55,8 @@ export interface KeysPlaces {
   keysOver?: string;
   /** Buttons a label under others moves beside rather than cover. */
   beside?: string;
+  /** Where the keyboard goes when what has it leaves with the keys; absent, the text, which then must take focus. */
+  focus?: () => HTMLElement | null;
 }
 
 /** The button a label points at: the first on screen that its selector finds. One scrolled out of the text is not on screen. */
@@ -254,7 +256,8 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
     row.style.visibility = spot === undefined ? 'hidden' : '';
     if (spot !== undefined) {
       row.style.top = `${spot - frame.top}px`;
-      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fit(label);
+      // Under selected words the row stands on the next line: that is where it was asked to be.
+      for (const label of row.querySelectorAll<HTMLElement>('[data-key-label]')) fitAmong(label, lines?.length ? taken : band ? [...taken, band] : taken);
     }
   }
 
@@ -448,9 +451,9 @@ export function KeysLayer({
   // element is still in the page.
   const handOver = useCallback(
     (element: HTMLElement | null) => () => {
-      if (element?.contains(document.activeElement)) textOf()?.focus({ preventScroll: true });
+      if (element?.contains(document.activeElement)) (places.focus?.() ?? textOf())?.focus({ preventScroll: true });
     },
-    [textOf],
+    [textOf, places],
   );
   const holdLayer = useCallback(
     (element: HTMLDivElement | null) => {
