@@ -3,30 +3,24 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Bookmark } from '../../api/contracts/bookmarks';
 import { createMockApi } from '../../api/mockApi';
 import { createJournal } from '../journal/createJournal';
-import { createKeyedSlots, createSlots } from '../slots';
+import { createSlots } from '../slots';
 import { createStudioStore, READ_GIVES_UP_MS } from '../store/createStudioStore';
 import { addBookmark, editBookmark, removeBookmark, setStop, type BookmarkEnv, type BookmarkSpot } from './bookmarks';
 
-async function setup(words?: BookmarkEnv['manuscript']) {
+async function setup() {
   const api = createMockApi();
   let focus = () => {};
   const subscribeFocus = (handler: () => void) => {
     focus = handler;
     return () => undefined;
   };
-  const store = createStudioStore({
-    registry: createSlots(api, api),
-    keyed: createKeyedSlots({ ...api, ...words }),
-    subscribe: () => () => undefined,
-    subscribeFocus,
-  });
+  const store = createStudioStore({ registry: createSlots(api, api), subscribe: () => () => undefined, subscribeFocus });
   store.start();
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
   const [chapter] = withoutCredits((await api.manuscriptChapters()).chapters);
   const lines = await api.manuscriptParagraphs(chapter!.id);
   const spot = (line = 0, offset = 2): BookmarkSpot => ({ chapterId: chapter!.id, paragraphId: lines[line]!.id, offset });
-  // `words` stands in for the read of the words, both as the port and behind the store's chapter text (#3658).
-  const env: BookmarkEnv = { journal, port: api, store, manuscript: { ...api, ...words } };
+  const env: BookmarkEnv = { journal, port: api, store, manuscript: api };
   return { api, store, journal, env, spot, focus: () => focus() };
 }
 
@@ -426,8 +420,8 @@ describe('a change names the bookmark it is about (#4777)', () => {
   });
 
   it('never waits for the words: a read that never answers holds back no add, edit or delete', async () => {
-    const s = await setup({ manuscriptParagraphs: () => new Promise<never>(() => {}) });
-    const env = s.env;
+    const s = await setup();
+    const env = { ...s.env, manuscript: { manuscriptParagraphs: () => new Promise<never>(() => {}) } };
     const added = await addBookmark(env, s.spot());
     if (!added.ok) throw new Error(added.refusal.reason);
     expect((await editBookmark(env, added.value.bookmark.id, '', 'a note')).ok).toBe(true);
@@ -436,19 +430,9 @@ describe('a change names the bookmark it is about (#4777)', () => {
     expect((await labels(s))[2]).toMatch(/^Added a bookmark/);
   });
 
-  it('takes the words from the chapter text the store holds, asking the host for it once (#3658)', async () => {
-    const read = vi.fn(createMockApi().manuscriptParagraphs);
-    const s = await setup({ manuscriptParagraphs: read });
-    await addBookmark(s.env, s.spot());
-    await vi.waitFor(async () => expect((await labels(s))[0]).toMatch(/^Added the bookmark “/));
-    await addBookmark(s.env, s.spot(0, 6));
-    await vi.waitFor(async () => expect((await labels(s))[0]).toMatch(/^Added the bookmark “/));
-    expect(read).toHaveBeenCalledTimes(1);
-  });
-
   it('by its chapter where it has no words to quote', async () => {
-    const s = await setup({ manuscriptParagraphs: async () => [] });
-    const env = s.env;
+    const s = await setup();
+    const env = { ...s.env, manuscript: { manuscriptParagraphs: async () => [] } };
     await addBookmark(env, s.spot());
     await setStop(env, s.spot(1));
     const rows = await labels(s);

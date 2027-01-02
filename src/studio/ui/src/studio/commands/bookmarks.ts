@@ -3,7 +3,6 @@
 // `useStoreHandle()` and writes no journalling of its own. They send ids, offsets and plain text only. A host refusal comes back
 // as the host's own sentence and journals nothing. After each command and each undo the `bookmarks` slot is loaded, and once more if that read fails.
 
-import { readChapterText } from '../readChapterText';
 import type { Bookmark, BookmarksApi } from '../../api/contracts/bookmarks';
 import type { ManuscriptApi } from '../../api/contracts/manuscript';
 import { headingName } from '../../chapterHeading';
@@ -20,7 +19,7 @@ export type BookmarkEnv = {
   port: BookmarksApi;
   /** Read for the words a bookmark with no label sits on, so the change can name it (#4777). */
   manuscript: Pick<ManuscriptApi, 'manuscriptParagraphs'>;
-  store: Pick<StudioStore<StudioRegistry>, 'getState' | 'load' | 'ensure' | 'keyed'>;
+  store: Pick<StudioStore<StudioRegistry>, 'getState' | 'load' | 'ensure'>;
 };
 
 /** A spot in the manuscript: a line and a UTF-16 offset in its text. */
@@ -91,7 +90,7 @@ function nameChange(env: BookmarkEnv, command: Command<unknown>, name: () => Nam
   say();
   void env.store.ensure('chapters').then(say, () => undefined);
   if (!bookmark || hasVisibleText(bookmark.label)) return;
-  void readChapterText(env.store, env.manuscript, bookmark.chapterId).then(
+  void env.manuscript.manuscriptParagraphs(bookmark.chapterId).then(
     (lines) => {
       const text = lines.find((line) => line.id === bookmark.paragraphId)?.text;
       const words = bookmarkSnippet(bookmark, () => text, 200);
