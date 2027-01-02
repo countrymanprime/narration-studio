@@ -607,7 +607,7 @@ agree. The Booth reads where the recording ends from the DAW now, the saved proj
 continues from there with nothing to choose; to start somewhere else, click the word.
 
 The Booth and the Companion read this again when a take stops. If that read fails, a message says "The recorded amount is from before this
-take." with **Retry**. It comes after **Take saved**, and goes when a read answers, when the next take starts, or when you leave the chapter.
+take." It has no button: the app reads the amounts again by itself. The message comes after **Take saved**, and goes when a read answers, when the next take starts, or when you leave the chapter.
 
 ## Voice samples
 
@@ -770,8 +770,8 @@ different start (the choices below), and **Start from the top** reads from the b
 recorded to the end, goes straight to those choices. After **Stop reading**, the "Where you stopped" choices come back above the
 text for the next start. **Full app** (or Esc twice) brings the Booth back on the same chapter. **Pickups** in the panel shows
 the [Pickups](pickups.md) list: how many are left and the one you last jumped to. The note at the playhead has its place at the
-foot of the panel and is coming later. A window that could not be pinned, a listening that failed and a lookup of where you stopped
-that failed are messages (the last with **Retry**), so nothing above the script moves. A chapter whose text could not be read
+foot of the panel and is coming later. A window that could not be pinned and a listening that failed are messages, so nothing above the script moves. A lookup of where you stopped that failed is
+made again by the app, and a message says so if that keeps failing. A chapter whose text could not be read
 says **The text was not read.** in the script's box, with **Retry**, and **Play** is off until it is read (the
 **Where you stopped** card stays, saying it was not checked); **Play** that cannot start is off and its
 hint says why. On the credits, a chip says how many tokens have no value and opens them in Settings. The script's box has a frame and fades at its foot while there is more to scroll. The
