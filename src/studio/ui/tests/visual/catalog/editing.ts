@@ -257,6 +257,8 @@ export const editingStates: StateEntry[] = [
   {
     page: 'editing',
     state: 'drawer-effects-chains',
+    // Where the drawer has to scroll to the chains differs by size, and a resize does not keep the spot.
+    reloadPerViewport: true,
     // The FX in the DAW section says when the DAW last answered, which is a different clock time on every run.
     mask: ['[data-projectfx-read]'],
     description:

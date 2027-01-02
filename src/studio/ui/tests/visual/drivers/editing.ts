@@ -372,7 +372,10 @@ export const editingDrivers: Record<string, Driver> = {
     const last = chains.last();
     const name = await last.getAttribute('aria-label');
     await last.click();
-    await page.getByRole('button', { name: name ?? '', exact: true, pressed: true }).waitFor();
+    const starred = page.getByRole('button', { name: name ?? '', exact: true, pressed: true });
+    await starred.waitFor();
+    // The list sits below the FX now in the DAW, off the drawer's first screen at the smaller sizes: bring it into the picture.
+    await starred.scrollIntoViewIfNeeded();
   },
   'drawer-effects-choose': async (page) => {
     // Choose in REAPER… on the selected words: the mock host's REAPER answers that ReaComp is chosen, its window still open.
