@@ -647,7 +647,8 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage();
     const rows = await noteRows();
     await waitFor(() => expect(rows[0]!.getAttribute('aria-current')).toBe('true'));
-    expect(fireEvent.keyDown(document.body, { key: 'End', code: 'End' })).toBe(true);
+    // Inside the list's box, where the handler hears it, but not a row: End stays the control's (a text field's too).
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: /^To review/ }), { key: 'End', code: 'End' })).toBe(true);
     expect(rows[0]!.getAttribute('aria-current')).toBe('true');
   });
 
