@@ -282,10 +282,15 @@ func (s *Service) RestoreType(name string) error {
 	if !ok {
 		return fmt.Errorf("The type %s can no longer be put back.", pythonRepr(name)) //nolint:staticcheck // shown to the narrator
 	}
-	return s.typesInHost(func(_ map[string]any, types []map[string]any) ([]map[string]any, error) {
-		if err := refuseTaken(types, name, -1); err != nil {
-			return nil, err
+	err := s.typesInHost(func(_ map[string]any, types []map[string]any) ([]map[string]any, error) {
+		if refuseTaken(types, name, -1) != nil {
+			return nil, fmt.Errorf("%s was not put back: there is a type with that name already.", name) //nolint:staticcheck // shown to the narrator
 		}
 		return slices.Insert(types, min(removed.index, len(types)), removed.row), nil
 	})
+	if err == nil {
+		// Put back once; removing it again keeps it again.
+		delete(s.removedTypes, name)
+	}
+	return err
 }

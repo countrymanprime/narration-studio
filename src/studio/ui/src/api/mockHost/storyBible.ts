@@ -528,8 +528,10 @@ export function createStoryBibleMock(
     guideTypeRestore: async (name) => {
       const removed = removedTypes.get(name);
       if (!removed) throw new Error(`The type '${name}' can no longer be put back.`);
-      mockTypeName(types, name);
+      if (types.some((row) => row.name.toLowerCase() === name.toLowerCase()))
+        throw new Error(`${name} was not put back: there is a type with that name already.`);
       types = [...types.slice(0, removed.index), removed.row, ...types.slice(removed.index)];
+      removedTypes.delete(name);
     },
   } satisfies Partial<NarrationApi>;
   return { bindings };

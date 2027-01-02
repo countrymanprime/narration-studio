@@ -3,7 +3,7 @@
 // the object replacement mark, a combining mark with no letter). `trim()` keeps those, so a field that only trims accepts a name nobody can see
 // (#3382 f). The track-name fallback, the host-sentence fallback (`sentenceOr`) and the mastering dialog's name all use it.
 
-/** Fillers that are letters or symbols to Unicode and draw nothing; chain.go's `blankLooking` is the host's copy. */
+/** Fillers that are letters or symbols to Unicode and draw nothing; visibletext.BlankLooking is the host's copy. */
 const FILLERS = new RegExp('[\\u2800\\u115F\\u1160\\u3164\\uFFA0\\uFFFC\\u{1D159}]', 'gu');
 
 /** A character that draws something: a letter, a number, punctuation or a symbol. */
