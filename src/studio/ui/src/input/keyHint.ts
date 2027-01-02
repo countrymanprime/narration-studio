@@ -40,7 +40,7 @@ export interface KeyHintItem {
    * What stands in this hint's place while the keyboard is on a control of that kind (its `data-key-strip`), whose own keys these are (#4833):
    * other keys and words, or `null` for nothing. A hint with no `keys` of its own is drawn only while something stands in its place.
    */
-  held?: Partial<Record<KeyStrip, { keys: string[]; label: string } | null>>;
+  held?: Partial<Record<KeyStrip, { keys: string[]; label: string; place?: 'keys' } | null>>;
 }
 
 /** A control that takes keys the strip otherwise gives to the page: Proof's window, one of its handles, Editing's waveform, a handle of its range. */
@@ -60,8 +60,9 @@ const keyStrip = () => document.activeElement?.getAttribute('data-key-strip') as
 function asHeld(hint: KeyHintItem, strip: KeyStrip | null | undefined): KeyHintItem[] {
   const held = strip ? hint.held?.[strip] : undefined;
   if (held === null) return [];
-  // Where its words change, it is no longer about the button it names.
-  if (held) return [{ label: held.label, keys: held.keys, id: hint.id, ...(hint.place ? { place: 'bottom' as const } : {}) }];
+  // Where its words change, it is no longer about the button it names: it goes to the foot, into the group where the page says so.
+  const foot = held?.place ?? (hint.place === 'keys' ? 'keys' : 'bottom');
+  if (held) return [{ label: held.label, keys: held.keys, id: hint.id, ...(hint.place ? { place: foot } : {}) }];
   return hint.keys.length > 0 ? [hint] : [];
 }
 

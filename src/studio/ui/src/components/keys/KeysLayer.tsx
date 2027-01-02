@@ -289,7 +289,7 @@ function place(page: HTMLElement, layer: HTMLElement, text: Element, places: Key
   for (const label of bottom?.querySelectorAll<HTMLElement>(':scope > [data-keys-rest] [data-key-label]') ?? []) fit(label);
   if (places.toWindow) {
     makeRoom(page, bottom);
-    clearOfGroup(layer, word, Number.parseFloat(page.style.paddingBottom) || 0);
+    clearOfGroup(page, layer, word);
   }
 }
 
@@ -313,19 +313,32 @@ function makeRoom(page: HTMLElement, group: HTMLElement | null): void {
 
 /** The current line each layer last saw. */
 const lastLine = new WeakMap<HTMLElement, Element>();
+/** When the page has settled after a new row: its panels and its own scrolling come a moment later. */
+const SETTLED_MS = [120, 400];
+
+/** Scrolls the page until the row stands above the room the group takes of the window. */
+function bringClear(page: HTMLElement, row: Element, room: number): void {
+  const box = row.getBoundingClientRect();
+  // Against the room, not the group's place, which a page that just grew has not caught up with.
+  const over = box.bottom - (window.innerHeight - room);
+  const scroller = scrollerOf(page);
+  if (scroller && row.isConnected && over > 0 && box.top < window.innerHeight) scroller.scrollTop += over;
+}
 
 /**
- * A newly selected row stands clear of the group. The page moves to a row by itself only when it is out of sight, not when it is merely under
- * the group; a row the narrator has not changed is left where they scrolled it.
+ * A newly selected row stands clear of the group, and with the keys kept so does the row selected when they come. The page moves to a row by
+ * itself only when it is out of sight, not when it is merely under the group; a row the narrator has not changed is left where they scrolled it.
  */
-function clearOfGroup(layer: HTMLElement, row: Element | null, room: number): void {
+function clearOfGroup(page: HTMLElement, layer: HTMLElement, row: Element | null): void {
   if (!row) return;
   const before = lastLine.get(layer);
   lastLine.set(layer, row);
-  if (!before || before === row) return;
-  const box = row.getBoundingClientRect();
-  // Against the room the group takes of the window, not the group's place, which a page that just grew has not caught up with.
-  if (box.bottom > window.innerHeight - room && box.top < window.innerHeight) row.scrollIntoView?.({ block: 'nearest' });
+  if (before === row || (!before && layer.dataset.keysShown !== 'kept')) return;
+  const bring = () => {
+    if (layer.isConnected && lastLine.get(layer) === row) bringClear(page, row, Number.parseFloat(page.style.paddingBottom) || 0);
+  };
+  bring();
+  for (const wait of SETTLED_MS) window.setTimeout(bring, wait);
 }
 
 /**
@@ -473,18 +486,25 @@ export function KeysLayer({
     look();
     const events = ['resize', 'transitionend', 'animationend', 'scroll', 'focusin', 'focusout', 'selectionchange'] as const;
     for (const name of events) (name === 'selectionchange' ? document : window).addEventListener(name, later, true);
-    const padded = page.current;
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();
-      if (places.toWindow && padded) {
-        padded.style.paddingBottom = '';
-        const scroller = scrollerOf(padded);
-        if (scroller) scroller.style.scrollPaddingBottom = '';
-      }
       for (const name of events) (name === 'selectionchange' ? document : window).removeEventListener(name, later, true);
     };
   }, [shown, page, places, textOf, onClose, hints]);
+  // The room at the page's end goes only when the keys close. The placing above starts again whenever the labels change, and taking the room
+  // away and back would let the browser pull a page scrolled to its end up.
+  const open = shown !== null;
+  useLayoutEffect(() => {
+    const padded = page.current;
+    if (!open || !places.toWindow || !padded) return;
+    return () => {
+      padded.style.paddingBottom = '';
+      const scroller = scrollerOf(padded);
+      if (scroller) scroller.style.scrollPaddingBottom = '';
+    };
+  }, [open, page, places]);
+
   // The button has just been drawn or gone: the top row is placed again with it.
   useLayoutEffect(() => {
     const own = layer.current;
@@ -571,7 +591,7 @@ export function KeysLayer({
         {said}
       </span>
       {shown && (
-        <div ref={holdLayer} data-keys-layer="" className="pointer-events-none absolute inset-0 z-[var(--z-panel)] overflow-hidden">
+        <div ref={holdLayer} data-keys-layer="" data-keys-shown={shown} className="pointer-events-none absolute inset-0 z-[var(--z-panel)] overflow-hidden">
           <div data-keys-fade="" aria-hidden="true" className="absolute bg-[var(--bg)] opacity-25" />
           <div data-keys-fade="" aria-hidden="true" className="absolute bg-[var(--bg)] opacity-25" />
           <div data-keys-top="" className={ROW}>

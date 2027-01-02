@@ -58,6 +58,88 @@ for (const size of [
     }
   });
 
+const clear = async (page: Page) => {
+  const row = (await page.locator('tbody tr[data-row][aria-current="true"]').boundingBox())!;
+  const group = (await page.locator('[data-keys-bottom] [data-keys-always]').boundingBox())!;
+  return row.y + row.height <= group.y;
+};
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+])
+  test(`Proof at ${size.width}: the last note of the chapter is brought clear of the group too`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Proof');
+    await page.getByRole('button', { name: 'Keys', exact: true }).click();
+    for (let presses = 0; presses < 3; presses += 1) {
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(() => clear(page), { message: `after ${presses + 1} presses` }).toBe(true);
+    }
+  });
+
+test('Proof: a selected row at the foot is brought clear when the keys are kept, and stays put under a held Alt', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  const row = page.locator('tbody tr[data-row][aria-current="true"]');
+  await row.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  const stood = (await row.boundingBox())!.y;
+  await page.keyboard.down('Alt');
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  await page.waitForTimeout(600);
+  expect((await row.boundingBox())!.y).toBe(stood);
+  await page.keyboard.up('Alt');
+  await page.getByRole('button', { name: 'Keys', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await expect.poll(() => clear(page)).toBe(true);
+});
+
+test('Proof: labels that change never take away the room at the page’s end while the keys are up', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(shown(page, 'proof.note.prev')).toHaveCount(1);
+  // Every value the page's style is changed from: an empty one means the room was gone for a moment, and a page at its end would have moved.
+  await page.evaluate(() => {
+    const root = document.querySelector('[data-keys-layer]')!.parentElement!;
+    const were: string[] = [];
+    Object.assign(window, { were });
+    new MutationObserver((records) => were.push(...records.map((record) => record.oldValue ?? ''))).observe(root, {
+      attributeFilter: ['style'],
+      attributeOldValue: true,
+    });
+  });
+  for (const key of ['j', 'j', 'k']) {
+    const before = await page.locator('tbody tr[data-row][aria-current="true"]').innerText();
+    await page.keyboard.press(key);
+    await expect.poll(() => page.locator('tbody tr[data-row][aria-current="true"]').innerText()).not.toBe(before);
+  }
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { were: string[] }).were.filter((style) => !style.includes('padding-bottom')))).toEqual([]);
+});
+
+test('Proof: with the keyboard on the window, Notes, Hear and Window are in the group', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  for (const [name, word] of [
+    ['Window', 'Window'],
+    ['Window end', 'Edge'],
+  ] as const) {
+    await page.getByRole('slider', { name, exact: true }).focus();
+    const group = page.locator('[data-keys-bottom] [data-keys-always]');
+    for (const text of ['Notes', 'Hear', word]) await expect(group).toContainText(text);
+  }
+});
+
 test('Script: Shift and an arrow select words with the keyboard on nothing', async ({ page }) => {
   await page.goto('/script');
   await settlePage(page);
