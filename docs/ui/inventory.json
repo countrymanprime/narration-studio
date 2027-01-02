@@ -284,7 +284,6 @@
         "src/components/booth/CompanionShell.tsx",
         "src/components/booth/ResumePrompt.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
-        "src/components/booth/page/BackToTop.tsx",
         "src/components/booth/page/BoothUnavailable.tsx",
         "src/components/booth/record/RecordSetup.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
@@ -340,6 +339,8 @@
         "src/components/engine/OtherProjectCard.tsx",
         "src/components/engine/RenderConfigDialog.tsx",
         "src/components/help/ShortcutSheet.tsx",
+        "src/components/keys/KeysButton.tsx",
+        "src/components/keys/KeysLayer.tsx",
         "src/components/layout/AddressGate.tsx",
         "src/components/layout/CheckLine.tsx",
         "src/components/layout/HistoryPanel.tsx",
@@ -777,6 +778,9 @@
         "Nothing To Save From Here",
         "With A Secondary Choice",
         "With Children",
+        "No Room Kept Under A Question",
+        "No Room Kept Under A Questions Children",
+        "What Is Said Later Sits Below",
         "Long Unbroken Body",
         "Long Scrolling Children",
         "Is An Alert Dialog Described By Its Body",
@@ -1571,7 +1575,6 @@
         "Unknown Name Falls Back"
       ],
       "consumers": [
-        "src/components/booth/page/BackToTop.tsx",
         "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/record/RecordControl.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
@@ -1587,6 +1590,7 @@
         "src/components/engine/ChapterLinksTable.tsx",
         "src/components/engine/NoTrackRow.tsx",
         "src/components/engine/OtherProjectCard.tsx",
+        "src/components/keys/KeysLayer.tsx",
         "src/components/layout/AppShell.tsx",
         "src/components/layout/Brand.tsx",
         "src/components/layout/JumpMenu.tsx",
@@ -1982,9 +1986,10 @@
       ],
       "consumers": [
         "src/components/booth/leave/stopRecordingSpec.ts",
-        "src/components/booth/page/BackToTop.tsx",
         "src/components/engine/VoicesCard.tsx",
         "src/components/help/ShortcutSheet.tsx",
+        "src/components/keys/KeysButton.tsx",
+        "src/components/keys/KeysLayer.tsx",
         "src/components/layout/AppShell.tsx",
         "src/components/layout/HistoryPanel.tsx",
         "src/components/layout/JumpMenu.tsx",
@@ -2011,6 +2016,7 @@
       ],
       "consumers": [
         "src/components/booth/frame/TakeKeyHint.tsx",
+        "src/components/keys/KeysLayer.tsx",
         "src/components/script/bookmarks/ui/BookmarkEditor.tsx",
         "src/overlay/OverlayHost.tsx"
       ],
@@ -2028,9 +2034,9 @@
         "Control Has The Keyboard"
       ],
       "consumers": [
-        "src/components/booth/frame/BoothFooter.tsx",
         "src/components/editing/keys/editingKeyHints.ts",
         "src/components/editing/page/EditingBody.tsx",
+        "src/components/keys/KeysLayer.tsx",
         "src/components/layout/AppShell.tsx",
         "src/components/proof/ProofPage.tsx",
         "src/components/script/page/ScriptPage.tsx",

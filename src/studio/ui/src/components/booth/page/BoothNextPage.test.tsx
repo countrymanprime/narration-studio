@@ -1488,7 +1488,8 @@ describe('a pickup session on the page', () => {
     await within(panel).findByText('Pickups · 2 of 2 left');
     // The reading starts on the session's first line, which is marked in the text.
     await waitFor(() => expect(currentText()).toContain('She turned'));
-    expect(document.querySelector('#bkeys')?.textContent).toContain('Next pickup');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+    expect(document.querySelector('[data-keys-layer]')?.textContent).toContain('Next pickup');
     await press('n', 'KeyN');
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
     expect(decodeURIComponent(driver.search())).toContain('pickups=k1,k2');
@@ -1547,7 +1548,9 @@ describe('a pickup session on the page', () => {
     await ready();
     expect(screen.queryByText(/^Pickups · /)).toBeNull();
     expect(host.pickupsList).not.toHaveBeenCalled();
-    expect(document.querySelector('#bkeys')?.textContent).not.toContain('Next pickup');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
+    expect(document.querySelector('[data-keys-layer]')?.textContent).not.toContain('Next pickup');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Keys' })));
     await press('Escape');
     await waitFor(() => expect(page.navigate).toHaveBeenCalledWith('/script'));
   });

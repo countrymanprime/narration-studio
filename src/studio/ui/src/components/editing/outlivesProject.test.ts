@@ -85,14 +85,15 @@ describe('a command that outlives its project', () => {
       'trim a take',
       () =>
         trimCommand(
-          daw,
           { id: 'p', chapterId: 'c' } as never,
           'trim-breaths',
           [
-            { firstToken: 0, lastToken: 1 },
-            { firstToken: 2, lastToken: 3 },
+            { key: 'a', sec: 1, end: 2, itemGuid: 'i', done: false },
+            { key: 'b', sec: 3, end: 4, itemGuid: 'i', done: false },
           ] as never,
+          { trim: daw['trimRange'], record: log['record'] } as never,
           'REAPER',
+          () => {},
         ),
     ],
   ])('%s: asks the DAW once and writes nothing', async (_name, command) => {

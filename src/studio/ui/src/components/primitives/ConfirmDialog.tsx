@@ -136,7 +136,11 @@ export function ConfirmDialog({
     >
       {children}
       {/* Always there, so that it is announced when the words arrive; it takes no room until then. */}
-      <p role="status" className={overdue || blocked ? 'mt-3 text-sm text-[var(--text-muted)]' : 'sr-only'}>
+      <p
+        role="status"
+        data-nothing-said={overdue || blocked ? undefined : true}
+        className={overdue || blocked ? 'mt-3 text-sm text-[var(--text-muted)]' : 'sr-only'}
+      >
         {overdue ? OVERDUE_LINE : blocked}
       </p>
     </Dialog>

@@ -336,6 +336,7 @@ test.describe('the Engine panel Refresh with a failure toast up', () => {
     const toast = page.locator('[data-toast-stack] > [data-tone="error"]').filter({ hasText: 'did not answer' });
     const refresh = panel.getByRole('button', { name: 'Read the tracks from REAPER again' }).first();
     // The first press fails after a good read: the toast stands and the line says the tracks are from the last read.
+    await refresh.click();
     await expect(panel.getByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeVisible({ timeout: 20_000 });
     await expect(toast).toHaveCount(1);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('3s'));

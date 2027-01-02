@@ -604,17 +604,6 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect(stop(page)).toBeVisible();
   });
 
-  // The key strip: Exit keeps the first row, and Shift+/ and Shift+Enter are on it.
-  test('the Booth key strip keeps Exit on the first row and names Shift+/ and Shift+Enter', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openBooth(page);
-    const strip = page.getByRole('note', { name: 'Keyboard shortcuts' });
-    await expect(strip.locator('#hint-help\\.shortcuts')).toBeVisible();
-    await expect(strip.locator('#hint-booth\\.focused\\.press')).toBeVisible();
-    const top = async (id: string) => (await strip.locator(`#${id.replace(/\./g, '\\.')}`).boundingBox())!.y;
-    expect(Math.abs((await top('hint-booth.exit')) - (await top('hint-reading.toggle')))).toBeLessThan(2);
-  });
-
   // The question's text takes focus, but a ring on plain text reads as a field: no ring unless the body scrolls.
   test('the focus ring is not drawn around the text of "Stop recording?" when it does not scroll', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

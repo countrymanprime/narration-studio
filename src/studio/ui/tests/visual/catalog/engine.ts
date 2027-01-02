@@ -193,7 +193,7 @@ export const engineStates: StateEntry[] = [
     page: 'engine',
     state: 'live-tracks-stale',
     description:
-      'The engine panel after a Refresh that REAPER did not answer (?mockLiveTracks=failing): Chapter links\' header says on one line "REAPER did not answer · last read N s ago", the tracks still listed, and the failure as a toast with Retry',
+      'The engine panel after a Refresh that REAPER did not answer (?mockLiveTracks=failing): Chapter links\' header says on one line "REAPER did not answer · last read N s ago", the tracks still listed, and the failure as a toast with no button (the app reads again by itself)',
     ...KEEPS_DESKTOP_SCROLL,
   },
   {

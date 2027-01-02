@@ -2,7 +2,7 @@
 
 Storybook title: `Booth/RecordSetup`. Source: `src/components/booth/record/RecordSetup.stories.tsx`.
 
-![RecordSetup, Turn On Record, light theme](../images/recordsetup.webp)
+![RecordSetup, Connect Reaper, light theme](../images/recordsetup.webp)
 
 ## Stories
 

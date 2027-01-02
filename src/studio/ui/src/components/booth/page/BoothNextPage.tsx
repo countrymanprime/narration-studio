@@ -1,4 +1,4 @@
-import { STOP_FIRST_FOR_VOICE } from '../../../input/hints';
+import { STOP_FIRST_FOR_VOICE, footerHints } from '../../../input/hints';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
@@ -29,6 +29,7 @@ import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestu
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
+import { useCommandRegistry } from '../../../input/router';
 import { escapeJustStoppedASample } from '../../voicesamples/samplePlayerStore';
 import { SamplePlayerAnnouncement } from '../../voicesamples/SamplePlayButton';
 import { NARRATION_SPEAKER } from '../samples/boothSamples';
@@ -51,7 +52,11 @@ import { useWordsPerPage } from '../pages/useWordsPerPage';
 import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
 import { recordPlaceWords } from '../roll/recordPlace';
 import { voiceName } from '../voices/whoIsIn';
-import { BackToTop } from './BackToTop';
+import { GIVES_WAY_IN_A_SHORT_WINDOW } from '../frame/shortWindow';
+import { KeysButton } from '../../keys/KeysButton';
+import { KeysLayer } from '../../keys/KeysLayer';
+import { useKeysShown } from '../../../input/useKeysShown';
+import { holdKeysUnderAlt } from '../../../input/heldAlt';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
 import { PickupSessionProvider, registerPickupSession } from '../pickups/PickupSession';
@@ -73,7 +78,7 @@ import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC, type RecordBlock } from '../record/useRecordControl';
-import { COLD_READ_CHAPTER_CHANGED, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
+import { COLD_READ_CHAPTER_CHANGED, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT, BACK_TO_TOP } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -941,6 +946,46 @@ function BoothSession({
   voiceTakeQueued.current = voices.takeQueued;
   // From the press on: the start is looked up by where the text is cut now.
   const inTake = control.recording || control.starting || page.startPending || voices.takeQueued;
+  // #5144: the keys where they act, in the key strip's old place. Nothing shows during a take or a cold read.
+  // A take started from the Keys button takes the button away: the keyboard goes to the text, not to <body>.
+  const keysSlot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if ((reading || inTake) && keysSlot.current?.contains(document.activeElement))
+      page.root.current?.querySelector<HTMLElement>('[data-booth-text]')?.focus({ preventScroll: true });
+  }, [reading, inTake, page.root]);
+  // The side panel as a drawer lies over the text: labels under its shade would say nothing.
+  const panelOver = side.drawer && side.open;
+  const keys = useKeysShown(reading || inTake || panelOver);
+  useCommand('booth.keys', keys.toggle);
+  const commands = useCommandRegistry();
+  const keyHints = footerHints(
+    'booth',
+    keymap,
+    undefined,
+    undefined,
+    new Set([
+      ...(pickups.active ? ['pickupSession' as const] : []),
+      ...(voices.voices.length > 0 ? ['voiceFolders' as const] : []),
+      ...(voices.narratorOff ? ['narratorOff' as const] : []),
+      ...(coldMode ? ['coldRead' as const] : []),
+      ...(bookmarks.bookmarks?.length ? ['bookmarks' as const] : []),
+      ...(page.endOff ? [] : ['recordingEnd' as const]),
+    ]),
+    // A key that does nothing now shows none.
+  )
+    .filter((hint) => !hint.off)
+    // To the narrator the numpad's Enter is Enter: Record's label stays as narrow as its button allows ("All shortcuts" names it).
+    .map((hint) => (hint.also ? { ...hint, also: hint.also.filter((chord) => chord.join('+') !== 'Num Enter') } : hint));
+  // With Alt still down a shown key does what its label says, and the take keys and Home do their own job.
+  const underAlt =
+    keys.shown === 'held'
+      ? [...keyHints.map((hint) => hint.id!.slice('hint-'.length)), 'booth.keys'].flatMap((id) => keymap[id]?.map(serializeGesture) ?? [])
+      : null;
+  const underAltKey = underAlt?.join(' ') ?? null;
+  useEffect(() => {
+    holdKeysUnderAlt(underAltKey === null ? null : new Set(underAltKey.split(' ')));
+    return () => holdKeysUnderAlt(null);
+  }, [underAltKey]);
   if (inTake !== taking) setTaking(inTake);
   const { setHush } = storyBible;
   const hush = inTake || !page.takeTold;
@@ -1454,8 +1499,15 @@ function BoothSession({
                         ) : undefined
                       }
                     />
-                    {/* Over the text, outside it: nothing may lie over words being read aloud, so it is not drawn while they are. */}
-                    {!reading && !inTake && <BackToTop page={page.root} keymap={keymap} onPress={page.backToTop} />}
+                    {/* Over the text, outside it: only while the keys are asked for, and never in a take or a cold read. */}
+                    <KeysLayer
+                      page={page.root}
+                      shown={keys.shown}
+                      onClose={keys.close}
+                      hints={keyHints}
+                      top={{ label: BACK_TO_TOP, gestures: keymap['booth.top'] ?? [], onPress: page.backToTop }}
+                      onShowAll={() => commands.run('help.shortcuts')}
+                    />
                   </div>
                 )}
                 <NoticeSlot.Provider value={noticeSlot}>
@@ -1569,12 +1621,22 @@ function BoothSession({
             roomToneOk={roomTone.ok}
             roomToneHint={roomTone.hint}
             keymap={keymap}
-            pickupSession={pickups.active}
+            keys={
+              // In a take it keeps its room, unseen and out of reach, so Record does not move in a narrow window.
+              <span
+                ref={keysSlot}
+                // In a short window it gives its row to the page, as the key strip did (`shortWindow.ts`): Alt and its key still work.
+                className={`${reading || inTake ? 'invisible ' : ''}inline-flex ${GIVES_WAY_IN_A_SHORT_WINDOW}`}
+              >
+                <KeysButton
+                  shown={keys.shown}
+                  onToggle={keys.toggle}
+                  ariaKeys={ariaKeyShortcuts(keymap['booth.keys'] ?? [])}
+                  disabledReason={panelOver ? 'Close the side panel first.' : ''}
+                />
+              </span>
+            }
             coldRead={coldRead}
-            voiceFolders={voices.voices.length > 0}
-            narratorOff={voices.narratorOff}
-            takeInDaw={control.recording && !control.startedByApp}
-            dawName={recorderName(control.capabilities?.daw)}
             voice={
               <VoiceControl
                 voices={voices.voices}

@@ -1,4 +1,4 @@
-// #5039, #5048: back to the top of a chapter in one step, from the floating button, Home or the menus. It starts nothing and shifts no layout; the button is drawn only once the top has left the screen, never over words being read, and gives way to what is opened over the page.
+// #5039, #5144: back to the top of a chapter in one step, from the button the keys bring, Home or the right-click menu. It starts nothing and shifts no layout; the button is drawn only with the keys and once the top has left the screen.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
@@ -10,6 +10,7 @@ const current = (page: Page) => page.locator('[data-booth-text] [data-state="cur
 const box = async (locator: ReturnType<typeof floating>) => (await locator.boundingBox())!;
 const starts = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => /^readAloudRecordStart/.test(call.name)).length);
 const line = (page: Page) => page.locator('[data-record-place]');
+const keys = (page: Page) => page.getByRole('button', { name: 'Keys', exact: true });
 
 async function booth(page: Page, query = ''): Promise<void> {
   await page.goto(`/?mockCallLog=1${query}`);
@@ -19,49 +20,112 @@ async function booth(page: Page, query = ''): Promise<void> {
   await expect(page.locator('[data-booth-text] [data-state="cur"]').first()).toBeVisible();
 }
 
-/** The mock's chapter opens where its recording ends, below the top: Home first. */
-async function goToTheTop(page: Page): Promise<void> {
-  await page.keyboard.press('Home');
-  await expect(floating(page)).toBeHidden();
-}
-
-/** Steps down the chapter until its first paragraph has left the screen and the button shows. */
-async function leaveTheTop(page: Page): Promise<void> {
+/** Steps down the chapter until its first paragraph has left the screen, then keeps the keys shown. */
+async function keysBelowTheTop(page: Page): Promise<void> {
+  await keys(page).click();
   for (let i = 0; i < 40 && !(await floating(page).isVisible()); i++) await page.keyboard.press('ArrowDown');
   await expect(floating(page)).toBeVisible();
 }
 
 for (const width of [960, 1280, 1440]) {
-  test(`at ${width} it floats at the lower right of the text once the top has gone, and Record does not move in a take`, async ({ page }) => {
+  test(`at ${width} it stands at the top of the text with the keys only, and moves nothing`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await booth(page);
-    await goToTheTop(page);
     const bar = await box(record(page));
-    await leaveTheTop(page);
+    await expect(floating(page)).toHaveCount(0);
+    await keysBelowTheTop(page);
     expect((await box(record(page))).y, 'showing it moves nothing').toBe(bar.y);
     const text = await box(page.locator('[data-booth-text]'));
     const button = await box(floating(page));
-    expect(text.x + text.width, 'the text stays in the window').toBeLessThanOrEqual(width);
-    expect(Math.round(text.x + text.width - (button.x + button.width))).toBe(16);
-    expect(Math.round(text.y + text.height - (button.y + button.height))).toBe(8);
+    expect(button.y - text.y).toBeLessThan(16);
+    expect(Math.abs(button.x + button.width / 2 - (text.x + text.width / 2)), 'in the middle').toBeLessThan(text.width / 4);
     await floating(page).click();
+    await expect(floating(page)).toHaveCount(0);
     await expect(line(page)).toBeVisible();
-    expect((await box(record(page))).y, 'the line moves nothing').toBe(bar.y);
-    await expect(floating(page)).toBeHidden();
+    await expect(page.locator('[data-booth-text]')).toBeFocused();
     await record(page).click();
     await expect(stop(page)).toBeVisible();
-    for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown');
-    await expect(floating(page)).toHaveCount(0);
+    await expect(keys(page)).toHaveCount(0);
     expect((await box(stop(page))).y, 'the take keeps the controls where they were').toBe(bar.y);
   });
 }
 
-for (const [with_, query] of [
-  ['voice folders at 1280', '&mockVoiceFolders=1'],
-  ['a narrow window', ''],
+for (const [width, height] of [
+  [960, 640],
+  [1280, 800],
+  [1440, 900],
 ] as const) {
-  test(`Record stays at one height before and during a take with ${with_}`, async ({ page }) => {
-    await page.setViewportSize(query ? { width: 1280, height: 700 } : { width: 960, height: 640 });
+  test(`at ${width}x${height} no label lies on the line being read, the one after it, or another label`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await booth(page);
+    await keys(page).click();
+    const found = await page.evaluate(() => {
+      const shown = (el: Element) => getComputedStyle(el).visibility !== 'hidden';
+      const labels = [...document.querySelectorAll('[data-key-label]')].filter(shown).map((el) => el.getBoundingClientRect());
+      const word = document.querySelector('[data-booth-text] [data-current]')!;
+      const at = word.getBoundingClientRect();
+      const height = parseFloat(getComputedStyle(word.closest('[data-paragraph]')!).lineHeight);
+      const touches = (a: DOMRect, top: number, bottom: number) => a.bottom > top && a.top < bottom;
+      const onLines = labels.filter((label) => touches(label, at.top, at.top + 2 * height - 4)).length;
+      const onEachOther = labels.filter((a, i) => labels.some((b, j) => j > i && a.right > b.left && a.left < b.right && touches(a, b.top, b.bottom))).length;
+      return { count: labels.length, onLines, onEachOther };
+    });
+    expect(found.count).toBeGreaterThan(8);
+    expect(found).toMatchObject({ onLines: 0, onEachOther: 0 });
+  });
+}
+
+for (const [width, height] of [
+  [960, 640],
+  [1440, 900],
+] as const) {
+  test(`at ${width}x${height} a folder of voices labels its button, and a label left out leaves no line`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await booth(page, '&mockVoiceFolders=1');
+    await keys(page).click();
+    await expect(page.locator('[data-keys-for="voice"] [data-key-label]')).toBeVisible();
+    await expect(page.locator('[data-keys-for="record"] [data-key-label]')).not.toContainText('Num Enter');
+  });
+}
+
+test('with the line being read scrolled out of view the row by it is left out, and Back to top stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await booth(page);
+  await keysBelowTheTop(page);
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 900);
+  await expect(page.locator('[data-keys-line]')).toBeHidden();
+  await expect(floating(page)).toBeVisible();
+});
+
+test('with the side panel over the text nothing shows, and Keys says why', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await booth(page);
+  await page.getByRole('button', { name: /side panel/i }).click();
+  await expect(keys(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.down('Alt');
+  await page.waitForTimeout(600);
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+  await page.keyboard.up('Alt');
+});
+
+test('holding Alt shows the keys and letting go takes them away; a key shown does its own job with Alt down', async ({ page }) => {
+  await booth(page);
+  const before = await current(page);
+  await page.keyboard.down('Alt');
+  await expect(page.locator('[data-keys-layer]')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => current(page)).not.toBe(before);
+  await page.keyboard.up('Alt');
+  await expect(page.locator('[data-keys-layer]')).toHaveCount(0);
+});
+
+for (const [width, query] of [
+  [1280, '&mockVoiceFolders=1'],
+  [960, ''],
+] as const) {
+  test(`Record stays at one height before and during a take at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
     await booth(page, query);
     const before = (await box(record(page))).y;
     await record(page).click();
@@ -69,86 +133,6 @@ for (const [with_, query] of [
     expect((await box(stop(page))).y).toBe(before);
   });
 }
-
-// Menus, messages and dialogs place themselves; a box of each kind is put where the button stands, so the case does not depend on where they land.
-for (const [kind, attribute] of [
-  ['a menu', 'role="menu"'],
-  ['an editor', 'data-popover-popup'],
-] as const) {
-  test(`it gives way to ${kind} that would lie on it and comes back`, async ({ page }) => {
-    await page.setViewportSize({ width: 960, height: 640 });
-    await booth(page);
-    await leaveTheTop(page);
-    const at = await box(floating(page));
-    await page.evaluate(
-      ([attribute, x, y]) =>
-        document.body.insertAdjacentHTML(
-          'beforeend',
-          `<div id="probe" ${attribute} style="position:fixed;left:${x}px;top:${y}px;width:80px;height:20px"></div>`,
-        ),
-      [attribute, at.x + 4, at.y + 4] as const,
-    );
-    await expect(floating(page)).toBeHidden();
-    await page.evaluate(() => document.getElementById('probe')!.remove());
-    await expect(floating(page)).toBeVisible();
-  });
-}
-
-const text = (page: Page) => page.locator('[data-booth-text]');
-
-test('it gives way to the word being read where it stands', async ({ page }) => {
-  await page.setViewportSize({ width: 960, height: 640 });
-  await booth(page);
-  await leaveTheTop(page);
-  const at = await box(floating(page));
-  // The word itself is moved there; where the voice puts it depends on the text.
-  await page.evaluate(
-    ([x, y]) => {
-      const word = document.querySelector<HTMLElement>('[data-booth-text] [data-current]')!;
-      const was = word.getBoundingClientRect();
-      Object.assign(word.style, { position: 'relative', left: `${x - was.x}px`, top: `${y - was.y}px` });
-    },
-    [at.x + 4, at.y + 4] as const,
-  );
-  await expect(floating(page)).toBeHidden();
-});
-
-test('it gives way to the focused control where it stands', async ({ page }) => {
-  await page.setViewportSize({ width: 960, height: 640 });
-  await booth(page);
-  await leaveTheTop(page);
-  const at = await box(floating(page));
-  await page.evaluate(
-    ([x, y]) => {
-      document.body.insertAdjacentHTML('beforeend', `<button id="probe" style="position:fixed;left:${x}px;top:${y}px;width:80px;height:20px">x</button>`);
-      document.getElementById('probe')!.focus();
-    },
-    [at.x + 4, at.y + 4] as const,
-  );
-  await expect(floating(page)).toBeHidden();
-  await page.evaluate(() => document.getElementById('probe')!.blur());
-  await expect(floating(page)).toBeVisible();
-});
-
-// The button goes with what its keys do: the keyboard must not fall to <body>.
-for (const key of ['Home', 'Enter', 'Space'] as const) {
-  test(`${key} with the keyboard on the button leaves it on the text`, async ({ page }) => {
-    await booth(page);
-    await leaveTheTop(page);
-    await floating(page).focus();
-    await page.keyboard.press(key);
-    await expect(floating(page)).toBeHidden();
-    await expect(text(page)).toBeFocused();
-  });
-}
-
-test('a click on it leaves the keyboard on the text', async ({ page }) => {
-  await booth(page);
-  await leaveTheTop(page);
-  await floating(page).click();
-  await expect(floating(page)).toBeHidden();
-  await expect(text(page)).toBeFocused();
-});
 
 test('Home takes the reading there and says so beside Record; End goes back to where the recording ends, and neither starts a take', async ({ page }) => {
   await booth(page);
@@ -169,4 +153,25 @@ test('the right-click menu has it too', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Back to top' }).click();
   await expect(line(page)).toBeVisible();
   expect(await current(page)).not.toBe(before);
+});
+
+test('a label a message would cover is left out, with the line down to its button', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await booth(page);
+  await keys(page).click();
+  const record = page.locator('[data-keys-for*="record"]');
+  await expect(record.locator('[data-key-label]')).toBeVisible();
+  const at = (await record.locator('[data-key-label]').boundingBox())!;
+  await page.evaluate(
+    ([x, y]) =>
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<div id="probe" data-toast-stack><div style="position:fixed;left:${x}px;top:${y}px;width:40px;height:10px"></div></div>`,
+      ),
+    [at.x + 4, at.y + 4] as const,
+  );
+  await expect(record.locator('[data-key-label]')).toBeHidden();
+  await expect(record.locator('[data-keys-pointer]')).toBeHidden();
+  await page.evaluate(() => document.getElementById('probe')!.remove());
+  await expect(record.locator('[data-keys-pointer]')).toBeVisible();
 });

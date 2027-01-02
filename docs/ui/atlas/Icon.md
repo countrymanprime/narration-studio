@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/Icon`. Source: `src/components/primitives/Icon.tsx`.
 
-![Icon, Default, light theme](../images/icon.webp)
-
 ## Stories
 
 - Default
@@ -13,7 +11,6 @@ Storybook title: `Primitives/Icon`. Source: `src/components/primitives/Icon.tsx`
 
 ## Used by
 
-- `src/components/booth/page/BackToTop.tsx`
 - `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/record/RecordControl.tsx`
 - `src/components/booth/side/VoicesInChapter.tsx`
@@ -29,6 +26,7 @@ Storybook title: `Primitives/Icon`. Source: `src/components/primitives/Icon.tsx`
 - `src/components/engine/ChapterLinksTable.tsx`
 - `src/components/engine/NoTrackRow.tsx`
 - `src/components/engine/OtherProjectCard.tsx`
+- `src/components/keys/KeysLayer.tsx`
 - `src/components/layout/AppShell.tsx`
 - `src/components/layout/Brand.tsx`
 - `src/components/layout/JumpMenu.tsx`

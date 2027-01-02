@@ -94,7 +94,7 @@ export function takeKeyChords(keymap: Keymap): string[][] {
 }
 
 /** A fact about the screen that decides whether a conditional hint shows. */
-type FooterCondition = 'noTake' | 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take' | 'narratorOff';
+type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'narratorOff' | 'bookmarks' | 'recordingEnd';
 
 /**
  * One footer's hints: the command whose first gesture is drawn, any `with` commands whose caps follow it in one chord
@@ -113,8 +113,10 @@ export type FooterSpec = readonly {
   every?: true;
   /** The hint keeps the first row when the strip wraps (`KeyHintItem.pin`). */
   pin?: true;
+  /** Where a page that shows its keys where they act (#5144) puts this label. */
+  place?: KeyHintItem['place'];
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
-  off?: readonly { when: FooterCondition; reason: string | ((dawName: string) => string) }[];
+  off?: readonly { when: FooterCondition; reason: string }[];
   /** What stands here while a slider has the keyboard (`KeyHintItem.held`): these caps and words, whatever the command's keys are. */
   held?: KeyHintItem['held'];
   /** While one of these has the keyboard, the hint shows the first keys of its commands that the slider does not take, or nothing. */
@@ -130,18 +132,15 @@ export type FooterSurface = 'booth' | 'proof';
  * The footers' specs, in the order of the mock's key hints. A spec may name only an id the catalogue has (`hints.test.ts`
  * fails otherwise), so the Editing footer joins this table in the slice that adds its commands.
  */
-// The Booth footer lists no hint for `booth.mode.switch` (Ctrl+Alt+Space), to keep the strip to two rows at most.
-// The key is in the shortcut sheet (?) and Settings (`hints.test.ts` pins the footer's list).
+// The Booth names no label for `booth.mode.switch`, the text size or the rest of the sheet: "All shortcuts" has them.
 /** Why the Booth's voice keys do nothing in a cold read: the hints' tooltip, and the start of the sentence the keys answer with. */
 export const COLD_READ_NO_VOICE_REASON = 'A cold read needs no voice';
 
-/** Why R does nothing to a take the DAW started: the hint's tooltip and the sentence its key answers with (#5053 will bring it into the app). */
+/** Why R does nothing to a take the DAW started: the sentence its key answers with (#5053 will bring it into the app). */
 export const STOP_FIRST_TO_ROLL = 'Stop this take first, then roll again.';
-const ROLL_IN_DAW = { when: 'takeInDaw', reason: STOP_FIRST_TO_ROLL } as const;
 const COLD_READ = { when: 'coldRead', reason: COLD_READ_NO_VOICE_REASON } as const;
-/** Why the voice keys do nothing to a take the DAW started: the tooltip of their struck hints, the voice control and the keys' answer. */
+/** Why the voice keys do nothing to a take the DAW started: the voice control and the keys' answer. */
 export const STOP_FIRST_FOR_VOICE = 'Stop this take first, then change the voice.';
-const VOICE_IN_DAW = { when: 'takeInDaw', reason: STOP_FIRST_FOR_VOICE } as const;
 
 /** Why Num 0 chooses no Narrator (#3581): the struck hint's tooltip and the "Who is in" dialog say it. */
 export const NARRATOR_OFF_REASON = 'The Narrator track is turned off as not a voice';
@@ -149,23 +148,27 @@ const NARRATOR_OFF = { when: 'narratorOff', reason: NARRATOR_OFF_REASON } as con
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
-    { id: 'reading.toggle', label: 'Record / stop', coldLabel: 'Cold read / stop', every: true },
-    { id: 'booth.roll', label: 'Roll again', when: 'take', off: [ROLL_IN_DAW] },
-    { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
-    { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
-    // Where R Roll again stands during a take, so the strip is as long either way (#5048, #5030).
-    { id: 'booth.top', with: ['booth.end'], label: 'Top / recording end', when: 'noTake' },
-    { id: 'bookmark.here', label: 'Bookmark' },
-    { id: 'bookmark.prev', with: ['bookmark.next'], label: 'Bookmarks' },
-    { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession' },
-    // A chapter linked to a folder of voices (docs/prds/booth-voice-tracks.prd.md): the keys 1 to 9 are on the voice list.
-    { id: 'booth.voice.0', label: 'Narrator', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW, NARRATOR_OFF] },
-    { id: 'booth.voice.prev', with: ['booth.voice.next'], label: 'Voice', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW] },
-    { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ] },
-    { id: 'booth.fullscreen', label: 'Full screen' },
-    { id: 'booth.focused.press', label: 'Press the focused control' },
-    { id: 'help.shortcuts', label: 'Shortcuts' },
-    { id: 'booth.exit', label: 'Exit to Script', pickupLabel: 'Exit to Pickups', pin: true },
+    // The line: what moves the reading. The top edge: what goes back; the bottom edge: what goes forward. A button's label points at it (#5144).
+    { id: 'booth.word.prev', label: 'Word back', place: 'line' },
+    { id: 'booth.word.next', label: 'Next word', place: 'line' },
+    { id: 'booth.phrase.prev', label: 'Phrase back', place: 'line' },
+    { id: 'booth.phrase.next', label: 'Next phrase', place: 'line' },
+    { id: 'bookmark.here', label: 'Bookmark', place: 'line' },
+    { id: 'booth.exit', label: 'Exit to Script', pickupLabel: 'Exit to Pickups', place: 'top' },
+    { id: 'booth.fullscreen', label: 'Full screen', place: 'top' },
+    { id: 'booth.top', label: 'Back to top', place: 'top' },
+    { id: 'bookmark.prev', label: 'Bookmark before', when: 'bookmarks', place: 'top' },
+    { id: 'booth.pickup.prev', label: 'Previous pickup', when: 'pickupSession', place: 'top' },
+    { id: 'reading.toggle', label: 'Record', coldLabel: 'Cold read', every: true, place: 'record' },
+    { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ], place: 'voice' },
+    // With no take running these start one on that voice, so their words say "Record"; each key has its own label, so two never read as a chord.
+    { id: 'booth.voice.0', label: 'Record the Narrator', when: 'voiceFolders', off: [COLD_READ, NARRATOR_OFF], place: 'bottom' },
+    { id: 'booth.voice.prev', label: 'Record previous voice', when: 'voiceFolders', off: [COLD_READ], place: 'bottom' },
+    { id: 'booth.voice.next', label: 'Record next voice', when: 'voiceFolders', off: [COLD_READ], place: 'bottom' },
+    { id: 'booth.end', label: 'Where the recording ends', when: 'recordingEnd', place: 'bottom' },
+    { id: 'bookmark.next', label: 'Bookmark after', when: 'bookmarks', place: 'bottom' },
+    { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession', place: 'bottom' },
+    { id: 'help.shortcuts', label: 'All shortcuts', place: 'keys' },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'] },
@@ -236,11 +239,9 @@ export function footerHints(
   spec: FooterSpec = FOOTER_SPECS[surface],
   extra: FooterExtra = FOOTER_EXTRAS[surface],
   active: ReadonlySet<FooterCondition> = new Set(),
-  /** What records, as `recorderName` words it: the reasons of a take the DAW started name it. */
-  dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, held: fixed, besideSlider } of spec) {
+  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, place, held: fixed, besideSlider } of spec) {
     if (when && !active.has(when)) continue;
     // A pair with one key taken away keeps its word beside the key that is left (#4857).
     const gestures = [id, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
@@ -255,8 +256,9 @@ export function footerHints(
         label: (active.has('coldRead') && coldLabel) || (active.has('pickupSession') && pickupLabel) || label,
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
+        ...(place ? { place } : {}),
         ...(held ? { held } : {}),
-        ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
+        ...(struck ? { off: true, offReason: struck.reason } : {}),
       });
     }
     for (const hint of extra) if (hint.after === id) hints.push({ keys: hint.keys, label: hint.label });

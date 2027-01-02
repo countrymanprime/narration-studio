@@ -331,12 +331,13 @@ test('row 28: Alt+[ and Alt+] step between bookmarks', async ({ page }) => {
   await expect.poll(() => wordIndex(page)).toBe(here);
 });
 
-test('row 29: the footer lists the Booth keys from the catalogue', async ({ page }) => {
+test('row 29: the Keys button shows the Booth keys from the catalogue, where they act', async ({ page }) => {
   await open(page);
-  const hints = page.getByRole('note', { name: 'Keyboard shortcuts' });
-  for (const label of [/Record \/ stop/, /Phrase/, /Word/, /Bookmark/, /Full screen/, /Exit/]) await expect(hints).toContainText(label);
-  // R is Record until a take runs, so its Roll again hint is not listed before one.
-  await expect(hints).not.toContainText(/Roll again/);
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  const layer = page.locator('[data-keys-layer]');
+  for (const label of [/Record/, /Next phrase/, /Word back/, /Bookmark/, /Full screen/, /Hide keys/]) await expect(layer).toContainText(label);
+  // R is Record until a take runs, and nothing shows during one.
+  await expect(layer).not.toContainText(/Roll again/);
 });
 
 test('row 30: F11 asks for full screen', async ({ page }) => {
@@ -398,7 +399,8 @@ test('row 34: a pickup session from Pickups marks the line and lists the pickups
   await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
   await expect(page.getByText(/^Pickups · (\d+ of \d+ left|all \d+ done|1 left|1 done)$/).first()).toBeVisible();
   await expect(page.locator('[data-booth-text] [data-pickup]').first()).toBeVisible();
-  await expect(page.getByRole('note', { name: 'Keyboard shortcuts' })).toContainText(/Next pickup/);
+  await page.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(page.locator('[data-keys-layer]')).toContainText(/Next pickup/);
 });
 
 test('row 35: the credits read as the text and the chip names the unfilled tokens', async ({ page }) => {
